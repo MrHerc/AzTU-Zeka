@@ -542,7 +542,8 @@ def _seed_next_term(c, nt: dict, sem0: date, today: date, uid: dict, gids: dict,
         c.execute("INSERT INTO tt_unit_needs(unit_id,room_kinds,need,need_reason,updated_by,updated_at) VALUES(?,?,?,?,?,?)",
                   (u, json.dumps(kinds), need, reason, uid["kafedra"], stamp))
 
-    # a stream's lecture in a hall, a group's seminar in a 30-seat room, a lab per subgroup of 20 in its kind of lab
+    # a stream's lecture in a hall, a group's seminar in a room that holds the whole group (a classroom, or a small hall for a
+    # group above the classrooms' 40 seats), a lab per subgroup of 20 in its kind of lab
     for co in nt["courses"]:
         teacher, hours = uid[co["teacher"]], co["hours"]
         cid = c.execute("INSERT INTO courses(code,name,teacher_id,credits,color,description,suggestions,tutor_modes,tutor_rules,term_id,"
@@ -553,7 +554,7 @@ def _seed_next_term(c, nt: dict, sem0: date, today: date, uid: dict, gids: dict,
             unit(cid, "lecture", teacher, gs, hours["lecture"], kinds=["lecture_hall"])
         for g in [g for gs in streams for g in gs]:
             if "seminar" in hours:
-                unit(cid, "seminar", teacher, [g], hours["seminar"], need=30, reason=nt["reasons"]["seminar"], kinds=["classroom"])
+                unit(cid, "seminar", teacher, [g], hours["seminar"], kinds=["classroom", "lecture_hall"])
             for sub in (1, 2) if "lab" in hours else ():
                 unit(cid, "lab", teacher, [g], hours["lab"], sub, 20, nt["reasons"]["lab"], [co["lab"]])
     # five teachers sent their grids and the dean's office approved them; the demo teacher has not sent his yet
@@ -572,8 +573,10 @@ def seed(c):
     today = t0.date()
     seed_catalog(c, s)
     c.execute("UPDATE request_types SET enabled=1")        # the demo offers every e-service (Task 46: prod starts with none)
-    # the demo's host (Render's free plan: a tenth of a CPU) solves the demo's next term in one 60 s job chunk, not 20 s + 30 s pause + more
-    set_setting(c, "tenant", {**s["tenant"], "timetable": {"solver": {**tenant.DEFAULTS["timetable"]["solver"], "chunk_s": 60}}})
+    # the demo's host (Render's free plan: a tenth of a CPU) solves the demo's next term in one 60 s job chunk, not 20 s + 30 s pause + more;
+    # the demo university set its term dates, bell and hours pattern up long ago: a draft is published without a settings step first
+    set_setting(c, "tenant", {**s["tenant"], "timetable": {"solver": {**tenant.DEFAULTS["timetable"]["solver"], "chunk_s": 60},
+                                                           "confirmed": list(tenant.DEFAULTS["timetable"]["publish_requires"])}})
     for k in ("demo_logins", "past_semesters"):
         set_setting(c, k, s[k])
     sem0 = demo_term_start(today)

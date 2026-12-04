@@ -81,7 +81,7 @@
   "next_term": {
     "names": {"Y": "2026/2027 tədris ili · yaz semestri", "P": "2027/2028 tədris ili · payız semestri"},
     "streams": [{"groups": ["İT-25-1", "İT-25-2"], "shift": "morning"}, {"groups": ["KM-25-1"], "shift": "afternoon"}],
-    "reasons": {"seminar": "Qrup məşğələsi 30 yerlik auditoriyada keçirilir", "lab": "Yarımqrup: laboratoriyada 20 iş yeri var"},
+    "reasons": {"lab": "Yarımqrup: laboratoriyada 20 iş yeri var"},
     "courses": [
       {"code": "ELM-2206", "name": "Elektronika əsasları", "teacher": "rauf", "credits": 5, "color": "#2b5aa8", "hours": {"lecture": 30, "seminar": 15, "lab": 15}, "lab": "lab"},
       {"code": "KOMP-1203", "name": "Obyektyönlü proqramlaşdırma", "teacher": "leyla", "credits": 5, "color": "#0e9f6e", "hours": {"lecture": 30, "lab": 30}, "lab": "computer_lab"},

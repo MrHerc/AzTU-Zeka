@@ -4,8 +4,9 @@ The demo seeds the term after the current one (spring 2027 on the suite's today)
 a stream's lecture, a group's seminar, a lab per subgroup, their room needs, the groups' shifts and five teachers'
 availability approved by the dean's office; no hand-written row. The live demo is followed through the API: the demo
 teacher sends his grid and the dean's office approves it, the academic office presses «Hesabla» (a solve run worked by
-the job runner, as on the server), and the draft places every unit by the rules; then it is published, and the current
-term's 15 hand-written rows stay as they were."""
+the job runner, as on the server), and the draft places every unit by the rules; then it is published with no settings
+step (the demo university confirmed its dates, bell and pattern), and the current term's 15 hand-written rows stay as
+they were."""
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -75,6 +76,7 @@ def test_the_next_term_is_seeded_for_the_builder_and_the_current_term_stays(app_
     lines = {x["code"]: x for x in ready["lines"]}
     assert "manual_rows" not in lines and lines["rooms"]["level"] == "ok" and lines["group_shifts"]["level"] == "ok"
     assert lines["availability"]["samples"] == [rauf["id"]]
+    assert {lines[k]["level"] for k in ("term_dates", "lesson_times", "pattern")} == {"ok"}     # confirmed by the seed: no «Dayandırır»
     S.update(term=spring, autumn=autumn, rauf=rauf["id"],
              hand=q("SELECT t.* FROM timetable t JOIN courses co ON co.id=t.course_id WHERE co.term_id=? ORDER BY t.id", (autumn["id"],)))
 
@@ -124,8 +126,8 @@ def test_hesabla_places_every_unit_by_the_rules(ao):
         assert room["capacity"] >= m["need"] and room["kind"] in m["kinds"], (m, room)
         if m["kind"] == "lecture":                                           # a stream's lecture: a hall for all its students
             assert room["kind"] == "lecture_hall" and 60 <= room["capacity"] <= 120 and room["capacity"] >= students
-        elif m["kind"] == "seminar":                                         # a group's seminar: a 25-30 seat room
-            assert room["kind"] == "classroom" and 25 <= room["capacity"] <= 30
+        elif m["kind"] == "seminar":                                         # a group's seminar: a room that holds the group
+            assert room["kind"] in ("classroom", "lecture_hall") and room["capacity"] >= students and m["need"] == students
         else:                                                                # a subgroup's lab: a lab of its kind
             assert room["kind"] in ("lab", "computer_lab") and m["subgroup"] in (1, 2)
         for g in m["groups"]:
@@ -143,9 +145,6 @@ def test_hesabla_places_every_unit_by_the_rules(ao):
 
 def test_the_draft_is_published_for_its_term_only(app_db, ao):
     vid, term = S["vid"], S["term"]
-    value = ao.get("/api/timetable/settings").json["timetable"]
-    value["confirmed"] = ["term_dates", "lesson_times", "pattern"]                     # «Ayarlar»: what a publication needs
-    assert ao.put("/api/timetable/settings", {"value": value}).status == 200
     body = {"effective_from": term["teaching_start"], "accept_unplaced": 0, "override_reason": "Yaz semestrinin cədvəli"}
     queued = ao.post(f"/api/timetable/versions/{vid}/publish", body)                 # «Dərc et»
     assert queued.status == 200, queued.text

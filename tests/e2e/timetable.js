@@ -235,6 +235,10 @@ async function runEnds(p, ms = 120000) {
     const checked = await runEnds(p);
     await p.waitForFunction(() => [...document.querySelectorAll(".tt-vgrid .badge")].some((b) => b.classList.contains("b-green")), null, { timeout: 15000 });
     const url = p.url().split("#")[1];
+    const cut = await p.$$eval(".tt-item-b b", (bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.innerText));
+    await p.click("[data-by='room']");                              // the room of the group's first lesson, not an empty first room
+    await p.waitForSelector("[data-by='room'][aria-selected='true']");
+    const roomItems = await p.$$eval(".tt-item", (xs) => xs.length);
     await p.click("[data-by='teacher']");                           // the demo teacher's hand-written rows show, read-only
     await p.waitForSelector("[data-by='teacher'][aria-selected='true']");    // the teachers' list, not the groups' one still shown
     const teachers = await p.$$eval("#vr-pick option", (xs) => xs.map((x) => x.text));
@@ -250,7 +254,7 @@ async function runEnds(p, ms = 120000) {
     await p.waitForSelector("#hr-outside:checked");
     hours.outside = await p.$$eval("#hr-table tbody tr", (xs) => xs.length);
     await ctx.close();
-    return { solved, title, draftMark, printFor, pickName, hintPrinted, reason, status, moved, target: plan.target, stale, checked, url, teachers, fixedRows, hours,
+    return { solved, title, draftMark, printFor, pickName, hintPrinted, reason, status, moved, target: plan.target, stale, checked, url, teachers, fixedRows, hours, cut, roomItems,
       errors: S.errors };
   }, out);
 

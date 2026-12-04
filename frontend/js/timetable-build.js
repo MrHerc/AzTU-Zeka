@@ -148,7 +148,7 @@ route(ROOT, async (el, p, q) => {
   const versionsCard = (vs) => html`<div class="card mt"><div class="card-h wrap"><h3>${ic("layers", 17)} ${t("Layihələr")}</h3><button class="btn btn-sm" id="tb-compare" disabled>${t("Seçilən ikisini müqayisə et")}</button></div>
           ${vs.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th><span class="sr-only">${t("Seç")}</span></th><th>#</th><th>${t("Ad")}</th><th>${t("Vəziyyət")}</th><th>${t("Yaradılıb")}</th>
             <th>${t("Yerləşdirilməyən")}</th><th>${t("Pozuntu")}</th><th>${t("Yoxlanış")}</th><th></th></tr></thead><tbody>${vs.map((v) => html`<tr>
-              <td><input type="checkbox" data-pick="${v.id}" aria-label="${t("Müqayisə üçün seç")}: #${v.id}" ${checked.has(v.id) ? "checked" : ""}></td><td>${v.id}</td><td>${v.name || "—"}</td><td>${badgeOf(STATUS, v.status)}</td>
+              <td><input type="checkbox" data-pick="${v.id}" aria-label="${t("Müqayisə üçün seç")}: #${v.id}" ${checked.has(v.id) ? "checked" : ""}></td><td>${v.id}</td><td>${v.name || html`<span class="muted">${t("Avtomatik variant")}</span>`}</td><td>${badgeOf(STATUS, v.status)}</td>
               <td class="nowrap">${fmtDateTime(v.created_at)}</td><td>${v.unplaced}</td><td>${v.violations ?? "—"}</td>
               <td>${v.checked_rev === v.rev ? html`<span class="badge b-green">${t("Yoxlanılıb")}</span>` : html`<span class="badge b-amber">${t("Yoxlanılmayıb")}</span>`}</td>
               <td class="nowrap"><a class="btn btn-ghost btn-sm" href="#${ROOT}/version/${v.id}">${t("Aç")}</a>
@@ -368,7 +368,11 @@ route(`${ROOT}/version/:id`, async (el, p, q) => {
     catch (err) { toast(err.message, "err"); }
   };
 
-  on(el, "click", "[data-by]", (e, b) => { by = b.dataset.by; pick = (lists[by][0] || [])[0] || null; sel = opts = cursor = null; loadGrid(); });
+  on(el, "click", "[data-by]", (e, b) => {
+    // the switch keeps the context: the group, teacher or room of the first lesson shown, not the list's first (maybe empty) entry
+    const x = items[0], near = x && (b.dataset.by === "group" ? (lists.group.find(([, n]) => x.groups.includes(n)) || [])[0] : x[`${b.dataset.by}_id`]);
+    by = b.dataset.by; pick = lists[by].some(([id]) => id === near) ? near : (lists[by][0] || [])[0] || null; sel = opts = cursor = null; loadGrid();
+  });
   on(el, "change", "#vr-pick", (e, s) => { pick = Number(s.value); sel = opts = cursor = null; loadGrid(); });
   on(el, "click", "[data-pickitem]", (e, b) => {
     const id = Number(b.dataset.pickitem);
