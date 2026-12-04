@@ -67,11 +67,11 @@ def next_lesson(c, course_id):
     return None
 
 
-def week_timetable(c, course_ids):
+def week_timetable(c, course_ids, off: int = 0):
     """This week's classes of these courses by weekday and start, as they are held (the timetable module reads the week's
     lessons, so a publication shows only from its effective date): indexed lookups per course, never the whole table."""
     from ..modules.timetable import service as timetable     # here: that module imports the legacy layer
-    d = now().date()
+    d = now().date() + timedelta(weeks=off)
     return timetable.week_of(c, list(course_ids), d - timedelta(days=d.isoweekday() - 1))
 
 
@@ -220,8 +220,9 @@ def schedule(req):
     c, u = req.db, req.user
     cs = {co["id"]: co for co in my_courses(c, u)}
     t = now()
-    monday = t.date() - timedelta(days=t.isoweekday() - 1)
-    tt = week_timetable(c, cs)
+    off = 1 if req.query.get("week") == "1" else 0          # this week or the next (a moved lesson shows from the next)
+    monday = t.date() - timedelta(days=t.isoweekday() - 1) + timedelta(weeks=off)
+    tt = week_timetable(c, cs, off)
     days = []
     for i in range(5):
         d = monday + timedelta(days=i)
@@ -234,7 +235,7 @@ def schedule(req):
         days.append({"date": d.isoformat(), "name": WEEKDAYS[i + 1], "today": d == t.date(), "items": items})
     events = rows(c, "SELECT n.id, n.title, n.event_start, n.event_end, n.location FROM news n JOIN news_rsvp r ON r.news_id=n.id "
                      "WHERE r.user_id=? AND n.event_start>=? ORDER BY n.event_start LIMIT 6", (u["id"], iso(t)))
-    return {"days": days, "events": events, "now": t.strftime("%H:%M"), "week_start": monday.isoformat()}
+    return {"days": days, "events": events, "now": t.strftime("%H:%M"), "week_start": monday.isoformat(), "week": off}
 
 
 @R("GET", "/api/attendance", roles=("student",))

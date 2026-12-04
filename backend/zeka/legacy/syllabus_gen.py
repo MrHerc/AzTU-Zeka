@@ -86,8 +86,8 @@ def _case(s: str, text: str, title: bool = False) -> str:
     if re.search(r"[a-zəöüşçğı,] " + re.escape(w) + r"\b", text):
         return s
     low = engine.az_lower(s[:1]) + s[1:]
-    if title and re.search(r"[a-zəöüşçğı,] " + re.escape(w), text):
-        return s                            # written capitalised mid-sentence in an inflected form: a name (Kirxhofun)
+    if title and re.search(r"(?<!\w)" + re.escape(w) + r"[a-zəöüşçğı]{1,4}(?!\w)", text):
+        return s                            # inflected with its capital kept: a name (Kirxhofun)
     return low
 
 

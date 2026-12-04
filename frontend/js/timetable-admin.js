@@ -31,8 +31,16 @@ route("/admin/timetable", async (el, p, q) => {
 
   const head = () => html`${pageHead(t("Dərs cədvəli"), t("Tədris vahidlərinin həftəlik cədvəli. Saxlanıldıqda otaq, müəllim və qrup toqquşması yoxlanılır."), "",
       [[t("Əsas"), HOME[role]], [t("Dərs cədvəli")]])}
+    ${/^\d+$/.test(q.req || "") ? html`<div class="mb"><button class="btn btn-sm" id="tt-back">${ic("arrow", 14)} ${t("Müraciətə bax")}</button></div>` : ""}
     <div class="seg mb" role="tablist"><button role="tab" aria-selected="${view === "rows"}" class="${view === "rows" ? "active" : ""}" data-view="rows">${t("Həftəlik cədvəl")}</button>
       <button role="tab" aria-selected="${view === "lessons"}" class="${view === "lessons" ? "active" : ""}" data-view="lessons">${t("Günün dərsləri")}</button></div>`;
+  on(el, "click", "#tt-back", async () => {
+    if (/^[a-z_]+$/.test(q.back || "")) {
+      try { const x = await api.post("/api/me/role", { role: q.back }); S.user.role = x.role; document.getElementById("root").dataset.shell = ""; }
+      catch (err) { return toast(err.message, "err"); }
+    }
+    location.hash = `#/office/request/${q.req}`;
+  });
   const groupPick = () => html`<select class="input input-sm" id="tt-group" aria-label="${t("Qrup")}" style="max-width:200px"><option value="">${t("Bütün qruplar")}</option>${opts(groups.map((g) => [g.id, g.name]), group)}</select>`;
 
   const drawRows = async () => {

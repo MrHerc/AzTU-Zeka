@@ -345,13 +345,15 @@ export async function requestDetailPage(el, id) {
   on(el, "click", "#a-repair", async (e, b) => {
     const L = r.lesson;
     if (!L.repair) return;
+    const prev = S.user.role;
     if (!["academic_office", "admin"].includes(S.user.role)) {
       if (!await confirmBox(t("Cədvəldə düzəliş"), L.repair === "manual" ? t("Dərs cədvəlini tədris hissəsi rolunda düzəldirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qrupun cədvəli açılacaq.")
         : t("Bərpa layihəsini tədris hissəsi rolunda hazırlayıb dərc edirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qurucu açılacaq."), t("Davam et"))) return;
       try { const x = await api.post("/api/me/role", { role: "academic_office" }); S.user.role = x.role; document.getElementById("root").dataset.shell = ""; }
       catch (err) { return toast(err.message, "err"); }
     }
-    if (L.repair === "manual") return go(`/admin/timetable?group=${L.group_id || ""}`);
+    // the office comes back to this request from the timetable page in its own role
+    if (L.repair === "manual") return go(`/admin/timetable?group=${L.group_id || ""}&req=${r.id}${prev !== S.user.role ? "&back=" + prev : ""}`);
     b.disabled = true;
     try { await api.post(`/api/timetable/build/${L.term_id}/runs`, { kind: "repair", name: t("Müraciət № {id}: {lesson}", { id: r.id, lesson: L.label }).slice(0, 100) }); toast(t("Hesablama növbəyə qoyuldu"), "ok"); }
     catch (err) { toast(err.message, "err"); }

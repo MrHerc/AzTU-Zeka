@@ -94,7 +94,7 @@ route("/teacher", async (el) => {
   radarTeacherAlert($("#radar-slot", el));
 });
 
-route("/teacher/schedule", (el) => schedulePage(el, "teacher"));
+route("/teacher/schedule", (el, p, q) => schedulePage(el, "teacher", q && q.week === "1" ? 1 : 0));
 
 // ---------------------------------------------------------------- courses
 route("/teacher/courses", async (el) => {

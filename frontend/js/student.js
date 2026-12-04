@@ -305,13 +305,16 @@ route("/student/attempt/:id", async (el, p) => {
 });
 
 // ---------------------------------------------------------------- schedule (shared with /teacher/schedule)
-export async function schedulePage(el, role) {
+export async function schedulePage(el, role, week = 0) {
   mount(el, loading());
   let s;
-  try { s = await api.get("/api/schedule"); } catch (e) { return mount(el, failed(e.message)); }
+  try { s = await api.get(`/api/schedule${week ? "?week=1" : ""}`); } catch (e) { return mount(el, failed(e.message)); }
+  on(el, "click", "[data-week]", (e, b) => { location.hash = `#/${role}/schedule${b.dataset.week === "1" ? "?week=1" : ""}`; });
   const home = role === "teacher" ? "/teacher" : "/student";
   mount(el, html`${pageHead(t("Dərs cədvəli"), t("{sem} · bu həftə", { sem: S.app.semester }), html`<span class="badge b-gray">${ic("clock", 12)} ${t("İndi")}: ${s.now}</span>`, [[t("Əsas"), home], [t("Dərs cədvəli")]],
       { info: t("Həftəlik cədvəl elektron sistemdən götürülür. Qeydiyyatdan keçdiyiniz tədbirlər aşağıda göstərilir.") })}
+    <div class="seg mb" role="tablist"><button role="tab" aria-selected="${!week}" class="${week ? "" : "active"}" data-week="0">${t("Bu həftə")}</button>
+      <button role="tab" aria-selected="${!!week}" class="${week ? "active" : ""}" data-week="1">${t("Növbəti həftə")}</button></div>
     <div class="table-wrap"><div class="week" data-tour="week-grid">${s.days.map((d) => html`<div class="wday ${d.today ? "today" : ""}"><div class="wday-h"><span>${d.name}</span><span>${fmtDate(d.date).slice(0, 5)}</span></div>
       ${d.items.length ? d.items.map((x) => html`<div class="wslot" style="border-left-color:${x.color}"><span class="tiny muted">${x.start}–${x.end}</span><b>${x.course}</b>
         <span class="badge ${kindTone(x.kind)}">${x.kind}</span><div class="tiny muted mt-sm">${x.room}</div></div>`) : html`<div class="empty small wday-empty">${t("Dərs yoxdur")}</div>`}</div>`)}</div></div>
@@ -325,7 +328,7 @@ export async function schedulePage(el, role) {
           [t("5-ci cüt"), "15:00 – 16:20"], [t("6-cı cüt"), "16:30 – 17:50"], [t("7-ci cüt"), "18:00 – 19:20"]].map(([a, b]) =>
           html`<div class="list-item"><b class="small grow">${a}</b><span class="small muted">${b}</span></div>`)}</div></div></div>`);
 }
-route("/student/schedule", (el) => schedulePage(el, "student"));
+route("/student/schedule", (el, p, q) => schedulePage(el, "student", q && q.week === "1" ? 1 : 0));
 
 // ---------------------------------------------------------------- attendance
 const standing = (c) => ({ warning: html`<span class="badge b-amber">${t("Həddə yaxındır")}</span>`, not_admitted: html`<span class="badge b-red">${t("İmtahana buraxılmır")}</span>`,
