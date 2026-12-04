@@ -342,7 +342,8 @@ def initial(generated: dict, rules: dict, imported: dict, prerequisites: list) -
     for p in plan:
         p.pop("lec", None)
         p.pop("colloq", None)
-    literature = [{"title": str(m)[:500], "kind": "extra"} for m in generated.get("materials", [])
+    plan = [p for p in plan if len(p["topic"].strip()) >= 3]   # a week with no topic in the data stays for the teacher to add
+    literature =[{"title": str(m)[:500], "kind": "extra"} for m in generated.get("materials", [])
                   if len(str(m)) >= 3 and not str(m).startswith("[")][:50]
     w = generated.get("workload") or {}
     contact = dict(imported) if imported else {k: float(v) for k, v in hours.items() if k in UNIT_WORKLOAD.values()}

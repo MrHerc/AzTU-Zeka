@@ -467,5 +467,11 @@ def drafts_work(c) -> str:
                    T3("{course}: köməkçi Forma №3-ün saatları ilə ilk layihəni hazırladı. Yoxlayın və tamamlayın.",
                       course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
             made += 1
+        elif co and teacher and gen is not None and not gen.get("outcomes"):
+            # nothing to draft from (no lectures, no description): the assistant invents no outcome; the teacher is told once
+            audit(c, None, "syllabus_draft_needs_content", "course", co["code"])
+            notify(c, [teacher["id"]], "syllabus", T3("Sillabus üçün məzmun lazımdır"),
+                   T3("{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
+                      course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
         c.commit()
     return f"drafts {made}"

@@ -3,5 +3,7 @@
  "{course}: köməkçi Forma №3-ün saatları ilə ilk layihəni hazırladı. Yoxlayın və tamamlayın.": "{course}: the assistant has prepared a first draft with the hours from Form No. 3. Review and complete it.",
  "Layihələri hazırla": "Prepare drafts",
  "Köməkçi {n} fənn üçün ilk layihəni hazırlayır: hazır olanda müəllimlərə bildiriş gedəcək.": "The assistant is preparing first drafts for {n} courses: the teachers will be notified when they are ready.",
- "Sillabussuz fənlərin hamısı artıq növbədədir və ya rəhbər müəllimi yoxdur.": "Every course without a syllabus is already queued or has no lead teacher."
+ "Sillabussuz fənlərin hamısı artıq növbədədir və ya rəhbər müəllimi yoxdur.": "Every course without a syllabus is already queued or has no lead teacher.",
+ "Sillabus üçün məzmun lazımdır": "Syllabus content needed",
+ "{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.": "{course}: the hours from Form No. 3 have been imported. Upload the lecture materials or write the course description to get a draft."
 }
