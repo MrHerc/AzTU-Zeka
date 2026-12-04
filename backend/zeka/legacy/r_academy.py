@@ -5,7 +5,8 @@ import html
 import json
 import re
 
-from . import engine, refs, store
+from . import refs, store
+from .syllabus_gen import NOT_TOPICS, VERBS, build_syllabus  # noqa: F401  (the assistant's draft is syllabus content, not UI text)
 from .common import R, course_access, ctx, make_key
 from ..core import tenant
 from ..core.i18n import S_, T3
@@ -154,82 +155,13 @@ def course_tool(req):
     return {"on": on, "tools": [r["tool_key"] for r in rows(c, "SELECT tool_key FROM course_tools WHERE course_id=?", (co["id"],))]}
 
 
-# ---------------------------------------------------------------- syllabus assistant
-def _lc(s):
-    return s if s[:2].isupper() else engine.az_lower(s[:1]) + s[1:]
-
-
-def build_syllabus(c, co, weeks=15):
-    rules = tenant.load(c)                    # Task 17: the university's scheme and attendance limit
-    grading = rules["grading"]
-    teacher = row(c, "SELECT full_name, title FROM users WHERE id=?", (co["teacher_id"],))
-    weekly = rows(c, "SELECT kind, COUNT(*) n FROM timetable WHERE course_id=? GROUP BY kind", (co["id"],))
-    pairs = sum(w["n"] for w in weekly)
-    contact = pairs * 2 * weeks
-    total = co["credits"] * 30
-    mats = rows(c, "SELECT id, title, text FROM materials m WHERE course_id=? AND NOT EXISTS (SELECT 1 FROM materials n "
-                   "WHERE n.replaces_id=m.id) ORDER BY id", (co["id"],))      # the current versions (Task 22)
-    outcomes, topics = [], []
-    for m in mats:
-        gl = [t for t, _ in engine.glossary(m["text"])][:3]
-        if engine.code_blocks(m["text"]):
-            act = "uyğun proqram kodunu yazır və test edir"
-        elif engine.formulas(m["text"]):
-            act = "müvafiq düsturları məsələ həllində tətbiq edir"
-        else:
-            act = "onları praktik nümunələrdə tətbiq edir"
-        if gl:
-            names = ", ".join(_lc(g) for g in gl[:-1]) + (f" və {_lc(gl[-1])}" if len(gl) > 1 else _lc(gl[0]))
-            outcomes.append(f"{names} anlayışlarını izah edir və {act}")
-        for h in [ch["heading"] for ch in rows(c, "SELECT heading FROM chunks WHERE material_id=? ORDER BY seq", (m["id"],))]:
-            h = re.sub(r"\s*\(\d+\)$", "", h)
-            if h not in ("Əsas anlayışlar", "Giriş", "Tipik səhvlər") and not h.startswith("Key vocabulary") and h not in topics:
-                topics.append(h)
-    outcomes.append("mövzular üzrə tipik səhvləri tanıyır, nəticələrin düzgünlüyünü yoxlayır və əsaslandırır")
-    plan, ti = [], 0
-    labs = any(w["kind"] == "Laboratoriya" for w in weekly)
-    for w in range(1, weeks + 1):
-        if w == 7:
-            plan.append({"week": w, "topic": "Kollokvium 1", "activity": "Yazılı kollokvium (1–6-cı mövzular)"})
-        elif w == 13:
-            plan.append({"week": w, "topic": "Kollokvium 2", "activity": "Yazılı kollokvium (8–12-ci mövzular)"})
-        elif w == weeks:
-            plan.append({"week": w, "topic": "Təkrar və imtahana hazırlıq", "activity": "AI tutorun Məşq rejimi, sual-cavab"})
-        else:
-            topic = topics[ti % len(topics)] if topics else "Mövzu"
-            ti += 1
-            act = "Mühazirə + AI tutorla dərsdən əvvəl hazırlıq"
-            if labs and w % 2 == 0:
-                act += f"; laboratoriya işi {w // 2}"
-            plan.append({"week": w, "topic": topic, "activity": act})
-    tl = [r["name"] for r in rows(c, "SELECT t.name FROM course_tools ct JOIN tools t ON t.key=ct.tool_key WHERE ct.course_id=?", (co["id"],))]
-    return {
-        "course": {"name": co["name"], "code": co["code"], "credits": co["credits"], "teacher": teacher["full_name"] if teacher else "",
-                   "teacher_title": teacher["title"] if teacher else "", "semester": setting(c, "university")["semester"],
-                   "prereq": co.get("prereq") or "—", "language": "İngilis dili" if co["code"].startswith("İNG") else "Azərbaycan dili"},
-        "description": (co["description"] or "") + " Fənn nəzəri biliklərin mühəndislik məsələlərinin həllində tətbiqinə yönəlib.",
-        "workload": {"total": total, "contact": contact, "independent": max(total - contact, 0), "weeks": weeks, "pairs": pairs},
-        "outcomes": outcomes[:6],
-        "plan": plan,
-        "assessment": [[x["name"], x["max"]] for x in grading["components"]] + [[grading["exam"]["name"], grading["exam"]["max"]]],
-        "materials": [m["title"] for m in mats] + ["[Əsas dərslik — müəllim tərəfindən əlavə edilməlidir]"],
-        "tools": tl + ["Zəka AI tutor və Test studiyası"],
-        "policies": [
-            f"Davamiyyət: buraxılmış dərslər ümumi saatların {rules['attendance']['limit_percent']:g}%-ni keçərsə, tələbə imtahana buraxılmaya bilər. "
-            "Üzrlü səbəblər Zəka platformasında sənədlə təsdiqlənir.",
-            "Tapşırıqlar: vaxtında təqdim edilməyən tapşırıq üçün hər gecikmə günü balın 10%-i çıxılır (ən çox 3 gün).",
-            "Akademik dürüstlük: köçürmə və plagiat qadağandır; aşkar edildikdə iş qiymətləndirilmir.",
-            "Süni intellekt: AI tutordan izah və məşq üçün istifadə etmək olar; AI-ın yazdığı mətni və ya həlli öz işi kimi təqdim etmək qadağandır. AI istifadəsi tapşırıqda açıqlanmalıdır.",
-            "Əlaqə: suallar Zəka platforması vasitəsilə göndərilir, cavab 2 iş günü ərzində verilir.",
-        ],
-        "generated_at": iso(now()),
-    }
+# ---------------------------------------------------------------- syllabus assistant (syllabus_gen.py)
 
 
 @R("POST", "/api/syllabus/{cid:int}/generate", roles=("teacher",))
 def syllabus_generate(req):
     co = course_access(req, req.params["cid"])
-    weeks = req.json().integer("weeks", 15, 10, 18)
+    weeks = req.json().integer("weeks", int(tenant.load(req.db)["timetable"]["weeks_expected"]), 10, 18)
     audit(req.db, req.user["id"], "syllabus_generate", "course", co["code"])
     return build_syllabus(req.db, co, weeks)
 

@@ -141,7 +141,7 @@ def test_the_reviewer_reads_the_frozen_tags_and_the_warnings(walk):
     evaluate = next(x["id"] for x in items if x["code"] == "evaluate")
     assert t.put(f"/api/syllabi/{cid}/outcomes/N1/items", {"items": [evaluate]}).status == 200
     st = t.get(f"/api/syllabi/{cid}").json
-    assert st["checks"] == {"untaught": ["N2"], "unassessed": ["N1", "N2"], "bloom": [{"outcome": "N1", "level": "analyze", "tags": ["evaluate"]}]}
+    assert {k: v for k, v in st["checks"].items() if k != "notes"} == {"untaught": ["N2"], "unassessed": ["N1", "N2"], "bloom": [{"outcome": "N1", "level": "analyze", "tags": ["evaluate"]}]}
     assert step(t, walk, vid, "submit").status == 200
     assert t.put(f"/api/syllabi/{cid}/outcomes/N1/items", {"items": []}).status == 200       # a later map change is not the version's
     v = walk["head"].get(f"/api/syllabi/{cid}/versions/{vid}", lang="en").json

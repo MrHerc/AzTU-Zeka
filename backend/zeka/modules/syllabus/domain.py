@@ -234,30 +234,121 @@ def workload_diff(workload: dict, imported: dict) -> list[dict]:
             if k in imported and round(float(workload.get(k, 0)), 2) != round(float(imported[k]), 2)]
 
 
+_FOLD = str.maketrans("əöüşçğıİI", "eouscgiii", "̇")
+
+
+def _fold(s: str) -> str:
+    return str(s).translate(_FOLD).lower()
+
+
+def _links(outcomes: list[dict], plan: list[dict], lec_of: dict[str, int | None], teach: list[int]) -> None:
+    """Rule of constructive alignment (Biggs & Tang): an outcome is taught in its lecture's weeks (the closing one in the
+    last lecture's), never in a colloquium or review week; every teaching week serves at least one outcome."""
+    week_lec = {p["week"]: p.get("lec") for p in plan if p["week"] in teach}
+    lecs = [x for x in week_lec.values() if isinstance(x, int)]
+    last = max(lecs) if lecs else None
+    by_week = {p["week"]: p for p in plan}
+    for o in outcomes:
+        lec = lec_of.get(o["id"])
+        lec = last if lec is None else lec
+        weeks = [w for w, x in week_lec.items() if lec is not None and x == lec] or ([max(w for w, x in week_lec.items() if isinstance(x, int) and lec is not None
+                                                                       and x <= lec)] if any(isinstance(x, int) and lec is not None and x <= lec
+                                                                                             for x in week_lec.values()) else [])
+        if not weeks and teach:
+            weeks = [teach[min(outcomes.index(o) * len(teach) // len(outcomes), len(teach) - 1)]]   # no lecture data: spread
+        for w in weeks:
+            by_week[w]["outcomes"].append(o["id"])
+    for w in teach:                      # a week whose lecture has no outcome serves the nearest earlier one
+        if not by_week[w]["outcomes"]:
+            earlier = [x for x in teach if x < w and by_week[x]["outcomes"]]
+            later = [x for x in teach if x > w and by_week[x]["outcomes"]]
+            src = earlier[-1] if earlier else later[0] if later else None
+            if src is not None:
+                by_week[w]["outcomes"].append(by_week[src]["outcomes"][-1])
+
+
+def _assess(grading: dict, outcomes: list[dict], plan: list[dict], labs: bool) -> list[dict]:
+    """Each component of the university's scheme as it is, with the outcomes it assesses by its kind; every outcome is
+    assessed by a component other than the exam (the nearest colloquium by week, else the first component)."""
+    ids = [o["id"] for o in outcomes]
+    level = {o["id"]: o["bloom"] for o in outcomes}
+    first = {i: min((p["week"] for p in plan if i in p["outcomes"]), default=99) for i in ids}
+    cweek = {p["colloq"]: p["week"] for p in plan if p.get("colloq")}
+    out, prev = [], 0
+    for x in grading["components"]:
+        name, f = x["name"], _fold(x["name"])
+        week = cweek.get(name)
+        if x.get("attendance") or "davamiyyet" in f or "attendance" in f:
+            got = []
+        elif week:
+            got = [i for i in ids if prev < first[i] < week]
+            prev = week
+        elif "laborator" in f or "mesgele" in f:
+            got = [i for i in ids if level[i] in ("apply", "analyze", "evaluate", "create")] if labs else []
+        elif "serbest" in f or "project" in f or "layihe" in f:
+            got = [i for i in ids if level[i] in ("evaluate", "create")] or ids[-2:]
+        else:
+            got = [i for i in ids if level[i] in ("remember", "understand", "apply")]
+        out.append({"name": name, "kind": "attendance" if x.get("attendance") else "component", "weight": float(x["max"]), "outcomes": got,
+                    **({"week": week} if week else {})})
+    for i in ids:
+        if not any(i in a["outcomes"] for a in out):
+            cands = [a for a in out if a["kind"] != "attendance"]
+            if cands:
+                best = min(cands, key=lambda a: abs(a.get("week", 99) - first[i]))
+                best["outcomes"].append(i)
+    for a in out:
+        a["outcomes"] = [i for i in ids if i in a["outcomes"]]
+        a.pop("week", None)
+    return out + [{"name": grading["exam"]["name"], "kind": "exam", "weight": float(grading["exam"]["max"]), "outcomes": ids}]
+
+
 def initial(generated: dict, rules: dict, imported: dict, prerequisites: list) -> dict:
     """A first draft from the syllabus assistant's output (``r_academy.build_syllabus``, or a syllabus saved before
-    Task 23 in the same shape): outcomes get codes, the assessment follows the university's scheme, the workload
-    starts from Forma №3 when the course has it. The teacher edits it before the first save."""
+    Task 23 in the same shape): outcomes get codes (a dict keeps the assistant's Bloom level and its lecture), each
+    outcome is linked to its lecture's weeks and to the components that assess it, the workload is Forma №3's hours
+    (else the assistant's from the timetable). The teacher edits it before the first save."""
     grading = rules["grading"]
-    texts = [str(t)[:500] for t in generated.get("outcomes", []) if len(str(t).strip()) >= 10][:20]
-    outcomes = [{"id": f"N{i}", "text": t, "bloom": "understand" if i == 1 else "apply"} for i, t in enumerate(texts, start=1)]
-    plan: list[dict] = [{"week": int(p["week"]), "topic": str(p.get("topic") or "")[:300], "outcomes": [], "activity": str(p.get("activity") or "")[:500]}
+    outcomes: list[dict] = []
+    lec_of: dict[str, int | None] = {}
+    for x in generated.get("outcomes", []):
+        if isinstance(x, dict):
+            text, bloom = x.get("text"), x.get("bloom")
+            if not isinstance(text, str) or len(text.strip()) < 8:
+                continue
+            bloom = bloom if bloom in BLOOM else "understand"
+        elif isinstance(x, str) and len(x.strip()) >= 10:
+            text, bloom = x, "understand" if not outcomes else "apply"
+        else:
+            continue
+        oid = f"N{len(outcomes) + 1}"
+        outcomes.append({"id": oid, "text": text[:500], "bloom": bloom})
+        lec_of[oid] = x.get("lec") if isinstance(x, dict) and isinstance(x.get("lec"), int) else None
+        if len(outcomes) == 20:
+            break
+    plan: list[dict] = [{"week": int(p["week"]), "topic": str(p.get("topic") or "")[:300], "outcomes": [], "activity": str(p.get("activity") or "")[:500],
+                         "lec": p.get("lec"), "colloq": p.get("colloq")}
                         for p in generated.get("plan", []) if isinstance(p, dict) and isinstance(p.get("week"), int) and 1 <= p["week"] <= 30][:30]
     plan.sort(key=lambda p: p["week"])
-    # a first guess the teacher corrects (F7): the outcomes spread over the weeks in order, and the exam assesses them all;
-    # unlinked, every fresh draft warned that nothing was taught or assessed
-    for i, o in enumerate(outcomes if plan else []):
-        plan[i * len(plan) // len(outcomes)]["outcomes"].append(o["id"])
-    assessment = [{"name": x["name"], "kind": "attendance" if x.get("attendance") else "component", "weight": float(x["max"]), "outcomes": []}
-                  for x in grading["components"]] + [{"name": grading["exam"]["name"], "kind": "exam", "weight": float(grading["exam"]["max"]),
-                                                      "outcomes": [o["id"] for o in outcomes]}]
+    last = plan[-1]["week"] if plan else 0
+    teach = [p["week"] for p in plan if not p.get("colloq") and p["week"] != last and not _fold(p["topic"]).startswith("kollokvium")]
+    if not any("lec" in p for p in generated.get("plan", []) if isinstance(p, dict)):
+        teach = [p["week"] for p in plan]       # a syllabus saved before Task 23: its outcomes spread over its weeks
+    _links(outcomes, plan, lec_of, teach)
+    hours = (generated.get("workload") or {}).get("hours") or {}
+    labs = bool((imported or {}).get("lab") or hours.get("lab"))
+    assessment = _assess(grading, outcomes, plan, labs)
+    for p in plan:
+        p.pop("lec", None)
+        p.pop("colloq", None)
     literature = [{"title": str(m)[:500], "kind": "extra"} for m in generated.get("materials", [])
                   if len(str(m)) >= 3 and not str(m).startswith("[")][:50]
     w = generated.get("workload") or {}
-    contact = dict(imported) if imported else {"lecture": float(w.get("contact") or 0)}
+    contact = dict(imported) if imported else {k: float(v) for k, v in hours.items() if k in UNIT_WORKLOAD.values()}
     total, given = float(w.get("total") or 0), sum(contact.values())
     return {"description": str(generated.get("description") or "")[:4000], "outcomes": outcomes, "plan": plan, "assessment": assessment,
-            "rules": {"attendance_limit": float(rules["attendance"]["limit_percent"]), "ai_policy": "limited", "late_policy": "", "ai_note": ""},
+            "rules": {"attendance_limit": float(rules["attendance"]["limit_percent"]),
+                      "ai_policy": rules.get("ai_policy") if rules.get("ai_policy") in AI_POLICIES else "limited", "late_policy": "", "ai_note": ""},
             "prerequisites": [p if isinstance(p, dict) else p[:200] for p in prerequisites if p][:20], "literature": literature,
             "workload": {**{k: 0.0 for k in WORKLOAD}, **contact, "independent": max(total - given, 0.0)}}
 
@@ -338,4 +429,16 @@ def checks(data: dict, tags: dict[str, list[dict]]) -> dict:
     assessed = {x for a in data.get("assessment", []) for x in a.get("outcomes", [])}
     bloom = [{"outcome": o["id"], "level": o["bloom"], "tags": codes} for o in data.get("outcomes", [])
              if (codes := [t["code"] for t in tags.get(o["id"], []) if t.get("key") == "bloom" and t.get("code") != o["bloom"]])]
-    return {"untaught": [i for i in ids if i not in taught], "unassessed": [i for i in ids if i not in assessed], "bloom": bloom}
+    level = {o["id"]: o["bloom"] for o in data.get("outcomes", [])}
+    notes = [E("«{name}» komponenti heç bir nəticəni qiymətləndirmir", name=Lit(a["name"])) for a in data.get("assessment", [])
+             if a.get("kind") == "component" and not a.get("outcomes")]
+    quiz = [a for a in data.get("assessment", []) if re.search("test|quiz|sinaq|viktorina", _fold(a.get("name", "")))]
+    notes += [E("{id}: yaratma səviyyəli nəticə yalnız testlə qiymətləndirilir", id=i) for i in ids if level[i] == "create"
+              and (by := [a for a in data.get("assessment", []) if i in a.get("outcomes", []) and a.get("kind") != "exam"])
+              and all(a in quiz for a in by)]
+    if not any(x.get("kind") == "main" for x in data.get("literature", [])):
+        notes.append(E("Əsas dərslik göstərilməyib"))
+    topics = " ".join(_fold(p.get("topic", "")) for p in data.get("plan", []))
+    notes += [E("«{name}»: həftəni müəllim seçir", name=Lit(a["name"])) for a in data.get("assessment", [])
+              if re.search("kollokvium|colloq", _fold(a["name"])) and _fold(a["name"]) not in topics]
+    return {"untaught": [i for i in ids if i not in taught], "unassessed": [i for i in ids if i not in assessed], "bloom": bloom, "notes": notes}

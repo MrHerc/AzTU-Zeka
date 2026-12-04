@@ -273,7 +273,7 @@ def test_l3_the_syllabus_and_the_studio_read_the_current_version_only(app_db, ow
     v1 = _upload(teacher, own_course, V1).json["id"]
     _upload(teacher, own_course, V2, replaces=v1)
     gen = teacher.post(f"/api/syllabus/{own_course}/generate", {}).json
-    assert len(gen["outcomes"]) == len(set(gen["outcomes"]))
+    assert len({o["text"] for o in gen["outcomes"]}) == len(gen["outcomes"])
     assert not any("Rezistorlar" == m for m in gen["materials"]), "the replaced version is not listed"
 
 

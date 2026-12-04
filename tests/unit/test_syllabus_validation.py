@@ -129,7 +129,9 @@ def test_the_checks_name_outcomes_never_taught_or_assessed_and_a_bloom_tag_of_an
     d["outcomes"].append({"id": "N3", "text": "Dövrəni layihələndirir və yoxlayır", "bloom": "create"})
     clean = domain.validate(d, RULES)[0]
     tags = {"N1": [{"key": "bloom", "code": "evaluate"}, {"key": "nice", "code": "K0001"}], "N3": [{"key": "bloom", "code": "create"}]}
-    assert domain.checks(clean, tags) == {"untaught": ["N2", "N3"], "unassessed": ["N2", "N3"],
+    got = domain.checks(clean, tags)
+    assert [n["az"] for n in got.pop("notes")] == ["«Kollokvium»: həftəni müəllim seçir"]       # its week is in no topic
+    assert got == {"untaught": ["N2", "N3"], "unassessed": ["N2", "N3"],
                                           "bloom": [{"outcome": "N1", "level": "apply", "tags": ["evaluate"]}]}
 
 
@@ -148,4 +150,19 @@ def test_the_first_draft_links_every_outcome_to_a_week_and_to_the_exam():
     assert [(p["week"], p["outcomes"]) for p in d["plan"]] == [(1, ["N1", "N2"]), (2, ["N3", "N4"]), (3, ["N5"])]
     assert d["assessment"][-1]["outcomes"] == ["N1", "N2", "N3", "N4", "N5"] and d["assessment"][0].get("outcomes", []) == []
     clean, problem = domain.validate(d, RULES)
-    assert problem is None and domain.checks(clean, {}) == {"untaught": [], "unassessed": [], "bloom": []}
+    assert problem is None and {k: v for k, v in domain.checks(clean, {}).items() if k != "notes"} == {"untaught": [], "unassessed": [], "bloom": []}
+
+
+def test_initial_keeps_a_dict_outcome_with_its_bloom_and_lecture():
+    from zeka.core import tenant
+    from zeka.modules.syllabus import domain
+    rules = tenant.load_defaults() if hasattr(tenant, "load_defaults") else {"grading": tenant.DEFAULTS["grading"],
+                                                                               "attendance": tenant.DEFAULTS["attendance"]}
+    gen = {"outcomes": [{"text": "Om qanunu üzrə məsələləri həll edir", "bloom": "apply", "lec": 0},
+                        {"text": "Kirxhof qanunlarını izah edir", "bloom": "nonsense", "lec": 1}, "Köhnə sətir nəticə mətni"],
+           "plan": [{"week": 1, "topic": "Om qanunu", "lec": 0}, {"week": 2, "topic": "Kirxhof qanunları", "lec": 1},
+                    {"week": 3, "topic": "Təkrar", "lec": None}]}
+    d = domain.initial(gen, rules, {}, [])
+    assert [o["bloom"] for o in d["outcomes"]] == ["apply", "understand", "apply"]
+    assert d["plan"][0]["outcomes"][0] == "N1" and "N2" in d["plan"][1]["outcomes"] and d["plan"][2]["outcomes"] == []
+    assert all("lec" not in p for p in d["plan"])
