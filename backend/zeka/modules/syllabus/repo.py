@@ -373,3 +373,16 @@ def programme_courses(c, sid: int) -> list[dict]:
     return rows(c, "SELECT DISTINCT co.id, co.code, co.name FROM study_groups g JOIN teaching_unit_groups ug ON ug.group_id=g.id "
                    "JOIN teaching_units u ON u.id=ug.unit_id AND u.active=1 JOIN courses co ON co.id=u.course_id "
                    "WHERE g.specialty_id=? ORDER BY co.code, co.id", (sid,))
+
+
+def user(c, uid: int):
+    return row(c, "SELECT * FROM users WHERE id=?", (uid,))
+
+
+def draftless(c, cids: list[int]) -> list[int]:
+    """Of these courses, the active ones with a head teacher and no syllabus version yet."""
+    if not cids:
+        return []
+    return [r["id"] for r in rows(c, f"SELECT co.id FROM courses co WHERE co.id IN ({_marks(len(cids))}) AND co.active=1 "  # nosec B608
+                                      "AND co.teacher_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM syllabus_versions v WHERE v.course_id=co.id)",
+                                   tuple(cids))]

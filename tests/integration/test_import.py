@@ -6,6 +6,7 @@ Fixtures are synthetic (tests/fixtures/make_fixtures.py); the owner's real files
 import base64
 import csv
 import io
+import json
 import time
 import urllib.parse
 from pathlib import Path
@@ -131,6 +132,10 @@ def test_forma3_preview_shows_the_readers_report_and_writes_nothing(app_db, load
 def test_forma3_layout_a_applies_only_the_posts_that_passed(app_db, load_world):
     admin = app_db.client("admin")
     users_before = q("SELECT COUNT(*) n FROM users")[0]["n"]
+    c = db()
+    c.execute("UPDATE courses SET teacher_id=? WHERE id=?", (load_world["teachers"]["e.quliyev"], load_world["courses"]["Verilənlər bazaları"]))
+    c.commit()
+    c.close()
     rep = load(admin, "forma3_blocks.xlsx", "f3-a")
     g, t, co = load_world["groups"], load_world["teachers"], load_world["courses"]
     got = units("f3-a")
@@ -141,6 +146,10 @@ def test_forma3_layout_a_applies_only_the_posts_that_passed(app_db, load_world):
     assert lecture["groups"] == sorted(g[x] for x in ("6524a1", "6524a2", "6524a3"))
     assert got["#0!F11"]["groups"] == sorted((g["6524a1"], g["6524a2"])) and got["#0!F13"]["groups"] == [g["6524a3"]], "J2"
     assert got["#0!S14"]["course_id"] == co["Verilənlər bazaları"]
+    drafted = {u["course_id"] for u in got.values()} & {r["id"] for r in q("SELECT id FROM courses WHERE teacher_id IS NOT NULL AND id NOT IN "
+                                                                         "(SELECT course_id FROM syllabus_versions)")}
+    queued = q("SELECT value FROM settings WHERE key='syllabus_draft_queue'")
+    assert drafted and queued and drafted <= set(json.loads(queued[0]["value"])), "the assistant drafts a syllabus for these"
     assert all(u["subgroup"] is None for u in got.values()), "G7: a group's suffix is never a subgroup"
     vacant = got["#0!S53"]                                          # P3: unassigned load, not a missing teacher
     assert (vacant["teacher_id"], vacant["vacancy"], vacant["pay"], vacant["post_ref"]) == (None, 1, "staff", "#0!A48")

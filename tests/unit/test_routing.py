@@ -1,5 +1,6 @@
 """The route graph (tasks/todo.md, Task 31): the CSV checks, the shortest way, the step-free rule and the steps."""
 import csv
+import json
 import itertools
 import random
 from pathlib import Path
@@ -7,7 +8,8 @@ from pathlib import Path
 from zeka.modules.facilities import domain
 
 ROUTES = Path(__file__).resolve().parents[2] / "content" / "routes"
-EK_ROOMS = {f"EK-{n}": i for i, n in enumerate(("118", "121", "220", "224", "301", "305", "316", "402", "405", "512"), start=1)}
+SEED_ROOMS = json.loads((ROUTES.parent / "seed.json").read_text(encoding="utf-8"))["facilities"]["rooms"]
+EK_ROOMS = {r["code"]: i for i, r in enumerate((r for r in SEED_ROOMS if r["building"] == "EK"), start=1)}   # every one has a door
 
 
 def load(name: str):
@@ -20,7 +22,7 @@ def keyed(nodes, edges):
 
 def test_the_demo_graph_passes_the_checks():
     nodes, edges, problems = domain.graph_input(load("EK.nodes.csv"), load("EK.edges.csv"), EK_ROOMS)
-    assert problems == [] and len(nodes) == 37 and {n["room_id"] for n in nodes if n["kind"] == "door"} == set(EK_ROOMS.values())
+    assert problems == [] and len(nodes) == 27 + len(EK_ROOMS) and {n["room_id"] for n in nodes if n["kind"] == "door"} == set(EK_ROOMS.values())
 
 
 def test_each_problem_names_its_file_and_line_and_nothing_is_half_taken():
@@ -86,7 +88,10 @@ def test_the_steps_sum_up_a_floor_and_a_run_of_stairs():
 
 def test_coverage_names_rooms_without_a_node_and_doors_without_a_way():
     it_rooms = {101: {"code": "IT-101", "accessible": 1}, 214: {"code": "IT-214", "accessible": 1}, 300: {"code": "IT-300", "accessible": 0}}
-    nodes, edges, problems = domain.graph_input(load("IT.nodes.csv"), load("IT.edges.csv"), {"IT-101": 101, "IT-214": 214, "IT-300": 300})
+    kept = [n for n in load("IT.nodes.csv") if n["kind"] != "door" or n["room"] in ("IT-101", "IT-214")]   # the first two rooms' doors
+    codes = {n["code"] for n in kept}
+    nodes, edges, problems = domain.graph_input(kept, [e for e in load("IT.edges.csv") if {e["from"], e["to"]} <= codes],
+                                                {"IT-101": 101, "IT-214": 214, "IT-300": 300})
     assert problems == []
     cov = domain.coverage(*keyed(nodes, edges), it_rooms)
     assert cov == {"rooms_without_node": ["IT-300"], "unreachable": [], "no_step_free_route": ["IT-214"]}

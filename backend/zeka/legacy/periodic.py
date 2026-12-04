@@ -129,6 +129,11 @@ def timetable_health(c) -> str:
     return builder.health(c)
 
 
+def syllabus_drafts(c) -> str:
+    from ..modules.syllabus import service as syllabus       # here: that module imports the legacy layer
+    return syllabus.drafts_work(c)
+
+
 def radar_snapshot(c) -> str:
     return f"week {radar.snapshot_week(c)}"
 
@@ -187,6 +192,7 @@ jobs.periodic("radar.snapshot", timedelta(days=7), radar_snapshot)
 jobs.periodic("radar.summary", timedelta(minutes=15), radar_summary)
 jobs.periodic("timetable.work", timedelta(seconds=30), timetable_work)
 jobs.periodic("timetable.health", DAY, timetable_health)
+jobs.periodic("syllabus.drafts", timedelta(seconds=30), syllabus_drafts)
 jobs.periodic("ops.check", timedelta(hours=1), ops_check)
 from ..modules.integration import webhooks as _webhooks  # noqa: E402,F401  (Task 37: webhooks.send, attendance.barred)
 from ..modules.exam import service as _exam  # noqa: E402,F401  registers exam.autosubmit (Task 26)
