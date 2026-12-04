@@ -8,6 +8,7 @@
 
 /* availability grid */
 .tt-avail td, .tt-avail th { text-align: center; padding: 4px; }
+.tt-avail th { text-transform: none; letter-spacing: 0; }   /* "Çərşənbə axşamı" in capitals reads as an evening */
 .tt-cell { width: 100%; min-width: 74px; min-height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
   font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
 .tt-cell:disabled { cursor: not-allowed; opacity: .75; }

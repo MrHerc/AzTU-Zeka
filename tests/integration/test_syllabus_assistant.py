@@ -54,7 +54,7 @@ def test_a_course_without_materials_gets_empty_slots_not_filler(app_db):
     d = teacher.post(f"/api/syllabi/{cid}/draft").json["data"]
     assert d["outcomes"] == [] or all("Materialsız fənn" not in o["text"] for o in d["outcomes"])
     from zeka.modules.syllabus.domain import NO_TOPIC
-    assert all(p["topic"] in (NO_TOPIC, "Təkrar və yekun sual-cavab") or p["topic"].startswith("Kollokvium") for p in d["plan"])
+    assert all(p["topic"] in (NO_TOPIC, "Yekun təkrar") or p["topic"].startswith("Kollokvium") for p in d["plan"])
     assert not any(b in t for t in _texts(d) for b in BANNED)
 
 
@@ -112,7 +112,7 @@ def test_drafts_have_every_week_and_no_template_frame(app_db):
                     "arasındakı asılılığı", "tətbiq şərtlərini", "mühazirələrin düsturlarından", "terminini tətbiq edir",
                     "terminlərini tətbiq edir"):
             assert not [t for t in texts if bad in t], (code, bad)
-        formulas = [f for o in texts for f in re.findall(r"mövzusu\S* (.+?) düstur", o)]
+        formulas = [f for o in texts for f in re.findall(r"(\S+ = .+?) düstur", o)]
         assert len(formulas) == len(set(formulas)), (code, formulas)
         assert d["literature"] == [] and "Mühazirələr:" not in d["description"], code
         works = [a["outcomes"] for a in d["assessment"] if a["name"].startswith("Sərbəst iş")]

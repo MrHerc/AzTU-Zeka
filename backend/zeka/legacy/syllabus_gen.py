@@ -35,31 +35,32 @@ LEVELS = ("understand", "apply", "analyze", "evaluate", "create")
 # a verb's sentence from the lecture's own data only: {t} its title, {g} its terms ("A və B"), {g2} two terms ("A ilə B"),
 # {f} its next unused formula, {c} (empty) needs program code; a frame whose datum the lecture lacks is skipped for the next verb of the level
 FRAMES = {
-    "izah edir": ("{t} mövzusunda {g} terminlərini izah edir", "{t} mövzusunu izah edir"),
-    "şərh edir": ("{t} mövzusunda {g} terminlərini şərh edir", "{t} mövzusunu şərh edir"),
+    "izah edir": ("{g} terminlərinin mənasını izah edir", "{t} mövzusunu izah edir"),
+    "şərh edir": ("{g} terminlərinin mənasını şərh edir", "{t} mövzusunu şərh edir"),
     "müqayisə edir": ("{g2} terminlərini müqayisə edir",),
-    "təsnif edir": ("{t} mövzusunda {g} terminlərini təsnif edir",),
+    "təsnif edir": ("{g} terminlərini təsnif edir",),
     "xülasə edir": ("{t} mövzusunu xülasə edir",), "əlaqələndirir": ("{g} terminlərini bir-biri ilə əlaqələndirir",),
-    "tətbiq edir": ("{t} mövzusunda {f} düsturunu tətbiq edir",),
-    "həll edir": ("{t} mövzusunun məsələlərini {f} düsturu ilə həll edir",),
-    "hesablayır": ("{t} mövzusunda {f} düsturu ilə hesablayır",),
-    "istifadə edir": ("{t} mövzusunda {f} düsturundan istifadə edir", "{t} mövzusunda {g} terminlərindən istifadə edir"),
-    "ölçür": ("{t} mövzusunda {g} kəmiyyətlərini laboratoriyada ölçür",),
-    "proqramlaşdırır": ("{t} mövzusunun tapşırıqlarını proqramlaşdırır{c}",),
-    "modelləşdirir": ("{t} mövzusunun məsələsini proqram kodu ilə modelləşdirir{c}",),
-    "təhlil edir": ("{t} mövzusunda {f} düsturundakı kəmiyyətlərin asılılığını təhlil edir",),
+    "tətbiq edir": ("{f} düsturunu {t} üzrə məsələlərdə tətbiq edir",),
+    "həll edir": ("{f} düsturundan istifadə edərək {t} üzrə məsələləri həll edir",),
+    "hesablayır": ("{t} üzrə kəmiyyətləri {f} düsturu ilə hesablayır",),
+    "istifadə edir": ("{f} düsturundan {t} üzrə hesablamalarda istifadə edir", "{g} terminlərindən texniki mətndə düzgün istifadə edir"),
+    "ölçür": ("{g} kəmiyyətlərini laboratoriyada ölçür",),
+    "proqramlaşdırır": ("{t} üzrə tapşırıqları proqramlaşdırır{c}",),
+    "modelləşdirir": ("{t} üzrə məsələni proqram kodu ilə modelləşdirir{c}",),
+    "təhlil edir": ("{f} düsturundakı kəmiyyətlərin asılılığını təhlil edir",),
     "ayırd edir": ("{g2} terminlərini bir-birindən ayırd edir",),
-    "araşdırır": ("{t} mövzusunda {f} düsturunda bir kəmiyyətin dəyişməsinin nəticəyə təsirini araşdırır",),
-    "diaqnostika edir": ("{t} mövzusunda {f} düsturunun tətbiqindəki səhvləri diaqnostika edir",
-                         "{t} mövzusunun proqram kodundakı səhvləri diaqnostika edir{c}"),
+    "araşdırır": ("{f} düsturunda bir kəmiyyətin dəyişməsinin nəticəyə təsirini araşdırır",),
+    "diaqnostika edir": ("{f} düsturunun tətbiqində buraxılan səhvləri diaqnostika edir",
+                         "{t} üzrə proqram kodundakı səhvləri diaqnostika edir{c}"),
     "strukturlaşdırır": (),
-    "qiymətləndirir": ("{t} mövzusunda {f} düsturu ilə alınan nəticənin dəqiqliyini qiymətləndirir",),
-    "əsaslandırır": ("{t} mövzusunda {f} düsturunun seçimini əsaslandırır",),
-    "yoxlayır": ("{t} mövzusunda alınan nəticələri {f} düsturu ilə yoxlayır",
-                 "{t} mövzusunda {g} terminlərinin düzgün işlədilməsini yoxlayır"),
-    "seçir": ("{t} mövzusunda {f} və digər düsturlardan məsələyə uyğun olanını seçir",)}
+    "qiymətləndirir": ("{f} düsturu ilə alınan nəticənin dəqiqliyini qiymətləndirir",),
+    "əsaslandırır": ("{t} üzrə məsələ üçün {f} düsturunun seçimini əsaslandırır",),
+    "yoxlayır": ("{t} üzrə alınan nəticələri {f} düsturu ilə yoxlayır",
+                 "{g} terminlərinin düzgün işlədilməsini yoxlayır"),
+    "seçir": ("{t} üzrə məsələ üçün {f} və digər düsturlardan uyğun olanını seçir",)}
 FORMULA = {"hesablayır", "həll edir"}        # apply verbs that need a formula
 PRACTICE = "məsələ həlli"
+REVIEW = "Yekun təkrar"
 UNIT_OF = {"Mühazirə": "lecture", "Məşğələ": "seminar", "Seminar": "seminar", "Laboratoriya": "lab"}
 
 
@@ -76,7 +77,7 @@ def _title(s: str) -> str:
     return " ".join(re.sub(r"\s*\([^)]*\)", "", s).split()).strip(" .:—–-")
 
 
-def _case(s: str, text: str) -> str:
+def _case(s: str, text: str, title: bool = False) -> str:
     """The phrase inside a sentence: its first letter lowered unless it is an acronym (RC) or a proper name, which the
     lecture writes capitalised after a lowercase word (Om, Kirxhof)."""
     if not s or s[:2].isupper() or not s[0].isupper():
@@ -84,7 +85,10 @@ def _case(s: str, text: str) -> str:
     w = s.split()[0]
     if re.search(r"[a-zəöüşçğı,] " + re.escape(w) + r"\b", text):
         return s
-    return engine.az_lower(s[:1]) + s[1:]
+    low = engine.az_lower(s[:1]) + s[1:]
+    if title and re.search(r"[a-zəöüşçğı,] " + re.escape(w), text):
+        return s                            # written capitalised mid-sentence in an inflected form: a name (Kirxhofun)
+    return low
 
 
 def _and(xs: list[str]) -> str:
@@ -123,7 +127,7 @@ def _sentence(verb: str, title: str, terms: list[str], formula: str, code: bool 
         if ("{g}" in fr and not terms) or ("{g2}" in fr and len(terms) < 2) or ("{f}" in fr and not formula) or ("{c}" in fr and not code):
             continue
         if len(terms) == 1:                 # one term: singular
-            fr = fr.replace("terminlərini", "terminini").replace("terminlərinin", "termininin").replace("terminlərindən", "termindən")
+            fr = fr.replace("terminlərini", "terminini").replace("terminlərinin", "termininin").replace("terminlərindən", "terminindən")
         return " ".join(fr.format(t=title, g=_and(terms), g2=" ilə ".join(terms[:2]), f=formula, c="").split())
     return None
 
@@ -173,7 +177,7 @@ def _outcomes(co, lecs: list[dict], labs: bool, english: bool) -> list[dict]:
         verbs = VERBS[level]
         if level == "apply" and lec["code"] and not english:
             verbs = ("proqramlaşdırır", "modelləşdirir")
-        title = _case(lec["title"], lec["text"])
+        title = _case(lec["title"].split(":")[0].strip(), lec["text"], True)     # "Kinematika: yerdəyişmə, ..." -> its head
         # an English course's glossary terms are bare English words: no Azerbaijani sentence is built on them
         terms = [_case(t, lec["text"]) for t in lec["terms"] if fold(t) not in fold(lec["title"]) and fold(t) not in used_terms][:2]
         if english:      # an English course's terms are English words: quoted as cited words, never bare Azerbaijani nouns
@@ -194,13 +198,11 @@ def _outcomes(co, lecs: list[dict], labs: bool, english: bool) -> list[dict]:
         if formula in text:
             used_f.add(formula)
         count[level] = count.get(level, 0) + 1
-        res.append({"text": text[:1].upper() + text[1:], "bloom": level, "lec": li})
+        # a sentence that opens with a formula keeps the formula's own case (lim, i(t))
+        res.append({"text": text if formula and text.startswith(formula) else text[:1].upper() + text[1:], "bloom": level, "lec": li})
     # the closing outcome over the course: its lectures' titles (first, middle, last), never one lecture's frame again
-    span = "1–" + str(n) + "-" + _ord(n) + " mühazirələrin" if n > 1 else ""
-    if span and labs:
-        res.append({"text": span + " mövzuları üzrə laboratoriya işlərinin hesabatlarını tərtib edir", "bloom": "create", "lec": None})
-    for o in res:
-        o["text"] = o["text"][:1].upper() + o["text"][1:]
+    if n > 1 and labs:
+        res.append({"text": "Laboratoriya işlərinin nəticələrini hesabat şəklində tərtib edir", "bloom": "create", "lec": None})
     order = {lv: k for k, lv in enumerate(LEVELS)}
     return sorted(res, key=lambda o: order[o["bloom"]])[:6] if len(res) <= 6 else _cap(res, order)
 
@@ -281,12 +283,13 @@ def build_syllabus(c, co, weeks=None):
     for w in range(1, weeks + 1):
         if w in at:
             a, b = prev + 1, w - 1
-            plan.append({"week": w, "topic": at[w], "activity": f"Kollokvium: {a}–{b}-{_ord(b)} həftələrin mövzuları", "lec": None,
+            span = f"{a}–{b}-{_ord(b)} həftələrdə keçilmiş mövzular" if a < b else f"{b}-{_ord(b)} həftədə keçilmiş mövzu"
+            plan.append({"week": w, "topic": at[w], "activity": "Bilik yoxlaması: " + span, "lec": None,
                          "colloq": at[w]})
             prev = w
             continue
         if w == weeks:
-            plan.append({"week": w, "topic": "Təkrar və yekun sual-cavab", "activity": "", "lec": None})
+            plan.append({"week": w, "topic": REVIEW, "activity": "Konsultasiya və imtahana hazırlıq", "lec": None})
             continue
         ti = teach_weeks.index(w)
         lec_i, subs, texts = slots[ti] if ti < len(slots) else (None, [], [])
@@ -298,31 +301,35 @@ def build_syllabus(c, co, weeks=None):
             whole = all(s[0] != lec_i for k, s in enumerate(slots) if k != ti)
             first = next(k for k, s in enumerate(slots) if s[0] == lec_i) == ti
             # the lecture's title once, in its first week; its later weeks name their own sub-topics
-            topic = L["title"] if whole or not subs else f"{L['title']}: {'; '.join(subs)}" if first else "; ".join(subs)
+            # a sub-topic the title already names is not repeated after it ("Om qanunu" under "... və Om qanunu")
+            own = [x for x in subs if fold(x) not in fold(L["title"])]
+            topic = L["title"] if whole or not subs or (first and not own) else f"{L['title']}: {'; '.join(own)}" if first else "; ".join(subs)
             if practice_week:
                 topic = f"{L['title']}: {PRACTICE}"
         acts = []
         lf = [" ".join(x.split()) for x in (L["formulas"] if L else [])][:3]
         if practice_week:
-            acts.append(("Seminar" if hours.get("seminar") else "Məşğələ") + ": " + PRACTICE + ("; düsturlar: " + ", ".join(lf) if lf else ""))
+            acts.append(("Seminar" if hours.get("seminar") else "Məşğələ") + ": " + PRACTICE + (" (" + ", ".join(lf) + ")" if lf else ""))
         elif hours.get("lecture") and topic:
-            f = [" ".join(x.split()) for t in texts for x in engine.formulas(t)][:3]
-            acts.append("Mühazirə" + ("; düsturlar: " + ", ".join(f) if f else ""))
+            acts.append("Mühazirə")
         terms = [t for x in texts for t, _ in engine.glossary(x)][:2]      # the week's own text only
         if hours.get("seminar") and not practice_week and (terms or (L and subs)):
             what = _and([_case(t, L['text'] if L else '') for t in terms]) if terms else subs[-1]
             kind = "məsələlər" if not english and [x for t in texts for x in engine.formulas(t)] else "tapşırıqlar"
-            acts.append("Seminar: " + what + ("" if english else " üzrə " + kind))
+            if fold(what) in fold(topic):     # the seminar does not repeat the topic in the cell next to it
+                acts.append("Seminar: " + (PRACTICE if kind == "məsələlər" else "tapşırıqlar"))
+            else:
+                acts.append("Seminar: " + what + ("" if english else " üzrə " + kind))
         if sessions and (ti + 1) * sessions // len(teach_weeks) > ti * sessions // len(teach_weeks) and topic:
             labs_placed += 1
-            acts.append("Laboratoriya işi " + str(labs_placed))
+            acts.append("Laboratoriya işi № " + str(labs_placed))
         plan.append({"week": w, "topic": topic, "activity": ". ".join(acts), "lec": lec_i})
     tl = [r["name"] for r in rows(c, "SELECT t.name FROM course_tools ct JOIN tools t ON t.key=ct.tool_key WHERE ct.course_id=? ORDER BY t.name",
                                   (co["id"],))]
     desc = (co.get("description") or "").strip()
     if desc and not desc.endswith("."):
         desc += "."
-    facts = "{:g} kredit ({:g} saat auditoriya).".format(co["credits"], contact) if co.get("credits") and contact else ""
+    facts = "Fənnin həcmi {:g} kredit, auditoriya yükü {:g} saatdır.".format(co["credits"], contact) if co.get("credits") and contact else ""
     return {
         "course": {"name": co["name"], "code": co["code"], "credits": co["credits"], "teacher": teacher["full_name"] if teacher else "",
                    "teacher_title": teacher["title"] if teacher else "", "semester": setting(c, "university")["semester"],
