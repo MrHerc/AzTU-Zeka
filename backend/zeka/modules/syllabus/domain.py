@@ -241,6 +241,9 @@ def _fold(s: str) -> str:
     return str(s).translate(_FOLD).lower()
 
 
+NO_TOPIC = "Mühazirə materiallarında bu həftənin mövzusu yoxdur"
+
+
 def _links(outcomes: list[dict], plan: list[dict], lec_of: dict[str, int | None], teach: list[int]) -> None:
     """Rule of constructive alignment (Biggs & Tang): an outcome is taught in its lecture's weeks (the closing one in the
     last lecture's), never in a colloquium or review week; every teaching week serves at least one outcome."""
@@ -276,6 +279,9 @@ def _assess(grading: dict, outcomes: list[dict], plan: list[dict], labs: bool) -
     first = {i: min(taught[i], default=99) for i in ids}
     cweek = {p["colloq"]: p["week"] for p in plan if p.get("colloq")}
     out, prev = [], 0
+    # the independent works split the outcomes in the order they are taught, k-th work the k-th share, not all the last ones
+    works = [x["name"] for x in grading["components"] if re.search("serbest|project|layihe", _fold(x["name"]))]
+    by_first = sorted(ids, key=lambda i: (first[i], ids.index(i)))
     for x in grading["components"]:
         name, f = x["name"], _fold(x["name"])
         week = cweek.get(name)
@@ -287,7 +293,8 @@ def _assess(grading: dict, outcomes: list[dict], plan: list[dict], labs: bool) -
         elif "laborator" in f or "mesgele" in f:
             got = [i for i in ids if level[i] in ("apply", "analyze", "evaluate", "create")] if labs else []
         elif "serbest" in f or "project" in f or "layihe" in f:
-            got = [i for i in ids if level[i] in ("evaluate", "create")] or ids[-2:]
+            k, n = works.index(name), len(works)
+            got = by_first[k * len(ids) // n:(k + 1) * len(ids) // n] or ids[-1:]
         else:
             got = [i for i in ids if level[i] in ("remember", "understand", "apply")]
         out.append({"name": name, "kind": "attendance" if x.get("attendance") else "component", "weight": float(x["max"]), "outcomes": got,
@@ -337,12 +344,15 @@ def initial(generated: dict, rules: dict, imported: dict, prerequisites: list) -
         teach = [p["week"] for p in plan]       # a syllabus saved before Task 23: its outcomes spread over its weeks
     _links(outcomes, plan, lec_of, teach)
     hours = (generated.get("workload") or {}).get("hours") or {}
-    labs = bool((imported or {}).get("lab") or hours.get("lab"))
+    # a "Laboratoriya / məşğələ" component assesses practice: lab or seminar hours, not only labs
+    labs = bool(any((imported or {}).get(k) or hours.get(k) for k in ("lab", "seminar")))
     assessment = _assess(grading, outcomes, plan, labs)
     for p in plan:
         p.pop("lec", None)
         p.pop("colloq", None)
-    plan = [p for p in plan if len(p["topic"].strip()) >= 3]   # a week with no topic in the data stays for the teacher to add
+    for p in plan:       # a week with no topic in the data is kept and says so, never a hole in the 15 weeks
+        if len(p["topic"].strip()) < 3:
+            p["topic"], p["outcomes"] = NO_TOPIC, []
     literature =[{"title": str(m)[:500], "kind": "extra"} for m in generated.get("materials", [])
                   if len(str(m)) >= 3 and not str(m).startswith("[")][:50]
     w = generated.get("workload") or {}
