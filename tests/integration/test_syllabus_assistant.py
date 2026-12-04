@@ -2,7 +2,7 @@
 every outcome taught and assessed outside the exam, empty slots instead of filler for a course without materials."""
 import re
 
-from zeka.legacy import r_academy
+from zeka.legacy import r_academy, store
 
 BANNED = ("əsas anlayışları", "anlayışlarını izah edir", "müvafiq", "müxtəlif", "öyrənilmiş biliklər əsasında", "öyrənilmiş üsullarla",
           "fənni üzrə", "bilməlidir", "öyrənəcək", "tanış olur", "mənimsəyir", "ətraflı", "hərtərəfli", "müasir", "səmərəli", "lazımi",
@@ -55,3 +55,38 @@ def test_a_course_without_materials_gets_empty_slots_not_filler(app_db):
     assert d["outcomes"] == [] or all("Materialsız fənn" not in o["text"] for o in d["outcomes"])
     assert all(p["topic"] in ("", "Təkrar və yekun sual-cavab") or p["topic"].startswith("Kollokvium") for p in d["plan"])
     assert not any(b in t for t in _texts(d) for b in BANNED)
+
+
+def test_every_seeded_course_draft_uses_its_own_data(app_db):
+    """Each course with lectures: no banned phrase, no "Mövzu N." prefix, no parenthesised object, no invented frame,
+    no problem-solving week given as a lecture, a colloquium assesses every outcome taught before it."""
+    from zeka.modules.syllabus import service
+    c = store.connect()
+    courses = c.execute("SELECT DISTINCT c.id, c.teacher_id FROM courses c JOIN materials m ON m.course_id=c.id").fetchall()
+    assert len(courses) >= 4
+    for cid, tid in courses:
+        d = service.draft(c, {"role": "teacher", "id": tid}, cid)
+        texts = list(_texts(d))
+        for b in BANNED + ("qanunauyğunluq", "həllərin düzgünlüyü", "həll üsulu", "laboratoriya işinin gedişi", "mövzusunun qanun"):
+            assert not [t for t in texts if b in t.replace("Effektiv qiymət", "").replace("effektiv qiymət", "")], (cid, b)
+        assert not [t for t in texts if re.search(r"\bMövzu \d", t)], cid
+        assert not [o for o in d["outcomes"] if "(" in o["text"].split("düstur")[0] and "=" not in o["text"]], cid
+        assert len({o["text"] for o in d["outcomes"]}) == len(d["outcomes"])
+        assert not [p for p in d["plan"] if "məsələ həlli" in p["topic"] and "Mühazirə" in p["activity"]], cid
+        assert not [p for p in d["plan"] if not p["topic"] and p["outcomes"]], cid
+        weeks = {o["id"]: [p["week"] for p in d["plan"] if o["id"] in p["outcomes"]] for o in d["outcomes"]}
+        colloq = sorted(p["week"] for p in d["plan"] if p["topic"].startswith("Kollokvium"))
+        for a in d["assessment"]:
+            if a["name"].startswith("Kollokvium") and colloq:
+                k = int(a["name"].split()[-1]) - 1
+                lo, hi = (colloq[k - 1] if k else 0), colloq[k]
+                assert {i for i, ws in weeks.items() if any(lo < w < hi for w in ws)} <= set(a["outcomes"]), (cid, a)
+    c.close()
+
+
+def test_a_prerequisite_names_the_registry_course_it_starts(app_db):
+    from zeka.modules.syllabus import service
+    c = store.connect()
+    got = service._prereq(c, {"code": "X-1", "prereq": "Fizika I, Yoxdur fənn"})
+    c.close()
+    assert got[0] == {"code": "FİZ-1103"} and got[1] == "Yoxdur fənn"

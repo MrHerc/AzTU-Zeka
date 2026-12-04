@@ -258,8 +258,8 @@ def _links(outcomes: list[dict], plan: list[dict], lec_of: dict[str, int | None]
             weeks = [teach[min(outcomes.index(o) * len(teach) // len(outcomes), len(teach) - 1)]]   # no lecture data: spread
         for w in weeks:
             by_week[w]["outcomes"].append(o["id"])
-    for w in teach:                      # a week whose lecture has no outcome serves the nearest earlier one
-        if not by_week[w]["outcomes"]:
+    for w in teach:                      # a week whose lecture has no outcome serves the nearest earlier one; an empty week none
+        if not by_week[w]["outcomes"] and by_week[w]["topic"].strip():
             earlier = [x for x in teach if x < w and by_week[x]["outcomes"]]
             later = [x for x in teach if x > w and by_week[x]["outcomes"]]
             src = earlier[-1] if earlier else later[0] if later else None
@@ -272,7 +272,8 @@ def _assess(grading: dict, outcomes: list[dict], plan: list[dict], labs: bool) -
     assessed by a component other than the exam (the nearest colloquium by week, else the first component)."""
     ids = [o["id"] for o in outcomes]
     level = {o["id"]: o["bloom"] for o in outcomes}
-    first = {i: min((p["week"] for p in plan if i in p["outcomes"]), default=99) for i in ids}
+    taught = {i: [p["week"] for p in plan if i in p["outcomes"]] for i in ids}
+    first = {i: min(taught[i], default=99) for i in ids}
     cweek = {p["colloq"]: p["week"] for p in plan if p.get("colloq")}
     out, prev = [], 0
     for x in grading["components"]:
@@ -281,7 +282,7 @@ def _assess(grading: dict, outcomes: list[dict], plan: list[dict], labs: bool) -
         if x.get("attendance") or "davamiyyet" in f or "attendance" in f:
             got = []
         elif week:
-            got = [i for i in ids if prev < first[i] < week]
+            got = [i for i in ids if any(prev < w < week for w in taught[i])]     # every week it is taught in
             prev = week
         elif "laborator" in f or "mesgele" in f:
             got = [i for i in ids if level[i] in ("apply", "analyze", "evaluate", "create")] if labs else []

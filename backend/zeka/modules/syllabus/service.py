@@ -30,6 +30,11 @@ def _prereq(c, co: dict) -> list:
     exactly, by its code or its name, becomes that course; the rest stays text."""
     texts = [p.strip() for p in str(co.get("prereq") or "").split(",") if p.strip() and p.strip() != "—"]
     found = repo.registry_match(c, texts)
+    for t in texts:      # "Fizika I" names "Fizika I: Mexanika" when exactly one registry course's name extends it
+        if t not in found:
+            hits = [r for r in repo.registry_search(c, [t], co["code"], 3) if re.match(re.escape(t) + r"(\s*[:(—–-]|$)", r["name"])]
+            if len(hits) == 1:
+                found[t] = hits[0]["code"]
     return [{"code": found[t]} if found.get(t) not in (None, co["code"]) else t for t in texts]
 
 
