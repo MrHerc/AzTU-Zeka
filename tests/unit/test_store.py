@@ -184,7 +184,12 @@ def test_notify_accepts_one_id_or_many_and_i18n_titles(db):
 def test_seed_creates_the_demo_world(db):
     q = lambda sql: store.row(db, sql)["n"]  # noqa: E731
     assert q("SELECT COUNT(*) n FROM users WHERE role='student'") == 120
-    assert q("SELECT COUNT(*) n FROM courses") == 6 and q("SELECT COUNT(*) n FROM request_types") == 14
+    assert q("SELECT COUNT(*) n FROM courses WHERE term_id=1") == 6 and q("SELECT COUNT(*) n FROM request_types") == 14
+    # the next term (the timetable builder's demo): its courses and units only, no row, no lesson, no enrolment
+    assert q("SELECT COUNT(*) n FROM courses WHERE term_id=2") == 6
+    assert q("SELECT COUNT(*) n FROM teaching_units u JOIN courses co ON co.id=u.course_id WHERE co.term_id=2") == 46
+    assert q("SELECT COUNT(*) n FROM timetable t JOIN courses co ON co.id=t.course_id WHERE co.term_id=2") == 0
+    assert q("SELECT COUNT(*) n FROM enrollments e JOIN courses co ON co.id=e.course_id WHERE co.term_id=2") == 0
     assert q("SELECT COUNT(*) n FROM quizzes") == 10 and q("SELECT COUNT(*) n FROM lessons") > 20
     assert q("SELECT COUNT(*) n FROM attendance WHERE user_id=1 AND status='absent'") == 6   # the "ill on Monday and Tuesday" story
     assert q("SELECT COUNT(*) n FROM documents WHERE status='revoked'") == 1

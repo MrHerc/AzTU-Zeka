@@ -41,7 +41,8 @@ def csv_bytes(header, rows) -> bytes:
 @pytest.fixture
 def tuesday_0930(monkeypatch):
     """A Tuesday of the demo term at 09:30 in Baku, when EK-220 holds Ali riyaziyyat I (09:00-10:20)."""
-    term = q("SELECT * FROM academic_terms WHERE active=1 ORDER BY teaching_start DESC LIMIT 1")[0]
+    term = q("SELECT * FROM academic_terms WHERE active=1 AND teaching_start<=? ORDER BY teaching_start DESC LIMIT 1",
+             (store.now().date().isoformat(),))[0]                    # the current term, not the demo's next one
     d = max(date.fromisoformat(term["teaching_start"]), store.now().date())
     d += timedelta(days=(1 - d.isoweekday()) % 7 + 1)                  # the next Tuesday
     assert d.isoformat() <= term["teaching_end"]

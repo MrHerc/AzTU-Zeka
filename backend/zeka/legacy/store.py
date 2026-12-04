@@ -68,6 +68,11 @@ def row(c, sql, args=()):
     return dict(r) if r else None
 
 
+# a course of no term or of a term that has begun (one parameter: today): what the learning views read; the demo's next
+# term has courses that are only planned yet (the timetable builder)
+BEGUN = "(term_id IS NULL OR term_id IN (SELECT id FROM academic_terms WHERE teaching_start<=?))"
+
+
 def J(v, default=None):
     if v is None or v == "":
         return default
@@ -515,6 +520,50 @@ def _seed_rooms(c, f: dict, stamp: str):
                 raise RuntimeError(nodes, r["problems"])    # demo content is broken: a developer error
 
 
+def _seed_next_term(c, nt: dict, sem0: date, today: date, uid: dict, gids: dict, stamp: str):
+    """The term after the demo's current one, for the timetable builder (the owner, 2026-12-04): its courses and teaching
+    units with hours and room needs, the groups' shifts and five teachers' availability approved by the dean's office.
+    No timetable row and no lesson: «Hesabla» places every unit itself. The demo teacher's grid is left for the live demo."""
+    start = date(sem0.year + 1, 2, 15) if sem0.month >= 8 else date(sem0.year, 9, 15)   # as demo_term_start: never begun yet
+    end, letter = start + timedelta(weeks=15) - timedelta(days=1), "P" if start.month >= 8 else "Y"
+    tid = c.execute("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,1,?,?)", (f"{start.year}-{letter}", nt["names"][letter], start.isoformat(), end.isoformat(),
+                                                 (end + timedelta(days=5)).isoformat(), (end + timedelta(days=30)).isoformat(), stamp, stamp)).lastrowid
+    c.execute("INSERT INTO tt_terms(term_id,availability_due,updated_at) VALUES(?,?,?)", (tid, (today + timedelta(days=30)).isoformat(), stamp))
+    dean, home = uid["nigar"], row(c, "SELECT id FROM buildings WHERE code='EK'")["id"]
+    streams = [[gids[g] for g in st["groups"]] for st in nt["streams"]]
+    c.executemany("INSERT INTO tt_group_terms(term_id,group_id,shift,home_building_id,updated_by,updated_at) VALUES(?,?,?,?,?,?)",
+                  [(tid, g, st["shift"], home, dean, stamp) for st, gs in zip(nt["streams"], streams, strict=True) for g in gs])
+
+    def unit(cid, kind, teacher, groups, hours, subgroup=None, need=None, reason=None, kinds=None):
+        u = c.execute("INSERT INTO teaching_units(course_id,kind,teacher_id,subgroup,active,created_at,updated_at,hours) VALUES(?,?,?,?,1,?,?,?)",
+                      (cid, kind, teacher, subgroup, stamp, stamp, hours)).lastrowid
+        c.executemany("INSERT INTO teaching_unit_groups(unit_id,group_id) VALUES(?,?)", [(u, g) for g in groups])
+        c.execute("INSERT INTO tt_unit_needs(unit_id,room_kinds,need,need_reason,updated_by,updated_at) VALUES(?,?,?,?,?,?)",
+                  (u, json.dumps(kinds), need, reason, uid["kafedra"], stamp))
+
+    # a stream's lecture in a hall, a group's seminar in a 30-seat room, a lab per subgroup of 20 in its kind of lab
+    for co in nt["courses"]:
+        teacher, hours = uid[co["teacher"]], co["hours"]
+        cid = c.execute("INSERT INTO courses(code,name,teacher_id,credits,color,description,suggestions,tutor_modes,tutor_rules,term_id,"
+                        "department_id,created_at,updated_at) VALUES(?,?,?,?,?,'','[]',?,'',?,(SELECT department_id FROM users WHERE id=?),?,?)",
+                        (co["code"], co["name"], teacher, co["credits"], co["color"], json.dumps(["socratic", "explain", "practice"]), tid,
+                         teacher, stamp, stamp)).lastrowid
+        for gs in streams if "lecture" in hours else []:
+            unit(cid, "lecture", teacher, gs, hours["lecture"], kinds=["lecture_hall"])
+        for g in [g for gs in streams for g in gs]:
+            if "seminar" in hours:
+                unit(cid, "seminar", teacher, [g], hours["seminar"], need=30, reason=nt["reasons"]["seminar"], kinds=["classroom"])
+            for sub in (1, 2) if "lab" in hours else ():
+                unit(cid, "lab", teacher, [g], hours["lab"], sub, 20, nt["reasons"]["lab"], [co["lab"]])
+    # five teachers sent their grids and the dean's office approved them; the demo teacher has not sent his yet
+    for name, cells in nt["unavailable"].items():
+        c.executemany("INSERT INTO tt_availability(term_id,subject_type,subject_id,weekday,period,weeks,level,updated_by,updated_at) "
+                      "VALUES(?,'teacher',?,?,?,'all','unavailable',?,?)", [(tid, uid[name], wd, p, uid[name], stamp) for wd, p in cells])
+        c.execute("INSERT INTO tt_availability_status(term_id,teacher_id,confirmed_at,confirmed_by,decided_by,decided_at,approved_at,approved_by) "
+                  "VALUES(?,?,?,?,?,?,?,?)", (tid, uid[name], stamp, uid[name], dean, stamp, stamp, dean))
+
+
 def seed(c):
     """The demo: the catalogue plus synthetic people, courses, activity and documents (random.Random(42))."""
     rng = random.Random(42)
@@ -523,6 +572,8 @@ def seed(c):
     today = t0.date()
     seed_catalog(c, s)
     c.execute("UPDATE request_types SET enabled=1")        # the demo offers every e-service (Task 46: prod starts with none)
+    # the demo's host (Render's free plan: a tenth of a CPU) solves the demo's next term in one 60 s job chunk, not 20 s + 30 s pause + more
+    set_setting(c, "tenant", {**s["tenant"], "timetable": {"solver": {**tenant.DEFAULTS["timetable"]["solver"], "chunk_s": 60}}})
     for k in ("demo_logins", "past_semesters"):
         set_setting(c, k, s[k])
     sem0 = demo_term_start(today)
@@ -623,6 +674,7 @@ def seed(c):
             c.execute("INSERT INTO timetable(course_id,weekday,start,end,kind,room,unit_id,academic_hours,weeks,updated_at) "
                       "VALUES(?,?,?,?,?,?,?,2,'all',?)", (cid, wd, st_, en_, kind, room, units[kind], stamp))
     _seed_rooms(c, s["facilities"], stamp)
+    _seed_next_term(c, s["next_term"], sem0, today, uid, gids, stamp)
     tt = rows(c, "SELECT t.*, co.code, co.teacher_id FROM timetable t JOIN courses co ON co.id=t.course_id")
     titles = {code: [m[1] for m in next(x for x in s["courses"] if x["code"] == code)["materials"]] for code in course_ids}
     lesson_count = {}

@@ -37,6 +37,7 @@ def world(app_db) -> dict:
     c = store.connect()
     try:
         now = store.iso(store.now())
+        c.execute("UPDATE academic_terms SET active=0 WHERE id<>1")      # the demo's next term: the pages open the current one
         fid = c.execute("SELECT id FROM faculties ORDER BY id LIMIT 1").fetchone()[0]
         dep = c.execute("INSERT INTO departments(faculty_id,code,name,active,created_at,updated_at) VALUES(?,'TTP','Sınaq kafedrası',1,?,?)",
                         (fid, now, now)).lastrowid

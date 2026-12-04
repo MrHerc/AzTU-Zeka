@@ -186,7 +186,7 @@ async function runEnds(p, ms = 120000) {
     await p.click("#a-repair");
     await p.waitForSelector(".modal [data-act='1']");
     await p.click(".modal [data-act='1']");                           // the role switch is confirmed
-    await p.waitForURL(/#\/admin\/timetable\?group=\d+$/, { timeout: 10000 });
+    await p.waitForURL(/#\/admin\/timetable\?group=\d+&req=\d+&back=office$/, { timeout: 10000 });   // and back to the request
     await p.waitForSelector("#tt-group");
     const url = p.url().split("#")[1], group = await p.$eval("#tt-group", (x) => x.value);
     const role = (await (await ctx.request.get(base + "/api/me")).json()).role;

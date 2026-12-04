@@ -326,7 +326,7 @@ def test_a_solve_run_works_in_the_job_runner_and_leaves_a_draft(office_ao, head,
     assert started.status == 200, started.text
     assert office_ao.post(f"{B}/runs", {"kind": "precheck"}).status == 409                  # one active run per term
     assert head.post(f"{B}/runs", {"kind": "solve"}).status == 403
-    assert run_jobs() >= 2                                                                # a snapshot cycle, then the solve
+    assert run_jobs() == 1                                                  # the snapshot and the whole small solve: one cycle
     run = office_ao.get(f"/api/timetable/runs/{started.json['id']}").json
     assert run["status"] == "done" and run["version_id"], run
     p = run["progress"]

@@ -626,8 +626,8 @@ def test_p7_a_department_head_finds_an_upcoming_lesson_to_substitute(app_db):
 def test_t1_the_suite_s_today_sits_inside_the_demo_term(app_db):
     """tests/conftest.py fixes today; the date-relative tests need it at least seven weeks into the term and a week before
     its teaching ends. A change of the seed's term logic shows up here first."""
-    t = q("SELECT * FROM academic_terms WHERE active=1 ORDER BY teaching_start DESC LIMIT 1")[0]
     today = store.now().date()
+    t = q("SELECT * FROM academic_terms WHERE active=1 AND teaching_start<=? ORDER BY teaching_start DESC LIMIT 1", (today.isoformat(),))[0]
     assert date.fromisoformat(t["teaching_start"]) + timedelta(days=49) <= today <= date.fromisoformat(t["teaching_end"]) - timedelta(days=7)
 
 

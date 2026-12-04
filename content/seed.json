@@ -78,6 +78,21 @@
      "schedule": [[1, "12:00", "13:20", "Məşğələ", "Əsas korpus, 512"], [4, "12:00", "13:20", "Məşğələ", "Əsas korpus, 512"]],
      "tools": []}
   ],
+  "next_term": {
+    "names": {"Y": "2026/2027 tədris ili · yaz semestri", "P": "2027/2028 tədris ili · payız semestri"},
+    "streams": [{"groups": ["İT-25-1", "İT-25-2"], "shift": "morning"}, {"groups": ["KM-25-1"], "shift": "afternoon"}],
+    "reasons": {"seminar": "Qrup məşğələsi 30 yerlik auditoriyada keçirilir", "lab": "Yarımqrup: laboratoriyada 20 iş yeri var"},
+    "courses": [
+      {"code": "ELM-2206", "name": "Elektronika əsasları", "teacher": "rauf", "credits": 5, "color": "#2b5aa8", "hours": {"lecture": 30, "seminar": 15, "lab": 15}, "lab": "lab"},
+      {"code": "KOMP-1203", "name": "Obyektyönlü proqramlaşdırma", "teacher": "leyla", "credits": 5, "color": "#0e9f6e", "hours": {"lecture": 30, "lab": 30}, "lab": "computer_lab"},
+      {"code": "RİY-1202", "name": "Ali riyaziyyat II", "teacher": "elcin", "credits": 6, "color": "#d97706", "hours": {"lecture": 30, "seminar": 30}},
+      {"code": "FİZ-1204", "name": "Fizika II: Elektrik və optika", "teacher": "sebine", "credits": 5, "color": "#7c3aed", "hours": {"lecture": 30, "seminar": 15, "lab": 15}, "lab": "lab"},
+      {"code": "QRF-1205", "name": "Kompüter qrafikası", "teacher": "tural", "credits": 4, "color": "#0891b2", "hours": {"lecture": 15, "lab": 30}, "lab": "computer_lab"},
+      {"code": "İNG-1206", "name": "Texniki ingilis dili II", "teacher": "gunel", "credits": 4, "color": "#db2777", "hours": {"seminar": 30}}
+    ],
+    "unavailable": {"leyla": [[5, 5], [5, 6], [5, 7]], "elcin": [[1, 1], [1, 2]], "sebine": [[6, 1], [6, 2], [6, 3], [6, 4], [6, 5], [6, 6], [6, 7]],
+                    "tural": [[3, 5], [3, 6], [3, 7]], "gunel": [[4, 1], [4, 2], [4, 3], [4, 4]]}
+  },
   "service_categories": [
     {"key": "docs", "name": "Arayışlar və sənədlər", "icon": "file", "color": "#2b5aa8", "text": "Arayış, transkript, tələbə bileti"},
     {"key": "attendance", "name": "Davamiyyət və icazələr", "icon": "calcheck", "color": "#0e9f6e", "text": "Qayıbın üzrlü hesab edilməsi, dərsdən icazə, imtahan vaxtı"},
