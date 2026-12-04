@@ -75,3 +75,39 @@ def test_the_deans_office_sets_the_monitor_of_its_faculty_s_group(app_db):
     assert q("SELECT monitor_user_id FROM study_groups WHERE id=?", (gid,))[0]["monitor_user_id"] is None
     assert office.put(f"/api/groups/{gid}/monitor", {"student_id": aysel["id"]}).status == 200
     assert office.get("/api/groups/999999/students").status == 404
+
+
+def test_the_request_names_the_lesson_in_the_readers_language_and_offers_only_a_path_that_works(app_db):
+    # review of 2026-12-04, rows 1 and 5: the course name is translated like the rest of the label; a hand-written row is
+    # changed in the timetable itself (runs leave it out), and without a published version no repair is offered at all
+    from zeka.core.i18n import S
+    student, office = app_db.client("student"), app_db.client("office")
+    lesson = student.get("/api/timetable/my-group").json["items"][0]
+    rid = student.post("/api/requests", {"type_code": "schedule_change", "data": {**CHANGE, "lesson": lesson["id"]}}).json["id"]
+    english = S(lesson["course"], "en")
+    assert english != lesson["course"]
+    en = office.get(f"/api/requests/{rid}", lang="en").json
+    assert english in en["lesson"]["label"] and lesson["course"] not in en["lesson"]["label"], en["lesson"]
+    assert any(english in str(x["value"]) for x in student.get(f"/api/requests/{rid}", lang="en").json["data_view"])
+    gid = q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"]
+    assert en["lesson"]["repair"] == "manual" and en["lesson"]["group_id"] == gid       # the demo's rows are hand-written
+    c = store.connect()
+    try:                                     # a builder's row of a term without a published version: nothing to repair from
+        c.execute("UPDATE timetable SET meeting_key='1:0' WHERE id=?", (lesson["id"],))
+        c.commit()
+        assert office.get(f"/api/requests/{rid}").json["lesson"]["repair"] is None
+    finally:
+        c.execute("UPDATE timetable SET meeting_key=NULL WHERE id=?", (lesson["id"],))
+        c.commit()
+        c.close()
+
+
+def test_the_monitor_list_follows_the_azerbaijani_alphabet(app_db):
+    # review of 2026-12-04, row 7: «Aysel Məmmədova» before «Aysel Musayeva», «Aidə İsmayılova» before «Aidə Orucova»
+    from zeka.modules.directory import domain
+    gid = q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"]
+    names = [x["full_name"] for x in app_db.client("office").get(f"/api/groups/{gid}/students").json["items"]]
+    assert names == sorted(names, key=domain.az_key) and len(names) > 1
+    assert sorted(["Aysel Musayeva", "Aidə Orucova", "Aysel Məmmədova", "Aidə İsmayılova", "Aidə Ismayılova"], key=domain.az_key) == [
+        "Aidə Ismayılova", "Aidə İsmayılova", "Aidə Orucova", "Aysel Məmmədova", "Aysel Musayeva"]
+    assert sorted(["Alik Ağayev", "Ali Zeynalov"], key=domain.az_key) == ["Ali Zeynalov", "Alik Ağayev"]

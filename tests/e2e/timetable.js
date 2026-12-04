@@ -100,8 +100,9 @@ async function runEnds(p, ms = 120000) {
     await p.waitForSelector("#st-save");
     const fixedSlots = await p.$$eval("input[value='fixed_slots']", (xs) => xs.length);      // confirmed in one place only
     const weeksExpected = await p.$$eval("#st-weeks_expected", (xs) => xs.length);
+    const evening = await p.$$eval("#sh-evening", (xs) => xs.length);        // cleared: the bell has no evening shift to offer
     await ctx.close();
-    return { blocked, saved, after, fixes, termLine, fixedSlots, weeksExpected, errors: S.errors };
+    return { blocked, saved, after, fixes, termLine, fixedSlots, weeksExpected, evening, errors: S.errors };
   }, out);
 
   await run("teacher", async () => {
@@ -165,6 +166,32 @@ async function runEnds(p, ms = 120000) {
     await p.waitForSelector("#tt-teachers .badge.b-green");
     await ctx.close();
     return { groups, heads, saved, shown, modalText, decided, errors: S.errors };
+  }, out);
+
+  // the monitor's timetable change (review of 2026-12-04, row 1): the demo's rows are hand-written, which a repair never
+  // moves; the card says so and its button opens the group's timetable as the academic office, where the row is edited
+  await run("request", async () => {
+    const st = await as("student");
+    const lesson = (await (await st.ctx.request.get(base + "/api/timetable/my-group")).json()).items[0];
+    const made = await st.ctx.request.post(base + "/api/requests", { data: { type_code: "schedule_change",
+      data: { lesson: lesson.id, reason: "Qrup həmin saatda laboratoriyadadır", day: "Cümə", time: "09:00–10:20" } } });
+    if (made.status() !== 200) throw new Error(`request: ${made.status()} ${await made.text()}`);
+    const rid = (await made.json()).id;
+    await st.ctx.close();
+    const { ctx, p, S } = await as("office");
+    await open(p, `/office/request/${rid}`);
+    await p.waitForSelector("#req-repair");
+    const card = await p.$eval("#req-repair", (x) => x.innerText);
+    const button = await p.$eval("#a-repair", (x) => ({ text: x.innerText.trim(), disabled: x.disabled }));
+    await p.click("#a-repair");
+    await p.waitForSelector(".modal [data-act='1']");
+    await p.click(".modal [data-act='1']");                           // the role switch is confirmed
+    await p.waitForURL(/#\/admin\/timetable\?group=\d+$/, { timeout: 10000 });
+    await p.waitForSelector("#tt-group");
+    const url = p.url().split("#")[1], group = await p.$eval("#tt-group", (x) => x.value);
+    const role = (await (await ctx.request.get(base + "/api/me")).json()).role;
+    await ctx.close();
+    return { card, button, url, group, role, errors: S.errors };
   }, out);
 
   await run("build", async () => {

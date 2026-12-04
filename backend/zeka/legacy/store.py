@@ -541,6 +541,8 @@ def seed(c):
                         "VALUES(?,?,?,?,?,?,1,?,?)", (f"{sem0.year}-{'P' if sem0.month >= 8 else 'Y'}", s["university"]["semester"],
                                                      sem0.isoformat(), t_end.isoformat(), (t_end + timedelta(days=5)).isoformat(),
                                                      (t_end + timedelta(days=30)).isoformat(), stamp, stamp)).lastrowid
+    # the demo's teachers record their hours at once: the deadline is a month ahead, not 21 days before the term began
+    c.execute("INSERT INTO tt_terms(term_id,availability_due,updated_at) VALUES(?,?,?)", (term_id, (today + timedelta(days=30)).isoformat(), stamp))
     uid = {}
     for u in s["users"]:
         uid[u["username"]] = c.execute(

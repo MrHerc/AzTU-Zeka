@@ -59,5 +59,11 @@
  "Starostanı təyin et": "Назначить старосту",
  "Qrupun starostası: {group}": "Староста группы: {group}",
  "Starosta qrupun adından «Cədvəl dəyişikliyi» müraciəti verir.": "Староста подаёт заявки «Изменение расписания» от имени группы.",
- "Təyin edilməyib": "Не назначен"
+ "Təyin edilməyib": "Не назначен",
+ "Bu dərs cədvələ əl ilə yazılıb: qurucu onu köçürmür. Qrupun dərs cədvəlində sətri düzəldin: otaq, müəllim və qrup toqquşması saxlanarkən yoxlanır, qrupun tələbələrinə bildiriş gedir. Sonra burada qərarı yazıb müraciəti tamamlayın.": "Это занятие внесено в расписание вручную: конструктор его не переносит. Исправьте строку в расписании группы: при сохранении проверяются конфликты помещений, преподавателей и групп, студенты группы получают уведомление. Затем запишите здесь решение и завершите заявку.",
+ "Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunandan sonra dərsi buradan köçürə bilərsiniz.": "У семестра нет опубликованного расписания, поэтому черновик исправления построить нельзя. После публикации расписания занятие можно будет перенести отсюда.",
+ "Dərs cədvəlində düzəlt": "Исправить в расписании",
+ "Dərs cədvəlini tədris hissəsi rolunda düzəldirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qrupun cədvəli açılacaq.": "Расписание исправляется в роли учебной части. Ваша роль будет переключена на «Учебная часть», и откроется расписание группы.",
+ "Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.": "В эти недели есть занятия, но в недельном плане для них нет строки: добавьте недели.",
+ "Həftə {n}": "Неделя {n}"
 }

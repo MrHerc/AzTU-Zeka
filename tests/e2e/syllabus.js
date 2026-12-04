@@ -113,7 +113,8 @@ async function run(id, fn, out) {
     await teacher.p.check('[data-a-out="0"][value="N2"]');                // a component now assesses N2
     const after = await warn();
     const mine = await teacher.p.$eval("#syl-mine", (n) => n.innerText), weekDates = await teacher.p.$$eval(".syl-week-dates", (xs) => xs.length);
-    return { seen, first, after, mine, weekDates, assessBoxes: await teacher.p.$$eval("[data-a-out]", (xs) => xs.length), errors: teacher.S.errors };
+    const dated = await teacher.p.$$eval(".syl-week-dates", (xs) => xs.reduce((n, x) => n + Number(x.dataset.n || 0), 0));   // lessons shown with a date
+    return { seen, first, after, mine, weekDates, dated, assessBoxes: await teacher.p.$$eval("[data-a-out]", (xs) => xs.length), errors: teacher.S.errors };
   }, out);
 
   await run("picker", async () => {

@@ -47,6 +47,18 @@ def test_courses(seed):
         assert set(co["tools"]) <= tools
 
 
+def test_the_demo_timetable_keeps_to_the_bell_without_a_free_pair(seed):
+    # the owner, 2026-12-04: every lesson is a pair of the bell, and the group's day has no free pair between lessons
+    bell = [tuple(x) for x in seed["tenant"]["calendar"]["lesson_times"]]
+    days: dict[int, list[int]] = {}
+    for co in seed["courses"]:
+        for wd, start, end, *_ in co["schedule"]:
+            assert (start, end) in bell, (co["code"], wd, start, end)
+            days.setdefault(wd, []).append(bell.index((start, end)) + 1)
+    for wd, pairs in days.items():
+        assert sorted(pairs) == list(range(1, len(pairs) + 1)), (wd, sorted(pairs))
+
+
 def test_every_material_file_is_used(seed):
     used = {f for co in seed["courses"] for f, _ in co["materials"]}
     assert used == {p.name for p in (CONTENT / "materials").glob("*.md")}

@@ -150,13 +150,15 @@ const nextId = (outs, tags = {}) => `N${Math.max(0, ...[...outs.map((o) => o.id)
 // «Cədvəlim» (the owner, 2026-12-04): the teacher's hours as the dean's office approved them and the course's lessons of
 // the term; the weekly plan shows each week's lesson dates.
 const LEVEL_SHORT = () => ({ unavailable: t("Məşğul"), undesired: t("Arzuolunmaz"), preferred: t("Üstünlük") });
-const weekLessons = (mine, week) => {
+const weekLessons = (mine, week, label = t("Dərslər")) => {
   const w = mine && (mine.weeks || []).find((x) => x.week === +week);
-  return w ? html`<div class="tiny muted syl-week-dates">${ic("calendar", 12)} ${t("Dərslər")}: ${w.lessons.map((x) => `${fmtDate(x.day)} ${x.start} (${x.kind ? t(x.kind) : "—"})`).join(", ")}</div>` : "";
+  return w ? html`<div class="tiny muted syl-week-dates" data-n="${w.lessons.length}">${ic("calendar", 12)} ${label}: ${w.lessons.map((x) => `${fmtDate(x.day)} ${x.start} (${x.kind ? t(x.kind) : "—"})`).join(", ")}</div>` : "";
 };
-function myTimetable(mine) {
+// a week with lessons but no row in the plan (a term that starts mid-week spans one calendar week more) is listed here
+function myTimetable(mine, plan) {
   const a = mine.availability, cells = new Map((a.cells || []).map((c) => [`${c.weekday}:${c.period}`, c]));
   const count = mine.weeks.reduce((n, w) => n + w.lessons.length, 0);
+  const planned = new Set(plan.map((w) => +w.week)), extra = mine.weeks.filter((w) => !planned.has(w.week));
   return html`<div class="card" id="syl-mine"><div class="card-h wrap"><h3>${ic("clock", 17)} ${t("Cədvəlim")}</h3>
       ${a.approved_at ? html`<span class="badge b-green">${t("Dekanlıq təsdiqləyib: {d}", { d: fmtDateTime(a.approved_at) })}</span>`
         : a.waiting ? html`<span class="badge b-violet">${t("Dekanlığın təsdiqini gözləyir")}</span>` : html`<span class="badge b-amber">${t("Vaxtlarınız hələ təsdiqlənməyib")}</span>`}</div>
@@ -167,7 +169,9 @@ function myTimetable(mine) {
         : html`<p class="small muted" style="margin:0">${t("Əvvəlcə məşğulluq vaxtlarınızı qeyd edin: dekanlıq təsdiqlədikdən sonra cədvəl qurulur və sillabusun həftəlik planı dərs tarixlərinə bağlanır.")}
           <a href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`}
       <p class="small" style="margin:0">${count ? t("Semestrdə bu fənnin {n} dərsi var: həftəlik planda hər həftənin dərs tarixləri göstərilir.", { n: count })
-        : t("Cədvəl dərc olunandan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p></div></div>`;
+        : t("Cədvəl dərc olunandan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p>
+      ${extra.length ? html`<div class="notice warn">${ic("info", 16)}<div><div class="small">${t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.")}</div>
+        ${extra.map((w) => weekLessons(mine, w.week, t("Həftə {n}", { n: w.week })))}</div></div>` : ""}</div></div>`;
 }
 
 route("/teacher/syllabus", async (el, p, q) => {
@@ -218,7 +222,7 @@ route("/teacher/syllabus", async (el, p, q) => {
               : html`<span class="tiny muted">${t("Saxladıqdan sonra")}</span>`}</div></div>`)}
             <div id="syl-checks"></div>
             <div class="tiny muted">${t("Ölçülə bilən fellərdən istifadə edin: «izah edir», «hesablayır», «layihələndirir».")}</div></div></div>
-        ${mine && mine.term ? myTimetable(mine) : ""}
+        ${mine && mine.term ? myTimetable(mine, s.plan) : ""}
         <div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Həftəlik plan")}</h3><button class="btn btn-sm" id="add-w">${ic("plus", 13)} ${t("Həftə əlavə et")}</button></div>
           <div class="card-b syl-rows">${s.plan.map((w, i) => html`<div class="syl-row">
             <div class="syl-row-h"><label class="small" for="pw-${i}">${t("Həftə")}</label><input class="input" id="pw-${i}" type="number" min="1" max="30" style="width:70px" data-p-week="${i}" value="${w.week}">

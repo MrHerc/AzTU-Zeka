@@ -300,8 +300,12 @@ export async function requestDetailPage(el, id) {
       ${r.answer ? html`<div class="notice ok">${ic("check", 16)}<div><b>${t("Cavab")}:</b> ${r.answer}</div></div>` : ""}
       ${staff && r.lesson && open ? html`<div class="card" id="req-repair"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Cədvəldə düzəliş")}</h3></div><div class="card-b stack sm">
         <div class="small"><b>${t("Dərs")}:</b> ${r.lesson.label}</div>
-        <p class="small muted" style="margin:0">${t("Bərpa layihəsi dərc olunmuş cədvəldən qurulur. Qurucuda dərsi istənilən vaxta köçürün: toqquşma dərhal yoxlanır. Dərc edildikdən sonra qrupa və müəllimə bildiriş gedir; sonra burada qərarı yazıb müraciəti tamamlayın.")}</p>
-        <div><button class="btn btn-primary" id="a-repair">${ic("wand", 15)} ${t("Bərpa layihəsini aç")}</button></div></div></div>` : ""}
+        <p class="small muted" style="margin:0">${r.lesson.repair === "builder"
+          ? t("Bərpa layihəsi dərc olunmuş cədvəldən qurulur. Qurucuda dərsi istənilən vaxta köçürün: toqquşma dərhal yoxlanır. Dərc edildikdən sonra qrupa və müəllimə bildiriş gedir; sonra burada qərarı yazıb müraciəti tamamlayın.")
+          : r.lesson.repair === "manual"
+          ? t("Bu dərs cədvələ əl ilə yazılıb: qurucu onu köçürmür. Qrupun dərs cədvəlində sətri düzəldin: otaq, müəllim və qrup toqquşması saxlanarkən yoxlanır, qrupun tələbələrinə bildiriş gedir. Sonra burada qərarı yazıb müraciəti tamamlayın.")
+          : t("Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunandan sonra dərsi buradan köçürə bilərsiniz.")}</p>
+        <div><button class="btn btn-primary" id="a-repair" ${r.lesson.repair ? "" : "disabled"}>${ic("wand", 15)} ${r.lesson.repair === "manual" ? t("Dərs cədvəlində düzəlt") : t("Bərpa layihəsini aç")}</button></div></div></div>` : ""}
       <div class="card"><div class="card-h"><h3>${ic("list", 17)} ${t("Müraciətin məlumatları")}</h3></div><div class="card-b">
         ${r.data_view.length ? html`<div class="review-grid">${r.data_view.map((d) => html`<div>${d.label}</div><div>${Array.isArray(d.value) ? raw(d.value.map((x) => `• ${esc(x)}`).join("<br>")) : d.value}</div>`)}</div>`
           : html`<div class="small muted">${t("Əlavə məlumat göstərilməyib.")}</div>`}</div></div>
@@ -336,14 +340,18 @@ export async function requestDetailPage(el, id) {
       await api.post(`/api/requests/${id}/action`, { action, note }); toast(t("Yadda saxlanıldı, tələbəyə bildiriş göndərildi."), "ok"); reload(); } }] });
   on(el, "click", "#a-reject", () => reason("reject", t("Müraciəti rədd et"), "btn-danger", t("Rədd et")));
   on(el, "click", "#a-return", () => reason("return", t("Düzəlişə qaytar"), "btn-primary", t("Qaytar")));
-  // the repair is the academic office's run: the dean's office holding that role is switched to it (the owner, 2026-12-04)
+  // the repair, or the hand-written row's edit, is the academic office's: the dean's office holding that role is switched
+  // to it (the owner, 2026-12-04); with no path (no published version) the button is disabled and says why
   on(el, "click", "#a-repair", async (e, b) => {
     const L = r.lesson;
+    if (!L.repair) return;
     if (!["academic_office", "admin"].includes(S.user.role)) {
-      if (!await confirmBox(t("Bərpa layihəsi"), t("Bərpa layihəsini tədris hissəsi rolunda hazırlayıb dərc edirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qurucu açılacaq."), t("Davam et"))) return;
+      if (!await confirmBox(t("Cədvəldə düzəliş"), L.repair === "manual" ? t("Dərs cədvəlini tədris hissəsi rolunda düzəldirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qrupun cədvəli açılacaq.")
+        : t("Bərpa layihəsini tədris hissəsi rolunda hazırlayıb dərc edirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qurucu açılacaq."), t("Davam et"))) return;
       try { const x = await api.post("/api/me/role", { role: "academic_office" }); S.user.role = x.role; document.getElementById("root").dataset.shell = ""; }
       catch (err) { return toast(err.message, "err"); }
     }
+    if (L.repair === "manual") return go(`/admin/timetable?group=${L.group_id || ""}`);
     b.disabled = true;
     try { await api.post(`/api/timetable/build/${L.term_id}/runs`, { kind: "repair", name: t("Müraciət № {id}: {lesson}", { id: r.id, lesson: L.label }).slice(0, 100) }); toast(t("Hesablama növbəyə qoyuldu"), "ok"); }
     catch (err) { toast(err.message, "err"); }

@@ -32,14 +32,22 @@ def test_the_teacher_sees_the_approved_times_and_the_course_lessons_week_by_week
              (co["id"], mine["term"]["teaching_start"], mine["term"]["teaching_end"]))[0]["n"]
     assert sum(len(w["lessons"]) for w in mine["weeks"]) == held
     grid = f"/api/timetable/build/{co['term_id']}/teachers/{me}/availability"
-    assert office.post(f"{grid}/reopen", {"until": "2026-11-30"}).status == 200           # the demo term's deadline has passed
-    assert teacher.put(grid, {"cells": [{"weekday": 6, "period": 1, "level": "unavailable"}]}).status == 200
+    first_look = teacher.get(grid).json                    # review of 2026-12-04, row 3: a fresh demo's teacher writes at once
+    assert first_look["editable"] is True and first_look["due"] >= "2026-11-19", first_look["due"]
+    cells = [{"weekday": 6, "period": 1, "level": "unavailable"}]
+    assert teacher.put(grid, {"cells": cells}).status == 200
     assert teacher.post(f"{grid}/confirm", {}).status == 200
     assert teacher.get(path).json["availability"]["waiting"] is True
     assert office.post(f"{grid}/decide", {"approve": True}).status == 200
     shown = teacher.get(path).json["availability"]
     assert shown["approved_at"] and shown["cells"] == [{"weekday": 6, "period": 1, "level": "unavailable", "weeks": "all", "note": None}]
     assert shown["days"] and shown["periods"] and len(shown["times"]) == shown["periods"]
+    # review of 2026-12-04, row 4: saving the same grid again changes nothing, so the approval stays
+    assert teacher.put(grid, {"cells": cells}).json["status"] == "saved"
+    again = teacher.get(path).json["availability"]
+    assert again["approved_at"] == shown["approved_at"] and not again["waiting"] and again["cells"] == shown["cells"]
+    assert teacher.put(grid, {"cells": [{"weekday": 6, "period": 2, "level": "unavailable"}]}).json["status"] == "saved"
+    assert teacher.get(path).json["availability"]["approved_at"] is None                 # a real change needs a new approval
 
 
 def test_only_the_course_s_teacher_reads_it(app_db):

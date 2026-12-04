@@ -120,6 +120,7 @@ def test_the_academic_office_confirms_the_settings_and_the_run_is_no_longer_bloc
     assert set(s["fixes"]) <= {"/admin/directory", "/admin/settings", "/office/timetable", "/dept/timetable", "/admin/timetable"}, s["fixes"]
     assert "həftə, gözlənilən" in s["termLine"] and "Hazırdır" in s["termLine"], s["termLine"]          # confirmed: no warning left
     assert s["fixedSlots"] == 1 and s["weeksExpected"] == 1
+    assert s["evening"] == 0, "the bell has no evening shift: its field is not offered (review of 2026-12-04, row 7)"
 
 
 def test_every_readiness_fix_link_is_a_page_of_the_app():
@@ -153,6 +154,17 @@ def test_the_deans_office_sets_the_groups_shifts_and_approves_the_grid(seen):
     assert q("SELECT COUNT(*) n FROM tt_availability WHERE subject_id=? AND level='unavailable'", (rauf,))[0]["n"] == 13
     assert q("SELECT approved_by FROM tt_availability_status WHERE teacher_id=?", (rauf,))[0]["approved_by"]
     assert {r["shift"] for r in q(f"SELECT shift FROM tt_group_terms WHERE group_id IN ({','.join(map(str, seen['world']['groups']))})")} == {"morning"}
+
+
+def test_a_monitors_change_of_a_hand_written_lesson_opens_the_groups_timetable_not_a_repair(seen):
+    # review of 2026-12-04, row 1: no role switch into a 409; the path offered is one that works in the demo
+    s = got(seen, "request")
+    assert "əl ilə" in s["card"] and "Bərpa layihəsi" not in s["card"], s["card"]
+    assert s["button"] == {"text": "Dərs cədvəlində düzəlt", "disabled": False}, s["button"]
+    assert s["role"] == "academic_office" and s["url"].startswith("/admin/timetable?group="), s
+    gid = q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"]
+    assert s["group"] == str(gid), s                                      # the group's rows are shown
+    assert not q("SELECT 1 FROM tt_runs WHERE kind='repair'")              # and no repair run was queued
 
 
 def test_a_run_a_keyboard_move_with_reasons_in_text_and_a_check(seen):

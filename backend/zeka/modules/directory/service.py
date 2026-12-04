@@ -189,7 +189,7 @@ def group_monitor(c, user, group_id: int) -> dict | None:
     g = repo.office_group(c, group_id, user["id"])
     if not g:
         return None
-    students = repo.group_students(c, group_id)
+    students = sorted(repo.group_students(c, group_id), key=lambda s: (domain.az_key(s["full_name"] or ""), s["id"]))
     mon = g["monitor_user_id"] if any(s["id"] == g["monitor_user_id"] for s in students) else None
     return {"group": {"id": g["id"], "name": g["name"]}, "monitor_id": mon, "items": students}
 

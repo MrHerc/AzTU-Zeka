@@ -521,6 +521,8 @@ def put_availability(c, user, tid: int, uid: int, body) -> dict:
     if problem:
         raise HTTPError(400, problem)
     fb, stamp = _feedback(c, t, uid, cells), iso(now())
+    if cells == repo.subject_availability(c, t["id"], "teacher", uid) and not (repo.availability_status_of(c, t["id"], uid) or {}).get("pending"):
+        return {"status": "saved", "feedback": fb}                    # the same grid again: nothing changed, the approval stays
     if user["id"] == uid and fb["over_cap"]:
         repo.set_availability_status(c, t["id"], uid, pending=json.dumps(cells, ensure_ascii=False), pending_at=stamp, decided_at=None,
                                      decided_by=None, return_note=None)

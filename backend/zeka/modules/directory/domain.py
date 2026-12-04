@@ -242,3 +242,14 @@ def academic_status(events: list[dict], today: str) -> str:
         if ev["effective_date"] <= today:
             status = STATUS_AFTER.get(ev["kind"], status)
     return status
+
+
+# ---------------------------------------------------------------- names in the Azerbaijani alphabet (review of 2026-12-04)
+AZ_ALPHABET = "AaBbCcÇçDdEeƏəFfGgĞğHhXxIıİiJjKkQqLlMmNnOoÖöPpRrSsŞşTtUuÜüVvYyZz"
+_AZ_RANK = {ch: i // 2 for i, ch in enumerate(AZ_ALPHABET)}
+
+
+def az_key(name: str) -> tuple:
+    """A sort key that lists names as the Azerbaijani alphabet does (ə after e, ı before i, x after h), ignoring case; a
+    space or mark sorts before every letter (Ali before Alik), another letter after them by its code point."""
+    return tuple(_AZ_RANK.get(ch, 100 + ord(ch) if ch.isalpha() else -1) for ch in name), name

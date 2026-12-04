@@ -424,6 +424,8 @@ def get_request(req):
     lesson = next((f["name"] for f in rt["fields"] if f["type"] == "lesson"), None)
     if lesson and req.user["role"] != "student":            # the row the builder's repair starts from (term, unit)
         out["lesson"] = timetable.row_label(c, out["data"].get(lesson))
+        if out["lesson"]:                                   # a hand-written row is edited in the group's timetable
+            out["lesson"]["group_id"] = (row(c, "SELECT group_id FROM users WHERE id=?", (r["student_id"],)) or {}).get("group_id")
     out["events"] = rows(c, "SELECT e.*, u.full_name actor, COALESCE(e.role, u.role) actor_role FROM request_events e "
                             "LEFT JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id", (r["id"],))
     out["thread"] = rows(c, "SELECT m.*, u.full_name author, u.role author_role, u.color FROM request_messages m JOIN users u ON u.id=m.author_id "

@@ -4,6 +4,7 @@ reviewer's window through return, resubmission, approval and publication (the ac
 then the review's findings: the user menu, the reviewer's window at 390 px, the bottom bar of the academic office.
 A NICE sample is imported for the coverage report. Skipped without node and Playwright, like test_tt_pages.py."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -84,6 +85,10 @@ def test_the_syllabus_shows_my_timetable_and_each_weeks_lesson_dates(seen):
     s = got(seen, "editor")
     assert "Cədvəlim" in s["mine"] and "dərsi var" in s["mine"], s["mine"]
     assert s["weekDates"] > 0
+    # review of 2026-12-04, row 6: a lesson in a week the plan has no row for (week 16, 28.12) is shown too
+    n = int(re.search(r"(\d+) dərsi var", s["mine"]).group(1))
+    assert s["dated"] == n, (s["dated"], n)
+    assert "28.12" in s["mine"], s["mine"]
 
 
 def test_the_picker_resets_its_search_and_lists_bloom_by_level(seen):

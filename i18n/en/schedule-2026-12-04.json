@@ -59,5 +59,11 @@
  "Starostanı təyin et": "Appoint the monitor",
  "Qrupun starostası: {group}": "Group monitor: {group}",
  "Starosta qrupun adından «Cədvəl dəyişikliyi» müraciəti verir.": "The monitor submits “Timetable change” requests on behalf of the group.",
- "Təyin edilməyib": "Not appointed"
+ "Təyin edilməyib": "Not appointed",
+ "Bu dərs cədvələ əl ilə yazılıb: qurucu onu köçürmür. Qrupun dərs cədvəlində sətri düzəldin: otaq, müəllim və qrup toqquşması saxlanarkən yoxlanır, qrupun tələbələrinə bildiriş gedir. Sonra burada qərarı yazıb müraciəti tamamlayın.": "This class was entered in the timetable by hand: the builder does not move it. Edit its row in the group's timetable: room, teacher and group clashes are checked on saving, and the group's students are notified. Then write the decision here and complete the request.",
+ "Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunandan sonra dərsi buradan köçürə bilərsiniz.": "The term has no published timetable, so no repair draft can be built. Once a timetable is published, you can move the class from here.",
+ "Dərs cədvəlində düzəlt": "Edit in the timetable",
+ "Dərs cədvəlini tədris hissəsi rolunda düzəldirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qrupun cədvəli açılacaq.": "You edit the timetable in the academic office role. Your role will be switched to “Academic office” and the group's timetable will open.",
+ "Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.": "These weeks have classes but no row in the weekly plan: add the weeks.",
+ "Həftə {n}": "Week {n}"
 }

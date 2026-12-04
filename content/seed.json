@@ -69,7 +69,7 @@
      "description": "Ortoqonal proyeksiyalar, görünüşlər, kəsiklər, ölçülərin qoyulması və CAD əsasları.",
      "materials": [["qrf-1-proyeksiya.md", "Mühazirə 1. Ortoqonal proyeksiyalar və görünüşlər"], ["qrf-2-olculer.md", "Mühazirə 2. Ölçülər, miqyas və CAD əsasları"]],
      "suggestions": ["Üst görünüş harada yerləşdirilir?", "Görünməyən konturlar hansı xətlə çəkilir?", "Miqyas nədir?", "Ölçülər necə qoyulur?"],
-     "schedule": [[2, "13:50", "15:10", "Məşğələ", "Qrafika laboratoriyası, 405"], [4, "10:30", "11:50", "Mühazirə", "Əsas korpus, 402"]],
+     "schedule": [[2, "12:00", "13:20", "Məşğələ", "Qrafika laboratoriyası, 405"], [4, "10:30", "11:50", "Mühazirə", "Əsas korpus, 402"]],
      "tools": ["onshape", "freecad"]},
     {"code": "İNG-1105", "prereq": "Xarici dil II", "name": "Texniki ingilis dili", "teacher": "gunel", "credits": 4, "color": "#db2777",
      "description": "Mühəndislik terminologiyası, komponentlərin və ölçülərin ingilis dilində təsviri.",

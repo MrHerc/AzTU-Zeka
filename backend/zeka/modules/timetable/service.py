@@ -394,11 +394,14 @@ def group_rows(c, group_id: int | None) -> list[dict]:
 
 
 def row_label(c, rid) -> dict | None:
-    """A row as the request shows it in every language: course, kind, day and time; with its term and unit (the repair)."""
+    """A row as the request shows it in every language: course, kind, day and time; with its term and unit, and how the
+    dean's office changes it (`repair`): "builder" (a builder's row of a published version: a repair draft), "manual" (a
+    hand-written row, which runs leave out: the row itself is edited) or None (no path: no published version)."""
     r = repo.row_of(c, rid) if type(rid) is int else None
     if not r:
         return None
     kind = domain.KIND_LABEL.get(r["unit_kind"] or r["kind"] or "", r["kind"] or "")
-    return {"id": r["id"], "term_id": r["term_id"], "unit_id": r["unit_id"], "course_id": r["course_id"],
-            "label": T3("{course} · {kind} · {day}, {start}–{end}", course=Lit(r["course"] or ""), kind=kind or "—",
+    repair = "manual" if not r["meeting_key"] else "builder" if r["term_id"] and repo.published_version(c, r["term_id"]) else None
+    return {"id": r["id"], "term_id": r["term_id"], "unit_id": r["unit_id"], "course_id": r["course_id"], "repair": repair,
+            "label": T3("{course} · {kind} · {day}, {start}–{end}", course=r["course"] or "", kind=kind or "—",
                         day=DAY_NAMES[r["weekday"]] if 0 < r["weekday"] < 8 else "", start=Lit(r["start"]), end=Lit(r["end"]))}

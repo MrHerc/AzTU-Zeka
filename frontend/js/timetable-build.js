@@ -170,7 +170,7 @@ route(ROOT, async (el, p, q) => {
         <div class="row wrap tt-confirm">${Object.keys(CONFIRM()).filter((k) => !["practice", "reserved_weeks", "online"].includes(k)).map((k) =>
           html`<label class="row small"><input type="checkbox" name="conf" value="${k}" ${conf.has(k) ? "checked" : ""}> ${CONFIRM()[k]}${v.publish_requires.includes(k) ? html` <span class="badge b-red">${t("dərc üçün vacib")}</span>` : ""}</label>`)}</div>
         <h4 style="margin:0">${t("Növbələr (cütlərin nömrələri vergüllə)")}</h4>
-        <div class="row wrap">${["morning", "afternoon", "evening"].map((k) => html`<div class="field"><label class="label" for="sh-${k}">${SHIFT()[k]}</label>
+        <div class="row wrap">${["morning", "afternoon", "evening"].filter((k) => k !== "evening" || v.shifts.evening).map((k) => html`<div class="field"><label class="label" for="sh-${k}">${SHIFT()[k]}</label>
           <input class="input" id="sh-${k}" value="${(v.shifts[k] || []).join(", ")}" placeholder="${t("boş: növbə yoxdur")}"></div>`)}</div>
         <h4 style="margin:0">${t("Hədlər")}</h4>
         <div class="row wrap">${num("max_pairs_day_group", t("Qrupun gündə ən çox cütü"), 1, 8)}${num("max_pairs_day_teacher", t("Müəllimin gündə ən çox cütü"), 1, 8)}
@@ -186,6 +186,7 @@ route(ROOT, async (el, p, q) => {
     on(body, "click", "#st-save", async (e, b) => {
       const shifts = {};
       for (const k of ["morning", "afternoon", "evening"]) {
+        if (!$(`#sh-${k}`, body)) continue;                     // no evening shift: AzTU's bell ends with pair 7
         const ps = $(`#sh-${k}`, body).value.split(/[\s,;]+/).filter(Boolean).map(Number);
         if (ps.length) shifts[k] = ps;
       }
