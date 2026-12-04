@@ -26,9 +26,9 @@ DEFAULTS: dict = {
     # Task 48: the timetable builder's rules and soft weights; every value is a default until its key is in `confirmed`
     "timetable": {
         "days": [1, 2, 3, 4, 5, 6], "pair_hours": 2, "weeks_expected": 15,
-        "shifts": {"morning": [1, 2, 3, 4], "afternoon": [4, 5, 6], "evening": [7, 8]},
+        "shifts": {"morning": [1, 2, 3, 4], "afternoon": [5, 6, 7]},          # the owner, 2026-12-04: I shift 1-4, II shift 5-7
         "max_pairs_day_group": 4, "max_pairs_day_teacher": 5, "max_week_hours_group": 30, "max_week_pairs_teacher": None,
-        "hours_tolerance": 2, "default_need": 30, "travel_default_min": 15, "fixed_slots": [],
+        "hours_tolerance": 2, "default_need": 30, "travel_default_min": 6, "fixed_slots": [],
         "weights": {"group_window": 10, "teacher_window": 3, "same_day_course": 8, "lecture_after_seminar": 5, "undesired": 6,
                     "extra_day": 2, "building_change_group": 6, "building_change_teacher": 3, "saturday": 4, "late_pair": 1,
                     "room_waste_10": 1, "foreign_building": 2, "stability_time": 50, "stability_room": 5, "stability_weeks": 20,

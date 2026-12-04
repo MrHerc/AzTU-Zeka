@@ -161,7 +161,9 @@ rather than share it between, say, a load type and a tip label.
 - **E-service steps (Task 46).** Each step of a request type has one role (`request_types.step_roles`); only that role,
   within its scope (`legacy/common.covers`), acts on it; admin never; `issue` only on the last step. The last step runs
   the type's `effect` (`r_services.EFFECTS`); `effect = none` answers with the factual template. A type is offered only
-  when `enabled` (prod: 0 until the administrator opens it). Request types in prod come from `0461`, not the seed.
+  when `enabled` (prod: 0 until the administrator opens it). Request types in prod come from `0461` and `0466`, not the seed.
+  `schedule_change` (2026-12-04) is filed only by the group's monitor (`study_groups.monitor_user_id`, set by the
+  dean's office) for a row of the group's timetable; its issue needs the written decision, which is its answer.
 - **Forum privacy (Checkpoint E).** A question forwarded from the tutor is a private topic (`teacher_questions.private`):
   its author and the course's teachers only, and an anonymous one hides the name from the teacher too.
 - **Outbound HTTP (webhooks).** `integration/webhooks.py` follows no redirects, refuses non-public addresses in prod at
@@ -225,6 +227,10 @@ rather than share it between, say, a load type and a tip label.
   stored step and cursor with the term locked. A run's error is stored as JSON in every language (`_err`), a titled
   and named problem list goes to `progress.problems`. The weekly schedule (`/api/schedule`) reads the week's lessons
   (`timetable.service.week_of`), never a row's current time alone.
+- **Availability approval (2026-12-04).** The faculty's dean's office (`office`, `decide` route) approves or returns
+  a teacher's grid (`0486`: `approved_at/by`, `return_note`); a department head and the academic office only read it; a
+  change clears the approval. The syllabus page shows it as «Cədvəlim» (`/api/timetable/courses/{id}/mine`). AzTU's
+  bell: 7 pairs of 80 min with 10-min breaks, shifts 1-4 and 5-7, a 6-min walk (`DEFAULT_TIMES`, `tenant.DEFAULTS`).
 - **Timetable health and repair (Task 48, 2026-11-24).** `timetable.health` (daily) checks each open term's published
   version into `tt_versions.health` (`0485`) and tells each new problem once to the university-wide academic office
   only (`repo.timetable_office`); it waits while an exam is open. A run of kind `repair` drafts from the published version and its scope; it places

@@ -8,7 +8,7 @@ import pytest
 from zeka.legacy import engine, store
 
 CONTENT = Path(__file__).resolve().parents[2] / "content"
-FIELD_TYPES = {"text", "textarea", "radio", "select", "number", "date", "daterange", "course", "courses", "absences"}
+FIELD_TYPES = {"text", "textarea", "radio", "select", "number", "date", "daterange", "course", "courses", "absences", "lesson"}
 
 
 def load(name):
@@ -79,7 +79,7 @@ def test_quizzes_reference_questions_of_their_own_course(seed):
 def test_request_types(seed):
     cats = {c["key"] for c in seed["service_categories"]}
     codes = [rt["code"] for rt in seed["request_types"]]
-    assert len(codes) == len(set(codes)) == 13
+    assert len(codes) == len(set(codes)) == 14
     for rt in seed["request_types"]:
         assert rt["category"] in cats and rt["sla_hours"] > 0 and rt["steps"] and rt["prefix"]
         names = [f["name"] for f in rt["fields"]]

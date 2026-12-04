@@ -1,6 +1,7 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, route, go, S, pageHead, badge, fmtDate, fmtDateTime, ago, loading, skelLines, spinner, empty, failed,
   infoTip, avatar, fmtSize, fileToB64, openFile, openDoc, confirmBox, cnt, num, registerTour, t, $, $$, esc } from "./core.js";
 import { stat } from "./student.js";
+import { DAYS, KIND } from "./timetable-prep.js";
 import { refreshBadges, ROLE_LABEL } from "./shell.js";
 
 const STAFF = ["office", "admin", "leader"];
@@ -61,6 +62,11 @@ route("/student/apply/:code", async (el, p, q) => {
   if (rt.fields.some((f) => f.type === "course" || f.type === "courses")) {
     try { courses = await api.get("/api/courses"); } catch { courses = []; }
   }
+  let lessons = [];                                  // a timetable change names one lesson of the monitor's group
+  if (rt.fields.some((f) => f.type === "lesson")) {
+    try { lessons = (await api.get("/api/timetable/my-group")).items; } catch { lessons = []; }
+  }
+  const lessonText = (l) => `${l.course} · ${KIND()[l.kind] || l.kind || ""} · ${DAYS()[l.weekday] || ""}, ${l.start}–${l.end}`;
   const c = catOf(rt.category);
   const data = {};
   rt.fields.forEach((f) => {
@@ -96,6 +102,9 @@ route("/student/apply/:code", async (el, p, q) => {
         <div class="chips">${courses.length ? courses.map((co) => html`<button type="button" class="chip ${v.includes(co.id) ? "on" : ""}" data-multi="${f.name}" data-val="${co.id}" aria-pressed="${v.includes(co.id)}">${co.name}</button>`)
           : html`<span class="small muted">${t("Qeydiyyatda fənn yoxdur.")}</span>`}</div></div>`;
       case "absences": return html`<div class="field full"><span class="label">${f.label}${req}</span><div id="abs-box">${absBox(f)}</div></div>`;
+      case "lesson": return html`<div class="field full">${lab}<select class="select" id="${id}" data-f="${f.name}"><option value="">${t("— seçin —")}</option>${lessons.map((l) =>
+        html`<option value="${l.id}" ${+v === l.id ? "selected" : ""}>${lessonText(l)}</option>`)}</select>
+        ${lessons.length ? hint : html`<span class="hint">${t("Qrupunuzun cədvəlində dərs yoxdur.")}</span>`}</div>`;
       default: return html`<div class="field ${f.name === "org" || f.name === "purpose_other" ? "full" : ""}">${lab}<input class="input" id="${id}" data-f="${f.name}" value="${v || ""}" placeholder="${f.placeholder || ""}">${hint}</div>`;
     }
   }
@@ -145,6 +154,7 @@ route("/student/apply/:code", async (el, p, q) => {
       if (f.type === "daterange") v = v.from ? `${fmtD(v.from)} – ${fmtD(v.to)}` : "";
       else if (f.type === "date") v = fmtD(v);
       else if (f.type === "course") v = (courses.find((co) => co.id === +v) || {}).name;
+      else if (f.type === "lesson") v = lessonText(lessons.find((l) => l.id === +v) || {});
       else if (f.type === "courses") v = v.map((id) => (courses.find((co) => co.id === id) || {}).name).join(", ");
       else if (f.type === "absences") v = absences.filter((a) => v.includes(a.lesson_id)).map((a) => `${fmtDate(a.day)} ${a.start} · ${a.course}`).join("\n");
       if (v) rows_.push([f.label, v]);
@@ -288,6 +298,10 @@ export async function requestDetailPage(el, id) {
         <button class="btn btn-primary" data-doc="${r.document.id}">${ic("eye", 15)} ${t("Sənədə bax")}</button>
         <a class="btn" href="/verify/${r.document.verify_code}" target="_blank" rel="noopener">${ic("shield", 15)} ${t("Doğrula")}</a></div></div>` : ""}
       ${r.answer ? html`<div class="notice ok">${ic("check", 16)}<div><b>${t("Cavab")}:</b> ${r.answer}</div></div>` : ""}
+      ${staff && r.lesson && open ? html`<div class="card" id="req-repair"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Cədvəldə düzəliş")}</h3></div><div class="card-b stack sm">
+        <div class="small"><b>${t("Dərs")}:</b> ${r.lesson.label}</div>
+        <p class="small muted" style="margin:0">${t("Bərpa layihəsi dərc olunmuş cədvəldən qurulur. Qurucuda dərsi istənilən vaxta köçürün: toqquşma dərhal yoxlanır. Dərc edildikdən sonra qrupa və müəllimə bildiriş gedir; sonra burada qərarı yazıb müraciəti tamamlayın.")}</p>
+        <div><button class="btn btn-primary" id="a-repair">${ic("wand", 15)} ${t("Bərpa layihəsini aç")}</button></div></div></div>` : ""}
       <div class="card"><div class="card-h"><h3>${ic("list", 17)} ${t("Müraciətin məlumatları")}</h3></div><div class="card-b">
         ${r.data_view.length ? html`<div class="review-grid">${r.data_view.map((d) => html`<div>${d.label}</div><div>${Array.isArray(d.value) ? raw(d.value.map((x) => `• ${esc(x)}`).join("<br>")) : d.value}</div>`)}</div>`
           : html`<div class="small muted">${t("Əlavə məlumat göstərilməyib.")}</div>`}</div></div>
@@ -322,6 +336,19 @@ export async function requestDetailPage(el, id) {
       await api.post(`/api/requests/${id}/action`, { action, note }); toast(t("Yadda saxlanıldı, tələbəyə bildiriş göndərildi."), "ok"); reload(); } }] });
   on(el, "click", "#a-reject", () => reason("reject", t("Müraciəti rədd et"), "btn-danger", t("Rədd et")));
   on(el, "click", "#a-return", () => reason("return", t("Düzəlişə qaytar"), "btn-primary", t("Qaytar")));
+  // the repair is the academic office's run: the dean's office holding that role is switched to it (the owner, 2026-12-04)
+  on(el, "click", "#a-repair", async (e, b) => {
+    const L = r.lesson;
+    if (!["academic_office", "admin"].includes(S.user.role)) {
+      if (!await confirmBox(t("Bərpa layihəsi"), t("Bərpa layihəsini tədris hissəsi rolunda hazırlayıb dərc edirsiniz. Rolunuz «Tədris hissəsi»nə keçiriləcək və qurucu açılacaq."), t("Davam et"))) return;
+      try { const x = await api.post("/api/me/role", { role: "academic_office" }); S.user.role = x.role; document.getElementById("root").dataset.shell = ""; }
+      catch (err) { return toast(err.message, "err"); }
+    }
+    b.disabled = true;
+    try { await api.post(`/api/timetable/build/${L.term_id}/runs`, { kind: "repair", name: t("Müraciət № {id}: {lesson}", { id: r.id, lesson: L.label }).slice(0, 100) }); toast(t("Hesablama növbəyə qoyuldu"), "ok"); }
+    catch (err) { toast(err.message, "err"); }
+    go(`/admin/timetable/build?term=${L.term_id}&tab=versions`);
+  });
   on(el, "click", "#a-approve", async () => { try { await api.post(`/api/requests/${id}/action`, { action: "approve" }); toast(t("Növbəti mərhələyə keçdi."), "ok"); reload(); } catch (err) { toast(err.message, "err"); } });
   on(el, "click", "#a-issue", async () => {
     if (r.has_document) {
@@ -346,9 +373,11 @@ export async function requestDetailPage(el, id) {
       } catch (err) { m.el.querySelector(".viewer-stage").innerHTML = failed(err.message).__html; }
     } else {
       modal({ title: t("Müraciəti tamamla"), body: html`${r.type.effect === "none" ? html`<div class="notice info mb">${ic("info", 16)}<div>${t("Bu xidmət Zəka platformasında heç bir qeydi dəyişmir. Tələbə faktiki cavab alacaq: müraciətin qeydə alınması, ona baxan bölmə və qərar.")}</div></div>` : ""}
-        <div class="field"><label class="label" for="ans">${t("Qeyd (tələbə onu «Gedişat» bölməsində görəcək)")}</label><textarea class="textarea" id="ans" rows="4"></textarea></div>
+        <div class="field"><label class="label" for="ans">${r.lesson ? t("Qərar (tələbəyə cavab kimi göstəriləcək)") : t("Qeyd (tələbə onu «Gedişat» bölməsində görəcək)")}</label><textarea class="textarea" id="ans" rows="4"></textarea></div>
         ${r.type_code === "absence_excuse" ? html`<div class="notice info mt">${ic("calcheck", 16)}<div>${t("Təsdiqdən sonra seçilmiş qayıblar elektron jurnalda avtomatik «üzrlü» olacaq və fənn müəllimləri məlumatlandırılacaq (tibbi məlumat göndərilmir).")}</div></div>` : ""}`,
-        actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Təsdiqlə və tamamla"), cls: "btn-success", onClick: async (w) => { await api.post(`/api/requests/${id}/action`, { action: "issue", note: w.querySelector("#ans").value }); toast(t("Müraciət tamamlandı."), "ok"); reload(); } }] });
+        actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Təsdiqlə və tamamla"), cls: "btn-success", onClick: async (w) => {
+          try { await api.post(`/api/requests/${id}/action`, { action: "issue", note: w.querySelector("#ans").value }); toast(t("Müraciət tamamlandı."), "ok"); reload(); }
+          catch (err) { toast(err.message, "err"); return false; } } }] });
     }
   });
   on(el, "click", "#a-cancel", async () => { if (await confirmBox(t("Müraciət ləğv edilsin?"), t("Müraciət geri götürüləcək. Bu əməliyyat geri qaytarılmır."), t("Ləğv et"), true)) {

@@ -554,6 +554,9 @@ def seed(c):
                       (uid[u["username"]], fid, stamp))
             # the demo's "Dekanlıq və tədris hissəsi" also acts as the academic office, whose e-service steps it does (Task 46)
             c.execute("INSERT INTO role_grants(user_id,role,granted_at) VALUES(?,'academic_office',?)", (uid[u["username"]], stamp))
+    for g in s["groups"]:                 # a group's monitor files its timetable changes (the owner, 2026-12-04)
+        if g.get("monitor"):
+            c.execute("UPDATE study_groups SET monitor_user_id=? WHERE id=?", (uid[g["monitor"]], gids[g["name"]]))
     students = [uid["aysel"]]
     used = {"Aysel Məmmədova"}
     while len(students) < 120:

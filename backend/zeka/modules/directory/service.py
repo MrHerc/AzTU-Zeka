@@ -1,8 +1,8 @@
 """Directory changes: validation, references, uniqueness and the audit log (tasks/todo.md, Task 15)."""
 from __future__ import annotations
 
-from ...core.i18n import E
-from ...legacy.store import audit, now
+from ...core.i18n import E, Lit, T3
+from ...legacy.store import audit, notify, now
 from ..identity import service as identity
 from . import domain, repo
 
@@ -181,3 +181,38 @@ def apply_newest(c, student_id: int, only: int | None = None):
 def current_term(c) -> dict | None:
     """For other modules (attendance limits, Radar, the syllabus): the term in progress or the last one begun."""
     return repo.current_term(c, today())
+
+
+# ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)
+def group_monitor(c, user, group_id: int) -> dict | None:
+    """A group of the dean's office's faculty: its active students and its monitor; None outside the office's scope."""
+    g = repo.office_group(c, group_id, user["id"])
+    if not g:
+        return None
+    students = repo.group_students(c, group_id)
+    mon = g["monitor_user_id"] if any(s["id"] == g["monitor_user_id"] for s in students) else None
+    return {"group": {"id": g["id"], "name": g["name"]}, "monitor_id": mon, "items": students}
+
+
+def set_monitor(c, user, group_id: int, student_id: int | None) -> tuple[str, dict | None]:
+    """The dean's office names one student of the group as its monitor, or none: ("ok", the group) or (an error, None)."""
+    g = group_monitor(c, user, group_id)
+    if not g:
+        return "missing", None
+    if student_id is not None and student_id not in {s["id"] for s in g["items"]}:
+        return "bad", None
+    repo.set_monitor(c, group_id, student_id)
+    audit(c, user["id"], "group_monitor", "study_group", f"{group_id} · {student_id or '-'}")
+    if student_id and student_id != g["monitor_id"]:
+        notify(c, student_id, "request", T3("Siz {group} qrupunun starostası təyin olundunuz", group=Lit(g["group"]["name"])),
+               T3("Qrupun adından «Cədvəl dəyişikliyi» müraciəti verə bilərsiniz."), "/student/services")
+    return "ok", group_monitor(c, user, group_id)
+
+
+def monitored_group(c, student_id: int) -> dict | None:
+    """For the e-services and the timetable: the group this student is the monitor of, or None."""
+    return repo.monitored_group(c, student_id)
+
+
+def monitors(c, group_ids: list[int]) -> dict[int, str]:
+    return repo.monitors(c, group_ids)

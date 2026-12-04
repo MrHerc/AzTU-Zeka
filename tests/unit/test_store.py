@@ -184,7 +184,7 @@ def test_notify_accepts_one_id_or_many_and_i18n_titles(db):
 def test_seed_creates_the_demo_world(db):
     q = lambda sql: store.row(db, sql)["n"]  # noqa: E731
     assert q("SELECT COUNT(*) n FROM users WHERE role='student'") == 120
-    assert q("SELECT COUNT(*) n FROM courses") == 6 and q("SELECT COUNT(*) n FROM request_types") == 13
+    assert q("SELECT COUNT(*) n FROM courses") == 6 and q("SELECT COUNT(*) n FROM request_types") == 14
     assert q("SELECT COUNT(*) n FROM quizzes") == 10 and q("SELECT COUNT(*) n FROM lessons") > 20
     assert q("SELECT COUNT(*) n FROM attendance WHERE user_id=1 AND status='absent'") == 6   # the "ill on Monday and Tuesday" story
     assert q("SELECT COUNT(*) n FROM documents WHERE status='revoked'") == 1

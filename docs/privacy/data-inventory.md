@@ -147,6 +147,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | Sütun | Məqsəd | İxrac | Silmə | Saxlama | Əsas |
 |---|---|---|---|---|---|
 | `users.id` | Hesab: ad, rol, qrup, tələbə bileti, e-poçt, parol, MFA, seçimlər | bəli (sirlər yox) | anonimləşdir | Q-müddət | T, Q |
+| `study_groups.monitor_user_id` | Qrupun starostası (cədvəl dəyişikliyi müraciətini qrup adından verən tələbə) | bəli | boşaldılır | qrup qədər | T |
 | `academy_progress.user_id` | Müəllimin AI Akademiya irəliləyişi | bəli | sil | hesab qədər | T |
 | `activation_codes.user_id` | Birdəfəlik aktivləşdirmə kodu | bəli (hash yox) | sil | kodun müddəti | S |
 | `api_tokens.created_by` | API açarını yaradan admin | yox: icraçı | saxla | açar qədər | İ |
@@ -239,9 +240,10 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `teaching_units.teacher_id` | Müəllimin tədris vahidləri | bəli | saxla | Q-müddət | T |
 | `forma3_imports.imported_by` | Forma №3 faylını idxal edən | yox: icraçı | saxla | Q-müddət | İ |
 | `tt_availability.updated_by` | Məşğulluq xanasını yazan | yox: icraçı | saxla | semestr qədər | İ |
-| `tt_availability_status.teacher_id` | Müəllimin məşğulluq cədvəlinin təsdiqi və rəhbərin qərarını gözləyən cədvəli | bəli | saxla; gözləyən cədvəl silinir | semestr qədər | T |
+| `tt_availability_status.teacher_id` | Müəllimin məşğulluq cədvəlinin təsdiqi, dekanlığın qərarını gözləyən cədvəli və qaytarma səbəbi | bəli | saxla; gözləyən cədvəl və qaytarma səbəbi silinir | semestr qədər | T |
 | `tt_availability_status.confirmed_by` | Məşğulluq cədvəlini təsdiq edən | yox: icraçı | saxla | semestr qədər | İ |
-| `tt_availability_status.decided_by` | Həddən artıq cədvələ qərar verən kafedra müdiri | yox: icraçı | saxla | semestr qədər | İ |
+| `tt_availability_status.decided_by` | Cədvələ son qərarı verən dekanlıq (əvvəllər: kafedra müdiri) | yox: icraçı | saxla | semestr qədər | İ |
+| `tt_availability_status.approved_by` | Qüvvədə olan cədvəli təsdiqləyən dekanlıq | yox: icraçı | saxla | semestr qədər | İ |
 | `tt_blocks.updated_by` | Təcrübə, hərbi hazırlıq və ya məzuniyyət həftələrini yazan | yox: icraçı | saxla | semestr qədər | İ |
 | `tt_dept_status.set_by` | Kafedranın yükünü yekun elan edən | yox: icraçı | saxla | Q-müddət | İ |
 | `tt_group_terms.updated_by` | Qrupun növbəsini yazan | yox: icraçı | saxla | semestr qədər | İ |

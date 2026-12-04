@@ -1,8 +1,9 @@
 // The timetable builder's pages in a real browser (tasks/todo.md, Task 48, slice 3), driven by
 // tests/integration/test_tt_pages.py, which runs the job runner while this script waits for runs:
 //   node tests/e2e/timetable.js <base url> <today YYYY-MM-DD>
-// The demo teacher marks their own week (confirmed, then a grid above the cap that waits for the head); the demo dean's
-// office, acting as department head, decides it and saves a unit's needs; as dean's office it sets the groups' shifts;
+// The demo teacher marks their own week (sent, then a grid above the cap that waits for the dean's office); the demo
+// dean's office, acting as department head, only sees it and saves a unit's needs; as dean's office it sets the groups'
+// shifts and approves the teacher's grid (the owner, 2026-12-04);
 // as academic office it confirms the three required settings, plans the deadlines, starts a run and watches it end,
 // opens the draft, moves a meeting by keyboard only (a blocked slot's reason is text), runs the check and publishes.
 // The draft prints with "LAYİHƏ"; publish controls are absent for the administrator and for a faculty-scoped academic
@@ -83,7 +84,7 @@ async function runEnds(p, ms = 120000) {
     await p.click("[data-tab='settings']");
     await p.waitForSelector("#st-save");
     for (const k of ["term_dates", "lesson_times", "pattern"]) await p.check(`[name=conf][value=${k}]`);
-    await p.fill("#sh-evening", "");                                 // the demo has six pairs: no evening shift
+    await p.fill("#sh-evening", "");                                 // AzTU's bell has seven pairs: no evening shift
     const saved = await said(p, () => p.click("#st-save"));
     await p.waitForSelector("#pl-save");
     await p.fill("#pl-availability_due", "2026-12-20");
@@ -110,7 +111,7 @@ async function runEnds(p, ms = 120000) {
     await p.click("[data-cell='1:1']");                              // free -> unavailable
     await p.click("[data-cell='2:1']"); await p.click("[data-cell='2:1']");     // -> undesired
     await p.click("#av-confirm");
-    const confirmed = await p.waitForSelector(".badge.b-green").then((x) => x.innerText());
+    const confirmed = await p.waitForSelector("#av-state .badge.b-violet").then((x) => x.innerText());
     const cells = ["1:2", "1:3", "1:4", "1:5", "1:6", "3:1", "3:2", "3:3", "3:4", "3:5", "3:6", "4:1"];
     for (const c of cells) await p.click(`[data-cell='${c}']`);
     await p.selectOption("#av-weeks", "odd");                       // the last cell, in odd weeks only, with a note
@@ -127,12 +128,12 @@ async function runEnds(p, ms = 120000) {
   await run("head", async () => {
     const { ctx, p, S } = await as("office", "dept_head");
     await open(p, "/dept/timetable?tab=teachers");
-    await p.waitForSelector("[data-decide]");
-    await p.click("[data-decide]");
-    await p.waitForSelector(".modal .tt-avail");
-    const shown = await p.$$eval(".modal .tt-cell.lv-unavailable", (xs) => xs.length);
-    const modalText = await p.$eval(".modal", (x) => x.innerText);
-    const decided = await said(p, () => p.click(".modal [data-act='1']"));
+    await p.waitForSelector("#tt-teachers [data-grid]");
+    const decides = await p.$$eval("[data-decide], [data-reopen]", (xs) => xs.length);
+    const state = await p.$eval("#tt-teachers tbody", (x) => x.innerText);
+    await p.click("#tt-teachers [data-grid]");
+    await p.waitForSelector("#dp-grid [data-cell]");
+    const editable = await p.$$eval("#dp-grid [data-cell]:not([disabled]), #av-save", (xs) => xs.length);
     await p.click("[data-tab='units']");
     await p.waitForSelector("[data-needs]");
     await p.click("[data-needs]");
@@ -143,7 +144,7 @@ async function runEnds(p, ms = 120000) {
     await p.waitForSelector("[data-needs]");
     const row = await p.$eval("[data-needs]", (b) => b.closest("tr").innerText);
     await ctx.close();
-    return { shown, modalText, decided, needs, row, errors: S.errors };
+    return { decides, state, editable, needs, row, errors: S.errors };
   }, out);
 
   await run("dean", async () => {
@@ -154,8 +155,16 @@ async function runEnds(p, ms = 120000) {
     const heads = await p.$$eval("thead th", (xs) => xs.map((x) => x.textContent));
     await p.selectOption("#og-all", "morning");
     const saved = await said(p, () => p.click("#og-save"));
+    await p.waitForSelector("#tt-teachers [data-decide]");
+    await p.click("#tt-teachers [data-decide]");
+    await p.waitForSelector(".modal .tt-avail");
+    const shown = await p.$$eval(".modal .tt-cell.lv-unavailable", (xs) => xs.length);
+    const modalText = await p.$eval(".modal", (x) => x.innerText);
+    await p.fill("#dc-note", "Yoxlanıldı");
+    const decided = await said(p, () => p.click(".modal [data-act='1']"));
+    await p.waitForSelector("#tt-teachers .badge.b-green");
     await ctx.close();
-    return { groups, heads, saved, errors: S.errors };
+    return { groups, heads, saved, shown, modalText, decided, errors: S.errors };
   }, out);
 
   await run("build", async () => {

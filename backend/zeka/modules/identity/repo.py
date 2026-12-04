@@ -298,6 +298,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("request_events", "actor_id"): (None, K),
     ("request_messages", "author_id"): ("author_id = :uid", K),
     ("requests", "student_id"): ("student_id = :uid", K),
+    ("study_groups", "monitor_user_id"): ("monitor_user_id = :uid", K),     # cleared first (ERASE_FIRST)
     ("role_grants", "user_id"): ("user_id = :uid", D),
     ("role_grants", "granted_by"): (None, K),
     ("sessions", "user_id"): ("user_id = :uid", D),
@@ -323,6 +324,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("tt_availability_status", "teacher_id"): ("teacher_id = :uid", K),
     ("tt_availability_status", "confirmed_by"): (None, K),
     ("tt_availability_status", "decided_by"): (None, K),
+    ("tt_availability_status", "approved_by"): (None, K),
     ("tt_blocks", "updated_by"): (None, K),
     ("tt_dept_status", "set_by"): (None, K),
     ("tt_group_terms", "updated_by"): (None, K),
@@ -356,7 +358,8 @@ SELECTS = {
 }
 # Run before the person's own rows: what hangs off them is deleted (reports of their club messages, the replies and
 # reports of their forum topics, the messages of their support tickets), and the free text of the timetable rows that are
-# kept is cleared (a teacher's availability notes, a grid waiting for the head, a leave note; Task 48).
+# kept is cleared (a teacher's availability notes, a grid waiting for the dean's office and its return note, a leave note;
+# Task 48); a group's monitor is no longer the erased person.
 ERASE_FIRST = (
     "DELETE FROM club_reports WHERE message_id IN (SELECT id FROM club_messages WHERE author_id = :uid)",
     "DELETE FROM qa_reports WHERE topic_id IN (SELECT id FROM teacher_questions WHERE student_id = :uid) "
@@ -364,7 +367,8 @@ ERASE_FIRST = (
     "DELETE FROM qa_replies WHERE topic_id IN (SELECT id FROM teacher_questions WHERE student_id = :uid)",
     "DELETE FROM support_messages WHERE ticket_id IN (SELECT id FROM support_tickets WHERE user_id = :uid)",
     "UPDATE tt_availability SET note = NULL WHERE subject_type = 'teacher' AND subject_id = :uid",
-    "UPDATE tt_availability_status SET pending = NULL, pending_at = NULL WHERE teacher_id = :uid",
+    "UPDATE tt_availability_status SET pending = NULL, pending_at = NULL, return_note = NULL WHERE teacher_id = :uid",
+    "UPDATE study_groups SET monitor_user_id = NULL WHERE monitor_user_id = :uid",
     "UPDATE tt_blocks SET note = NULL WHERE subject_type = 'teacher' AND subject_id = :uid",
 )
 # The users row stays (the kept records point at it) without what identifies or reaches the person; the student number

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from ...core import tenant
 from ...core.web import an_id
-from ...core.i18n import E, T3
+from ...core.i18n import E, Lit, S_, T3
 from ...legacy.store import audit, iso, notify, now
 from ..directory import domain as directory_rules
 from ..directory import service as directory
@@ -378,3 +378,27 @@ def feed_events(c, token: str) -> tuple[dict, list[dict]] | None:
     if u["role"] in ("teacher", "dept_head"):
         return u, repo.teacher_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
     return u, []
+
+
+# ---------------------------------------------------------------- a group's lessons, for its monitor (the owner, 2026-12-04)
+DAY_NAMES = ("", S_("Bazar ertəsi"), S_("Çərşənbə axşamı"), S_("Çərşənbə"), S_("Cümə axşamı"), S_("Cümə"), S_("Şənbə"), S_("Bazar"))
+
+
+def group_rows(c, group_id: int | None) -> list[dict]:
+    """The rows in force of a group in the current term: the lessons its monitor may ask to move."""
+    t = term(c, None)
+    if not group_id or not t:
+        return []
+    return [{k: r[k] for k in ("id", "course_id", "course", "weekday", "start", "end", "room", "teacher", "unit_id", "weeks")}
+            | {"kind": r["unit_kind"] or r["kind"], "term_id": t["id"]} for r in repo.listed(c, t["id"], group_id, None)]
+
+
+def row_label(c, rid) -> dict | None:
+    """A row as the request shows it in every language: course, kind, day and time; with its term and unit (the repair)."""
+    r = repo.row_of(c, rid) if type(rid) is int else None
+    if not r:
+        return None
+    kind = domain.KIND_LABEL.get(r["unit_kind"] or r["kind"] or "", r["kind"] or "")
+    return {"id": r["id"], "term_id": r["term_id"], "unit_id": r["unit_id"], "course_id": r["course_id"],
+            "label": T3("{course} · {kind} · {day}, {start}–{end}", course=Lit(r["course"] or ""), kind=kind or "—",
+                        day=DAY_NAMES[r["weekday"]] if 0 < r["weekday"] < 8 else "", start=Lit(r["start"]), end=Lit(r["end"]))}

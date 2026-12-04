@@ -63,6 +63,11 @@ def listed(c, term_id: int | None, group_id: int | None, teacher_id: int | None,
                 (*args, limit))
 
 
+def row_of(c, rid: int):
+    """One row (active or not) with its course, unit and term."""
+    return row(c, f"SELECT {ROW_COLS} FROM {ROW_FROM} WHERE t.id=?", (rid,))  # nosec B608 (constant columns)
+
+
 def insert_row(c, v: dict, stamp: str) -> int:
     return c.execute("INSERT INTO timetable(course_id,weekday,start,end,kind,room,room_id,unit_id,academic_hours,weeks,active,updated_at) "
                      "VALUES(?,?,?,?,?,?,?,?,?,?,1,?)", (v["course_id"], v["weekday"], v["start"], v["end"], v["kind"], v["room"],
@@ -361,6 +366,12 @@ def set_availability_status(c, term_id: int, tid: int, **v):
     c.execute("INSERT OR IGNORE INTO tt_availability_status(term_id, teacher_id) VALUES(?,?)", (term_id, tid))
     c.execute(f"UPDATE tt_availability_status SET {', '.join(k + '=?' for k in v)} WHERE term_id=? AND teacher_id=?",  # nosec B608 (constant columns)
               (*v.values(), term_id, tid))
+
+
+def offices_of(c, faculty_id: int | None) -> list[int]:
+    """The active dean's offices of a faculty (a grant scoped to it): who approves its teachers' availability."""
+    return [r["user_id"] for r in rows(c, "SELECT DISTINCT g.user_id FROM role_grants g JOIN users u ON u.id=g.user_id WHERE g.role='office' "
+                                          "AND g.scope_type='faculty' AND g.scope_id=? AND u.status='active' ORDER BY 1", (faculty_id,))]
 
 
 def heads_of(c, department_id: int | None, faculty_id: int | None) -> list[int]:

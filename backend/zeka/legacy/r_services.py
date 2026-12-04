@@ -7,16 +7,26 @@ from datetime import date, datetime, timedelta
 
 from . import docs, store
 from .common import ACTORS, BASE_URL, R, STAFF, covers, ctx, holder, make_key, may_read_request, scope_sql, serves, step_actors
-from ..core.i18n import E, S_, T3, canon
+from ..core.i18n import E, S_, T3, Lit, canon
 from ..core.security import LIMITS
 from .store import J, audit, iso, notify, now, row, rows
 from ..core.web import HTTPError, html_resp
 from ..modules.journal import service as journal
 from ..modules.directory import domain as directory_rules, service as directory
+from ..modules.timetable import service as timetable
 
 OPEN = ("submitted", "in_progress", "returned")
 DONE = ("ready", "rejected", "cancelled")
 UNITS = {"office": S_("Dekanlıq"), "academic_office": S_("Tədris hissəsi"), "dept_head": S_("Kafedra müdiri")}   # who a step's role is
+# The owner's decision of 2026-12-04: a timetable change is filed by the group's monitor (starosta) for the group, and its
+# answer is the dean's office's written decision.
+MONITOR_ONLY = ("schedule_change",)
+DECISION_WRITTEN = ("schedule_change",)
+
+
+def _monitor_only(c, u, rt):
+    if rt["code"] in MONITOR_ONLY and not directory.monitored_group(c, u["id"]):
+        raise HTTPError(403, "Bu müraciəti yalnız qrupun starostası verə bilər")
 
 
 def type_out(t):
@@ -39,6 +49,8 @@ def services(req):
     c = req.db
     cats = rows(c, "SELECT * FROM service_categories ORDER BY seq")
     types = [type_out(t) for t in rows(c, "SELECT * FROM request_types WHERE enabled=1 ORDER BY seq")]
+    if req.user["role"] == "student" and not directory.monitored_group(c, req.user["id"]):     # a monitor's type: to monitors only
+        types = [t for t in types if t["code"] not in MONITOR_ONLY]
     return {"categories": cats, "types": types}
 
 
@@ -77,12 +89,15 @@ def registered(effect) -> bool:
     return effect == "none" or effect in EFFECTS
 
 
-def answer_of(rt, changed: bool = True):
+def answer_of(rt, changed: bool = True, note: str = ""):
     """The answer of a completed request that has no document. A type with an effect says what the effect did (its
     `answer`); a type whose effect is `none`, or whose effect changed nothing, gets the one factual template: no free text
-    claims a change Zəka did not make."""
+    claims a change Zəka did not make. A type whose decision is written (a timetable change) quotes the deciding unit's
+    words as written."""
     if rt["effect"] != "none" and changed:
         return rt["answer"]
+    if rt["code"] in DECISION_WRITTEN and note:
+        return T3("Müraciətiniz qeydə alınıb. Baxan bölmə: {unit}. Qərar: {note}", unit=UNITS[rt["step_roles"][-1]], note=Lit(note))
     return T3("Müraciətiniz qeydə alınıb. Baxan bölmə: {unit}. Qərar: təmin edilib. Zəka platformasında başqa heç bir qeyd dəyişdirilməyib.",
               unit=UNITS[rt["step_roles"][-1]])
 
@@ -206,6 +221,15 @@ def validate(c, u, rt, raw: dict) -> dict:
             if req_ and not ids:
                 raise HTTPError(400, E("«{label}»: ən azı bir fənn seçin", label=f["label"]))
             data[name] = ids
+        elif typ == "lesson":                    # one row in force of the student's group's timetable
+            mine = {r["id"] for r in timetable.group_rows(c, u.get("group_id"))}
+            rid = int(v) if isinstance(v, (int, str)) and not isinstance(v, bool) and str(v).isascii() and str(v).isdigit() else 0
+            if rid not in mine:
+                if req_ or v not in (None, ""):
+                    raise HTTPError(400, E("«{label}»: qrupunuzun cədvəlindən bir dərs seçin", label=f["label"]))
+                data[name] = ""
+                continue
+            data[name] = rid
         elif typ == "absences":
             picked: list = v if isinstance(v, list) else []
             ids = sorted({int(x) for x in picked if str(x).isascii() and str(x).isdigit()})
@@ -263,6 +287,8 @@ def display_data(c, rt, data):
             ls = rows(c, f"SELECT l.day, l.start, l.kind, co.name FROM lessons l JOIN courses co ON co.id=l.course_id WHERE l.id IN ({','.join('?' * len(v))}) "
                          "ORDER BY l.day, l.start", tuple(v))
             v = [f"{fmt_day(x['day'])} {x['start']} · {x['name']} ({x['kind'].lower()})" for x in ls]
+        elif f["type"] == "lesson":
+            v = (timetable.row_label(c, v) or {}).get("label") or "—"
         out.append({"label": f["label"], "value": v})
     return out
 
@@ -370,6 +396,7 @@ def create_request(req):
     rt = get_type(c, b.get("type_code"))
     if not rt["enabled"]:                                   # a closed type is not offered (Task 46)
         raise HTTPError(404, "Müraciət növü tapılmadı")
+    _monitor_only(c, u, rt)
     if rt["code"] == "transcript" and not journal.transcript_ready(c, u["id"]):     # Task 21: only from reconciled history
         raise HTTPError(400, "Transkript hələ verilmir: əvvəlki semestrlərin qiymətləri dekanlıqda yoxlanır. Dekanlığa müraciət edin.")
     data = validate(c, u, rt, b.obj("data"))
@@ -394,6 +421,9 @@ def get_request(req):
     out = req_out(c, r, rt)
     out["type"] = rt
     out["data_view"] = display_data(c, rt, out["data"])
+    lesson = next((f["name"] for f in rt["fields"] if f["type"] == "lesson"), None)
+    if lesson and req.user["role"] != "student":            # the row the builder's repair starts from (term, unit)
+        out["lesson"] = timetable.row_label(c, out["data"].get(lesson))
     out["events"] = rows(c, "SELECT e.*, u.full_name actor, COALESCE(e.role, u.role) actor_role FROM request_events e "
                             "LEFT JOIN users u ON u.id=e.actor_id WHERE request_id=? ORDER BY e.id", (r["id"],))
     out["thread"] = rows(c, "SELECT m.*, u.full_name author, u.role author_role, u.color FROM request_messages m JOIN users u ON u.id=m.author_id "
@@ -430,6 +460,7 @@ def resubmit(req):
     if r["status"] != "returned":
         raise HTTPError(409, "Yalnız düzəlişə qaytarılmış müraciət yenidən göndərilə bilər")
     rt = get_type(c, r["type_code"])
+    _monitor_only(c, u, rt)
     b = req.json()
     data = validate(c, u, rt, {**(J(r["data"], {}) or {}), **b.obj("data")})
     existing = row(c, "SELECT COUNT(*) n FROM files WHERE request_id=?", (r["id"],))["n"]
@@ -531,13 +562,15 @@ def request_action(req):
             raise HTTPError(400, "Transkript hələ verilmir: əvvəlki semestrlərin qiymətləri dekanlıqda yoxlanır. Dekanlığa müraciət edin.")
         if not registered(rt["effect"]):
             raise HTTPError(400, E("Bu xidmətin təsiri ({effect}) kodda qeydiyyatda deyil: onu açmaq mümkün deyil", effect=rt["effect"]))
+        if rt["code"] in DECISION_WRITTEN and not note:
+            raise HTTPError(400, "Qərarı yazın: dərsin yeni vaxtı və ya dəyişməmə səbəbi")
         doc = EFFECTS[rt["effect"]](c, u, r, rt, data, b) if rt["effect"] != "none" else None
         if doc:
             c.execute("UPDATE requests SET status='ready', document_id=?, updated_at=? WHERE id=?", (doc["id"], t, r["id"]))
             msg = "Sənədiniz hazırdır"
         else:
             changed = rt["effect"] != "attendance.excuse" or bool(data.get("excused"))
-            c.execute("UPDATE requests SET status='ready', answer=?, updated_at=? WHERE id=?", (store._txt(answer_of(rt, changed)), t, r["id"]))
+            c.execute("UPDATE requests SET status='ready', answer=?, updated_at=? WHERE id=?", (store._txt(answer_of(rt, changed, note)), t, r["id"]))
             msg = "Müraciətiniz təmin edildi"
         _apply_outcome(c, r, rt, data, u)
         _event(c, r["id"], u, "issued", note)

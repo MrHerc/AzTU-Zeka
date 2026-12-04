@@ -321,7 +321,8 @@ export async function schedulePage(el, role) {
           <div class="tiny muted">${fmtDateTime(ev.event_start).slice(11)} · ${ev.location}</div></div>${ic("chevron", 14)}</div>`)
           : empty("calendar", t("Qeydiyyatınız yoxdur"), t("Xəbərlər bölməsində tədbirlərə qeydiyyatdan keçə bilərsiniz."), { label: t("Tədbirlərə bax"), go: "/news", icon: "news", cls: "btn-sm" })}</div></div>
       <div class="card"><div class="card-h"><h3>${ic("info", 17)} ${t("Dərs saatları")}</h3></div><div class="card-b list">
-        ${[[t("1-ci cüt"), "09:00 – 10:20"], [t("2-ci cüt"), "10:30 – 11:50"], [t("3-cü cüt"), "12:00 – 13:20"], [t("Fasilə"), "13:20 – 13:50"], [t("4-cü cüt"), "13:50 – 15:10"], [t("5-ci cüt"), "15:20 – 16:40"]].map(([a, b]) =>
+        ${[[t("1-ci cüt"), "09:00 – 10:20"], [t("2-ci cüt"), "10:30 – 11:50"], [t("3-cü cüt"), "12:00 – 13:20"], [t("4-cü cüt"), "13:30 – 14:50"],
+          [t("5-ci cüt"), "15:00 – 16:20"], [t("6-cı cüt"), "16:30 – 17:50"], [t("7-ci cüt"), "18:00 – 19:20"]].map(([a, b]) =>
           html`<div class="list-item"><b class="small grow">${a}</b><span class="small muted">${b}</span></div>`)}</div></div></div>`);
 }
 route("/student/schedule", (el) => schedulePage(el, "student"));

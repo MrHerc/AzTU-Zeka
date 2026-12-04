@@ -135,3 +135,33 @@ def current_term(c, day: str):
     """The active term whose teaching has started by ``day``, the latest such; None before the first."""
     return row(c, "SELECT * FROM academic_terms WHERE active=1 AND teaching_start<=? ORDER BY teaching_start DESC, id DESC LIMIT 1",
                (day,))
+
+
+# ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)
+def office_group(c, group_id: int, office_id: int):
+    """The group, when its faculty is in the dean's office's scope (a grant scoped to the faculty)."""
+    return row(c, "SELECT sg.id, sg.name, sg.faculty_id, sg.monitor_user_id FROM study_groups sg JOIN role_grants g ON g.scope_id=sg.faculty_id "
+                  "WHERE sg.id=? AND g.user_id=? AND g.role='office' AND g.scope_type='faculty' LIMIT 1", (group_id, office_id))
+
+
+def group_students(c, group_id: int) -> list:
+    return rows(c, "SELECT id, full_name FROM users WHERE group_id=? AND role='student' AND status='active' ORDER BY full_name, id", (group_id,))
+
+
+def set_monitor(c, group_id: int, student_id: int | None):
+    c.execute("UPDATE study_groups SET monitor_user_id=? WHERE id=?", (student_id, group_id))
+
+
+def monitored_group(c, student_id: int):
+    """The student's own group when they are its monitor (a monitor moved to another group is none)."""
+    return row(c, "SELECT sg.id, sg.name, sg.faculty_id FROM users u JOIN study_groups sg ON sg.id=u.group_id AND sg.monitor_user_id=u.id "
+                  "WHERE u.id=? AND u.status='active'", (student_id,))
+
+
+def monitors(c, group_ids: list[int]) -> dict[int, str]:
+    """The names of these groups' monitors who are still in the group."""
+    if not group_ids:
+        return {}
+    marks = ",".join("?" * len(group_ids))
+    return {r["id"]: r["full_name"] for r in rows(c, "SELECT sg.id, u.full_name FROM study_groups sg JOIN users u ON u.id=sg.monitor_user_id "
+                                                     f"AND u.group_id=sg.id WHERE sg.id IN ({marks})", tuple(group_ids))}  # nosec B608

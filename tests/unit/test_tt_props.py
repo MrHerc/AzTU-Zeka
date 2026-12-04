@@ -151,7 +151,7 @@ def test_a_run_stopped_by_the_clock_resumes_to_the_same_result():
     assert json.dumps(solver.result(model, state), sort_keys=True) == json.dumps(one, sort_keys=True)
 
 
-GOLDEN = "35fed9498078c8ad6a7011a06d91dda819f4210a3c8eb5e93af09a7a526ec14c"
+GOLDEN = "de6054df49a2b46ea86990b4cfb466e8f23e678476deb8afdb1df6ee78f1ad4a"     # recomputed 2026-12-04: the default walk is 6 min (was 15)
 
 
 def test_golden_signature():

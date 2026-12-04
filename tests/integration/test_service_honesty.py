@@ -111,6 +111,8 @@ def form(client, rt, course):
             days = sorted({r["day"] for r in client.get("/api/attendance").json["records"] if r["status"] == "absent"})
             days = [d for d in days if date.fromisoformat(d) >= date.fromisoformat(days[-1]) - timedelta(days=59)]
             data[f["name"]] = {"from": days[0], "to": days[-1]}
+        elif kind == "lesson":                                  # the demo student is the monitor of the demo group
+            data[f["name"]] = client.get("/api/timetable/my-group").json["items"][0]["id"]
         elif kind == "absences":
             p = data["period"]
             data[f["name"]] = [a["lesson_id"] for a in client.get(f"/api/me/absences?from={p['from']}&to={p['to']}").json]
@@ -135,7 +137,7 @@ def counts(student_id):
 
 # ---------------------------------------------------------------- the content
 def test_every_type_names_a_role_for_each_step_and_a_registered_effect():
-    assert len(TYPES) == 13
+    assert len(TYPES) == 14
     for code, rt in TYPES.items():
         assert len(rt["step_roles"]) == len(rt["steps"]), code
         assert all(r in perms.ROLES and r in UNITS and r not in ("admin", "student") for r in rt["step_roles"]), code
@@ -235,7 +237,7 @@ def test_every_type_leaves_its_effect_or_answers_from_the_factual_template(app_d
             assert actors[role].post(f"/api/requests/{rid}/action", {"action": "approve"}).status == 200, (code, step, role)
         before = counts(sid)
         body = {"action": "issue", **LEAVE_ORDER, "effective_date": (store.now().date() + timedelta(days=60)).isoformat()} \
-            if rt["effect"] == "student_status.leave" else {"action": "issue"}
+            if rt["effect"] == "student_status.leave" else {"action": "issue", "note": "Qərar"} if code == "schedule_change" else {"action": "issue"}
         done = actors[rt["step_roles"][-1]].post(f"/api/requests/{rid}/action", body)
         assert done.status == 200 and done.json["status"] == "ready", (code, done.text)
         after = counts(sid)
@@ -243,7 +245,8 @@ def test_every_type_leaves_its_effect_or_answers_from_the_factual_template(app_d
         if rt["effect"] == "none":
             assert not rt.get("answer"), f"{code}: effect none still has a free answer text"
             expected = i18n.T3("Müraciətiniz qeydə alınıb. Baxan bölmə: {unit}. Qərar: təmin edilib. Zəka platformasında başqa heç bir qeyd dəyişdirilməyib.",
-                               unit=UNITS[rt["step_roles"][-1]])
+                               unit=UNITS[rt["step_roles"][-1]]) if code != "schedule_change" else \
+                i18n.T3("Müraciətiniz qeydə alınıb. Baxan bölmə: {unit}. Qərar: {note}", unit=UNITS["office"], note=i18n.Lit("Qərar"))
             assert json.loads(row["answer"]) == expected and done.json["answer"] == expected["az"], code
             assert after == before, f"{code}: an effect `none` changed a record"
             assert row["document_id"] is None
@@ -279,7 +282,7 @@ def test_a_prod_database_offers_no_type_until_one_is_opened(tmp_path):
     try:
         migrate.apply(c)
         store.seed_catalog(c)                  # what store.init does in prod: migrations, then the catalogue, no people
-        assert c.execute("SELECT COUNT(*), SUM(enabled) FROM request_types").fetchone()[:] == (13, 0)
+        assert c.execute("SELECT COUNT(*), SUM(enabled) FROM request_types").fetchone()[:] == (14, 0)
     finally:
         c.close()
 
@@ -313,8 +316,8 @@ def test_in_prod_a_closed_type_is_nowhere_and_an_opened_one_is_offered(app_db, s
 
 def test_in_demo_every_type_is_open(app_db):
     assert config.MODE == "demo"
-    assert len(app_db.client("student").get("/api/services").json["types"]) == 13
-    assert q("SELECT COUNT(*) n FROM request_types WHERE enabled=1")[0]["n"] == 13
+    assert len(app_db.client("student").get("/api/services").json["types"]) == 14          # the demo student is a monitor
+    assert q("SELECT COUNT(*) n FROM request_types WHERE enabled=1")[0]["n"] == 14
 
 
 def test_a_type_whose_effect_is_not_registered_cannot_be_opened(app_db, all_open):
@@ -326,7 +329,7 @@ def test_a_type_whose_effect_is_not_registered_cannot_be_opened(app_db, all_open
     assert listed["registered"] is False and listed["enabled"] is False
 
 
-def test_0461_has_the_names_and_answers_of_content_seed_json(tmp_path):
+def test_0461_and_0466_have_the_names_and_answers_of_content_seed_json(tmp_path):
     c = sqlite3.connect(tmp_path / "fresh.db")
     c.row_factory = sqlite3.Row
     try:

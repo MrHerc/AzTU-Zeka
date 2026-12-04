@@ -1,8 +1,9 @@
 // The structured syllabus (Task 23): outcomes with a Bloom level, a weekly plan that names its outcomes, weighted
 // assessment, rules, prerequisites, literature and the workload from Forma №3. Every save is a new version; the server
 // checks the university's rules (weights, the exam's weight, the attendance limit) and says what is wrong.
-import { api, html, mount, on, ic, toast, route, go, t, pageHead, fmtDate, loading, empty, failed, confirmBox, openSyllabus, registerTour, modal, S, LANG } from "./core.js";
+import { api, html, mount, on, ic, toast, route, go, t, pageHead, fmtDate, fmtDateTime, loading, empty, failed, confirmBox, openSyllabus, registerTour, modal, S, LANG } from "./core.js";
 import { HOME } from "./shell.js";
+import { DAYS, PAIR } from "./timetable-prep.js";
 
 const BLOOM = () => [["remember", t("Xatırlama")], ["understand", t("Anlama")], ["apply", t("Tətbiq")], ["analyze", t("Təhlil")],
   ["evaluate", t("Qiymətləndirmə")], ["create", t("Yaratma")]];
@@ -146,6 +147,29 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 // A code that still has framework items is never reused (BR-F2): a new outcome must not inherit another one's items.
 const nextId = (outs, tags = {}) => `N${Math.max(0, ...[...outs.map((o) => o.id), ...Object.keys(tags)].map((id) => +id.slice(1) || 0)) + 1}`;
 
+// «Cədvəlim» (the owner, 2026-12-04): the teacher's hours as the dean's office approved them and the course's lessons of
+// the term; the weekly plan shows each week's lesson dates.
+const LEVEL_SHORT = () => ({ unavailable: t("Məşğul"), undesired: t("Arzuolunmaz"), preferred: t("Üstünlük") });
+const weekLessons = (mine, week) => {
+  const w = mine && (mine.weeks || []).find((x) => x.week === +week);
+  return w ? html`<div class="tiny muted syl-week-dates">${ic("calendar", 12)} ${t("Dərslər")}: ${w.lessons.map((x) => `${fmtDate(x.day)} ${x.start} (${x.kind ? t(x.kind) : "—"})`).join(", ")}</div>` : "";
+};
+function myTimetable(mine) {
+  const a = mine.availability, cells = new Map((a.cells || []).map((c) => [`${c.weekday}:${c.period}`, c]));
+  const count = mine.weeks.reduce((n, w) => n + w.lessons.length, 0);
+  return html`<div class="card" id="syl-mine"><div class="card-h wrap"><h3>${ic("clock", 17)} ${t("Cədvəlim")}</h3>
+      ${a.approved_at ? html`<span class="badge b-green">${t("Dekanlıq təsdiqləyib: {d}", { d: fmtDateTime(a.approved_at) })}</span>`
+        : a.waiting ? html`<span class="badge b-violet">${t("Dekanlığın təsdiqini gözləyir")}</span>` : html`<span class="badge b-amber">${t("Vaxtlarınız hələ təsdiqlənməyib")}</span>`}</div>
+    <div class="card-b stack sm">
+      ${a.approved_at ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Təsdiqlənmiş məşğulluq vaxtları")}"><table class="table tt-avail"><thead><tr><th>${t("Cüt")}</th>${a.days.map((d) => html`<th>${DAYS()[d]}</th>`)}</tr></thead><tbody>
+        ${Array.from({ length: a.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row" class="nowrap">${PAIR(p)}<div class="tiny muted">${(a.times[p - 1] || []).join("–")}</div></th>
+          ${a.days.map((d) => { const c = cells.get(`${d}:${p}`); return html`<td><span class="tt-cell lv-${c ? c.level : "free"}">${c ? LEVEL_SHORT()[c.level] : "—"}</span></td>`; })}</tr>`)}</tbody></table></div>`
+        : html`<p class="small muted" style="margin:0">${t("Əvvəlcə məşğulluq vaxtlarınızı qeyd edin: dekanlıq təsdiqlədikdən sonra cədvəl qurulur və sillabusun həftəlik planı dərs tarixlərinə bağlanır.")}
+          <a href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`}
+      <p class="small" style="margin:0">${count ? t("Semestrdə bu fənnin {n} dərsi var: həftəlik planda hər həftənin dərs tarixləri göstərilir.", { n: count })
+        : t("Cədvəl dərc olunandan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p></div></div>`;
+}
+
 route("/teacher/syllabus", async (el, p, q) => {
   mount(el, loading());
   let cs;
@@ -154,9 +178,10 @@ route("/teacher/syllabus", async (el, p, q) => {
   if (!cs.length) return mount(el, html`${pageHead(t("Sillabus"), "", "", crumbs)}
     ${empty("layers", t("Fənn tapılmadı"), t("Sillabus hazırlamaq üçün sizə təyin olunmuş fənn lazımdır."), { label: t("Fənlərim"), go: "/teacher/courses", icon: "book" })}`);
   const co = cs.find((x) => x.id === +q.course) || cs[0];
-  let st, s = null, dirty = false, tags = {};
+  let st, s = null, dirty = false, tags = {}, mine = null;
   try {
-    [st, tags] = await Promise.all([api.get(`/api/syllabi/${co.id}`), api.get(`/api/syllabi/${co.id}/frameworks`).then((r) => r.outcomes)]);
+    [st, tags, mine] = await Promise.all([api.get(`/api/syllabi/${co.id}`), api.get(`/api/syllabi/${co.id}/frameworks`).then((r) => r.outcomes),
+      S.user.role === "teacher" ? api.get(`/api/timetable/courses/${co.id}/mine`).catch(() => null) : null]);
     s = st.latest ? clone(st.latest.data) : null;
   } catch (err) { return mount(el, failed(err.message)); }
   const sum = () => (s ? s.assessment.reduce((a, x) => a + (+x.weight || 0), 0) : 0);
@@ -193,11 +218,13 @@ route("/teacher/syllabus", async (el, p, q) => {
               : html`<span class="tiny muted">${t("Saxladıqdan sonra")}</span>`}</div></div>`)}
             <div id="syl-checks"></div>
             <div class="tiny muted">${t("Ölçülə bilən fellərdən istifadə edin: «izah edir», «hesablayır», «layihələndirir».")}</div></div></div>
+        ${mine && mine.term ? myTimetable(mine) : ""}
         <div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Həftəlik plan")}</h3><button class="btn btn-sm" id="add-w">${ic("plus", 13)} ${t("Həftə əlavə et")}</button></div>
           <div class="card-b syl-rows">${s.plan.map((w, i) => html`<div class="syl-row">
             <div class="syl-row-h"><label class="small" for="pw-${i}">${t("Həftə")}</label><input class="input" id="pw-${i}" type="number" min="1" max="30" style="width:70px" data-p-week="${i}" value="${w.week}">
               <span class="row wrap grow" role="group" aria-label="${t("Nəticələr")}">${s.outcomes.map((o) => html`<label class="small nowrap"><input type="checkbox" data-p-out="${i}" value="${o.id}" ${w.outcomes.includes(o.id) ? "checked" : ""}> ${o.id}</label>`)}</span>
               <button class="btn btn-ghost btn-icon" data-p-del="${i}" aria-label="${t("Sil")}: ${t("Həftə")} ${w.week}">${ic("x", 14)}</button></div>
+            ${weekLessons(mine, w.week)}
             <textarea class="textarea syl-text" rows="2" data-p-topic="${i}" aria-label="${t("Mövzu")}: ${t("Həftə")} ${w.week}" placeholder="${t("Mövzu")}">${w.topic}</textarea>
             <textarea class="textarea syl-text" rows="2" data-p-act="${i}" aria-label="${t("Fəaliyyət")}: ${t("Həftə")} ${w.week}" placeholder="${t("Fəaliyyət")}">${w.activity}</textarea></div>`)}</div></div>
         <div class="card"><div class="card-h"><h3>${ic("chart", 17)} ${t("Qiymətləndirmə")}</h3><span class="badge ${total === 100 ? "b-green" : "b-red"}" id="asum">${t("Cəmi: {n}", { n: total })}</span></div>

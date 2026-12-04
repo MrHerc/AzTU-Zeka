@@ -1,6 +1,6 @@
 // The timetable builder's preparation pages (Task 48, slice 3): a teacher's availability grid (/teacher/availability),
-// the department head's view of the department (/dept/timetable: readiness, unit needs, the teachers' board) and the
-// dean's office's group shifts (/office/timetable). The academic office's builder is timetable-build.js.
+// the department head's view of the department (/dept/timetable: readiness, unit needs, the teachers' board to look at)
+// and the dean's office's group shifts and its approval of the teachers' grids (/office/timetable; the owner, 2026-12-04). The academic office's builder is timetable-build.js.
 // A level is shown as text, never by colour alone; grids are real tables.
 import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, t, S, isoDay, fmtDate, fmtDateTime, $, $$ } from "./core.js";
 import { HOME } from "./shell.js";
@@ -59,6 +59,12 @@ export const hoursCard = (vs) => html`<div class="card mt" id="tt-hours"><div cl
     <a class="btn btn-ghost btn-sm" href="#/timetable/hours/${v.id}">${t("Saat hesabatı")}</a></div>`)}</div>`
     : html`<div class="card-b"><p class="muted small" style="margin:0">${t("Hələ baxıla bilən cədvəl versiyası yoxdur.")}</p></div>`}</div>`;
 
+/** A grid's state as text: approved by the dean's office, waiting for it, returned with a reason, or not sent yet. */
+export const stateBadge = (st) => { const [c, l] = st.waiting ? ["b-violet", t("Dekanlığın təsdiqini gözləyir")]
+  : st.approved_at ? ["b-green", t("Dekanlıq təsdiqləyib: {d}", { d: fmtDateTime(st.approved_at) })]
+    : st.return_note ? ["b-red", t("Dekanlıq qaytarıb")] : ["b-amber", t("Dekanlığa göndərilməyib")];
+  return html`<span class="badge ${c}">${l}</span>`; };
+
 function availabilityEditor(host, termId, uid, { onSaved } = {}) {
   let data, cells, sel = null;
   const mine = uid === S.user.id;
@@ -73,15 +79,15 @@ function availabilityEditor(host, termId, uid, { onSaved } = {}) {
   const draw = () => {
     const m = meter(), st = data.status, ro = !data.editable;
     mount(host, html`<div class="card"><div class="card-h wrap"><h3>${ic("calendar", 17)} ${mine ? t("Həftəlik məşğulluq") : data.teacher.full_name}</h3>
-      <span class="badge ${st.confirmed_at ? "b-green" : "b-amber"}">${st.confirmed_at ? t("Təsdiqlənib: {d}", { d: fmtDateTime(st.confirmed_at) }) : t("Təsdiqlənməyib")}</span>
-      ${st.pending ? html`<span class="badge b-violet">${t("Kafedra müdirinin qərarını gözləyir")}</span>` : ""}</div>
+      <span id="av-state">${stateBadge(st)}</span></div>
       <div class="card-b stack">
+        ${st.return_note && !st.waiting ? html`<div class="notice warn" id="av-returned">${ic("alert", 16)}<div><b>${t("Dekanlıq qaytarıb")}:</b> ${st.return_note}</div></div>` : ""}
         <p class="small muted" style="margin:0">${t("Xananı basdıqca vəziyyəti dəyişir: boş → məşğulam → arzuolunmaz → üstünlük verirəm. «Məşğulam» xanasına dərs qoyulmur; digərləri yalnız nəzərə alınır.")}</p>
         <p class="small" style="margin:0" aria-live="polite" id="av-meter"><b>${t("Həftədə {n} cüt dərsiniz var.", { n: data.feedback.weekly_pairs })} ${t("Boş qalan xana: {n}.", { n: m.free })}</b>
           ${t("Məşğul xanalar: {u} / {t} (hədd {p}%).", { u: m.un, t: m.total, p: data.cap_pct })}
-          ${m.over ? html` <span class="badge b-amber">${mine ? t("Hədd {n} xana aşılıb: cədvəl kafedra müdirinə təsdiqə göndəriləcək", { n: m.over }) : t("Hədd {n} xana aşılıb", { n: m.over })}</span>` : ""}</p>
+          ${m.over ? html` <span class="badge b-amber">${mine ? t("Hədd {n} xana aşılıb: cədvəl dekanlığa təsdiqə göndəriləcək", { n: m.over }) : t("Hədd {n} xana aşılıb", { n: m.over })}</span>` : ""}</p>
         <p class="small muted" style="margin:0">${t("Son tarix: {d}", { d: fmtDate(data.due) })}${st.reopened_until ? " · " + t("Müddət {d} tarixinədək uzadılıb", { d: fmtDate(st.reopened_until) }) : ""}
-          ${ro ? html` · <b>${t("Son tarix keçib: dəyişiklik üçün kafedra müdirinə müraciət edin")}</b>` : ""}</p>
+          ${ro ? html` · <b>${mine ? t("Son tarix keçib: dəyişiklik üçün dekanlığa müraciət edin") : t("Yalnız baxış: müəllimin vaxtlarını dekanlıq təsdiqləyir")}</b>` : ""}</p>
         <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Həftəlik məşğulluq")}"><table class="table tt-avail"><thead><tr><th>${t("Cüt")}</th>${data.days.map((d) => html`<th>${DAYS()[d]}</th>`)}</tr></thead><tbody>
           ${Array.from({ length: data.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row" class="nowrap">${PAIR(p)}<div class="tiny muted">${(data.times[p - 1] || []).join("–")}</div></th>
             ${data.days.map((d) => { const c = cells.get(key(d, p)) || { level: "" };
@@ -94,9 +100,9 @@ function availabilityEditor(host, termId, uid, { onSaved } = {}) {
               html`<option value="${k}" ${k === kind ? "selected" : ""}>${l}</option>`)}</select></div>
             ${kind === "range" ? html`<div class="field"><label class="label" for="av-range">${t("Həftələrin nömrələri (məs.: 1-8, 10)")}</label>
               <input class="input input-sm" id="av-range" value="${["all", "odd", "even"].includes(c.weeks) ? "" : c.weeks || ""}"></div>` : ""}`; })()}
-          <div class="field grow"><label class="label" for="av-note">${t("Qeyd (yalnız kafedra görür)")}</label><input class="input input-sm" id="av-note" maxlength="200" value="${cells.get(sel).note || ""}"></div></div>` : ""}
-        ${ro ? "" : html`<div class="row wrap"><button class="btn btn-primary" id="av-save">${ic("check", 15)} ${mine && m.over ? t("Kafedra müdirinə göndər") : t("Saxla")}</button>
-          <button class="btn" id="av-confirm">${t("Təsdiq edirəm: cədvəlim tamdır")}</button>
+          <div class="field grow"><label class="label" for="av-note">${t("Qeyd (yalnız kafedra və dekanlıq görür)")}</label><input class="input input-sm" id="av-note" maxlength="200" value="${cells.get(sel).note || ""}"></div></div>` : ""}
+        ${ro ? "" : html`<div class="row wrap"><button class="btn btn-primary" id="av-save">${ic("check", 15)} ${mine && m.over ? t("Dekanlığa göndər") : t("Saxla")}</button>
+          <button class="btn" id="av-confirm">${t("Cədvəlim tamdır: dekanlığa təsdiqə göndər")}</button>
           <button class="btn btn-ghost" id="av-clear">${t("Hamısını təmizlə")}</button></div>`}
       </div></div>`);
   };
@@ -104,7 +110,7 @@ function availabilityEditor(host, termId, uid, { onSaved } = {}) {
     weeks: c.weeks || "all", note: c.note || null })) });
   const save = async () => {
     const r = await api.put(`/api/timetable/build/${termId}/teachers/${uid}/availability`, body());
-    toast(r.status === "pending" ? t("Hədd aşıldığı üçün cədvəl kafedra müdirinə göndərildi") : t("Saxlanıldı"), "ok");
+    toast(r.status === "pending" ? t("Hədd aşıldığı üçün cədvəl dekanlığa göndərildi") : t("Saxlanıldı"), "ok");
     return r;
   };
   const load = async () => {
@@ -134,7 +140,7 @@ function availabilityEditor(host, termId, uid, { onSaved } = {}) {
       const r = await save();
       if (r.status === "pending") { await load(); return; }
       await api.post(`/api/timetable/build/${termId}/teachers/${uid}/availability/confirm`);
-      toast(t("Məşğulluq cədvəliniz təsdiqləndi"), "ok"); await load(); onSaved && onSaved();
+      toast(t("Cədvəl dekanlığa təsdiqə göndərildi"), "ok"); await load(); onSaved && onSaved();
     } catch (err) { toast(err.message, "err"); b.disabled = false; }
   });
   return load();
@@ -153,6 +159,49 @@ route("/teacher/availability", async (el, p, q) => {
 });
 
 // ---------------------------------------------------------------- department head: readiness, unit needs, teachers
+/** The teachers' board: each grid's state; the dean's office decides a waiting one and extends a deadline (the owner,
+ * 2026-12-04), the department head only opens a grid to look at it. */
+const teachersCard = (board, decides) => html`<div class="card" id="tt-teachers"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Müəllimlərin vaxtları")}</h3>
+    <span class="muted small">${t("Son tarix: {d}", { d: fmtDate(board.due) })}</span></div>
+  ${decides ? "" : html`<div class="card-b"><p class="small muted" style="margin:0">${t("Müəllimlərin məşğulluq vaxtlarını fakültənin dekanlığı təsdiqləyir; kafedra müdiri onlara yalnız baxır.")}</p></div>`}
+  ${board.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Müəllimlərin vaxtları")}"><table class="table"><thead><tr><th>${t("Müəllim")}</th><th>${t("Vahid")}</th><th>${t("Xana")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
+    ${board.items.map((x) => html`<tr data-teacher="${x.id}"><td>${x.full_name}</td><td>${x.units}</td><td>${x.cells}</td>
+      <td>${stateBadge(x)}${!x.waiting && !x.approved_at && x.late ? html` <span class="badge b-red">${t("Gecikir")}</span>` : ""}
+        ${x.over_cap_cells ? html` <span class="badge b-gray">${t("Hədd {n} xana aşılıb", { n: x.over_cap_cells })}</span>` : ""}</td>
+      <td class="nowrap">${decides && x.waiting && x.id !== S.user.id ? html`<button class="btn btn-sm btn-primary" data-decide="${x.id}">${t("Bax və qərar ver")}</button>` : ""}
+        ${x.id !== S.user.id ? html`<button class="btn btn-ghost btn-sm" data-grid="${x.id}">${t("Cədvəlini aç")}</button>` : ""}
+        ${decides && x.id !== S.user.id ? html`<button class="btn btn-ghost btn-sm" data-reopen="${x.id}">${t("Müddəti uzat")}</button>` : ""}</td></tr>`)}</tbody></table></div>`
+    : html`<div class="card-b">${empty("users", t("Müəllim yoxdur"), t("Bu semestrdə vahidi olan müəllimlər burada görünür."))}</div>`}</div>`;
+
+/** The dean's office's decision on a waiting grid: what waits (the pending grid above the cap, else the sent one), a
+ * comment, approve or return (a return needs the comment). */
+async function decideGrid(B, uid, after) {
+  let a;
+  try { a = await api.get(`${B}/teachers/${uid}/availability`); } catch (err) { return toast(err.message, "err"); }
+  const shown = new Map((a.status.pending || a.cells).map((c) => [`${c.weekday}:${c.period}`, c]));
+  const decide = async (w, approve) => {
+    const note = w.querySelector("#dc-note").value.trim();
+    if (!approve && !note) { toast(t("Qaytarmanın səbəbini yazın"), "err"); return false; }
+    try { await api.post(`${B}/teachers/${uid}/availability/decide`, { approve, note }); toast(approve ? t("Təsdiqləndi") : t("Müəllimə qaytarıldı"), "ok"); after(); }
+    catch (err) { toast(err.message, "err"); return false; }
+  };
+  modal({ title: t("Müəllimin vaxtları: {name}", { name: a.teacher.full_name }), size: "lg", body: html`<p class="small">${a.status.pending
+      ? t("Müəllim həddən çox xananı məşğul qeyd edib. Təsdiq etsəniz, cədvəl qüvvəyə minir.") : t("Müəllim cədvəlini tamamlayıb təsdiqə göndərib.")}</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Həftəlik məşğulluq")}"><table class="table tt-avail"><thead><tr><th>${t("Cüt")}</th>${a.days.map((d) => html`<th>${DAYS()[d]}</th>`)}</tr></thead><tbody>
+    ${Array.from({ length: a.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row">${PAIR(p)}<div class="tiny muted">${(a.times[p - 1] || []).join("–")}</div></th>${a.days.map((d) => { const c = shown.get(`${d}:${p}`);
+      return html`<td><span class="tt-cell lv-${c ? c.level : "free"}">${LEVEL_SHORT()[c ? c.level : ""]}${c && weeksLabel(c.weeks) ? html`<span class="tiny"> · ${weeksLabel(c.weeks)}</span>` : ""}</span>
+        ${c && c.note ? html`<div class="tiny">${ic("message", 11)} ${c.note}</div>` : ""}</td>`; })}</tr>`)}</tbody></table></div>
+    <div class="field mt"><label class="label" for="dc-note">${t("Şərh (qaytarılarkən mütləqdir)")}</label><textarea class="textarea" id="dc-note" rows="2" maxlength="500"></textarea></div>`,
+  actions: [{ label: t("Qaytar"), cls: "btn-danger", onClick: (w) => decide(w, false) }, { label: t("Təsdiq et"), cls: "btn-primary", onClick: (w) => decide(w, true) }] });
+}
+
+const reopenForm = (B, uid, term, after) => modal({ title: t("Müddəti uzat"), size: "sm", body: html`<div class="field"><label class="label" for="ro-until">${t("Yeni son tarix")}</label>
+    <input class="input" id="ro-until" type="date" min="${isoDay(new Date())}" max="${term.teaching_end}"></div>`,
+  actions: [{ label: t("Uzat"), cls: "btn-primary", onClick: async (w) => {
+    try { await api.post(`${B}/teachers/${uid}/availability/reopen`, { until: w.querySelector("#ro-until").value }); toast(t("Saxlanıldı"), "ok"); after(); }
+    catch (err) { toast(err.message, "err"); return false; }
+  } }] });
+
 const needsForm = (u, rooms, after, groupNames = "") => {
   const n = u.needs || {};
   modal({ title: t("Vahidin tələbləri"), size: "lg", body: html`<div class="stack">
@@ -218,16 +267,7 @@ route("/dept/timetable", async (el, p, q) => {
             : html`<div class="card-b">${empty("layers", t("Bu semestrdə kafedranın vahidi yoxdur"), t("Forma №3 idxal edildikdən sonra burada görünəcək."))}</div>`}</div>`);
       } else {
         board = await api.get(`${B}/teachers`);
-        mount(body, html`<div class="card"><div class="card-h"><h3>${ic("users", 17)} ${t("Müəllimlərin məşğulluq vaxtları")}</h3><span class="muted small">${t("Son tarix: {d}", { d: fmtDate(board.due) })}</span></div>
-          ${board.items.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Müəllim")}</th><th>${t("Vahid")}</th><th>${t("Xana")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
-            ${board.items.map((x) => html`<tr><td>${x.full_name}</td><td>${x.units}</td><td>${x.cells}</td>
-              <td>${x.pending ? html`<span class="badge b-violet">${t("Qərar gözləyir")}</span>` : x.confirmed_at ? html`<span class="badge b-green">${t("Təsdiqlənib")}</span>`
-                : html`<span class="badge ${x.late ? "b-red" : "b-amber"}">${x.late ? t("Gecikir") : t("Təsdiqlənməyib")}</span>`}
-                ${x.over_cap_cells ? html` <span class="badge b-gray">${t("Hədd {n} xana aşılıb", { n: x.over_cap_cells })}</span>` : ""}</td>
-              <td class="nowrap">${x.pending ? html`<button class="btn btn-sm btn-primary" data-decide="${x.id}">${t("Bax və qərar ver")}</button>` : ""}
-                ${x.id !== S.user.id ? html`<button class="btn btn-ghost btn-sm" data-grid="${x.id}">${t("Cədvəlini aç")}</button>
-                  <button class="btn btn-ghost btn-sm" data-reopen="${x.id}">${t("Müddəti uzat")}</button>` : ""}</td></tr>`)}</tbody></table></div>`
-            : html`<div class="card-b">${empty("users", t("Müəllim yoxdur"), t("Kafedranın bu semestrdə vahidi olan müəllimləri burada görünür."))}</div>`}</div>
+        mount(body, html`${teachersCard(board, false)}
           <div id="dp-grid" class="mt"></div>`);
         if (open) await availabilityEditor($("#dp-grid", el), term.id, open, { onSaved: () => {} });
       }
@@ -239,28 +279,6 @@ route("/dept/timetable", async (el, p, q) => {
   const groupsOf = (u) => (u.groups || []).map((g) => gnames[g] || `#${g}`).join(", ");
   on(el, "click", "[data-needs]", (e, b) => { const u = unitsNow.find((x) => x.id === Number(b.dataset.needs)); needsForm(u, rooms || [], draw, groupsOf(u)); });
   on(el, "click", "[data-grid]", (e, b) => { open = Number(b.dataset.grid); draw(); });
-  on(el, "click", "[data-decide]", async (e, b) => {
-    const uid = Number(b.dataset.decide);
-    let a;
-    try { a = await api.get(`${B}/teachers/${uid}/availability`); } catch (err) { return toast(err.message, "err"); }
-    const pend = new Map((a.status.pending || []).map((c) => [`${c.weekday}:${c.period}`, c]));
-    const decide = async (approve) => {
-      try { await api.post(`${B}/teachers/${uid}/availability/decide`, { approve }); toast(approve ? t("Təsdiqləndi") : t("Qəbul edilmədi"), "ok"); draw(); }
-      catch (err) { toast(err.message, "err"); return false; }
-    };
-    modal({ title: t("Gözləyən məşğulluq cədvəli: {name}", { name: a.teacher.full_name }), size: "lg", body: html`<p class="small">${t("Müəllim həddən çox xananı məşğul qeyd edib. Təsdiq etsəniz, cədvəl qüvvəyə minir.")}</p>
-      <div class="table-wrap"><table class="table tt-avail"><thead><tr><th>${t("Cüt")}</th>${a.days.map((d) => html`<th>${DAYS()[d]}</th>`)}</tr></thead><tbody>
-      ${Array.from({ length: a.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row">${PAIR(p)}</th>${a.days.map((d) => { const c = pend.get(`${d}:${p}`);
-        return html`<td><span class="tt-cell lv-${c ? c.level : "free"}">${LEVEL_SHORT()[c ? c.level : ""]}${c && weeksLabel(c.weeks) ? html`<span class="tiny"> · ${weeksLabel(c.weeks)}</span>` : ""}</span>
-          ${c && c.note ? html`<div class="tiny">${ic("message", 11)} ${c.note}</div>` : ""}</td>`; })}</tr>`)}</tbody></table></div>`,
-    actions: [{ label: t("İmtina et"), cls: "btn-danger", onClick: () => decide(false) }, { label: t("Təsdiq et"), cls: "btn-primary", onClick: () => decide(true) }] });
-  });
-  on(el, "click", "[data-reopen]", (e, b) => modal({ title: t("Müddəti uzat"), size: "sm", body: html`<div class="field"><label class="label" for="ro-until">${t("Yeni son tarix")}</label>
-      <input class="input" id="ro-until" type="date" min="${isoDay(new Date())}" max="${term.teaching_end}"></div>`,
-    actions: [{ label: t("Uzat"), cls: "btn-primary", onClick: async (w) => {
-      try { await api.post(`${B}/teachers/${b.dataset.reopen}/availability/reopen`, { until: w.querySelector("#ro-until").value }); toast(t("Saxlanıldı"), "ok"); draw(); }
-      catch (err) { toast(err.message, "err"); return false; }
-    } }] }));
   draw();
 });
 
@@ -273,7 +291,7 @@ route("/office/timetable", async (el, p, q) => {
     if (term) [groups, st, vs] = await Promise.all([api.get(`/api/timetable/build/${term.id}/groups`), api.get("/api/timetable/settings"),
       api.get(`/api/timetable/build/${term.id}/versions`)]);
   } catch (err) { return mount(el, failed(err.message)); }
-  const head = pageHead(t("Fakültə cədvəli"), t("Qrupların növbəsi: cədvəl qurularkən qrupun dərsləri yalnız öz növbəsinin cütlərinə qoyulur."),
+  const head = pageHead(t("Fakültə cədvəli"), t("Qrupların növbəsi və müəllimlərin vaxtları: cədvəl qurularkən qrupun dərsləri yalnız öz növbəsinin cütlərinə, müəllimin dərsləri yalnız dekanlığın təsdiqlədiyi vaxtlara qoyulur."),
     terms.length > 1 ? termSelect(terms, term) : "", [[t("Əsas"), HOME[S.user.role]], [t("Fakültə cədvəli")]]);
   if (!term) return mount(el, html`${head}${empty("calendar", t("Semestr yoxdur"), t("Tədris hissəsi semestri yaratdıqdan sonra burada görünəcək."))}`);
   const shifts = Object.keys(st.timetable.shifts);
@@ -281,10 +299,41 @@ route("/office/timetable", async (el, p, q) => {
   mount(el, html`${head}<div class="card"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Qrupların növbəsi")}</h3>
       ${groups.length ? html`<div class="row wrap"><label class="small" for="og-all">${t("Hamısına")}</label><select class="input input-sm" id="og-all"><option value="">—</option>${shifts.map((k) => html`<option value="${k}">${label(k)}</option>`)}</select>
       <button class="btn btn-primary btn-sm" id="og-save">${ic("check", 15)} ${t("Saxla")}</button></div>` : ""}</div>
-    ${groups.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Qrup")}</th><th>${t("Qrupun növbəsi")}</th></tr></thead><tbody>
+    ${groups.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Qrup")}</th><th>${t("Qrupun növbəsi")}</th><th>${t("Starosta")}</th></tr></thead><tbody>
       ${groups.map((g) => html`<tr><td>${g.name}</td><td><select class="input input-sm" data-group="${g.id}" aria-label="${t("Qrupun növbəsi")}: ${g.name}">
-        <option value="">${t("Göstərilməyib")}</option>${shifts.map((k) => html`<option value="${k}" ${g.shift === k ? "selected" : ""}>${label(k)}</option>`)}</select></td></tr>`)}</tbody></table></div>`
-      : html`<div class="card-b">${empty("users", t("Qrup yoxdur"), t("Fakültənin bu semestrdə dərsi olan qrupları burada görünür."))}</div>`}</div>${hoursCard(vs)}`);
+        <option value="">${t("Göstərilməyib")}</option>${shifts.map((k) => html`<option value="${k}" ${g.shift === k ? "selected" : ""}>${label(k)}</option>`)}</select></td>
+        <td class="nowrap"><span data-monitor-name="${g.id}">${g.monitor || "—"}</span> <button class="btn btn-ghost btn-sm" data-monitor="${g.id}" aria-label="${t("Starostanı təyin et")}: ${g.name}">${t("Dəyiş")}</button></td></tr>`)}</tbody></table></div>`
+      : html`<div class="card-b">${empty("users", t("Qrup yoxdur"), t("Fakültənin bu semestrdə dərsi olan qrupları burada görünür."))}</div>`}</div>
+    <div class="mt" id="of-teachers">${loading()}</div><div id="of-grid" class="mt"></div>${hoursCard(vs)}`);
+  const B = `/api/timetable/build/${term.id}`;
+  const teachers = async () => {
+    try { mount($("#of-teachers", el), teachersCard(await api.get(`${B}/teachers`), true)); } catch (err) { mount($("#of-teachers", el), failed(err.message)); }
+  };
+  teachers();
+  on(el, "click", "[data-decide]", (e, b) => decideGrid(B, Number(b.dataset.decide), teachers));
+  on(el, "click", "[data-reopen]", (e, b) => reopenForm(B, b.dataset.reopen, term, teachers));
+  on(el, "click", "[data-grid]", async (e, b) => {
+    try { await availabilityEditor($("#of-grid", el), term.id, Number(b.dataset.grid), { onSaved: teachers }); } catch (err) { toast(err.message, "err"); }
+  });
+  // a group's monitor (starosta) files its timetable changes; the dean's office names one of the group's students
+  on(el, "click", "[data-monitor]", async (e, b) => {
+    const gid = Number(b.dataset.monitor);
+    let g;
+    try { g = await api.get(`/api/groups/${gid}/students`); } catch (err) { return toast(err.message, "err"); }
+    modal({ title: t("Qrupun starostası: {group}", { group: g.group.name }), size: "sm", body: html`<p class="small muted">${t("Starosta qrupun adından «Cədvəl dəyişikliyi» müraciəti verir.")}</p>
+      <div class="field"><label class="label" for="mn-who">${t("Starosta")}</label><select class="select" id="mn-who"><option value="">${t("Təyin edilməyib")}</option>
+        ${g.items.map((x) => html`<option value="${x.id}" ${x.id === g.monitor_id ? "selected" : ""}>${x.full_name}</option>`)}</select></div>`,
+    actions: [{ label: t("Saxla"), cls: "btn-primary", onClick: async (w) => {
+      const v = w.querySelector("#mn-who").value;
+      try {
+        const r = await api.put(`/api/groups/${gid}/monitor`, { student_id: v ? Number(v) : null });
+        const who = r.items.find((x) => x.id === r.monitor_id);
+        const cell = el.querySelector(`[data-monitor-name="${gid}"]`);
+        if (cell) cell.textContent = who ? who.full_name : "—";
+        toast(t("Saxlanıldı"), "ok");
+      } catch (err) { toast(err.message, "err"); return false; }
+    } }] });
+  });
   on(el, "change", ".tt-term", (e, s) => { location.hash = `#/office/timetable?term=${s.value}`; });
   on(el, "change", "#og-all", (e, s) => { if (s.value) $$("[data-group]", el).forEach((x) => { x.value = s.value; }); });
   on(el, "click", "#og-save", async (e, b) => {

@@ -44,7 +44,7 @@ def test_empty_prod_database_has_the_catalogue_and_no_people(prod):
     try:
         assert store.row(c, "SELECT COUNT(*) n FROM users")["n"] == 0
         assert store.setting(c, "university")["short"] == "AzTU"
-        assert store.row(c, "SELECT COUNT(*) n FROM request_types")["n"] == 13
+        assert store.row(c, "SELECT COUNT(*) n FROM request_types")["n"] == 14
         assert store.row(c, "SELECT COUNT(*) n FROM courses")["n"] == 0
     finally:
         c.close()

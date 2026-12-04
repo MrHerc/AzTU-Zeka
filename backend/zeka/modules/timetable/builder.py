@@ -36,7 +36,7 @@ TITLES = {   # readiness lines, publish gate and slot reasons: one catalogue key
     "term_dates": S_("Semestrin dərs tarixləri"), "pattern": S_("Saatların həftələrə bölgü qaydası"),
     "lesson_times": S_("Zəng cədvəli və növbələr"), "group_shifts": S_("Qrupların növbəsi"), "rooms": S_("Otaqlar"),
     "availability": S_("Müəllimlərin məşğulluq vaxtları"), "availability_late": S_("Məşğulluq vaxtlarının son tarixi keçib"),
-    "availability_pending": S_("Kafedra müdirinin təsdiqini gözləyən məşğulluq cədvəlləri"),
+    "availability_pending": S_("Dekanlığın təsdiqini gözləyən məşğulluq cədvəlləri"),
     "unit_groups": S_("Qrupu olmayan tədris vahidləri"), "vacancies": S_("Müəllimi olmayan tədris vahidləri"),
     "defaults": S_("Təsdiqlənməmiş standart ayarlar"),
     "status": S_("Yalnız layihə və ya rəydəki versiya dərc olunur"), "unchecked": S_("Versiya son dəyişiklikdən sonra yoxlanmayıb və ya pozuntusu var"),
@@ -200,7 +200,8 @@ def unit_for(c, user, uid: int) -> dict:
 
 def teacher_for(c, user, t: dict, tid: int, write: bool) -> dict:
     """A teacher whose grid the caller may read (write: change): their own, or one in the caller's scope (the teacher's
-    department, or a unit they teach this term). The teacher's own write after the deadline needs a reopening."""
+    department, or a unit they teach this term). The teacher's own write after the deadline needs a reopening. A
+    department head only reads another teacher's grid: the dean's office approves it (the owner, 2026-12-04)."""
     who = repo.user_unit(c, tid)
     if not who or who["status"] != "active" or who["role"] not in ("teacher", "dept_head"):
         raise HTTPError(404, "Müəllim tapılmadı")
@@ -208,13 +209,20 @@ def teacher_for(c, user, t: dict, tid: int, write: bool) -> dict:
         if write:
             st = repo.availability_status_of(c, t["id"], tid) or {}
             if _today() > dues(c, t)["availability"] and (st.get("reopened_until") or "") < _today():
-                raise HTTPError(409, "Məşğulluq vaxtlarının son tarixi keçib: kafedra müdirinə müraciət edin")
+                raise HTTPError(409, "Məşğulluq vaxtlarının son tarixi keçib: dekanlığa müraciət edin")
         return who
     s = scope_of(c, user)
     if user["role"] == "teacher" or not (s["all"] or who["department_id"] in s["departments"] or who["faculty_id"] in s["faculties"]
                                          or any(covers(s, u) for u in repo.units_by_id(c, repo.teacher_term_units(c, t["id"], tid)))):
         raise HTTPError(404, "Müəllim tapılmadı")
+    if write and user["role"] == "dept_head":
+        raise HTTPError(403, "Müəllimin məşğulluq vaxtlarını dekanlıq təsdiqləyir: kafedra müdiri onlara yalnız baxır")
     return who
+
+
+def _waiting(st: dict) -> bool:
+    """A grid the dean's office has to decide: one above the cap, or one the teacher sent and nobody approved since."""
+    return bool(st.get("pending") or (st.get("confirmed_at") and not st.get("approved_at")))
 
 
 def group_for(c, user, t: dict, gid: int, write: bool) -> dict:
@@ -279,7 +287,7 @@ def _facts(c, t: dict, s: dict, department_id: int | None = None) -> dict:
             "units_no_groups": [u["id"] for u in units if not ug.get(u["id"])], "units_no_teacher": [u["id"] for u in units if not u["teacher_id"]],
             "units_over_room": over, "teachers": teachers, "units_manual": manual,
             "teachers_unconfirmed": [x for x in teachers if not (status.get(x) or {}).get("confirmed_at")],
-            "pending": [x for x in teachers if (status.get(x) or {}).get("pending")], "availability_due": dues(c, t)["availability"]}
+            "pending": [x for x in teachers if _waiting(status.get(x) or {})], "availability_due": dues(c, t)["availability"]}
 
 
 def readiness(c, user, tid: int, department_id: int | None = None) -> dict:
@@ -417,6 +425,7 @@ def teachers(c, user, tid: int, department_id: int | None) -> dict:
                     "department": (more.get(x) or {}).get("department"), "units": sum(1 for u in us if u["teacher_id"] == x), "cells": cells.get(x, 0),
                     "confirmed_at": st.get("confirmed_at"), "pending": bool(st.get("pending")), "pending_at": st.get("pending_at"),
                     "reopened_until": st.get("reopened_until"), "over_cap_cells": st.get("over_cap_cells"),
+                    "waiting": _waiting(st), "approved_at": st.get("approved_at"), "return_note": st.get("return_note"),
                     "late": not st.get("confirmed_at") and _today() > due})
     return {"due": due, "items": sorted(out, key=lambda x: (x["full_name"], x["id"]))}
 
@@ -440,9 +449,10 @@ def groups(c, user, tid: int) -> list[dict]:
     t, s = term(c, tid), scope_of(c, user)
     ug = repo.term_unit_groups(c, t["id"])
     ids = sorted({g for u in repo.term_units(c, t["id"]) if covers(s, u) for g in ug.get(u["id"], [])})
-    info, gt = repo.groups_info(c, ids), repo.group_terms(c, t["id"])
+    info, gt, mons = repo.groups_info(c, ids), repo.group_terms(c, t["id"]), directory.monitors(c, ids)
     return sorted(({"id": g, "name": info[g]["name"], "faculty_id": info[g]["faculty_id"], "shift": (gt.get(g) or {}).get("shift"),
-                    "home_building_id": (gt.get(g) or {}).get("home_building_id")} for g in ids if g in info), key=lambda x: (x["name"] or "", x["id"]))
+                    "home_building_id": (gt.get(g) or {}).get("home_building_id"), "monitor": mons.get(g)} for g in ids if g in info),
+                  key=lambda x: (x["name"] or "", x["id"]))
 
 
 def put_groups(c, user, tid: int, body) -> dict:
@@ -486,14 +496,24 @@ def availability(c, user, tid: int, uid: int) -> dict:
     days, periods = _grid_size(c)
     return {"teacher": {"id": who["id"], "full_name": who["full_name"]}, "cells": cells, "feedback": _feedback(c, t, uid, cells),
             "status": {"confirmed_at": st.get("confirmed_at"), "pending": J(st.get("pending")), "pending_at": st.get("pending_at"),
-                       "reopened_until": st.get("reopened_until"), "over_cap_cells": st.get("over_cap_cells"), "decided_at": st.get("decided_at")},
+                       "reopened_until": st.get("reopened_until"), "over_cap_cells": st.get("over_cap_cells"), "decided_at": st.get("decided_at"),
+                       "approved_at": st.get("approved_at"), "return_note": st.get("return_note"), "waiting": _waiting(st)},
             "due": dues(c, t)["availability"], "days": days, "periods": periods, "times": bell(c)[1][:periods],
             "cap_pct": settings(c)["availability_cap_pct"], "load_pct": settings(c)["availability_load_factor_pct"],
-            "editable": _today() <= dues(c, t)["availability"] or (st.get("reopened_until") or "") >= _today() or user["id"] != uid}
+            "can_decide": user["role"] == "office" and user["id"] != uid,
+            "editable": (user["role"] != "dept_head" or user["id"] == uid)
+            and (_today() <= dues(c, t)["availability"] or (st.get("reopened_until") or "") >= _today() or user["id"] != uid)}
+
+
+def _tell_office(c, who: dict, uid: int) -> None:
+    offices = [x for x in repo.offices_of(c, who["faculty_id"]) if x != uid]
+    if offices:
+        notify(c, offices, "timetable", T3("Müəllimin məşğulluq cədvəli təsdiqinizi gözləyir: {name}", name=who["full_name"]), "", "/office/timetable")
 
 
 def put_availability(c, user, tid: int, uid: int, body) -> dict:
-    """The whole grid. The teacher's own grid above the cap is not written: it waits for the head (C9)."""
+    """The whole grid. The teacher's own grid above the cap is not written: it waits for the dean's office (C9). A
+    change clears an approval: the grid in force is approved again."""
     t = term(c, tid)
     who = teacher_for(c, user, t, uid, write=True)
     days, periods = _grid_size(c)
@@ -502,48 +522,60 @@ def put_availability(c, user, tid: int, uid: int, body) -> dict:
         raise HTTPError(400, problem)
     fb, stamp = _feedback(c, t, uid, cells), iso(now())
     if user["id"] == uid and fb["over_cap"]:
-        repo.set_availability_status(c, t["id"], uid, pending=json.dumps(cells, ensure_ascii=False), pending_at=stamp, decided_at=None, decided_by=None)
-        heads = [h for h in repo.heads_of(c, who["department_id"], who["faculty_id"]) if h != uid]
-        if heads:
-            notify(c, heads, "timetable", T3("Müəllimin məşğulluq cədvəli təsdiqinizi gözləyir: {name}", name=who["full_name"]), "", "/dept/timetable")
+        repo.set_availability_status(c, t["id"], uid, pending=json.dumps(cells, ensure_ascii=False), pending_at=stamp, decided_at=None,
+                                     decided_by=None, return_note=None)
+        _tell_office(c, who, uid)
         audit(c, user["id"], "tt_availability_pending", "user", f"{uid} · {len(cells)} xana · +{fb['over_cap']}")
         return {"status": "pending", "feedback": fb}
     repo.replace_availability(c, t["id"], "teacher", uid, cells, user["id"], stamp)
-    repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None,
+    repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, approved_at=None, approved_by=None,
                                  over_cap_cells=fb["over_cap"] if user["id"] != uid and fb["over_cap"] else None)
     audit(c, user["id"], "tt_availability", "user", f"{uid} · {len(cells)} xana")      # never the notes (§7.3)
     return {"status": "saved", "feedback": fb}
 
 
 def confirm_availability(c, user, tid: int, uid: int) -> dict:
+    """The grid is complete: it goes to the faculty's dean's office for approval."""
     t = term(c, tid)
-    teacher_for(c, user, t, uid, write=True)
+    who = teacher_for(c, user, t, uid, write=True)
     stamp = iso(now())
-    repo.set_availability_status(c, t["id"], uid, confirmed_at=stamp, confirmed_by=user["id"])
+    repo.set_availability_status(c, t["id"], uid, confirmed_at=stamp, confirmed_by=user["id"], return_note=None)
+    if not (repo.availability_status_of(c, t["id"], uid) or {}).get("approved_at"):
+        _tell_office(c, who, uid)
     audit(c, user["id"], "tt_availability_confirm", "user", str(uid))
     return {"confirmed_at": stamp}
 
 
-def decide_availability(c, user, tid: int, uid: int, approve: bool) -> dict:
+def decide_availability(c, user, tid: int, uid: int, approve: bool, note: str = "") -> dict:
+    """The dean's office approves the grid waiting for it (a pending one above the cap is written then) or returns it
+    with a reason: the teacher enters and sends it again."""
     t = term(c, tid)
     if user["id"] == uid:
         raise HTTPError(403, "Öz məşğulluq cədvəlinizi özünüz təsdiq edə bilməzsiniz")
     teacher_for(c, user, t, uid, write=True)
     st = repo.availability_status_of(c, t["id"], uid) or {}
-    if not st.get("pending"):
+    if not _waiting(st):
         raise HTTPError(409, "Təsdiq gözləyən məşğulluq cədvəli yoxdur")
-    stamp, over = iso(now()), None
+    if not approve and not note:
+        raise HTTPError(400, "Qaytarmanın səbəbini yazın")
+    stamp, over = iso(now()), st.get("over_cap_cells")
     if approve:
-        days, periods = _grid_size(c)
-        cells, problem = domain.availability_input(J(st["pending"], []), days, periods, domain.term_weeks(t))
-        if problem:                                   # the settings changed since: the teacher enters the grid again
-            raise HTTPError(409, "Gözləyən cədvəl cari ayarlara uyğun deyil: müəllim onu yenidən daxil etməlidir")
-        repo.replace_availability(c, t["id"], "teacher", uid, cells, user["id"], stamp)
-        over = _feedback(c, t, uid, cells)["over_cap"] or None
-    repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, over_cap_cells=over, decided_by=user["id"], decided_at=stamp)
-    notify(c, [uid], "timetable", T3("Məşğulluq cədvəliniz təsdiqləndi") if approve else T3("Məşğulluq cədvəliniz qəbul edilmədi"), "",
-           "/teacher/availability")
-    audit(c, user["id"], "tt_availability_decide", "user", f"{uid} · {'approved' if approve else 'refused'}")
+        if st.get("pending"):
+            days, periods = _grid_size(c)
+            cells, problem = domain.availability_input(J(st["pending"], []), days, periods, domain.term_weeks(t))
+            if problem:                               # the settings changed since: the teacher enters the grid again
+                raise HTTPError(409, "Gözləyən cədvəl cari ayarlara uyğun deyil: müəllim onu yenidən daxil etməlidir")
+            repo.replace_availability(c, t["id"], "teacher", uid, cells, user["id"], stamp)
+            over = _feedback(c, t, uid, cells)["over_cap"] or None
+        repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, over_cap_cells=over, decided_by=user["id"], decided_at=stamp,
+                                     approved_at=stamp, approved_by=user["id"], return_note=None,
+                                     confirmed_at=st.get("confirmed_at") or st.get("pending_at"), confirmed_by=st.get("confirmed_by") or uid)
+        notify(c, [uid], "timetable", T3("Məşğulluq cədvəlinizi dekanlıq təsdiqlədi"), "", "/teacher/availability")
+    else:
+        repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, confirmed_at=None, confirmed_by=None, approved_at=None,
+                                     approved_by=None, return_note=note, decided_by=user["id"], decided_at=stamp)
+        notify(c, [uid], "timetable", T3("Məşğulluq cədvəlinizi dekanlıq qaytardı"), note, "/teacher/availability")
+    audit(c, user["id"], "tt_availability_decide", "user", f"{uid} · {'approved' if approve else 'returned'}")     # never the note
     return {"approved": approve, "over_cap_cells": over}
 
 
@@ -559,6 +591,28 @@ def reopen_availability(c, user, tid: int, uid: int, until) -> dict:
     notify(c, [uid], "timetable", T3("Məşğulluq vaxtlarınızı {date} tarixinədək dəyişə bilərsiniz", date=day), "", "/teacher/availability")
     audit(c, user["id"], "tt_availability_reopen", "user", f"{uid} · {day}")
     return {"reopened_until": day}
+
+
+def my_course(c, user, course: dict) -> dict:
+    """«Cədvəlim» on the syllabus page (the owner, 2026-12-04): the teacher's availability of the course's term as the
+    dean's office approved it, and the course's lessons of the term (not cancelled), week by week (week 1 holds the first
+    teaching day), so the weekly plan shows each week's dates."""
+    t = directory.get(c, "terms", course["term_id"]) if course.get("term_id") else None
+    if not t:
+        return {"term": None, "availability": None, "weeks": []}
+    st = repo.availability_status_of(c, t["id"], user["id"]) or {}
+    approved = bool(st.get("approved_at")) and not _waiting(st)
+    days, periods = _grid_size(c)
+    start, weeks = date.fromisoformat(t["teaching_start"]), dict[int, list[dict]]()
+    for x in repo.course_lessons(c, course["id"], t["teaching_start"], t["teaching_end"]):
+        if x["status"] != "cancelled":
+            weeks.setdefault(domain.week_no(date.fromisoformat(x["day"]), start), []).append({k: x[k] for k in ("day", "start", "end", "kind", "room")})
+    return {"term": {k: t[k] for k in ("id", "name", "teaching_start", "teaching_end")},
+            "published": bool(repo.published_version(c, t["id"])),
+            "availability": {"approved_at": st.get("approved_at") if approved else None, "waiting": _waiting(st), "return_note": st.get("return_note"),
+                             "cells": repo.subject_availability(c, t["id"], "teacher", user["id"]) if approved else [],
+                             "days": days, "periods": periods, "times": bell(c)[1][:periods]},
+            "weeks": [{"week": w, "lessons": sorted(ls, key=lambda x: (x["day"], x["start"]))} for w, ls in sorted(weeks.items())]}
 
 
 # ---------------------------------------------------------------- the snapshot a run solves (one read transaction, C3)

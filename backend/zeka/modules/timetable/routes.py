@@ -11,8 +11,9 @@ from ...core import clock
 from ...core.i18n import S, localize
 from ...core.security import LIMITS
 from ...core.web import HTTPError, Response, json_resp
-from ...legacy.common import BASE_URL, R
+from ...legacy.common import BASE_URL, R, course_access
 from ...legacy.store import now
+from ..directory import service as directory
 from . import builder, domain, repo, service
 
 
@@ -163,11 +164,24 @@ def feed(req):
     return Response(body, 200, "text/calendar; charset=utf-8", [("Cache-Control", "private, max-age=900")])
 
 
+@R("GET", "/api/timetable/courses/{id:int}/mine", roles=("teacher",))
+def tt_course_mine(req):
+    """The teacher's «Cədvəlim» of a course they teach: approved availability and the term's lessons week by week."""
+    return builder.my_course(req.db, req.user, course_access(req, req.params["id"]))
+
+
+@R("GET", "/api/timetable/my-group", roles=("student",))
+def tt_my_group(req):
+    """The student's group's lessons in force and whether the student is its monitor (who files a timetable change)."""
+    g = directory.monitored_group(req.db, req.user["id"])
+    return {"monitor": bool(g), "items": service.group_rows(req.db, req.user.get("group_id"))}
+
+
 # ---------------------------------------------------------------- the timetable builder (Task 48)
 B = "/api/timetable/build/{term:int}"
 AV = B + "/teachers/{uid:int}/availability"
 V = "/api/timetable/versions/{id:int}"
-GRID_ROLES = ("teacher", "dept_head", "academic_office", "admin")      # a teacher's own grid, or one in the caller's scope
+GRID_ROLES = ("teacher", "dept_head", "office", "academic_office", "admin")      # a teacher's own grid, or one in the caller's scope
 
 
 def _refusable(fn):
@@ -247,12 +261,14 @@ def tt_confirm_availability(req):
     return builder.confirm_availability(req.db, req.user, req.params["term"], req.params["uid"])
 
 
-@R("POST", AV + "/decide", perm="timetable.prepare")
+@R("POST", AV + "/decide", roles=("office",))
 def tt_decide_availability(req):
-    approve = req.json().get("approve")
+    """The dean's office approves or returns a teacher's grid (the owner, 2026-12-04); the head and the academic office only see it."""
+    b = req.json()
+    approve = b.get("approve")
     if not isinstance(approve, bool):
-        raise HTTPError(400, "Qərarı göndərin: təsdiq və ya imtina")
-    return builder.decide_availability(req.db, req.user, req.params["term"], req.params["uid"], approve)
+        raise HTTPError(400, "Qərarı göndərin: təsdiq və ya qaytarma")
+    return builder.decide_availability(req.db, req.user, req.params["term"], req.params["uid"], approve, b.text("note", 500))
 
 
 @R("POST", AV + "/reopen", perm="timetable.prepare")

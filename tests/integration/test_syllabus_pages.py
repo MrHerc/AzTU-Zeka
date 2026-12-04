@@ -79,6 +79,13 @@ def test_the_editors_outcome_and_week_fields_are_readable_and_warn(seen):
     assert s["assessBoxes"] > 0
 
 
+def test_the_syllabus_shows_my_timetable_and_each_weeks_lesson_dates(seen):
+    # the owner's decision of 2026-12-04: the approved hours and the course's lessons; the weekly plan is tied to the dates
+    s = got(seen, "editor")
+    assert "Cədvəlim" in s["mine"] and "dərsi var" in s["mine"], s["mine"]
+    assert s["weekDates"] > 0
+
+
 def test_the_picker_resets_its_search_and_lists_bloom_by_level(seen):
     # walk D6
     s = got(seen, "picker")

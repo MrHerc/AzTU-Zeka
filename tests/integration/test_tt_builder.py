@@ -135,12 +135,16 @@ B = f"/api/timetable/build/{TERM}"
 
 def test_readiness_blocks_a_run_until_the_shifts_fit_the_bell_times(office_ao, world):
     r = office_ao.get(f"{B}/readiness")
-    assert r.status == 200 and r.json["run_blocked"], r.text
+    assert r.status == 200 and not r.json["run_blocked"], r.text          # AzTU's bell: 7 pairs, the two shifts name 1-7
+    value = office_ao.get("/api/timetable/settings").json["timetable"]
+    assert value["shifts"] == {"morning": [1, 2, 3, 4], "afternoon": [5, 6, 7]} and value["travel_default_min"] == 6
+    assert office_ao.put("/api/timetable/settings", {"value": {**value, "shifts": {**value["shifts"], "evening": [8, 9]}}}).status == 200
+    r = office_ao.get(f"{B}/readiness")
+    assert r.json["run_blocked"], r.text
     line = next(x for x in r.json["lines"] if x["code"] == "lesson_times")
-    assert line["samples"] == [7, 8] and line["title"]                     # the evening shift names pairs the demo has not
+    assert line["samples"] == [8, 9] and line["title"]                     # an evening shift names pairs the bell has not
     refused = office_ao.post(f"{B}/runs", {"kind": "solve"})
     assert refused.status == 409 and refused.json["lines"][0]["code"] == "lesson_times"
-    value = office_ao.get("/api/timetable/settings").json["timetable"]
     assert office_ao.put("/api/timetable/settings", {"value": {**value, "weights": [1]}}).status == 400
     value["shifts"] = {"morning": [1, 2, 3, 4], "afternoon": [4, 5, 6]}
     assert office_ao.put("/api/timetable/settings", {"value": value}).status == 200
@@ -180,32 +184,54 @@ def test_the_deans_office_sets_shifts_and_a_head_may_not(app_db, head, world):
     assert seen[world["groups"][0]] == "morning" and seen[world["groups"][5]] == "afternoon"
 
 
-def test_a_grid_above_the_cap_waits_for_a_decision(app_db, office_ao, head, world):
-    teacher = app_db.client("teacher")
+def test_a_grid_above_the_cap_waits_for_the_deans_office(app_db, office_ao, head, world):
+    """The owner's decision of 2026-12-04: the dean's office approves or returns a teacher's grid within its faculty; the
+    department head and the academic office only see it; a change after an approval needs a new one."""
+    teacher, dean = app_db.client("teacher"), app_db.client("office")
     me = world["rauf"]
     path = f"{B}/teachers/{me}/availability"
     assert teacher.get(f"{B}/teachers/{world['teachers'][0]}/availability").status == 404    # another teacher's grid
     one = teacher.put(path, {"cells": [{"weekday": 6, "period": 6, "level": "unavailable"}]})
     assert one.status == 200 and one.json["status"] == "saved"
-    many = [{"weekday": 6, "period": p, "level": "unavailable"} for p in range(1, 7)] + \
-           [{"weekday": 5, "period": p, "level": "unavailable"} for p in range(1, 7)]      # 12 of 36 cells: above 30 %
+    many = [{"weekday": d, "period": p, "level": "unavailable"} for d in (4, 5, 6) for p in range(1, 6)]   # 15 cells: above 30 %
     pending = teacher.put(path, {"cells": many})
-    assert pending.status == 200 and pending.json["status"] == "pending" and pending.json["feedback"]["over_cap"] == 2
+    assert pending.status == 200 and pending.json["status"] == "pending" and pending.json["feedback"]["over_cap"] > 0
     assert len(teacher.get(path).json["cells"]) == 1                     # the solver never reads a pending grid
+    told = q("SELECT user_id FROM notifications WHERE link='/office/timetable' ORDER BY id DESC LIMIT 1")
+    assert told and told[0]["user_id"] == dean.user["id"]                # the faculty's dean's office is told, not the head
     board = {x["id"]: x for x in office_ao.get(f"{B}/teachers?department_id={world['dep']}").json["items"]}
-    assert board[me]["pending"] and board[me]["cells"] == 1 and board[me]["full_name"] and set(world["teachers"]) <= set(board)
+    assert board[me]["pending"] and board[me]["waiting"] and board[me]["cells"] == 1 and set(world["teachers"]) <= set(board)
     assert teacher.get(f"{B}/teachers").status == 403                                         # the board is for the builders
     assert teacher.post(f"{path}/decide", {"approve": True}).status == 403                   # route: teachers do not decide
-    mine = head.post(f"{path}/decide", {"approve": True})                                    # TE-F2: a head never approves their own
-    assert mine.status == 403 and "Öz məşğulluq" in mine.json["error"], mine.text
+    assert head.post(f"{path}/decide", {"approve": True}).status == 403                      # the head only sees
+    assert office_ao.post(f"{path}/decide", {"approve": True}).status == 403                 # so does the academic office
+    own = head.get(path).json
+    assert own["editable"] is True and not own["can_decide"]                                 # the head's own grid stays theirs
+    other = f"{B}/teachers/{world['teachers'][0]}/availability"
+    assert head.get(other).status == 200 and head.get(other).json["editable"] is False      # another teacher's: read only
+    assert head.put(other, {"cells": []}).status == 403 and head.post(f"{other}/reopen", {"until": "2026-11-30"}).status == 403
     assert q("SELECT pending FROM tt_availability_status WHERE teacher_id=?", (me,))[0]["pending"]
-    assert office_ao.post(f"{path}/decide", {"approve": "yes"}).status == 400
-    ok = office_ao.post(f"{path}/decide", {"approve": True})
-    assert ok.status == 200 and ok.json["over_cap_cells"] == 2
-    assert len(teacher.get(path).json["cells"]) == 12
+    assert dean.get(path).json["can_decide"] is True
+    assert dean.post(f"{path}/decide", {"approve": "yes"}).status == 400
+    assert dean.post(f"{path}/decide", {"approve": False}).status == 400                     # a return names its reason
+    back = dean.post(f"{path}/decide", {"approve": False, "note": "Çərşənbə axşamı səhər boş olmalıdır"})
+    assert back.status == 200 and back.json["approved"] is False
+    st = teacher.get(path).json["status"]
+    assert st["return_note"] == "Çərşənbə axşamı səhər boş olmalıdır" and not st["pending"] and not st["approved_at"]
+    assert q("SELECT 1 FROM notifications WHERE user_id=? AND link='/teacher/availability' AND body LIKE '%Çərşənbə axşamı%'", (me,))
+    assert dean.post(f"{path}/decide", {"approve": True}).status == 409                      # nothing waits now
+    assert teacher.put(path, {"cells": many[:2]}).json["status"] == "saved"
+    assert teacher.post(f"{path}/confirm", {}).status == 200                                 # a grid within the cap waits too
+    assert {x["id"]: x for x in dean.get(f"{B}/teachers").json["items"]}[me]["waiting"]
+    assert dean.post(f"{path}/decide", {"approve": True}).status == 200
+    assert teacher.get(path).json["status"]["approved_at"]
+    assert teacher.put(path, {"cells": many}).json["status"] == "pending"                    # a change needs a new approval
+    ok = dean.post(f"{path}/decide", {"approve": True})
+    assert ok.status == 200 and ok.json["over_cap_cells"] > 0
+    assert len(teacher.get(path).json["cells"]) == 15
     after = {x["id"]: x for x in office_ao.get(f"{B}/teachers").json["items"]}[me]
-    assert not after["pending"] and after["cells"] == 12 and after["over_cap_cells"] == 2
-    assert teacher.post(f"{path}/confirm", {}).status == 200
+    assert not after["pending"] and not after["waiting"] and after["approved_at"] and after["cells"] == 15
+    assert q("SELECT approved_by FROM tt_availability_status WHERE teacher_id=?", (me,))[0]["approved_by"] == dean.user["id"]
     assert q("SELECT 1 FROM notifications WHERE user_id=? AND link='/teacher/availability'", (me,))
 
 
@@ -234,7 +260,7 @@ def test_a_head_of_another_department_sees_nothing_of_this_one(app_db, world):
     assert stranger.get(f"{B}/teachers").json["items"] == []
     assert stranger.get(f"{B}/teachers?department_id={world['dep']}").status == 404
     assert not stranger.get(B).json["can_publish"] and not stranger.get(B).json["manages"]
-    assert stranger.post(f"{B}/teachers/{world['rauf']}/availability/decide", {"approve": False}).status == 404
+    assert stranger.post(f"{B}/teachers/{world['rauf']}/availability/decide", {"approve": False}).status == 403      # a head never decides
 
 
 def test_a_deans_office_grant_counts_only_at_faculty_scope(app_db, world):
@@ -310,7 +336,7 @@ def test_a_solve_run_works_in_the_job_runner_and_leaves_a_draft(office_ao, head,
     v = q("SELECT * FROM tt_versions WHERE id=?", (run["version_id"],))[0]
     assert v["status"] == "draft" and v["violations"] == 0 and v["checked_rev"] == v["rev"] == 0
     assert q("SELECT COUNT(*) n FROM lessons")[0]["n"] == lessons_before    # a draft makes no lesson
-    unavailable = {(5, p_) for p_ in range(1, 7)} | {(6, p_) for p_ in range(1, 7)}
+    unavailable = {(d, p_) for d in (4, 5, 6) for p_ in range(1, 6)}
     mine = office_ao.get(f"/api/timetable/versions/{v['id']}/grid?teacher_id={world['rauf']}").json["items"]
     assert mine and not {(x["weekday"], x["period"]) for x in mine} & unavailable
     world["vid"] = v["id"]

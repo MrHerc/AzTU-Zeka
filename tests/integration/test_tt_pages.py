@@ -70,6 +70,8 @@ def world(app_db) -> dict:
         c.commit()
     finally:
         c.close()
+    value = admin.get("/api/timetable/settings").json["timetable"]          # an evening shift the bell has no pairs for: the page clears it
+    assert admin.put("/api/timetable/settings", {"value": {**value, "shifts": {**value["shifts"], "evening": [8, 9]}}}).status == 200
     for uid, grant in ((nigar, {"role": "dept_head", "scope_type": "department", "scope_id": dep}),
                        (rauf, {"role": "academic_office", "scope_type": "faculty", "scope_id": fid})):
         assert admin.post(f"/api/admin/users/{uid}/roles", grant).status == 200
@@ -128,26 +130,28 @@ def test_every_readiness_fix_link_is_a_page_of_the_app():
     assert fixes and fixes <= pages, fixes - pages
 
 
-def test_a_teacher_confirms_a_grid_and_one_above_the_cap_waits_for_the_head(seen):
+def test_a_teacher_sends_a_grid_and_one_above_the_cap_waits_for_the_deans_office(seen):
     s = got(seen, "teacher")
-    assert "Təsdiqlənib" in s["confirmed"]
-    assert s["button"].strip() == "Kafedra müdirinə göndər" and "aşılıb" in s["meter"]
-    assert "kafedra müdirinə" in s["sent"]
+    assert "Dekanlığın təsdiqini gözləyir" in s["confirmed"]
+    assert s["button"].strip() == "Dekanlığa göndər" and "aşılıb" in s["meter"]
+    assert "dekanlığa" in s["sent"]
     assert "tək həftələr" in s["weeksCell"] and "odd" not in s["weeksCell"], s["weeksCell"]
 
 
-def test_the_head_approves_the_pending_grid_and_saves_a_units_needs(seen):
+def test_the_head_only_sees_the_grids_and_saves_a_units_needs(seen):
     s = got(seen, "head")
-    assert s["shown"] == 13 and s["decided"] == "Təsdiqləndi"
+    assert s["decides"] == 0 and s["editable"] == 0 and "Dekanlığın təsdiqini gözləyir" in s["state"], s
     assert "26 yer" in s["row"] and re.search(r"6524a[123]", s["row"]), s["row"]          # the unit's group is in its row
+
+
+def test_the_deans_office_sets_the_groups_shifts_and_approves_the_grid(seen):
+    s = got(seen, "dean")
+    assert s["groups"] >= 3 and s["saved"] == "Saxlanıldı" and "Qrupun növbəsi" in " ".join(s["heads"])
+    assert s["shown"] == 13 and s["decided"] == "Təsdiqləndi"
     assert "tək həftələr" in s["modalText"] and "Doktorantura seminarı" in s["modalText"]
     rauf = seen["world"]["rauf"]
     assert q("SELECT COUNT(*) n FROM tt_availability WHERE subject_id=? AND level='unavailable'", (rauf,))[0]["n"] == 13
-
-
-def test_the_deans_office_sets_the_groups_shifts(seen):
-    s = got(seen, "dean")
-    assert s["groups"] >= 3 and s["saved"] == "Saxlanıldı" and "Qrupun növbəsi" in " ".join(s["heads"])
+    assert q("SELECT approved_by FROM tt_availability_status WHERE teacher_id=?", (rauf,))[0]["approved_by"]
     assert {r["shift"] for r in q(f"SELECT shift FROM tt_group_terms WHERE group_id IN ({','.join(map(str, seen['world']['groups']))})")} == {"morning"}
 
 

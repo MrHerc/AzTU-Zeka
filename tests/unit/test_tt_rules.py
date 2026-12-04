@@ -125,7 +125,7 @@ def test_a_valid_timetable_passes_and_two_subgroups_share_a_slot():
     (lambda p, x: x[1].update(period=1, room_id=100), "room_clash"),                  # H3
     (lambda p, x: p["units"][1].update(teacher_id=200) or x[1].update(period=1), "teacher_clash"),   # H1
     (lambda p, x: x.append(pl("3:0", weekday=1, period=2, room=103)) or x.pop(2), "group_clash"),     # H2: subgroup 1 meets the whole group
-    (lambda p, x: p["units"][1].update(teacher_id=200), "travel"),                    # H9: pair 1 in building 1, pair 2 in building 2
+    (lambda p, x: (p["units"][1].update(teacher_id=200), p["settings"].update(travel_default_min=15)), "travel"),   # H9: a 15-min walk, a 10-min break
     (lambda p, x: p["settings"].update(max_pairs_day_teacher=1) or p["units"][1].update(teacher_id=200) or x[1].update(room_id=102),
      "day_limit_teacher"),                                                            # H11
     (lambda p, x: p["settings"].update(max_pairs_day_group=1) or p["units"][1].update(groups=[10]) or x[1].update(room_id=102),

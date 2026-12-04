@@ -78,8 +78,8 @@ def test_readiness_gates_name_what_they_stop():
     assert domain.gate(raw, "run") == []
     assert {x["code"] for x in domain.gate(domain.readiness(_facts(term=None, weeks=0), st, "2026-08-01"), "run")} == {"term_dates"}
     assert {x["code"] for x in domain.gate(domain.readiness(_facts(rooms=[]), st, "2026-08-01"), "run")} == {"rooms"}
-    short = _facts(lesson_times=domain.DEFAULT_TIMES[:6])               # the evening shift names pairs 7 and 8
-    assert _line(domain.readiness(short, st, "2026-08-01"), "lesson_times")["samples"] == [7, 8]
+    short = _facts(lesson_times=domain.DEFAULT_TIMES[:6])               # the second shift names pair 7
+    assert _line(domain.readiness(short, st, "2026-08-01"), "lesson_times")["samples"] == [7]
     assert "run" in _line(domain.readiness(short, st, "2026-08-01"), "lesson_times")["blocks"]
     stored = domain.readiness(_facts(lesson_times=[]), st, "2026-08-01")   # defaults used: a run may go, a publication not
     assert _line(stored, "lesson_times")["blocks"] == ["publish"]

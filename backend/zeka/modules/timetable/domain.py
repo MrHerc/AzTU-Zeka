@@ -204,10 +204,11 @@ def conflicts_all(rows: list[dict]) -> list[dict]:
 #   weeks, lesson_times, settings (the tenant section "timetable"), rooms, groups, units, needs, availability, blocks,
 #   obstacles (rows the run may not move), locked and reference placements, from_week and repair (a mid-term repair).
 UNIT_ROOM_KINDS = {"lecture": ["lecture_hall", "classroom"], "seminar": ["classroom", "lecture_hall"], "lab": ["lab", "computer_lab"]}
-# D3: when the university has no bell times yet, 6 pairs of 80 minutes from 09:00 and 2 evening pairs
-DEFAULT_TIMES = [["09:00", "10:20"], ["10:30", "11:50"], ["12:00", "13:20"], ["13:50", "15:10"], ["15:20", "16:40"],
-                 ["16:50", "18:10"], ["18:20", "19:40"], ["19:50", "21:10"]]
-LATE_AFTER = 4          # S7: pairs after the fourth are late for a group without a shift
+# D3 and the owner's decision of 2026-12-04 (AzTU's bell): a lesson is 80 minutes and a break 10; the first shift holds
+# pairs 1-4 (09:00-14:50), the second continues with pairs 5-7 (15:00-19:20)
+DEFAULT_TIMES = [["09:00", "10:20"], ["10:30", "11:50"], ["12:00", "13:20"], ["13:30", "14:50"], ["15:00", "16:20"],
+                 ["16:30", "17:50"], ["18:00", "19:20"]]
+LATE_AFTER = 4          # S7: the pairs after the first shift's four are late for a group without a shift
 
 
 def _minutes(hhmm: str) -> int:
@@ -917,9 +918,9 @@ def readiness(facts: dict, settings: dict, today: str) -> list[dict]:
     due = facts.get("availability_due") or ""
     late = bool(unconf) and bool(due) and today > due
     out.append(_line("availability_late" if late else "availability", "warn" if unconf or pending else "ok", [], len(unconf),
-                     len(facts.get("teachers") or []), unconf, fix="/dept/timetable"))
+                     len(facts.get("teachers") or []), unconf, fix="/office/timetable"))
     if pending:
-        out.append(_line("availability_pending", "warn", [], len(pending), len(facts.get("teachers") or []), pending, fix="/dept/timetable"))
+        out.append(_line("availability_pending", "warn", [], len(pending), len(facts.get("teachers") or []), pending, fix="/office/timetable"))
     no_groups = facts.get("units_no_groups") or []
     out.append(_line("unit_groups", "warn" if no_groups else "ok", [], len(no_groups), len(facts.get("units") or []), no_groups,
                      fix="/admin/directory"))

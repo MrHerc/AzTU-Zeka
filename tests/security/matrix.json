@@ -624,6 +624,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/groups/{id:int}/students": {
+  "access": [
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/guide": {
   "access": "any",
   "audit_read": null,
@@ -1418,6 +1427,7 @@
    "academic_office",
    "admin",
    "dept_head",
+   "office",
    "teacher"
   ],
   "audit_read": null,
@@ -1447,6 +1457,24 @@
   "audit_read": null,
   "demo": false,
   "perm": "timetable.prepare",
+  "slow": false
+ },
+ "GET /api/timetable/courses/{id:int}/mine": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/timetable/my-group": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
   "slow": false
  },
  "GET /api/timetable/runs/{id:int}": {
@@ -2758,6 +2786,7 @@
    "academic_office",
    "admin",
    "dept_head",
+   "office",
    "teacher"
   ],
   "audit_read": null,
@@ -2767,14 +2796,11 @@
  },
  "POST /api/timetable/build/{term:int}/teachers/{uid:int}/availability/decide": {
   "access": [
-   "academic_office",
-   "admin",
-   "dept_head",
    "office"
   ],
   "audit_read": null,
   "demo": false,
-  "perm": "timetable.prepare",
+  "perm": null,
   "slow": false
  },
  "POST /api/timetable/build/{term:int}/teachers/{uid:int}/availability/reopen": {
@@ -2979,6 +3005,15 @@
   "perm": null,
   "slow": false
  },
+ "PUT /api/groups/{id:int}/monitor": {
+  "access": [
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "PUT /api/journal/courses/{id:int}/grades": {
   "access": [
    "academic_office",
@@ -3108,6 +3143,7 @@
    "academic_office",
    "admin",
    "dept_head",
+   "office",
    "teacher"
   ],
   "audit_read": null,

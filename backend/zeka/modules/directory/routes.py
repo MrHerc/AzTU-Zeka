@@ -152,3 +152,27 @@ def add_student_status(req):
         raise HTTPError(400, problem)
     _answer(*service.record_status(req.db, req.user, u, values))
     return service.status_of(req.db, u["id"])
+
+
+# ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)
+@R("GET", "/api/groups/{id:int}/students", roles=("office",))
+def group_students(req):
+    """A group of the dean's office's faculty: its students and its monitor (starosta)."""
+    out = service.group_monitor(req.db, req.user, req.params["id"])
+    if out is None:
+        raise HTTPError(404, "Qrup tapılmadı")
+    return out
+
+
+@R("PUT", "/api/groups/{id:int}/monitor", roles=("office",))
+def group_monitor(req):
+    """The dean's office names the group's monitor (a student of the group) or none: the monitor files timetable changes."""
+    sid = req.json().get("student_id")
+    if sid is not None and type(sid) is not int:
+        raise HTTPError(400, "Starosta bu qrupun tələbəsi olmalıdır")
+    status, out = service.set_monitor(req.db, req.user, req.params["id"], sid)
+    if status == "missing":
+        raise HTTPError(404, "Qrup tapılmadı")
+    if status == "bad":
+        raise HTTPError(400, "Starosta bu qrupun tələbəsi olmalıdır")
+    return out

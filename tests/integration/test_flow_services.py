@@ -23,7 +23,7 @@ def cert_request(student):
 
 def test_catalogue(student):
     svc = student.get("/api/services").json
-    assert len(svc["types"]) == 13 and len(svc["categories"]) == 6
+    assert len(svc["types"]) == 14 and len(svc["categories"]) == 6
     t = next(t for t in svc["types"] if t["code"] == "absence_excuse")
     assert t["attachments"]["required"] is True and isinstance(t["fields"], list) and t["steps"]
 
