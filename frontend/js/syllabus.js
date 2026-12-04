@@ -503,7 +503,8 @@ route("/syllabi/overview", async (el, p, qs) => {
   const to = (patch) => go(`/syllabi/overview?${query({ term: r.term.id, ...patch })}`);
   const all = Object.values(r.counts).reduce((a, n) => a + n, 0);
   mount(el, html`${pageHead(t("Sillabus icmalı"), t("Semestrin fənləri sillabusun vəziyyətinə görə: sillabusu olmayan, qaralama, təqdim olunmuş, kafedranın təsdiqlədiyi və dərc olunmuş."),
-      html`<a class="btn" href="/api/syllabi/overview?${query({ term: r.term.id, format: "csv", lang: LANG })}" download>${ic("download", 15)} CSV</a>`, crumbs)}
+      html`${["academic_office", "dept_head"].includes(S.user.role) && r.counts.none ? html`<button class="btn" id="ov-drafts">${ic("wand", 15)} ${t("Layihələri hazırla")}</button>` : ""}
+        <a class="btn" href="/api/syllabi/overview?${query({ term: r.term.id, format: "csv", lang: LANG })}" download>${ic("download", 15)} CSV</a>`, crumbs)}
     <div class="row wrap mb">
       <select class="select" id="ov-term" style="width:auto" aria-label="${t("Semestr")}">${r.terms.map((x) => html`<option value="${x.id}" ${x.id === r.term.id ? "selected" : ""}>${x.name}</option>`)}</select>
       <select class="select" id="ov-dep" style="width:auto" aria-label="${t("Kafedra")}"><option value="">${t("Bütün kafedralar")}</option>
@@ -524,4 +525,13 @@ route("/syllabi/overview", async (el, p, qs) => {
   on(el, "change", "#ov-q", (e, n) => to({ q: n.value.trim(), page: "" }));
   on(el, "click", "[data-ov-state]", (e, b) => to({ state: b.dataset.ovState, page: "" }));
   on(el, "click", "[data-page]", (e, b) => to({ page: b.dataset.page }));
+  on(el, "click", "#ov-drafts", async (e, b) => {
+    b.disabled = true;
+    try {
+      const x = await api.post("/api/syllabi/drafts", { term: r.term.id });
+      toast(x.queued ? t("Köməkçi {n} fənn üçün ilk layihəni hazırlayır: hazır olanda müəllimlərə bildiriş gedəcək.", { n: x.queued })
+        : t("Sillabussuz fənlərin hamısı artıq növbədədir və ya rəhbər müəllimi yoxdur."), "ok");
+    } catch (err) { toast(err.message, "err"); }
+    b.disabled = false;
+  });
 });

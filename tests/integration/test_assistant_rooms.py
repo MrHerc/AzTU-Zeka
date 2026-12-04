@@ -25,7 +25,7 @@ def test_every_room_of_the_pilot_buildings_is_a_node_and_any_two_have_a_way_or_a
     try:
         rooms = store.rows(c, "SELECT r.code, r.building_id FROM rooms r JOIN buildings b ON b.id=r.building_id WHERE b.code IN ('EK','IT')")
         doors = {n["room_id"] for b in {r["building_id"] for r in rooms} for n in repo.graph(c, b)[0].values() if n["kind"] == "door"}
-        assert len(rooms) == 12 and len(doors) == 12
+        assert len(rooms) == 46 and len(doors) == 46
         for a, b in itertools.permutations([r["code"] for r in rooms], 2):
             for step_free in (False, True):
                 r = service.route(c, b, a, step_free)
@@ -118,12 +118,12 @@ def test_import_routes_is_all_or_nothing_and_reports_coverage(app_db, tmp_path):
     assert bad.returncode == 1 and "edges.csv:3: both ends must be different nodes" in bad.stderr and "nothing imported" in bad.stderr
     c = db()
     try:
-        assert len(repo.graph(c, repo.building_by_code(c, "IT")["id"])[0]) == 7, "the old graph is kept"
+        assert len(repo.graph(c, repo.building_by_code(c, "IT")["id"])[0]) == 21, "the old graph is kept"
     finally:
         c.close()
     edges.write_text("from,to,length_m,step_free\nE1,D1,7,1\n", encoding="utf-8")
     ok = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
-    assert ok.returncode == 0 and "IT: 2 nodes, 1 edges" in ok.stdout and "rooms without a door node: IT-214" in ok.stdout
+    assert ok.returncode == 0 and "IT: 2 nodes, 1 edges" in ok.stdout and "rooms without a door node: IT-102, " in ok.stdout and "IT-214, " in ok.stdout
     c = db()
     try:
         assert service.route(c, "IT-214")["missing"] == "no_node" and service.route(c, "IT-101")["length_m"] == 7

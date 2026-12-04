@@ -278,9 +278,11 @@
     {"name": "2025/2026 · yaz semestri", "name_en": "Spring 2025/2026", "courses": [["Diskret riyaziyyat", "Discrete Mathematics", 6], ["Alqoritmlər və proqramlaşdırma", "Algorithms and Programming", 6], ["Xarici dil II", "Foreign Language II", 5], ["Elektrotexnikanın əsasları", "Fundamentals of Electrical Engineering", 5], ["Fəlsəfə", "Philosophy", 4], ["Həyat fəaliyyətinin təhlükəsizliyi", "Life Safety", 4]]}
   ],
   "facilities": {
+    "_note": "SYNTHETIC demo data: AzTU has published no room list. Public: one campus at H. Cavid pr. 25 and its I korpus (here EK, Əsas korpus; aztu.edu.az). The IT and LB buildings, the faculty placement and every room are invented. Halls of 60/90/120 seats for stream lectures, 30 (25) for group seminars, labs 15-20, computer labs 20-25.",
     "buildings": [
       {"code": "EK", "name": "Əsas korpus", "address": "H. Cavid prospekti 25, Bakı"},
-      {"code": "IT", "name": "İT korpusu", "address": "H. Cavid prospekti 25, Bakı"}
+      {"code": "IT", "name": "İT korpusu", "address": "H. Cavid prospekti 25, Bakı"},
+      {"code": "LB", "name": "Laboratoriya korpusu", "address": "H. Cavid prospekti 25, Bakı"}
     ],
     "rooms": [
       {"building": "EK", "code": "EK-118", "number": "118", "name": null, "floor": 1, "kind": "classroom", "capacity": 40, "accessible": 1},
@@ -294,7 +296,53 @@
       {"building": "EK", "code": "EK-405", "number": "405", "name": "Qrafika laboratoriyası", "floor": 4, "kind": "computer_lab", "capacity": 24, "accessible": 0},
       {"building": "EK", "code": "EK-512", "number": "512", "name": null, "floor": 5, "kind": "classroom", "capacity": 30, "accessible": 0},
       {"building": "IT", "code": "IT-101", "number": "101", "name": null, "floor": 1, "kind": "computer_lab", "capacity": 30, "accessible": 1},
-      {"building": "IT", "code": "IT-214", "number": "214", "name": null, "floor": 2, "kind": "computer_lab", "capacity": 30, "accessible": 0}
+      {"building": "IT", "code": "IT-214", "number": "214", "name": null, "floor": 2, "kind": "computer_lab", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-110", "number": "110", "name": null, "floor": 1, "kind": "lecture_hall", "capacity": 120, "accessible": 1},
+      {"building": "EK", "code": "EK-210", "number": "210", "name": null, "floor": 2, "kind": "lecture_hall", "capacity": 90, "accessible": 0},
+      {"building": "EK", "code": "EK-112", "number": "112", "name": null, "floor": 1, "kind": "lecture_hall", "capacity": 60, "accessible": 1},
+      {"building": "EK", "code": "EK-212", "number": "212", "name": null, "floor": 2, "kind": "lecture_hall", "capacity": 60, "accessible": 0},
+      {"building": "EK", "code": "EK-124", "number": "124", "name": null, "floor": 1, "kind": "classroom", "capacity": 30, "accessible": 1},
+      {"building": "EK", "code": "EK-126", "number": "126", "name": null, "floor": 1, "kind": "classroom", "capacity": 30, "accessible": 1},
+      {"building": "EK", "code": "EK-228", "number": "228", "name": null, "floor": 2, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-230", "number": "230", "name": null, "floor": 2, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-308", "number": "308", "name": null, "floor": 3, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-310", "number": "310", "name": null, "floor": 3, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-404", "number": "404", "name": null, "floor": 4, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-408", "number": "408", "name": null, "floor": 4, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "EK", "code": "EK-410", "number": "410", "name": null, "floor": 4, "kind": "classroom", "capacity": 25, "accessible": 0},
+      {"building": "EK", "code": "EK-514", "number": "514", "name": null, "floor": 5, "kind": "classroom", "capacity": 25, "accessible": 0},
+      {"building": "EK", "code": "EK-516", "number": "516", "name": null, "floor": 5, "kind": "classroom", "capacity": 25, "accessible": 0},
+      {"building": "EK", "code": "EK-128", "number": "128", "name": "Mexanika laboratoriyası", "floor": 1, "kind": "lab", "capacity": 20, "accessible": 1},
+      {"building": "EK", "code": "EK-232", "number": "232", "name": "Kimya laboratoriyası", "floor": 2, "kind": "lab", "capacity": 18, "accessible": 0},
+      {"building": "EK", "code": "EK-320", "number": "320", "name": "Elektrotexnika laboratoriyası", "floor": 3, "kind": "lab", "capacity": 20, "accessible": 0},
+      {"building": "EK", "code": "EK-322", "number": "322", "name": "Ölçmə texnikası laboratoriyası", "floor": 3, "kind": "lab", "capacity": 16, "accessible": 0},
+      {"building": "EK", "code": "EK-412", "number": "412", "name": null, "floor": 4, "kind": "computer_lab", "capacity": 25, "accessible": 0},
+      {"building": "IT", "code": "IT-102", "number": "102", "name": null, "floor": 1, "kind": "lecture_hall", "capacity": 90, "accessible": 1},
+      {"building": "IT", "code": "IT-201", "number": "201", "name": null, "floor": 2, "kind": "lecture_hall", "capacity": 60, "accessible": 0},
+      {"building": "IT", "code": "IT-104", "number": "104", "name": null, "floor": 1, "kind": "classroom", "capacity": 30, "accessible": 1},
+      {"building": "IT", "code": "IT-106", "number": "106", "name": null, "floor": 1, "kind": "classroom", "capacity": 30, "accessible": 1},
+      {"building": "IT", "code": "IT-108", "number": "108", "name": null, "floor": 1, "kind": "classroom", "capacity": 30, "accessible": 1},
+      {"building": "IT", "code": "IT-203", "number": "203", "name": null, "floor": 2, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "IT", "code": "IT-205", "number": "205", "name": null, "floor": 2, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "IT", "code": "IT-207", "number": "207", "name": null, "floor": 2, "kind": "classroom", "capacity": 30, "accessible": 0},
+      {"building": "IT", "code": "IT-110", "number": "110", "name": null, "floor": 1, "kind": "computer_lab", "capacity": 25, "accessible": 1},
+      {"building": "IT", "code": "IT-112", "number": "112", "name": null, "floor": 1, "kind": "computer_lab", "capacity": 25, "accessible": 1},
+      {"building": "IT", "code": "IT-209", "number": "209", "name": null, "floor": 2, "kind": "computer_lab", "capacity": 25, "accessible": 0},
+      {"building": "IT", "code": "IT-211", "number": "211", "name": null, "floor": 2, "kind": "computer_lab", "capacity": 20, "accessible": 0},
+      {"building": "IT", "code": "IT-216", "number": "216", "name": null, "floor": 2, "kind": "computer_lab", "capacity": 20, "accessible": 0},
+      {"building": "IT", "code": "IT-218", "number": "218", "name": null, "floor": 2, "kind": "computer_lab", "capacity": 20, "accessible": 0},
+      {"building": "LB", "code": "LB-101", "number": "101", "name": null, "floor": 1, "kind": "classroom", "capacity": 25, "accessible": 1},
+      {"building": "LB", "code": "LB-201", "number": "201", "name": null, "floor": 2, "kind": "classroom", "capacity": 25, "accessible": 0},
+      {"building": "LB", "code": "LB-103", "number": "103", "name": "Elektrik maşınları laboratoriyası", "floor": 1, "kind": "lab", "capacity": 15, "accessible": 1},
+      {"building": "LB", "code": "LB-105", "number": "105", "name": "Yüksək gərginlik laboratoriyası", "floor": 1, "kind": "lab", "capacity": 15, "accessible": 1},
+      {"building": "LB", "code": "LB-107", "number": "107", "name": "Elektroenergetika laboratoriyası", "floor": 1, "kind": "lab", "capacity": 18, "accessible": 1},
+      {"building": "LB", "code": "LB-109", "number": "109", "name": "İstilik texnikası laboratoriyası", "floor": 1, "kind": "lab", "capacity": 16, "accessible": 1},
+      {"building": "LB", "code": "LB-111", "number": "111", "name": "Bərpa olunan enerji laboratoriyası", "floor": 1, "kind": "lab", "capacity": 16, "accessible": 1},
+      {"building": "LB", "code": "LB-203", "number": "203", "name": "Metal emalı laboratoriyası", "floor": 2, "kind": "lab", "capacity": 16, "accessible": 0},
+      {"building": "LB", "code": "LB-205", "number": "205", "name": "Materialşünaslıq laboratoriyası", "floor": 2, "kind": "lab", "capacity": 15, "accessible": 0},
+      {"building": "LB", "code": "LB-207", "number": "207", "name": "Metallurgiya laboratoriyası", "floor": 2, "kind": "lab", "capacity": 15, "accessible": 0},
+      {"building": "LB", "code": "LB-209", "number": "209", "name": "Dəzgahlar və alətlər laboratoriyası", "floor": 2, "kind": "lab", "capacity": 20, "accessible": 0},
+      {"building": "LB", "code": "LB-211", "number": "211", "name": "Avtomatika laboratoriyası", "floor": 2, "kind": "lab", "capacity": 15, "accessible": 0}
     ]
   }
 }

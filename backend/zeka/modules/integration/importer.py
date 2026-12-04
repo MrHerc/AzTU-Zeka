@@ -784,6 +784,10 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
             raise tables.TableError("İmtahan gedir: məlumat yazan idxal imtahan bağlandıqdan sonra başlaya bilər")
         _write(c, ctx, items, user_id, conflicts)
         _retire(c, ctx, more.get("stale") or [])
+        if kind == "teaching-load":                    # the assistant's first syllabus drafts, by the job syllabus.drafts
+            from ..syllabus import service as syllabus
+            syllabus.queue_drafts(c, {it.values["course_id"] for it in items
+                                      if it.action in ("insert", "update", "overwrite") and isinstance(it.values.get("course_id"), int)})
         for finish in loaders.FINISH:                  # the effects of the newest status order per student (AR-F1)
             finish(c, items)
         if kind in ("grades", "attendance-opening", "attendance"):    # the final grades follow the imported scores and hours

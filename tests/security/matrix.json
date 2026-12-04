@@ -2641,6 +2641,16 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/syllabi/drafts": {
+  "access": [
+   "academic_office",
+   "dept_head"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/syllabi/{id:int}/copy": {
   "access": [
    "teacher"

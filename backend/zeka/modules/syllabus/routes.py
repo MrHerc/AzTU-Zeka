@@ -84,6 +84,16 @@ def queue(req):
     return service.queue(req.db, req.user, req.qint("page", 1, lo=1, hi=100000))
 
 
+@R("POST", "/api/syllabi/drafts", roles=service.DRAFT_ROLES)
+def prepare_drafts(req):
+    """``{term}``: queue the assistant's first draft for every course of the term the caller covers that has no syllabus;
+    the job syllabus.drafts saves them for the head teachers. A course never gets a second draft. Unknown term: 404."""
+    rep = service.prepare_term(req.db, req.user, req.json().integer("term", 0, lo=0) or None)
+    if rep is None:
+        raise HTTPError(404, "Semestr tapılmadı")
+    return rep
+
+
 @R("GET", "/api/syllabi/overview", roles=service.OVERVIEW_ROLES)
 def overview(req):
     """A term's courses by the state of their syllabus: ``?term=&state=&department=&q=&page=``; ``&format=csv`` for every

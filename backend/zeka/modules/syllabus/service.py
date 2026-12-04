@@ -9,7 +9,7 @@ import re
 
 from ...core import tenant
 from ...core.i18n import E, S, S_, T3, Lit
-from ...legacy.store import J, audit, iso, notify, now
+from ...legacy.store import J, audit, iso, notify, now, set_setting, setting
 from ..integration.domain import csv_cell, norm
 from . import domain, repo
 
@@ -408,3 +408,59 @@ def overview_csv(c, user, term_id: int | None, state_: str | None, department_id
                                           r["latest"], r["published"])])
     safe = re.sub(r"[^A-Za-z0-9.-]+", "-", str(term["code"]))
     return f"syllabus-overview-{safe}.csv", "\ufeff" + buf.getvalue()
+
+
+# The assistant's first drafts (2026-12-04): a course that got Forma №3 units, or one the academic office or department
+# head names on the overview, and has no syllabus yet gets a draft saved for its head teacher by the job syllabus.drafts,
+# one course per short transaction: no request computes them.
+DRAFT_QUEUE = "syllabus_draft_queue"
+DRAFT_CHUNK = 5
+DRAFT_SOURCE = {"kind": "assistant", "from": "forma3"}
+DRAFT_ROLES = ("academic_office", "dept_head")
+
+
+def queue_drafts(c, cids) -> int:
+    """Queue the courses of ``cids`` that have a head teacher and no syllabus version; the number newly queued."""
+    waiting = [x for x in setting(c, DRAFT_QUEUE, []) if isinstance(x, int)]
+    new = [x for x in repo.draftless(c, sorted({int(x) for x in cids})) if x not in waiting]
+    if new:
+        set_setting(c, DRAFT_QUEUE, waiting + new)
+    return len(new)
+
+
+def prepare_term(c, user, term_id: int | None) -> dict | None:
+    """The overview's "Layihələri hazırla": queue every course of the term the caller covers that has no syllabus."""
+    got = _overview(c, user, term_id, "none", None, None)
+    if got is None:
+        return None
+    term, found = got[0], got[4]
+    n = queue_drafts(c, [r["id"] for r in found])
+    audit(c, user["id"], "syllabus_drafts_queued", "term", f"{term['id']} · {n}")
+    return {"queued": n}
+
+
+def drafts_work(c) -> str:
+    """The job: draft up to DRAFT_CHUNK queued courses, each in its own write transaction; a course that has a version
+    by then (or lost its head) is dropped from the queue, so a course never gets a second draft."""
+    made = 0
+    for _ in range(DRAFT_CHUNK):
+        c.commit()
+        c.execute("BEGIN IMMEDIATE")
+        waiting = [x for x in setting(c, DRAFT_QUEUE, []) if isinstance(x, int)]
+        if not waiting:
+            c.commit()
+            break
+        cid = waiting[0]
+        set_setting(c, DRAFT_QUEUE, waiting[1:])
+        co = repo.course(c, cid)
+        teacher = repo.user(c, co["teacher_id"]) if co and repo.draftless(c, [cid]) else None
+        gen = draft(c, teacher, cid) if teacher else None
+        clean, problem = domain.validate(gen, tenant.load(c)) if gen else ({}, True)
+        if co and teacher and not problem and _store(c, teacher, co, clean, DRAFT_SOURCE)[0] == "ok":
+            audit(c, None, "syllabus_drafted", "course", f"{co['code']} · v1")
+            notify(c, [teacher["id"]], "syllabus", T3("Sillabus layihəsi hazırdır"),
+                   T3("{course}: köməkçi Forma №3-ün saatları ilə ilk layihəni hazırladı. Yoxlayın və tamamlayın.",
+                      course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
+            made += 1
+        c.commit()
+    return f"drafts {made}"
