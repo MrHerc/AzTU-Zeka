@@ -843,7 +843,7 @@ def _waits(busy: bool, r: dict, sol: dict) -> bool:
 
 
 def _solve_step(c, r: dict, budget: float, busy: bool, sol: dict) -> str:
-    t = term(c, r["term_id"])
+    t, deadline = term(c, r["term_id"]), time.monotonic() + budget
     if r["input"] is None:
         if _waits(busy, r, sol):
             return f"run {r['id']}: waiting, an exam is open"
@@ -861,10 +861,11 @@ def _solve_step(c, r: dict, budget: float, busy: bool, sol: dict) -> str:
                                                status="done" if done else "running", finished_at=iso(now()) if done else None,
                                                progress=_progress(r, phase="done" if done else "snapshot", meetings=model.N, units=len(problem["units"]),
                                                                   kept_manual=len(kept), tx_ms_max=0)))
-        if not done:
-            CACHE.clear()
-            CACHE[r["id"]] = (sha, model)
-        return f"run {r['id']}: snapshot, {model.N} meetings"
+        if done:
+            return f"run {r['id']}: snapshot, {model.N} meetings"
+        CACHE.clear()
+        CACHE[r["id"]] = (sha, model)
+        r = repo.run(c, r["id"], blobs=True) or r   # the search starts in this chunk: a small term is done in one cycle
     cached = CACHE.get(r["id"])
     if cached and cached[0] == r["input_sha256"]:
         model = cached[1]
@@ -875,7 +876,7 @@ def _solve_step(c, r: dict, budget: float, busy: bool, sol: dict) -> str:
         CACHE.clear()
         CACHE[r["id"]] = (r["input_sha256"], model)
     t0 = time.monotonic()
-    state = solver.run(model, _unz(r["state"]), seed=r["seed"], budget=r["iter_budget"], deadline=t0 + budget, now=time.monotonic)
+    state = solver.run(model, _unz(r["state"]), seed=r["seed"], budget=r["iter_budget"], deadline=deadline, now=time.monotonic)
     cpu = r["cpu_ms"] + round((time.monotonic() - t0) * 1000)
     if state["phase"] != "done" and cpu < r["time_budget_s"] * 1000:
         prog = _progress(r, phase=state["phase"], iterations=state["it"], unplaced=len(state["unplaced"]), score=state.get("score"))

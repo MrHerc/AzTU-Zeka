@@ -7,7 +7,7 @@ from datetime import datetime
 from . import radar
 from .common import R
 from ..core.i18n import E, T3, date3
-from .store import J, audit, iso, notify, now, row, rows
+from .store import BEGUN, J, audit, iso, notify, now, row, rows
 from ..core.web import HTTPError
 
 VIEW = ("teacher", "office", "leader", "admin")
@@ -17,13 +17,13 @@ KINDS = ("plan", "consult", "nudge", "office")
 
 def scope(req):
     """(course ids the user may see, course ids to analyse). Teachers see their own courses, staff see all."""
-    c, u = req.db, req.user
+    c, u, today = req.db, req.user, now().date().isoformat()
     if u["role"] == "teacher":
-        ids = [r["id"] for r in rows(c, "SELECT id FROM courses WHERE teacher_id=? ORDER BY id", (u["id"],))]
+        ids = [r["id"] for r in rows(c, f"SELECT id FROM courses WHERE teacher_id=? AND {BEGUN} ORDER BY id", (u["id"], today))]  # nosec B608
         if not ids:
             raise HTTPError(403, "Sizə təyin olunmuş fənn yoxdur")
     else:
-        ids = [r["id"] for r in rows(c, "SELECT id FROM courses ORDER BY id")]
+        ids = [r["id"] for r in rows(c, f"SELECT id FROM courses WHERE {BEGUN} ORDER BY id", (today,))]  # nosec B608
     sel = req.query.get("course")
     if sel and sel.isdigit() and int(sel) in ids:
         return ids, [int(sel)]

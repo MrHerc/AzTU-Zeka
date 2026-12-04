@@ -8,7 +8,7 @@ from .common import R, session_cookie, week_index
 from ..core.i18n import T3, num3
 from .r_learning import course_insights
 from .r_services import office_summary
-from .store import audit, row, rows, setting
+from .store import BEGUN, audit, now, row, rows, setting
 from ..core import ops
 from ..core.web import json_resp
 from ..modules.insight import service as insight
@@ -33,7 +33,7 @@ def analytics(req):
     summary = office_summary(req)
     cs = []
     att_all = {"n": 0, "a": 0, "e": 0}           # Task 42: the campus totals are the courses' sums, not a scan of attendance
-    for co in rows(c, "SELECT * FROM courses ORDER BY id"):
+    for co in rows(c, f"SELECT * FROM courses WHERE {BEGUN} ORDER BY id", (now().date().isoformat(),)):  # nosec B608
         # Task 42: averaged in SQL; a dict per attempt (100 000 on a university's data) took most of a second
         qa = row(c, "SELECT AVG(100.0 * a.score / a.max_score) avg FROM attempts a JOIN quizzes q ON q.id=a.quiz_id "
                     "WHERE q.course_id=? AND a.finished_at IS NOT NULL", (co["id"],))

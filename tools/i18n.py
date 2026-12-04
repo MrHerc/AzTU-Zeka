@@ -357,6 +357,9 @@ def content_strings(reads: dict | None = None):
                 for part in str(sch[4]).split(", "):
                     if not re.fullmatch(r"[\d\s\w-]{0,6}\d+\w?", part):
                         add(part, "seed.rooms")
+    nt = seed.get("next_term") or {}                          # the demo's next term: its name, courses and need reasons
+    for s in [*(nt.get("names") or {}).values(), *(nt.get("reasons") or {}).values(), *[co.get("name") for co in nt.get("courses", [])]]:
+        add(s, "seed.next_term")
     for sem in seed.get("past_semesters", []):
         add(sem.get("name"), "seed.past_semesters")
         for row in sem.get("courses", []):

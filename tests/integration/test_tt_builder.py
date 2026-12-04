@@ -138,6 +138,8 @@ def test_readiness_blocks_a_run_until_the_shifts_fit_the_bell_times(office_ao, w
     assert r.status == 200 and not r.json["run_blocked"], r.text          # AzTU's bell: 7 pairs, the two shifts name 1-7
     value = office_ao.get("/api/timetable/settings").json["timetable"]
     assert value["shifts"] == {"morning": [1, 2, 3, 4], "afternoon": [5, 6, 7]} and value["travel_default_min"] == 6
+    assert value["confirmed"] == ["term_dates", "lesson_times", "pattern"]  # the demo's seed; taken back here: the gate is tested
+    value["confirmed"] = []
     assert office_ao.put("/api/timetable/settings", {"value": {**value, "shifts": {**value["shifts"], "evening": [8, 9]}}}).status == 200
     r = office_ao.get(f"{B}/readiness")
     assert r.json["run_blocked"], r.text
@@ -326,7 +328,7 @@ def test_a_solve_run_works_in_the_job_runner_and_leaves_a_draft(office_ao, head,
     assert started.status == 200, started.text
     assert office_ao.post(f"{B}/runs", {"kind": "precheck"}).status == 409                  # one active run per term
     assert head.post(f"{B}/runs", {"kind": "solve"}).status == 403
-    assert run_jobs() >= 2                                                                # a snapshot cycle, then the solve
+    assert run_jobs() == 1                                                  # the snapshot and the whole small solve: one cycle
     run = office_ao.get(f"/api/timetable/runs/{started.json['id']}").json
     assert run["status"] == "done" and run["version_id"], run
     p = run["progress"]

@@ -8,7 +8,7 @@ by subprocesses only. Study groups (and specialties) are not OneRoster kinds her
 names in the empty copy first. The copy's import links keep the first export's sourcedIds, so equal registries are
 byte-identical files.
 
-The demo is first given what it lacks: a department and a second term, e-mails, a disabled teacher, two subgroup labs
+The demo is first given what it lacks: a department, a course of its second term, e-mails, a disabled teacher, two subgroup labs
 of one group, a seminar of another group with a student of the first group in it, a unit with no group, and enrolment
 dates."""
 import csv
@@ -59,8 +59,7 @@ def enrich():
     dep = run("INSERT INTO departments(faculty_id,code,name,created_at,updated_at) VALUES(1,'KM-KAF','Kompüter mühəndisliyi kafedrası',?,?)", (t, t))
     run("UPDATE courses SET department_id=? WHERE id IN (1,2)", (dep,))
     run("UPDATE users SET department_id=? WHERE username='rauf'", (dep,))
-    term = run("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,created_at,updated_at) "
-               "VALUES('2027-Y','2026/2027 tədris ili · yaz semestri','2027-02-15','2027-05-31','2027-06-05','2027-06-30',?,?)", (t, t))
+    term = q("SELECT id FROM academic_terms WHERE code='2027-Y'")[0]["id"]          # the demo's next term
     run("UPDATE courses SET term_id=? WHERE id=6", (term,))
     run("UPDATE users SET email=username || '@example.org' WHERE role='student' AND group_id=2")
     run("UPDATE users SET status='disabled' WHERE username='gunel'")
@@ -103,7 +102,8 @@ def test_the_export_imported_into_an_empty_copy_gives_the_same_registry(app_db, 
     assert users["aysel"]["middleName"] and users["aysel"]["identifier"] and users["aysel"]["group"] == "İT-25-1"
     in_group = {g: q("SELECT COUNT(*) n FROM users WHERE role='student' AND group_id=?", (g,))[0]["n"] for g in (1, 2)}
     assert sum(1 for x in files["users"] if x["email"].endswith("@example.org")) == in_group[2] > 0
-    labs = [x for x in files["classes"] if x["groups"] == "İT-25-1"]
+    elm = next(x["sourcedId"] for x in files["courses"] if x["courseCode"] == "ELM-2105")      # not the next term's labs
+    labs = [x for x in files["classes"] if x["groups"] == "İT-25-1" and x["courseSourcedId"] == elm]
     assert sorted(x["subgroup"] for x in labs) == ["1", "2"] and any(x["groups"] == "" for x in files["classes"])
     enrolments = files["enrollments"]
     dated = q("SELECT COUNT(*) n FROM enrollments WHERE begin_date IS NOT NULL OR end_date IS NOT NULL")[0]["n"]

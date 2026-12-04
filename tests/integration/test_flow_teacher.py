@@ -25,7 +25,8 @@ def docx(paragraphs):
 
 def test_teacher_home(teacher):
     h = teacher.get("/api/teacher/home").json
-    assert [c["code"] for c in h["courses"]] == ["ELM-2105"] and h["courses"][0]["insights"]["questions_total"] > 0
+    # the teacher's course of the current term, then the next term's (its syllabus is prepared before the term)
+    assert [c["code"] for c in h["courses"]] == ["ELM-2105", "ELM-2206"] and h["courses"][0]["insights"]["questions_total"] > 0
     assert h["open_questions"] == 3 and h["academy"]["total"] >= 20 and h["academy"]["done"] == 7
 
 

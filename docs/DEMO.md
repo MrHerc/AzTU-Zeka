@@ -98,6 +98,26 @@ Qalan 114 tələbə təsadüfi, lakin realist paylanma ilə yaradılır (bütün
 Rollar: müəllim yalnız öz fənlərini görür; dekanlıq və rəhbərlik hamısını; rəhbərlik yalnız oxuyur. Tələbə
 `/api/radar`-a giriş ala bilmir və öz planında risk balını görmür. Plan göndərilməsi audit jurnalına yazılır.
 
+## 8. Əlavə demo: semestr cədvəli avtomatik qurulur (≈ 3 dəq.)
+
+Demo cari semestrdən sonrakı semestri də yaradır (2026-cı ilin payızında: **2027-Y, 2026/2027 tədris ili · yaz
+semestri**, 15.02.2027-dən 15 həftə). Orada yalnız tədris vahidləri var: hər axının mühazirəsi, hər qrupun
+məşğələsi, hər yarımqrupun laboratoriyası, saatları və otaq tələbləri. Əl ilə yazılmış cədvəl sətri yoxdur.
+İT-25-1 və İT-25-2 I növbədədir (1–4-cü cütlər), KM-25-1 II növbədə (5–7-ci cütlər). Beş müəllimin məşğulluq vaxtını
+dekanlıq artıq təsdiqləyib; Rauf Əliyevin vaxtları demoda daxil edilir. Universitetin dərs tarixləri, zəng cədvəli və
+saatların həftələrə bölgü qaydası demoda təsdiqlənib: layihə ayar addımı olmadan dərc olunur.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Müəllim (Rauf Əliyev) | **Məşğulluq vaxtlarım** (semestr özü 2027-Y seçilir) → bir neçə xananı məşğul qeyd edin → **Saxla** → **Cədvəlim tamdır: dekanlığa təsdiqə göndər**. |
+| 2 | Dekanlıq (Nigar Rzayeva) | **Fakültə cədvəli** → müəllimlər siyahısında Rauf Əliyevin cədvəli təsdiq gözləyir, qalan beşi təsdiqlənib → cədvəli açın → **Təsdiq et**. |
+| 3 | Tədris hissəsi (Səadət Hacıyeva) | **Cədvəl qurucusu** → **Hazırlıq**: dayandıran bənd yoxdur → **Hesablama və layihələr** → Növ: «Cədvəlin qurulması» → **Başlat**. Layihə dövri işdə hazırlanır: adətən 30 saniyəyədək gözləmə, sonra bir neçə saniyə hesablama. |
+| 4 | Tədris hissəsi | Layihəni açın: hər qrup, müəllim və otaq üzrə həftəlik cədvəl. 46 dərsin hamısı yerləşib, sərt pozuntu 0: axın mühazirəsi 60–120 yerlik zalda, qrup məşğələsi bütün qrupu tutan otaqda (auditoriyada, 40 nəfərdən böyük qrup üçün kiçik zalda), laboratoriya yarımqrupla öz növündə; bir fənnin mühazirəsi və məşğələsi eyni gündə deyil; müəllimin məşğul vaxtına dərs qoyulmur. |
+| 5 | Tədris hissəsi | Layihədə **Dərc et** (qüvvəyə minmə tarixi semestrin ilk günüdür, yerləşdirilməyən dərslərin sayı 0, səbəbi yazın). Dərc dövri işdə bitir; müəllim və tələbələrə bildiriş gedir. Cari semestrin cədvəlinə toxunulmur. |
+
+Ölçmə (4 vCPU-lu inkişaf maşını): 50 000 addımlıq hesablama 3–4 s, səhifənin standart 20 000 addımı 1,5 s. Render-in
+pulsuz planında CPU-nun onda biri var: demo bazası bir dövri iş addımına 60 s verir ki, hesablama bir addımda bitsin.
+
 ---
 
 ## English quick start

@@ -241,7 +241,10 @@ rather than share it between, say, a load type and a tip label.
 - **Time.** Use `store.now()` (naive Baku wall clock, `ZEKA_TZ`) or `clock.now()` (aware UTC); `datetime.now()` and
   `date.today()` fail lint outside `backend/zeka/core/clock.py`. `tests/conftest.py` anchors the suite's today at
   2026-11-19 10:00 Baku (the demo term is seeded around today); a test of another date patches `clock.now`, and a test
-  never reads the real date.
+  never reads the real date. The demo also seeds the next term (`_seed_next_term`, 2027-Y on that date: 6 courses, 46
+  units with needs, shifts, approved grids, no timetable row, no enrolment) for the builder demo (`docs/DEMO.md` §8):
+  a query over all courses or units counts both terms. The demo's timetable settings come with `confirmed` =
+  `publish_requires`; a test of the publish gate takes them back first (`test_tt_builder.py`).
   Without a tz database `clock.BAKU` stands in for Asia/Baku (equal to it from 1993 on) and `clock.zone()` raises for
   any other zone: never fall back to the host's time.
 - **Ops checks (2026-11-25).** `manage.py jobs check` runs from the host's cron in the app container: it reads the

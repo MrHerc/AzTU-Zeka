@@ -56,11 +56,21 @@ def my_courses(c, u):
     return rows(c, "SELECT * FROM courses ORDER BY id")
 
 
+def term_span(c, course_id) -> tuple[str, str]:
+    """The teaching days of the course's term (any day without a term): a next term's rows are not this week's lessons."""
+    t = row(c, "SELECT t.teaching_start a, t.teaching_end b FROM courses co JOIN academic_terms t ON t.id=co.term_id WHERE co.id=?",
+            (course_id,))
+    return (t["a"], t["b"]) if t else ("", "9999")
+
+
 def next_lesson(c, course_id):
     t = now()
     tt = rows(c, "SELECT * FROM timetable WHERE course_id=? ORDER BY weekday, start", (course_id,))
+    first, last = term_span(c, course_id)
     for add in range(0, 8):
         d = t.date() + timedelta(days=add)
+        if not first <= d.isoformat() <= last:
+            continue
         for x in tt:
             if x["weekday"] == d.isoweekday() and (add > 0 or x["start"] > t.strftime("%H:%M")):
                 return {**x, "date": d.isoformat(), "weekday": WEEKDAYS[x["weekday"]]}     # the name, not the row's number (L6)
@@ -617,9 +627,11 @@ def teacher_home(req):
     total = row(c, "SELECT COUNT(*) n FROM academy_modules")["n"]
     t = now()
     today = []
+    day = t.date().isoformat()
+    held = {k["id"] for k in cs for first, last in [term_span(c, k["id"])] if first <= day <= last}     # not a next term's rows
     for x in rows(c, "SELECT * FROM timetable WHERE weekday=? ORDER BY start", (t.isoweekday(),)):
         co = next((k for k in cs if k["id"] == x["course_id"]), None)
-        if co:
+        if co and co["id"] in held:
             today.append({**x, "course": co["name"], "color": co["color"], "course_id": co["id"]})
     excused = rows(c, "SELECT u.full_name student, l.day, co.name course FROM attendance a JOIN lessons l ON l.id=a.lesson_id JOIN courses co ON co.id=l.course_id "
                       "JOIN users u ON u.id=a.user_id WHERE co.teacher_id=? AND a.status='excused' ORDER BY l.day DESC LIMIT 5", (u["id"],))

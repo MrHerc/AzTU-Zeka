@@ -37,6 +37,7 @@ def world(app_db) -> dict:
     c = store.connect()
     try:
         now = store.iso(store.now())
+        c.execute("UPDATE academic_terms SET active=0 WHERE id<>1")      # the demo's next term: the pages open the current one
         fid = c.execute("SELECT id FROM faculties ORDER BY id LIMIT 1").fetchone()[0]
         dep = c.execute("INSERT INTO departments(faculty_id,code,name,active,created_at,updated_at) VALUES(?,'TTP','Sınaq kafedrası',1,?,?)",
                         (fid, now, now)).lastrowid
@@ -174,6 +175,7 @@ def test_a_run_a_keyboard_move_with_reasons_in_text_and_a_check(seen):
     assert s["printFor"] == f"Qrup: {s['pickName']}" and not s["hintPrinted"], s        # the printed sheet says whose it is
     assert len(s["teachers"]) == len(set(s["teachers"])), s["teachers"]                # two people of one name told apart
     assert s["fixedRows"] > 0
+    assert s["cut"] == [] and s["roomItems"] > 0, s                   # no course name cut; «Otaq» opens a room with lessons
     assert s["reason"], "a blocked slot says why in text"
     assert "mümkündür" in s["status"] and s["moved"] == "Dərs köçürüldü" and s["stale"] == "Yoxlanılmayıb"
     vid = int(s["url"].rsplit("/", 1)[1])
