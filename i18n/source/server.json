@@ -641,7 +641,7 @@
  "Qiymət qaytarıldı: {title}": "service.py:703",
  "Tələbə hələ heç nə təhvil verməyib": "service.py:721",
  "Elanı yalnız onun müəllifi və fənnin rəhbər müəllimi dəyişir": "service.py:1100",
- "Bu qrupdan iş təhvil verən və ya qiymət alan var: onu hədəfdən çıxarmaq olmaz": "service.py:287",
+ "Bu qrupdan iş təhvil verən və ya qiymət alan var: onu hədəfdən çıxarmaq mümkün deyil": "service.py:287",
  "Fayl seçin": "service.py:342",
  "Qiymət jurnalı bu yazını qəbul etmədi": "service.py:563",
  "Tələbəyə nəyi düzəltməli olduğunu yazın": "service.py:724",

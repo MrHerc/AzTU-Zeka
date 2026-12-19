@@ -28,7 +28,7 @@ route("/teacher/classes", async (el) => {
     <section class="card mb" aria-labelledby="rv-h"><div class="card-h"><h2 class="h3" id="rv-h">${ic("inbox", 17)} ${t("Yoxlama növbəsi")}
         ${rv.total ? html`<span class="badge b-blue">${rv.total}</span>` : ""}</h2>
       ${rv.total > 5 ? html`<a class="small" href="#/teacher/review">${t("Hamısı")} ${ic("arrow", 13)}</a>` : ""}</div>
-      <div class="card-b list">${rv.items.length ? rv.items.slice(0, 5).map(reviewRow) : empty("check", t("Yoxlanılacaq iş yoxdur"), t("Tələbələr işi təhvil verəndə burada, ən köhnəsi birinci görünəcək."))}</div></section>
+      <div class="card-b list">${rv.items.length ? rv.items.slice(0, 5).map(reviewRow) : empty("check", t("Yoxlanılacaq iş yoxdur"), t("Tələbələr işi təhvil verdikdə burada, ən köhnəsi birinci görünəcək."))}</div></section>
     ${d.cards.length ? html`<div class="grid g-auto cls-cards">${d.cards.map(card)}</div>`
       : html`<div class="card">${empty("users", t("Sinif yoxdur"), t("Tədris vahidiniz olan fənlərin qrupları burada görünür. Vahidləri kafedra təyin edir."))}</div>`}`);
 });
@@ -127,7 +127,7 @@ async function stream(box, course, groups, here) {
   uploader($("#ps-files", box), files, "ps");
   $("#ps-form", box).addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (files.some((x) => x.state === "wait" || x.state === "up")) return toast(t("Fayllar hələ yüklənir: bitəndən sonra göndərin"), "err");
+    if (files.some((x) => x.state === "wait" || x.state === "up")) return toast(t("Fayllar hələ yüklənir: bitdikdən sonra göndərin"), "err");
     const btn = $("#ps-send", box);
     btn.disabled = true;
     try {
@@ -167,7 +167,7 @@ export async function studentStream(box, course) {
   let f;
   try { f = await api.get(`/api/courses/${course.id}/posts`); } catch { return box.remove(); }
   mount(box, html`<section class="card" aria-labelledby="st-h"><div class="card-h"><h3 id="st-h">${ic("megaphone", 17)} ${t("Sinif elanları")}</h3></div>
-    <div class="card-b stack">${f.items.length ? f.items.map((x) => postCard(x, null)) : empty("megaphone", t("Hələ elan yoxdur"), t("Müəllim elan yazanda burada görünəcək."))}</div></section>`);
+    <div class="card-b stack">${f.items.length ? f.items.map((x) => postCard(x, null)) : empty("megaphone", t("Hələ elan yoxdur"), t("Müəllim elan yazdıqda burada görünəcək."))}</div></section>`);
 }
 
 // ---------------------------------------------------------------- shared form parts: targets and the teacher's files
@@ -263,7 +263,7 @@ export function assignmentForm({ course, groups, components, targets = [], a = n
       });
     },
     actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: a ? t("Saxla") : t("Tapşırığı ver"), cls: "btn-primary", onClick: async (w) => {
-      if (files.some((x) => x.state === "wait" || x.state === "up")) { toast(t("Fayllar hələ yüklənir: bitəndən sonra göndərin"), "err"); return false; }
+      if (files.some((x) => x.state === "wait" || x.state === "up")) { toast(t("Fayllar hələ yüklənir: bitdikdən sonra göndərin"), "err"); return false; }
       const ids = files.filter((x) => x.state === "done").map((x) => x.id);
       const body = { title: $("#af-title", w).value, body: $("#af-body", w).value, due_at: $("#af-due", w).value, late_rule: $("#af-rule", w).value };
       if (!graded) Object.assign(body, { component: $("#af-comp", w).value, max_score: Number($("#af-max", w).value) });
@@ -424,7 +424,7 @@ route("/teacher/grade/:id", async (el, p, q) => {
         <div class="row wrap"><button class="btn btn-primary" id="gr-save">${ic("check", 15)} ${t("Saxla və növbəti")}</button>
           ${r.state === "graded" ? html`<button type="button" class="btn" id="gr-return">${ic("send", 15)} ${t("Qaytar")}</button>` : ""}
           ${r.submission_id && (r.submitted_at || r.score != null) ? html`<button type="button" class="btn btn-ghost" id="gr-revise">${ic("refresh", 15)} ${t("Yenidən işləməyə qaytar")}</button>` : ""}</div>
-        <p class="tiny muted" style="margin:0">${t("Bal jurnala qaralama kimi yazılır; tələbə onu iş qaytarılandan sonra görür.")}</p></form>
+        <p class="tiny muted" style="margin:0">${t("Bal jurnala qaralama kimi yazılır; tələbə onu iş qaytarıldıqdan sonra görür.")}</p></form>
       <section aria-labelledby="gr-th-h"><h3 class="small" id="gr-th-h">${ic("message", 15)} ${t("Şəxsi şərhlər")}</h3>
         <div class="list thread">${th && th.comments.length ? th.comments.map((c) => html`<div class="list-item comment"><div class="grow"><div class="tiny muted">${c.author} · ${fmtDateTime(c.created_at)}</div>
           <p class="small pre-wrap" style="margin:2px 0 0">${c.body}</p></div></div>`) : html`<p class="tiny muted">${t("Şərh yoxdur.")}</p>`}</div>

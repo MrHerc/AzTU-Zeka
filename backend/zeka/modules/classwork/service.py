@@ -284,7 +284,7 @@ def edit(c, user, aid: int, body) -> tuple[str, object]:
         held = {x["student_id"] for x in repo.submissions_of(c, aid)}
         if any(s["id"] in held for s in dropped):
             repo.set_targets(c, aid, [(t["group_id"], t["subgroup"]) for t in old_targets])
-            return "conflict", E("Bu qrupdan iş təhvil verən və ya qiymət alan var: onu hədəfdən çıxarmaq olmaz")
+            return "conflict", E("Bu qrupdan iş təhvil verən və ya qiymət alan var: onu hədəfdən çıxarmaq mümkün deyil")
     repo.update(c, aid, values, t_now)
     changed = [f"{k}: {a[k]} → {values[k]}" for k in ("due_at", "late_rule", "max_score", "component") if a[k] != values[k]]
     if targets is not None:
