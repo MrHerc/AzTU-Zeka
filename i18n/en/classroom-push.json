@@ -1,0 +1,26 @@
+{
+ "Push bildirişlərinin açarı oxunmur: push söndürülüb": "The push notification key cannot be read: push is turned off",
+ "Push xidmətləri son sutkada {n} bildirişi rədd edib": {
+  "one": "Push services refused {n} notification in the last day",
+  "other": "Push services refused {n} notifications in the last day"
+ },
+ "Qiymətlər və rəylər": "Grades and feedback",
+ "Sinif elanları": "Class announcements",
+ "Tapşırıq şərhləri": "Assignment comments",
+ "Hesabın təhlükəsizliyi": "Account security",
+ "Sakit saatları SS:DD şəklində yazın": "Enter quiet hours as HH:MM",
+ "Sakit saatların başlanğıcı və sonu fərqli olmalıdır": "Quiet hours must start and end at different times",
+ "Push bildirişləri hazırda işləmir": "Push notifications are not available right now",
+ "Sorğu çox böyükdür": "The request is too large",
+ "Yeni cihaz bildirişlərə qoşuldu": "A new device has turned on notifications",
+ "{device} · {service}": "{device} · {service}",
+ "Zəka: sınaq bildirişi": "Zəka: test notification",
+ "Bu bildirişi görürsünüzsə, push kanalı işləyir.": "If you can see this notification, push notifications work.",
+ "Açıq demoda push bildirişləri bağlıdır: demo hesabı hamı üçün ortaqdır": "Push notifications are off in the open demo: the demo account is shared by everyone",
+ "Bu bildiriş ünvanı qəbul edilmir": "This notification address is not accepted",
+ "Bildiriş açarları düzgün deyil": "The notification keys are not valid",
+ "Bir saatda çox sayda yeni cihaz qoşulub. Bir az sonra yenidən cəhd edin.": "Too many new devices were added within an hour. Please try again later.",
+ "Push bildirişləri": "Push notifications",
+ "Açar oxunmur": "The key cannot be read",
+ "Son sutkada rədd olunan: {n}": "Refused in the last day: {n}"
+}

@@ -382,11 +382,15 @@ def push_command(cmd: str, username: str | None, rotate: bool) -> int:
         if cmd == "push-key":
             if rotate:
                 try:
-                    print(f"rotated: {comms.rotate_key(c)}")
-                except (ValueError, OSError) as ex:
-                    print(f"error: {ex}", file=sys.stderr)
+                    said = comms.rotate_key(c)
+                except OSError as ex:
+                    print(f"error: the key file cannot be written: {type(ex).__name__}", file=sys.stderr)
+                    return 2
+                if said is None:
+                    print("error: ZEKA_VAPID_PRIVATE is set: that value is the key; change it there and restart", file=sys.stderr)
                     return 2
                 c.commit()
+                print(f"rotated: {said}")
             key = comms.push_key()
             if key is None:
                 print("error: no readable VAPID key (data/vapid.json or ZEKA_VAPID_PRIVATE); push is off", file=sys.stderr)

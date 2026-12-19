@@ -208,7 +208,7 @@ jobs.periodic("outbox.send", timedelta(minutes=1), send_due)
 
 # ---------------------------------------------------------------- Web Push: the VAPID key (Task 50, CW-05)
 KEY_FILE = "vapid.json"
-_KEY: dict = {}                       # the process's copy: {"stamp", "key": {"d", "public", "fp", "source"} | None}
+_KEY: dict = {}                       # the process's copy: {"stamp", "key": {"d", "public", "fp", "source"} | None, "error"}
 _KEY_LOCK = threading.Lock()
 
 
@@ -244,9 +244,7 @@ def _read_key(stamp: tuple) -> dict | None:
         d = _private(os.environ.get("ZEKA_VAPID_PRIVATE", "").strip())
     else:
         doc = json.loads(key_file().read_text(encoding="utf-8"))
-        if not isinstance(doc, dict):
-            raise ValueError("vapid.json is not an object")
-        d = _private(doc.get("private"))
+        d = _private(doc.get("private") if isinstance(doc, dict) else None)
     pub = webpush.public_key(d)
     return {"d": d, "public": pub, "fp": hashlib.sha256(pub).hexdigest(), "source": stamp[0]}
 
@@ -257,12 +255,13 @@ def push_key() -> dict | None:
     stamp = _stamp()
     with _KEY_LOCK:
         if _KEY.get("stamp") != stamp:
+            key, error = None, None
             try:
                 key = _read_key(stamp)
-            except (OSError, ValueError, KeyError, TypeError):
-                key = None
+            except (OSError, ValueError, KeyError, TypeError) as ex:     # the type only: a message could quote the key
+                error = type(ex).__name__
             _KEY.clear()
-            _KEY.update(stamp=stamp, key=key)
+            _KEY.update(stamp=stamp, key=key, error=error if key or stamp[0] != "none" else "missing")
         return _KEY["key"]
 
 
@@ -272,6 +271,11 @@ def _write_key(d: int, replace: bool):
                        "created_at": store.iso(store.now())}, indent=1) + "\n"
     path = key_file()
     path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        try:
+            os.chmod(path.parent, 0o700)               # the data directory: this account only (SA-35), like a restore makes it
+        except OSError:
+            pass                                       # a directory this account does not own: the file's own 0600 still holds
     target = path.with_name(path.name + ".tmp") if replace else path
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if replace else os.O_EXCL), 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -294,11 +298,11 @@ def ensure_key(c) -> str:
                 _write_key(webpush.generate_key(), replace=False)
             except FileExistsError:
                 pass                                   # another process made it a moment ago: use that one
-        key = push_key()
-        if key is None:
-            raise ValueError("the key cannot be read")
-    except (OSError, ValueError) as ex:
-        store.set_setting(c, "push_key", {**prev, "ok": False, "error": type(ex).__name__, "at": store.iso(store.now())})
+        key, error = push_key(), _KEY.get("error")
+    except OSError as ex:                              # the data directory cannot be written
+        key, error = None, type(ex).__name__
+    if key is None:
+        store.set_setting(c, "push_key", {**prev, "ok": False, "error": error or "missing", "at": store.iso(store.now())})
         c.commit()
         return "unreadable"
     said = "ok"
@@ -311,11 +315,12 @@ def ensure_key(c) -> str:
     return said
 
 
-def rotate_key(c) -> str:
+def rotate_key(c) -> str | None:
     """manage.py push-key --rotate: a new key in data/vapid.json; every subscription is removed and the change audited.
-    The running server reads the new file at its next push (push_key watches the file)."""
+    The running server reads the new file at its next push (push_key watches the file). None while ZEKA_VAPID_PRIVATE is
+    set: that value is the key, and the operator changes it there."""
     if os.environ.get("ZEKA_VAPID_PRIVATE", "").strip():
-        raise ValueError("ZEKA_VAPID_PRIVATE is set: change that value instead")
+        return None
     _write_key(webpush.generate_key(), replace=True)
     return ensure_key(c)
 
@@ -418,7 +423,7 @@ def admin_status(c) -> dict:
     key = push_key()
     state = store.setting(c, "push_key") or {}
     return {"enabled": enabled(c), "open_demo": open_demo(), "key_ok": key is not None, "source": key["source"] if key else None,
-            "fingerprint": key["fp"][:16] if key else None, "key_error": None if key else state.get("error") or "missing",
+            "fingerprint": key["fp"][:16] if key else None, "key_error": None if key else _KEY.get("error") or state.get("error") or "missing",
             "subscriptions": repo.count_subscriptions(c), "last_day": repo.push_counts(c, _iso(clock.now() - timedelta(days=1)))}
 
 
@@ -550,6 +555,8 @@ def _deliver(items: list[dict], deadline: float) -> list[tuple]:
     """Send one chunk (one host) in a worker thread: (row id, outcome, HTTP status, Retry-After or error) each. No database."""
     out: list[tuple] = []
     conns: dict = {}
+    if items and not _address_ok(items[0]["host"]):          # one host per chunk: resolved once, before its connection
+        return [(it["id"], "retry", None, "PermissionError") for it in items]
     try:
         for i, it in enumerate(items):
             if time.monotonic() > deadline:
@@ -565,8 +572,6 @@ def _deliver(items: list[dict], deadline: float) -> list[tuple]:
             if it["topic"]:
                 headers["Topic"] = it["topic"]
             try:
-                if not _address_ok(it["host"]):
-                    raise PermissionError("the push service's address is not public")
                 code, after = _post(it["host"], it["path"], headers, body, conns)
                 out.append((it["id"], domain.outcome(code), code, after))
             except Exception as ex:                    # noqa: BLE001  the network's failure is this host's, for this run

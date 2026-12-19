@@ -1,0 +1,27 @@
+{
+ "Push bildirişlərinin açarı oxunmur: push söndürülüb": "Ключ push-уведомлений не читается: push отключён",
+ "Push xidmətləri son sutkada {n} bildirişi rədd edib": {
+  "one": "Push-сервисы за последние сутки отклонили {n} уведомление",
+  "few": "Push-сервисы за последние сутки отклонили {n} уведомления",
+  "many": "Push-сервисы за последние сутки отклонили {n} уведомлений"
+ },
+ "Qiymətlər və rəylər": "Оценки и обратная связь",
+ "Sinif elanları": "Объявления класса",
+ "Tapşırıq şərhləri": "Комментарии к заданиям",
+ "Hesabın təhlükəsizliyi": "Безопасность учётной записи",
+ "Sakit saatları SS:DD şəklində yazın": "Укажите тихие часы в формате ЧЧ:ММ",
+ "Sakit saatların başlanğıcı və sonu fərqli olmalıdır": "Начало и конец тихих часов должны различаться",
+ "Push bildirişləri hazırda işləmir": "Push-уведомления сейчас недоступны",
+ "Sorğu çox böyükdür": "Запрос слишком большой",
+ "Yeni cihaz bildirişlərə qoşuldu": "Новое устройство подключено к уведомлениям",
+ "{device} · {service}": "{device} · {service}",
+ "Zəka: sınaq bildirişi": "Zəka: тестовое уведомление",
+ "Bu bildirişi görürsünüzsə, push kanalı işləyir.": "Если вы видите это уведомление, push-уведомления работают.",
+ "Açıq demoda push bildirişləri bağlıdır: demo hesabı hamı üçün ortaqdır": "В открытом демо push-уведомления отключены: демо-аккаунт общий для всех",
+ "Bu bildiriş ünvanı qəbul edilmir": "Этот адрес уведомлений не принимается",
+ "Bildiriş açarları düzgün deyil": "Ключи уведомлений недействительны",
+ "Bir saatda çox sayda yeni cihaz qoşulub. Bir az sonra yenidən cəhd edin.": "За час подключено слишком много новых устройств. Повторите попытку позже.",
+ "Push bildirişləri": "Push-уведомления",
+ "Açar oxunmur": "Ключ не читается",
+ "Son sutkada rədd olunan: {n}": "Отклонено за сутки: {n}"
+}

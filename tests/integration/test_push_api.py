@@ -7,6 +7,7 @@ deactivated account remove them all. The open demo, a session waiting for its se
 subscribe; the administrator can turn the channel off.
 """
 import json
+from pathlib import Path
 
 import pytest
 
@@ -234,11 +235,18 @@ def test_the_administrator_turns_the_channel_off_and_it_is_audited(app_db):
 
 
 def test_no_response_ever_carries_the_private_key(app_db):
+    """SA-35: every GET route an administrator can call without an id, and the push routes of a student."""
     key = comms.push_key()
     secret = [webpush.b64u(key["d"].to_bytes(32, "big")), key["d"].to_bytes(32, "big").hex(), str(key["d"])]
-    admin = app_db.client("admin")
-    for path in ("/api/admin/push", "/api/admin/status", "/api/me/push", "/api/push/key", "/api/me/notifications"):
+    admin, student = app_db.client("admin"), app_db.client("student")
+    matrix = json.loads((Path(__file__).resolve().parents[1] / "security" / "matrix.json").read_text(encoding="utf-8"))
+    paths = sorted(k.split(" ", 1)[1] for k, v in matrix.items() if k.startswith("GET /api/") and "{" not in k
+                   and (v["access"] == "any" or isinstance(v["access"], list) and "admin" in v["access"]) and not v["slow"])
+    assert "/api/admin/push" in paths and len(paths) > 40
+    for path in paths:
         text = admin.get(path).text
         assert not any(x in text for x in secret), path
+    for path in ("/api/me/push", "/api/push/key", "/api/me/notifications"):
+        assert not any(x in student.get(path).text for x in secret), path
     assert not q("SELECT 1 FROM settings WHERE value LIKE ?", (f"%{secret[0]}%",))
     assert not any(secret[0] in json.dumps(r) for r in q("SELECT detail FROM audit"))

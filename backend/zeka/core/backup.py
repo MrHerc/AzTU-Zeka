@@ -453,8 +453,9 @@ def _restore_into(enc: Path, manifest: dict, target: Path, key_file) -> dict:
         out, src = target / fname, enc.parent / "uploads" / f"{digest}.enc"
         if not src.exists():
             raise BackupError(f"{fname} is missing from {src.parent}")
-        decrypt(src, out, key_file)
+        os.close(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))      # private before a byte of it is written
         os.chmod(out, 0o600)
+        decrypt(src, out, key_file)
         if sha256(out) != digest:
             raise BackupError(f"{fname} is damaged")
     return {"tables": len(counts), "rows": sum(counts.values()), "uploads": len(manifest["uploads"]), "files": sorted(files)}

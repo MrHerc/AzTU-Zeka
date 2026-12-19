@@ -101,7 +101,7 @@ def _txt(v):
     return json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else (v or "")
 
 
-def internal_link(link: str) -> bool:
+def internal_link(link: object) -> bool:
     """A path inside the portal: «/…», never «//host», «/\\host» or a control character (SA-33)."""
     return isinstance(link, str) and link.startswith("/") and not link.startswith(("//", "/\\")) \
         and len(link) <= 512 and not any(ord(ch) < 32 or ch == "\x7f" for ch in link)
