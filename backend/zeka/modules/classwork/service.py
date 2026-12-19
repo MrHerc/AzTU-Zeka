@@ -144,15 +144,16 @@ def create(c, user, course_id: int, body) -> tuple[str, object]:
 
 
 def _own_groups(c, co: dict, sc: list) -> list[tuple[int, int | None]]:
-    """An assignment's targets by default: none (the whole course) for a teacher who covers every group, else the groups
-    (and subgroups) of the teacher's own units, so a seminar teacher's assignment reaches their own students only."""
+    """An assignment's targets by default: none (the whole course) for a teacher who covers every group of it whole (a
+    lecturer), else the groups (and subgroups) of the teacher's own units, so a seminar teacher's assignment reaches
+    their own students only."""
     if any(not groups and sub is None for groups, sub in sc):
         return []
-    out: list[tuple[int, int | None]] = []
-    for groups, sub in sc:
-        for g in groups or repo.course_groups(c, co["id"]):
-            out.append((g, sub))
-    return sorted(set(out), key=lambda x: (x[0], x[1] or 0))
+    course = repo.course_groups(c, co["id"])
+    out = {(g, sub) for groups, sub in sc for g in (groups or course)}
+    if all((g, None) in out for g in course):
+        return []
+    return sorted(out, key=lambda x: (x[0], x[1] or 0))
 
 
 def teacher_view(c, user, aid: int) -> dict | None:

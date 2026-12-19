@@ -48,6 +48,7 @@ def test_a_seminar_teacher_reaches_only_their_own_group_on_every_route(k):
     assert ta.get(f"/api/assignments/{k['a']}").json["students"] == 1, "the counts are the teacher's own students"
     assert [x["submitted"] for x in ta.get(f"/api/courses/{k['course']}/assignments").json if x["id"] == k["a"]] == [1]
     assert lead.get(f"/api/assignments/{k['a']}").json["students"] == 3, "the lecture covers the three groups"
+    assert lead.get(f"/api/assignments/{k['a']}").json["targets"] == [], "a lecturer's assignment is the whole course's"
     assert {s["student_id"] for s in lead.get(f"/api/assignments/{k['a']}/submissions").json} == {k["u1"], k["u2"]}
 
 

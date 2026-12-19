@@ -119,10 +119,12 @@ def course_submissions(c, course_id: int) -> list[dict]:
 
 
 def save_submission(c, aid: int, uid: int, at: str, late: bool) -> tuple[int, int] | None:
-    """The submission row of a new version: (id, version number); None when it is graded meanwhile (never replaced)."""
+    """The submission row of a new version: (id, version number); None when it is graded meanwhile and not sent back for
+    revision (a graded work is never replaced)."""
     r = c.execute("INSERT INTO submissions(assignment_id,student_id,submitted_at,late,version_no) VALUES(?,?,?,?,1) "
                   "ON CONFLICT(assignment_id,student_id) DO UPDATE SET submitted_at=excluded.submitted_at, late=excluded.late, "
-                  "version_no=submissions.version_no+1, revision_at=NULL WHERE submissions.score IS NULL "
+                  "version_no=submissions.version_no+1, revision_at=NULL "
+                  "WHERE submissions.score IS NULL OR submissions.revision_at IS NOT NULL "
                   "RETURNING id, version_no", (aid, uid, at, int(late))).fetchone()
     return (r[0], r[1]) if r else None
 

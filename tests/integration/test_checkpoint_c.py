@@ -296,14 +296,14 @@ def test_l4_grading_after_the_component_left_the_scheme_is_a_400(app_db, own_cou
 
 @pytest.mark.parametrize("due", ["٢٠٢٦-٠١-٠١T10:00", "2026-02-31T10:00", "2026-13-45T10:00"])
 def test_l6_an_impossible_due_date_is_refused(due):
-    from zeka.modules.learning import domain
+    from zeka.modules.classwork import domain             # Task 50: the assignment rules moved from learning
     _, problem = domain.assignment_input({"title": "Ad yazılıb", "body": "Mətn", "due_at": due, "max_score": 3, "component": "A",
                                           "late_rule": "mark"}, {"A": 5})
     assert problem
 
 
 def test_l7_a_graded_submission_is_not_replaced_by_a_late_write(app_db, own_course):
-    from zeka.modules.learning import repo
+    from zeka.modules.classwork import repo               # Task 50: the assignment flow moved from learning
     teacher, student = app_db.client("teacher"), app_db.client("student")
     due = (store.now() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")
     a = teacher.post(f"/api/courses/{own_course}/assignments", {"title": "Yarış", "body": "Həll edin.", "due_at": due, "max_score": 3,
@@ -312,11 +312,12 @@ def test_l7_a_graded_submission_is_not_replaced_by_a_late_write(app_db, own_cour
     assert teacher.post(f"/api/submissions/{sid}/grade", {"score": 2}).status == 200
     c = db()
     try:
-        assert repo.save_submission(c, a["id"], student.user["id"], "sonradan", None, "2026-01-01T00:00:00", False) is False
+        assert repo.save_submission(c, a["id"], student.user["id"], "2026-01-01T00:00:00", False) is None
         c.commit()
     finally:
         c.close()
-    assert q("SELECT text FROM submissions WHERE id=?", (sid,))[0]["text"] == "qiymətlənən"
+    assert q("SELECT submitted_at, version_no FROM submissions WHERE id=?", (sid,))[0]["version_no"] == 1
+    assert [r["text"] for r in q("SELECT text FROM submission_versions WHERE submission_id=?", (sid,))] == ["qiymətlənən"]
 
 
 def test_l8_a_missing_upload_file_is_a_404(app_db, own_course):
