@@ -7,13 +7,13 @@ from datetime import timedelta
 
 from ...core import config, ledger, perms, reqctx, tenant
 from ...core.web import HTTPError, an_id
-from ...core.i18n import E
+from ...core.i18n import E, Lit, T3
 from ...legacy import store
-from ...legacy.store import J, audit, iso, now
+from ...legacy.store import audit, iso, notify, now
 from ..integrity import service as integrity
 from ..timetable import domain as timetable_rules
 from ..timetable import service as timetable
-from . import domain, repo
+from . import domain, repo, schemes, statements
 
 READERS = ("admin", "academic_office", "leader", "office")          # see every course (a dean's office: its faculty's students)
 
@@ -232,7 +232,10 @@ def save_marks(c, user, lid: int, body) -> tuple[str, object]:
     if view["before_cutover"] and any(current[uid]["source"] != "legacy" for uid, _, _ in changes):
         # before the cut-over only imported rows count (Checkpoint C, J7): a new row there would change nothing
         return "forbidden", E("Kəsid tarixinə qədərki dərsin davamiyyəti köhnə sistemdən idxal olunur; onu kafedra müdiri düzəldir")
-    if changes:
+    if changes:                                     # Task 49: a closed or submitted statement, a closed term (I-11, I-15)
+        co = repo.course(c, view["lesson"]["course_id"])
+        enrolled = {s["id"]: s for s in repo.enrolments(c, co["id"])}
+        statements.guard(c, co, [(enrolled.get(uid) or {"id": uid, "group_id": None}, "attendance") for uid, _, _ in changes])
         repo.write_marks(c, lid, [(uid, new) for uid, _, new in changes], user["id"], iso(now()))
         _events(c, [{"kind": "attendance", "course_id": view["lesson"]["course_id"], "lesson_id": lid, "component": "attendance",
                      "old": _marks_text({uid: old for uid, old, _ in changes}), "new": _marks_text({uid: new for uid, _, new in changes}),
@@ -272,9 +275,9 @@ def course_standing(c, course_id: int, uid: int | None = None) -> list[dict]:
     if not co:
         return []
     term = timetable.term(c, co["term_id"])
-    rules = tenant.load(c)
+    rules = _rules(c, co)
     att, cutover = rules["attendance"], rules["journal"]["cutover_date"]
-    limit = domain.effective_limit(att["limit_percent"], co.get("attendance_limit"))
+    limit = domain.effective_limit(att["limit_percent"], _attendance_limit(c, co))
     lessons = [x for x in repo.course_lessons(c, course_id, term["teaching_start"], term["teaching_end"]) if x["status"] != "cancelled"] \
         if term else []
     aud = _audience(c, lessons)
@@ -327,6 +330,9 @@ def correct_opening(c, user, oid: int, body) -> tuple[str, object]:
     reason = " ".join(str(body.get("reason") or "").split())[:300]
     if len(reason) < 3:
         return "invalid", E("Düzəlişin səbəbini yazın")
+    co = repo.course(c, o["course_id"])
+    statements.guard(c, co, [(next(iter(repo.enrolments(c, co["id"], o["student_id"])), {"id": o["student_id"], "group_id": None}),
+                              "attendance")])
     repo.update_opening(c, oid, values, iso(now()))
     _events(c, [{"kind": "opening", "user_id": o["student_id"], "course_id": o["course_id"], "component": "opening",
                  "old": _opening_of(o), "new": _opening_of({**o, **values}), "reason": reason, "ref": f"attendance_opening#{oid}"}])
@@ -348,12 +354,25 @@ def columns(c, co: dict) -> list[dict]:
     return domain.scheme(course_grading(c, co))
 
 
+def _rules(c, co: dict) -> dict:
+    """The university's rules a course is computed by: its term's frozen grading and attendance rules once the term has a
+    published score (Task 49, I-15), the settings as they are until then."""
+    return schemes.term_rules(c, co.get("term_id"))
+
+
+def _attendance_limit(c, co: dict):
+    snap = schemes.course_snapshot(c, co)
+    return snap["attendance_limit"] if snap else co.get("attendance_limit")
+
+
 def course_grading(c, co: dict) -> dict:
     """The grading scheme a course is marked by: the components and exam of its published syllabus; the pass mark,
-    the letter scale and the exam minimum are always the university's."""
-    grading = tenant.load(c)["grading"]
-    own = J(co.get("grading"), None) if co.get("grading") else None
-    return {**grading, **own} if isinstance(own, dict) else grading
+    the letter scale and the exam minimum are always the university's. Once the course has a published score, the
+    scheme frozen then (Task 49, I-15): a later syllabus or setting changes it only through ``rescheme``."""
+    snap = schemes.course_snapshot(c, co)
+    if snap:
+        return snap["grading"]
+    return schemes.live_grading(c, co)
 
 
 def _on_units(c, units: list[dict], students: list[dict]) -> set[int]:
@@ -381,6 +400,10 @@ def scope_students(c, user, course_id: int) -> set[int] | None:
     return _on_units(c, mine, repo.enrolments(c, course_id)) if mine else set()
 
 
+def writable(c, user, co: dict, students: list[dict]) -> set[int]:
+    return _writable(c, user, co, students)
+
+
 def _writable(c, user, co: dict, students: list[dict]) -> set[int]:
     """The students whose scores this user writes: the students on the lists of their own units of the course (all of them
     for the course's teacher when the course has no units). Nobody else writes a score: not a department head, whose
@@ -397,12 +420,13 @@ def _attendance_cell(c, co: dict, cols: list[dict], standing: dict | None, rules
     col = next((x for x in cols if x["kind"] == "attendance"), None)
     if not col or not standing:
         return None
-    return domain.attendance_score(standing, col["max"], (rules or tenant.load(c))["attendance"]["points_rule"])
+    return domain.attendance_score(standing, col["max"], (rules or _rules(c, co))["attendance"]["points_rule"])
 
 
-def _result(c, cols: list[dict], cells: dict, attendance: float | None, rules: dict | None = None) -> dict:
-    """The outcome by the columns' own components and exam (a course's published scheme or the university's)."""
-    base = (rules or tenant.load(c))["grading"]
+def _result(c, cols: list[dict], cells: dict, attendance: float | None, rules: dict) -> dict:
+    """The outcome by the columns' own components and exam (a course's published scheme or the university's) and the
+    pass mark, letter scale and exam minimum the course is computed by (``course_grading``)."""
+    base = rules["grading"]
     exam_col = next(x for x in cols if x["kind"] == "exam")
     grading = {**base, "components": [{"name": x["key"], "max": x["max"]} for x in cols if x["kind"] != "exam"],
                "exam": {**base["exam"], "name": exam_col["key"], "max": exam_col["max"]}}
@@ -422,28 +446,41 @@ def grade_table(c, user, course_id: int) -> dict | None:
     rows_ = {k: v for k, v in repo.grade_rows(c, course_id).items() if scope is None or k[0] in scope}
     stand = {x["student_id"]: x for x in course_standing(c, course_id)}
     writable = _writable(c, user, co, students)
-    rules = tenant.load(c)
+    rules = _rules(c, co)
+    st = statements.state(c, course_id)
+    exam_key = next(x["key"] for x in cols if x["kind"] == "exam")
     out = []
     for s in students:
         cells = {x["key"]: rows_.get((s["id"], x["key"])) for x in cols if x["kind"] != "attendance"}
         att = _attendance_cell(c, co, cols, stand.get(s["id"]), rules)
-        out.append({"id": s["id"], "full_name": s["full_name"], "student_no": s["student_no"], "group": s["grp"], "writable": s["id"] in writable,
-                    "cells": {k: ({"score": v["score"], "status": v["status"], "source": v["source"]} if v else None) for k, v in cells.items()},
+        # Task 49: why a cell is not written now (closed, submitted, enrolled after the close), and an online exam's cell
+        # is changed on the exam's page (V1) unless an open retake sheet names the student
+        locks = {k: statements.blocked(st, s, k) for k in cells}
+        out.append({"id": s["id"], "full_name": s["full_name"], "student_no": s["student_no"], "group": s["grp"], "group_id": s["group_id"] or 0,
+                    "writable": s["id"] in writable,
+                    "cells": {k: ({"score": v["score"], "status": v["status"], "source": v["source"], "exam_id": v["exam_id"]} if v else None)
+                              for k, v in cells.items()},
+                    "blocked": {k: v for k, v in locks.items() if v},
+                    "retake": bool(statements.retake_open(st, s["id"], (cells.get(exam_key) or {}).get("attempt_no"))),
                     "attendance": att, "result": _result(c, cols, {k: v["score"] if v else None for k, v in cells.items()}, att, rules)})
     drafts = sum(1 for r in rows_.values() if r["status"] == "draft")
     return {"course": {k: co[k] for k in ("id", "code", "name", "credits")}, "columns": cols, "students": out, "drafts": drafts,
-            "corrector": may_correct(c, user, co)}
+            "corrector": may_correct(c, user, co), "groups": statements.groups_view(c, co, students),
+            "term_closed": statements.term_closed(c, co), "overdue": statements.overdue(c, co)}
 
 
 def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str, object]:
     """('ok', table) | ('missing', None) | ('forbidden', reason) | ('invalid', reason) | ('cells', errors). A new score is a
-    draft; a change of a published one needs a reason and goes to the grade journal."""
+    draft; a change of a published one needs a reason (Task 49: ten meaningful characters) and goes to the grade journal,
+    and the student is told. A closed, submitted or overdue statement, a closed term and an online exam's cell refuse the
+    write with their code (403) before anything is written."""
     table = grade_table(c, user, course_id)
     if not table:
         return "missing", None
     cells = body.get("cells")
     if not isinstance(cells, list) or len(cells) > 5000:
         return "invalid", E("Xanalar siyahı kimi göndərilməlidir")
+    co = repo.course(c, course_id)
     cols = {x["key"]: x for x in table["columns"]}
     students = {s["id"]: s for s in table["students"]}
     errors: list[dict] = []
@@ -461,8 +498,6 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
             continue
         if not s["writable"]:
             return "forbidden", E("Bu tələbə sizin tədris vahidinizin siyahısında deyil")
-        if col["kind"] == "exam" and repo.exam_locked(c, course_id, s["id"]):
-            return "forbidden", E("İmtahan cədvəli dekanlıqda bağlanıb: bu balı yalnız dekanlıq apellyasiya və ya əmrlə dəyişir")
         value, problem = domain.cell_value(cell.get("score"), col["max"])
         if problem:
             errors.append({"student_id": sid, "component": key, "reason": problem})
@@ -472,21 +507,37 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
         return "cells", errors
     reason = " ".join(str(body.get("reason") or "").split())[:300]
     rows_ = repo.grade_rows(c, course_id)
-    at = iso(now())
-    published_changes = [(sid, col, v) for sid, col, v in todo
-                         if (cur := rows_.get((sid, col["key"]))) and cur["status"] == "published" and cur["score"] != v]
-    if published_changes and len(reason) < 3:
-        return "invalid", E("Dərc olunmuş balın dəyişməsinin səbəbini yazın")
-    touched, events = set(), []
-    for sid, col, v in dict(((sid, col["key"]), (sid, col, v)) for sid, col, v in todo).values():   # one cell twice: the last wins
+    todo = list(dict(((sid, col["key"]), (sid, col, v)) for sid, col, v in todo).values())   # one cell twice: the last wins
+    todo = [(sid, col, v) for sid, col, v in todo if not ((cur := rows_.get((sid, col["key"]))) and cur["score"] == v)]
+    st = statements.state(c, course_id)
+    enrolled = {s["id"]: s for s in repo.enrolments(c, course_id)}
+    statements.guard(c, co, [(enrolled[sid], col["key"]) for sid, col, _ in todo])
+    # an open retake sheet names the student: the exam cell takes the new attempt's score, a draft until it is published
+    retakes = {sid: m for sid, col, _ in todo if col["kind"] == "exam"
+               and (m := statements.retake_open(st, sid, (rows_.get((sid, col["key"])) or {}).get("attempt_no")))}
+    for sid, col, _ in todo:                    # V1: an online exam's score changes on the exam's page, never here
         cur = rows_.get((sid, col["key"]))
-        if cur and cur["score"] == v:
-            continue
-        status = "published" if cur and cur["status"] == "published" else "draft"
-        repo.put_grade(c, sid, course_id, col["key"], v, col["max"], status, user["id"], at)
+        if col["kind"] == "exam" and cur and cur["exam_id"] and sid not in retakes:
+            raise HTTPError(403, E("Onlayn imtahanın balı jurnalda dəyişmir: onu imtahan səhifəsində yenidən qiymətləndirin"), code="exam_cell")
+    published_changes = [(sid, col, v) for sid, col, v in todo if (cur := rows_.get((sid, col["key"]))) and cur["status"] == "published"
+                         and not (col["kind"] == "exam" and sid in retakes)]
+    if published_changes:
+        problem = domain.reason_problem(reason)
+        if problem:
+            return "invalid", problem
+        if statements.overdue(c, co):           # SA-15: past the term's end + 14 days, a published value waits for a correction
+            raise HTTPError(403, statements.OVERDUE, code="statement_overdue")
+    at = iso(now())
+    touched, events = set(), []
+    for sid, col, v in todo:
+        cur = rows_.get((sid, col["key"]))
+        retake = retakes.get(sid) if col["kind"] == "exam" else None
+        status = "published" if cur and cur["status"] == "published" and not retake else "draft"
+        repo.put_grade(c, sid, course_id, col["key"], v, col["max"], status, user["id"], at, retake["attempt_no"] if retake else None)
         events.append({"kind": "change" if status == "published" else "draft", "user_id": sid, "course_id": course_id,
                        "component": col["key"], "old": _cell_of(cur), "reason": reason if status == "published" else None,
-                       "new": _cell(v, status, cur and cur["exam_id"], cur and cur["attempt_no"])})
+                       "new": _cell(v, status, None if retake else cur and cur["exam_id"],
+                                    retake["attempt_no"] if retake else cur and cur["attempt_no"])})
         if status == "published":
             repo.add_change(c, sid, course_id, col["key"], cur["score"] if cur else None, v, user["id"], reason, at)
             touched.add(sid)
@@ -496,7 +547,22 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
         audit(c, user["id"], "grades_changed", "course", f"#{course_id} · {len(published_changes)} · {reason}")
     if touched:                                                     # a published score changed: other systems hear it (Task 37)
         _published(c, course_id, len(touched))
+        tell_students(c, co, sorted(touched))
     return "ok", grade_table(c, user, course_id) if answer else None
+
+
+def tell_students(c, co: dict, uids: list[int]) -> None:
+    """A published score of the course changed (Task 49, I-16): each student is told in the portal and by e-mail, once an
+    hour per course; a later change that hour only raises the count of that notice. The notice names the course's code
+    only, never a score, a reason or who changed it (SA-28: e-mail and push leave the system)."""
+    t = now()
+    link = f"/student/grades?course={co['id']}"
+    title = T3("{code} fənnində dərc olunmuş balınız dəyişdi", code=Lit(co["code"]))
+    for uid in uids:
+        n = repo.changes_since(c, uid, co["id"], iso(t - timedelta(hours=1)))
+        body = T3("Dəyişiklik sayı: {n}. Sistemə daxil olub baxın.", n=max(n, 1))
+        if not repo.bump_notice(c, uid, "grade_change", link, iso(t - timedelta(hours=1)), body):
+            notify(c, [uid], "grade_change", title, body, link)
 
 
 def _published(c, course_id: int, n: int):
@@ -512,6 +578,12 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
     mine = [s["id"] for s in table["students"] if s["writable"]]
     if not mine:
         return "forbidden", E("Bu fənndə sizin tədris vahidinizin tələbəsi yoxdur")
+    co = repo.course(c, course_id)
+    drafts = [(uid, comp) for (uid, comp), r in repo.grade_rows(c, course_id).items() if r["status"] == "draft" and uid in set(mine)]
+    enrolled = {s["id"]: s for s in repo.enrolments(c, course_id)}
+    statements.guard(c, co, [(enrolled[uid], comp) for uid, comp in drafts if uid in enrolled])
+    if drafts:
+        schemes.ensure(c, co, user["id"])                       # the term's and the course's rules freeze at the first score (I-15)
     cells = repo.publish(c, course_id, mine, iso(now()))
     _events(c, [{"kind": "publish", "user_id": x["user_id"], "course_id": course_id, "component": x["component"],
                  "old": _cell(x["score"], "draft", x["exam_id"], x["attempt_no"]),
@@ -521,6 +593,10 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
     audit(c, user["id"], "grades_published", "course", f"#{course_id} · {len(changed)}")
     if changed:
         _published(c, course_id, len(changed))
+        st = statements.state(c, course_id)
+        if statements.overdue(c, co) and any(not statements.retake_open(st, uid, 1) for uid in changed):
+            # SA-15: an empty cell first published after the deadline is allowed, and told (a retake sheet's score is not late)
+            integrity.alert(c, "after_close", "high", actor_id=user["id"], course_id=course_id, detail=f"publish · {len(cells)}")
     return "ok", grade_table(c, user, course_id)
 
 
@@ -603,15 +679,19 @@ def refresh_final(c, uid: int, course_id: int):
     refresh_finals(c, course_id, [uid])
 
 
-def refresh_finals(c, course_id: int, uids) -> None:
+def refresh_finals(c, course_id: int, uids) -> list[int]:
     """The students' final grades in the course from the published scores and the journal's attendance: written once the
     exam is in, removed when not. A scheme with an attendance component and no attendance to count it from (no lesson
     held, no opening balance) gives no final grade: missing is not zero (Checkpoint C, J2). Called after every change
-    that moves a total: a score, a mark, an opening balance, an excuse, the university's rules (J3)."""
+    that moves a total: a score, a mark, an opening balance, an excuse, the university's rules (J3). A final grade a closed
+    statement locks is never recomputed (Task 49, I-11: a cancelled lesson or a changed setting moves no closed row).
+    Returns the students whose final grade changed."""
     uids = set(uids)
     co = repo.course(c, course_id) if uids else None
     if not co:
-        return
+        return []
+    locks = repo.locks_of(c, course_id)
+    uids = {u for u in uids if (u, "final") not in locks}
     has_attendance = any(x["kind"] == "attendance" for x in columns(c, co))
     t = repo.term(c, co["term_id"])
     before, events = repo.finals_for(c, course_id, uids), []
@@ -630,6 +710,7 @@ def refresh_finals(c, course_id: int, uids) -> None:
         if _final_of(v) != old:
             events.append({"kind": "final", "user_id": uid, "course_id": course_id, "component": "final", "old": old, "new": _final_of(v)})
     _events(c, events)
+    return sorted(who for e in events if isinstance(who := e["user_id"], int))
 
 
 def published_results(c, co: dict, uids) -> dict[int, tuple[float | None, dict]]:
@@ -638,7 +719,7 @@ def published_results(c, co: dict, uids) -> dict[int, tuple[float | None, dict]]
     uids = set(uids)
     if not uids:
         return {}
-    cols, rules = columns(c, co), tenant.load(c)
+    cols, rules = columns(c, co), _rules(c, co)
     one = next(iter(uids)) if len(uids) == 1 else None
     published: dict[int, dict] = {}
     for (uid, key), r in repo.grade_rows(c, co["id"], one).items():
@@ -650,6 +731,21 @@ def published_results(c, co: dict, uids) -> dict[int, tuple[float | None, dict]]
         att = _attendance_cell(c, co, cols, stand.get(uid), rules)
         out[uid] = (att, _result(c, cols, published.get(uid, {}), att, rules))
     return out
+
+
+def rescheme(c, course_id: int) -> None:
+    """A course's scheme changed by its syllabus published again over scores (Task 49, I-15, N1; syllabus/service.py): the
+    course's frozen scheme is replaced (its old and new value in the grade ledger), the final grades follow, and each one
+    that moved is an alert. Refused (409, the whole publication with it) once a statement of the course is closed."""
+    co = repo.course(c, course_id)
+    if not co:
+        return
+    if repo.has_closed_statement(c, course_id) or statements.term_closed(c, co):
+        raise HTTPError(409, E("Fənnin bağlanmış cədvəli var: onun qiymətləndirmə sxemi artıq dəyişmir"), code="statement_closed")
+    schemes.replace_course(c, co)
+    actor = reqctx.get()["actor_id"]
+    for _ in refresh_finals(c, course_id, [s["id"] for s in repo.enrolments(c, course_id)]):
+        integrity.alert(c, "scheme_change", "high", actor_id=actor, course_id=course_id, detail="final")
 
 
 def refresh_all_finals(c) -> None:
@@ -673,7 +769,8 @@ def student_grades(c, uid: int, course: dict) -> dict:
         else:
             r = rows_.get(x["key"])
             items.append({"name": x["name"], "max": x["max"], "score": r["score"] if r else None, "note": "" if r else "hələ keçirilməyib"})
-    return {"items": items, "result": _result(c, cols, {k: r["score"] for k, r in rows_.items()}, att), "exam_name": cols[-1]["name"]}
+    return {"items": items, "result": _result(c, cols, {k: r["score"] for k, r in rows_.items()}, att, _rules(c, course)),
+            "exam_name": cols[-1]["name"]}
 
 
 def transcript(c, uid: int) -> list[dict]:
@@ -737,42 +834,53 @@ def write_cell(c, user, course_id: int, student_id: int, component: str, value: 
 
 
 def put_exam_score(c, by: int, course_id: int, student_id: int, score: float, exam_id: int, attempt_no: int, reason: str,
-                   source: str = "exam") -> None:
+                   source: str = "exam", kind: str = "exam") -> None:
     """An exam's score into the journal's exam component (Task 30): published at once with its exam and attempt number;
-    a different published score before it (an earlier exam, an appeal) goes to the grade journal with ``reason``."""
+    a different published score before it (an earlier exam, an appeal) goes to the grade journal with ``reason``.
+    ``kind``: the ledger event's ('regrade' for a teacher's new grading of the exam, Task 49 I-13). A closed or submitted
+    statement or a closed term refuses it (403) before anything is written."""
     co = repo.course(c, course_id)
     col = next(x for x in columns(c, co) if x["kind"] == "exam")
+    student = next(iter(repo.enrolments(c, course_id, student_id)), {"id": student_id, "group_id": None})
+    statements.guard(c, co, [(student, col["key"])])
+    schemes.ensure(c, co, by)
     cur = repo.grade_rows(c, course_id, student_id).get((student_id, col["key"]))
     at = iso(now())
     repo.put_exam_grade(c, student_id, course_id, col["key"], score, col["max"], by, at, exam_id, attempt_no, source)
     if cur and cur["status"] == "published" and cur["score"] != score:
         repo.add_change(c, student_id, course_id, col["key"], cur["score"], score, by, reason, at)
-    _events(c, [{"kind": "exam", "by": by, "user_id": student_id, "course_id": course_id, "component": col["key"], "old": _cell_of(cur),
+    _events(c, [{"kind": kind, "by": by, "user_id": student_id, "course_id": course_id, "component": col["key"], "old": _cell_of(cur),
                  "new": _cell(score, "published", exam_id, attempt_no), "reason": reason, "ref": f"exam#{exam_id}:{source}"}])
     refresh_finals(c, course_id, [student_id])
+    if cur and cur["status"] == "published" and cur["score"] != score:
+        tell_students(c, co, [student_id])
 
 
 def put_exam_scores(c, by: int, course_id: int, scores: list[tuple[int, float]], exam_id: int, attempt_no: int, reason: str
                     ) -> tuple[list[int], list[dict]]:
     """A released exam's scores in one pass (Checkpoint D, AR-2): the course's rows read once, the finals refreshed once.
-    A score of another exam stays when that exam's attempt is later (a retake over a main exam) or, for the same attempt
-    number, when the dean's office has closed its statement (TM-6, CR-7); those come back as skipped with the reason."""
+    A score of another exam stays when that exam's attempt is later (a retake over a main exam); a cell a closed or
+    submitted statement holds stays (Task 49: the statement's own rule, TM-6, CR-7). Those come back as skipped."""
     co = repo.course(c, course_id)
     col = next(x for x in columns(c, co) if x["kind"] == "exam")
     current = repo.grade_rows(c, course_id)
-    locked = repo.locked_students(c, course_id)
+    st = statements.state(c, course_id)
+    enrolled = {s["id"]: s for s in repo.enrolments(c, course_id)}
+    closed_term = statements.term_closed(c, co)
+    if scores:
+        schemes.ensure(c, co, by)
     at = iso(now())
     written, skipped, events = [], [], []
     for sid, score in scores:
         cur = current.get((sid, col["key"]))
-        if cur and cur["exam_id"] and cur["exam_id"] != exam_id:
-            theirs = cur["attempt_no"] or 1
-            if theirs > attempt_no:
-                skipped.append({"student_id": sid, "reason": "newer_exam", "exam_id": cur["exam_id"]})
-                continue
-            if theirs == attempt_no and sid in locked:
-                skipped.append({"student_id": sid, "reason": "statement_closed", "exam_id": cur["exam_id"]})
-                continue
+        if cur and cur["exam_id"] and cur["exam_id"] != exam_id and (cur["attempt_no"] or 1) > attempt_no:
+            skipped.append({"student_id": sid, "reason": "newer_exam", "exam_id": cur["exam_id"]})
+            continue
+        why = "term_closed" if closed_term else statements.blocked(st, enrolled.get(sid) or {"id": sid, "group_id": None}, col["key"])
+        if why:
+            skipped.append({"student_id": sid, "reason": "statement_closed" if why != "statement_submitted" else why,
+                            "exam_id": cur["exam_id"] if cur else None})
+            continue
         repo.put_exam_grade(c, sid, course_id, col["key"], score, col["max"], by, at, exam_id, attempt_no, "exam")
         if cur and cur["status"] == "published" and cur["score"] != score:
             repo.add_change(c, sid, course_id, col["key"], cur["score"], score, by, reason, at)
@@ -793,3 +901,67 @@ def exam_cell(c, course_id: int, student_id: int) -> dict | None:
 def exam_column(c, course_id: int) -> dict:
     """The course's exam component (key, max) by its grading scheme."""
     return next(x for x in columns(c, repo.course(c, course_id)) if x["kind"] == "exam")
+
+
+# ---------------------------------------------------------------- for the exam module (Task 49, I-11, I-12)
+def close_statement(c, user, course_id: int, group_id: int, attempt_no: int) -> tuple[str, object]:
+    """The exam page's "close the statement" of a group: the journal's statement of the course, group and attempt, which
+    the teacher must have submitted."""
+    st = repo.statement_at(c, course_id, group_id, attempt_no)
+    if not st:
+        return "conflict", {"error": E("Müəllim bu qrupun cədvəlini hələ təhvil verməyib")}
+    return statements.close(c, user, st["id"])
+
+
+def retake_students(c, course_id: int, attempt_no: int) -> set[int]:
+    """The students named on the course's open later sheets of this attempt: a retake exam's roster."""
+    return {m["user_id"] for m in repo.later_members(c, course_id) if m["attempt_no"] == attempt_no and m["status"] == "open"}
+
+
+def exam_cell_blocked(c, course_id: int, student_id: int) -> str | None:
+    """Why the student's exam cell cannot be written now (a closed or submitted statement, a closed term), or None."""
+    co = repo.course(c, course_id)
+    if statements.term_closed(c, co):
+        return "term_closed"
+    s = next(iter(repo.enrolments(c, course_id, student_id)), {"id": student_id, "group_id": None})
+    return statements.blocked(statements.state(c, course_id), s, exam_column(c, course_id)["key"])
+
+
+def office_covers_course(c, uid: int, course_id: int) -> bool:
+    """A dean's office whose faculty holds the course's department (the statement of students with no group, SA-14)."""
+    return repo.office_covers_faculty(c, uid, repo.course_faculty(c, course_id))
+
+
+def propose_scheme(c, user, section: str, value: dict, effective_term_id) -> tuple[str, object]:
+    """For the settings screen (Task 49, I-15): a change of the grading or attendance rules is a proposal."""
+    return schemes.propose(c, user, section, value, effective_term_id)
+
+
+def remind_statements(c, once) -> str:
+    """The job ``statements.remind`` (legacy/periodic.py)."""
+    return statements.remind(c, once)
+
+
+def expire_corrections(c) -> str:
+    """The job ``corrections.expire`` (legacy/periodic.py)."""
+    from . import corrections
+    return corrections.expire(c)
+
+
+def import_checks(c, cells: list[tuple[int, int, str]]) -> dict[tuple[int, int, str], object]:
+    """For an import (Task 49, I-16, V7): 'locked' for a (student, course, component) cell a closed statement locks; for a
+    score cell holding a published score, that score (an overwrite needs --allow-overwrite)."""
+    by_course: dict[int, list[tuple[int, str]]] = {}
+    for uid, cid, comp in cells:
+        by_course.setdefault(cid, []).append((uid, comp))
+    out: dict[tuple[int, int, str], object] = {}
+    for cid, items in by_course.items():
+        locks = repo.locks_of(c, cid)
+        grades = repo.grade_rows(c, cid) if any(comp != "attendance" for _, comp in items) else {}
+        for uid, comp in items:
+            g = grades.get((uid, comp))
+            if (uid, comp) in locks:
+                out[(uid, cid, comp)] = "locked"
+            elif g and g["status"] == "published" and g["score"] is not None:
+                out[(uid, cid, comp)] = float(g["score"])
+    return out

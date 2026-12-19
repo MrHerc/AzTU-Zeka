@@ -136,3 +136,31 @@ def transcript_totals(rows: list[dict]) -> dict:
     credits = sum(r["credits"] for r in rows)
     avg = round(sum(r["score"] * r["credits"] for r in rows) / credits, 1) if credits else None
     return {"average": avg, "credits": sum(r["credits"] for r in rows if r["passed"])}
+
+
+# ---------------------------------------------------------------- statements and changes of published scores (Task 49)
+REASON_MIN = 10                                  # meaningful characters a reason for changing a published score needs (I-16)
+EMPTY_WORDS = {"yox", "xxx", "test", "səbəb", "sebeb", "no", "none", "nothing", "нет", "тест", "asd", "qwe", "abc"}
+
+
+def reason_problem(reason) -> dict | None:
+    """Why a reason does not explain a change of a published score, or None: at least ten letters or digits, not one
+    character repeated («aaaaaaaaaaa»), not only filler words («yox», «xxx», «test», «-»)."""
+    text = " ".join(str(reason or "").split())
+    chars = [ch for ch in text.casefold() if ch.isalnum()]
+    words = {"".join(ch for ch in w if ch.isalnum()) for w in text.casefold().split()} - {""}
+    if len(chars) < REASON_MIN or len(set(chars)) < 3 or not words - EMPTY_WORDS:
+        return E("Dəyişikliyin səbəbini ən azı 10 mənalı simvolla yazın")
+    return None
+
+
+RETAKE_RESULTS = ("absent", "exam_min", "pass_mark")     # who a retake sheet may name: failed or without a result
+
+
+def row_result(standing_status: str | None, absent: bool, outcome: dict) -> str:
+    """A student's result on a statement: not admitted by attendance, absent from the exam, passed, or why not."""
+    if standing_status == "not_admitted":
+        return "not_admitted"
+    if absent or outcome.get("passed") is None:
+        return "absent"
+    return "passed" if outcome["passed"] else (outcome.get("reason") or "pass_mark")

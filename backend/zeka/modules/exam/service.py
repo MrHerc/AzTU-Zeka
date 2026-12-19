@@ -135,9 +135,15 @@ def open_exam(c, user, eid: int) -> tuple[str, object]:
         return "invalid", problem
     from ..journal import service as journal
     standing = {s["student_id"]: s["status"] for s in journal.course_standing(c, e["course_id"])}
+    students = repo.enrolled(c, e["course_id"])
+    if e["attempt_no"] > 1:                     # Task 49 (I-12): a retake sits the students the dean's office named on its sheet
+        named = journal.retake_students(c, e["course_id"], e["attempt_no"])
+        if not named:
+            return "invalid", E("Bu cəhd üçün dekanlıq hələ təkrar imtahan vərəqi açmayıb")
+        students = [x for x in students if x in named]
     at = _iso(_now())
     counts = {"eligible": 0, "excluded": 0}
-    for sid in repo.enrolled(c, e["course_id"]):
+    for sid in students:
         out = standing.get(sid) == "not_admitted"
         repo.put_roster(c, eid, sid, "excluded" if out else "eligible", "not_admitted" if out else None, None, at)
         counts["excluded" if out else "eligible"] += 1
@@ -458,7 +464,9 @@ def _anchors(c, eid: int) -> list[tuple[str, dict | None]]:
         if not d or payload_state(d) != "ok":
             out.append((name, None))
         else:
-            out.append((name, json.loads(d["payload"]).get("data") or {}))
+            data = json.loads(d["payload"]).get("data") or {}
+            # a journal statement's document (Task 49) carries the head of each exam of its group and attempt
+            out.append((name, next((x for x in data["exams"] if x.get("id") == eid), None) if data.get("exams") else data))
     if e and e["protocol_id"]:
         read("protocol", e["protocol_id"])
     for st in repo.statements(c, eid).values():
@@ -714,6 +722,9 @@ def may_read_doc(c, user, doc: dict) -> bool:
     if user["role"] in ("academic_office", "admin", "leader") or doc["holder_id"] == user["id"]:
         return True
     if user["role"] == "office":
+        if data.get("group_id") == 0 and data.get("course_id"):          # the students with no group (Task 49, SA-14)
+            from ..journal import service as journal
+            return journal.office_covers_course(c, user["id"], data["course_id"])
         gids = [data["group_id"]] if data.get("group_id") else data.get("group_ids") or []
         return any(repo.office_serves_group(c, user["id"], g) for g in gids)
     return bool(data.get("course_id")) and may_manage(c, user, data["course_id"])
@@ -830,70 +841,97 @@ def statement_list(c, user) -> list[dict]:
 
 
 def close_statement(c, user, eid: int, gid: int) -> tuple[str, object]:
-    """The dean's office closes a group's statement: a QR document of the group's results with the chain's head; from
-    then on an exam score of the group changes only through the office (``change_score``)."""
+    """The dean's office closes a group's statement from the exam's page: it is the journal's statement of the exam's
+    course, group and attempt (Task 49, I-11), which the teacher must have submitted; closing it records the statement in
+    this exam's chain (``statement_closed``). From then on the exam score changes only by a correction (V4)."""
     repo.lock(c)                                       # Checkpoint D (CR-10): a second close waits, then answers 409
     e = repo.exam(c, eid)
-    if not e or e["status"] != "released" or (user["role"] == "office" and not repo.office_serves_group(c, user["id"], gid)):
+    if not e or e["status"] != "released" or user["role"] != "office" or not repo.office_serves_group(c, user["id"], gid):
         return "missing", None
-    students = [r for r in repo.roster_groups(c, eid) if r["group_id"] == gid]
-    if not students:
+    if not any(r["group_id"] == gid for r in repo.roster_groups(c, eid)):
         return "missing", None
     if gid in repo.statements(c, eid):
         return "closed", E("Bu qrupun cədvəli artıq bağlanıb")
-    from ...legacy.store import issue_document
-    co = repo.course(c, e["course_id"])
-    h = repo.head(c, eid)
-    data = {"type": "exam_statement", "exam_id": eid, "course_id": co["id"], "course": f"{co['code']} · {co['name']}", "title": e["title"],
-            "kind": e["kind"], "attempt_no": e["attempt_no"], "group_id": gid, "group_name": students[0]["group_name"],
-            "rows": [{k: r[k] for k in ("full_name", "student_no", "points", "semester", "total", "letter", "status")} for r in _rows(c, e, students)],
-            "seq": h["seq"], "root": h["hash"]}
-    doc = issue_document(c, "exam_statement", co["teacher_id"], "İmtahan-qiymət cədvəli", data, user["id"], "IQC")
-    t = _iso(_now())
-    repo.add_statement(c, eid, gid, doc["id"], user["id"], t)
-    repo.add_event(c, eid, "statement.closed", user["id"], None, {"group_id": gid, "document_id": doc["id"], "reg_no": doc["reg_no"]}, t)
-    audit(c, user["id"], "exam_statement_closed", "exam", f"#{eid} · {students[0]['group_name']} · {doc['reg_no']}")
-    _send_root(c, e, "statement")
+    from ..journal import service as journal
+    status, value = journal.close_statement(c, user, e["course_id"], gid, e["attempt_no"])
+    if status == "conflict":
+        return "closed", value["error"]                # type: ignore[index]
+    if status != "ok":
+        return status, value
     return "ok", statements(c, user, eid)
 
 
-def change_score(c, user, eid: int, sid: int, body) -> tuple[str, object]:
-    """After the statement is closed, the dean's office changes an exam score with a reason and a grade appeal of the
-    student or an order number; the change is in the grade journal and the exam log; the attempt itself is not touched."""
+def statement_exams(c, course_id: int, gid: int, attempt_no: int) -> list[dict]:
+    """For the journal's statement being closed: each released exam of the group and attempt with its chain's head now,
+    which the statement's document prints (Checkpoint D, TM-16)."""
+    out = []
+    for x in repo.released_for_group(c, course_id, gid, attempt_no):
+        h = repo.head(c, x["id"])
+        out.append({"id": x["id"], "seq": h["seq"], "root": h["hash"]})
+    return out
+
+
+def statement_anchors(c, course_id: int, gid: int, attempt_no: int) -> list[dict]:
+    """The exams of a statement whose document a correction replaces, each with its chain's head now."""
+    out = []
+    for eid in repo.statement_exams(c, course_id, gid, attempt_no):
+        h = repo.head(c, eid)
+        out.append({"id": eid, "seq": h["seq"], "root": h["hash"]})
+    return out
+
+
+def statement_closed(c, user, exams: list[dict], gid: int, doc: dict) -> None:
+    """The journal closed the group's statement: each exam records it (exam_statements, an event, the root by e-mail)."""
+    t = _iso(_now())
+    for x in exams:
+        e = repo.exam(c, x["id"])
+        repo.add_statement(c, x["id"], gid, doc["id"], user["id"], t)
+        repo.add_event(c, x["id"], "statement.closed", user["id"], None, {"group_id": gid, "document_id": doc["id"], "reg_no": doc["reg_no"]}, t)
+        audit(c, user["id"], "exam_statement_closed", "exam", f"#{x['id']} · {gid} · {doc['reg_no']}")
+        _send_root(c, e, "statement")
+
+
+def score_corrected(c, user, eid: int, sid: int, score: float, reason: str, correction_id: int) -> None:
+    """A correction of a closed statement changed this exam's score in the journal (Task 49, I-14): the exam's chain
+    records it and its head leaves by e-mail (Checkpoint D, TM-3); the attempt itself is not touched."""
+    e = repo.exam(c, eid)
+    if not e:
+        return
+    repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "correction_id": correction_id},
+                   _iso(_now()))
+    _send_root(c, e, "score")
+
+
+def regrade(c, user, eid: int, sid: int, body) -> tuple[str, object]:
+    """The course's teacher grades a student's released exam score again (Task 49, I-13, N4: the only way an online exam's
+    score changes before its statement is closed, V1), with a reason: the exam's chain and the grade ledger both record it."""
     repo.lock(c)
     e = repo.exam(c, eid)
-    from ...legacy.common import serves
-    if not e or e["status"] != "released" or not serves(c, user, sid):
+    if not e or e["status"] != "released" or not may_manage(c, user, e["course_id"]) or not repo.roster_of(c, eid, sid):
         return "missing", None
-    r = next((x for x in repo.roster_groups(c, eid) if x["student_id"] == sid), None)
-    if not r or r["group_id"] not in repo.statements(c, eid):
-        return "closed", E("Cədvəl hələ bağlanmayıb: balı müəllim jurnalda dəyişir")
+    from ..journal import domain as journal_rules
     from ..journal import service as journal
+    cell = journal.exam_cell(c, e["course_id"], sid)
+    if not cell or cell["exam_id"] != eid:
+        return "closed", E("Tələbənin jurnaldakı imtahan balı bu imtahandan deyil")
+    why = journal.exam_cell_blocked(c, e["course_id"], sid)
+    if why:
+        return "closed", E("Cədvəl təhvil verilib və ya bağlanıb: bal yalnız düzəliş sorğusu ilə dəyişir")
     col = journal.exam_column(c, e["course_id"])
     score = body.get("score")
     if not isinstance(score, (int, float)) or isinstance(score, bool) or not 0 <= score <= col["max"]:
         return "invalid", E("Bal 0 ilə {max} arasında olmalıdır", max=col["max"])
     reason = " ".join(str(body.get("reason") or "").split())[:300]
-    appeal, order = body.get("appeal_id"), " ".join(str(body.get("order_no") or "").split())[:40]
-    if len(reason) < 3:
-        return "invalid", E("Dəyişikliyin səbəbini yazın")
-    if appeal is not None:
-        req_ = repo.appeal_state(c, appeal, sid) if isinstance(appeal, int) and not isinstance(appeal, bool) else None
-        if not req_:
-            return "invalid", E("Bu tələbənin belə apellyasiya müraciəti yoxdur")
-        if req_["status"] in ("rejected", "cancelled") or repo.appeal_used(c, sid, e["course_id"], appeal):   # SEC-6
-            return "invalid", E("Bu apellyasiya rədd edilib, ləğv olunub və ya artıq tətbiq edilib")
-    elif not order or not any(ch.isdigit() for ch in order):
-        return "invalid", E("Apellyasiya müraciətini və ya əmrin nömrəsini göstərin")
-    cell = journal.exam_cell(c, e["course_id"], sid)
-    if cell and cell["exam_id"] and cell["exam_id"] != eid:                     # CR-7: the journal holds another exam's score
-        return "closed", E("Tələbənin jurnaldakı imtahan balı başqa imtahandandır: dəyişiklik o imtahanda aparılır")
+    problem = journal_rules.reason_problem(reason)
+    if problem:
+        return "invalid", problem
     score = domain.points(score)                                                # the one rounding rule (PY-9)
-    basis = f"apellyasiya #{appeal}" if appeal is not None else f"əmr № {order}"
-    journal.put_exam_score(c, user["id"], e["course_id"], sid, float(score), eid, e["attempt_no"], f"{reason} · {basis}", source="appeal")
+    if float(score) == cell["score"]:
+        return "invalid", E("Yeni bal indiki balla eynidir")
+    journal.put_exam_score(c, user["id"], e["course_id"], sid, float(score), eid, e["attempt_no"], reason, source="regrade", kind="regrade")
     t = _iso(_now())
-    repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "appeal_id": appeal, "order_no": order or None}, t)
-    audit(c, user["id"], "exam_score_changed", "exam", f"#{eid} · #{sid} · {score} · {reason} · {basis}")
+    repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "regrade": True}, t)
+    audit(c, user["id"], "exam_score_regraded", "exam", f"#{eid} · #{sid} · {cell['score']} → {score} · {reason}")
     _send_root(c, e, "score")
     return "ok", {"ok": True, "score": float(score)}
 

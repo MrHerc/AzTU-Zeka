@@ -207,6 +207,32 @@ def _step_up(req):
         raise HTTPError(403, "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir", code="step_up_required")
 
 
+def confirm_code(req):
+    """Task 49 (SA-24): an act that cannot be undone (a correction applied, a scheme approved, a term closed, an
+    administrator's request approved) takes the second factor's code in its own body in prod, whatever the session's
+    step-up window says. Returns None when it may go on, else the response to send (a wrong code is counted, so the
+    refusal is returned, not raised, and commits)."""
+    if not config.prod():
+        return None
+    from ..core.security import LIMITS
+    from ..modules.identity import service as identity_service      # here: identity imports this module's layer
+    u = req.user
+    if not LIMITS["step_up"].hit(u["id"]):
+        window = int(LIMITS["step_up"].window)
+        return json_resp({"error": S("Çox sayda uğursuz cəhd. {n} saniyədən sonra yenidən cəhd edin.", req.lang, n=window)}, 429,
+                         headers=[("Retry-After", str(window))])
+    status, _ = identity_service.step_up(req.db, u, u["session_id"], req.json().text("code", 40))
+    if status == "ok":
+        return None
+    if status == "enroll":
+        raise HTTPError(403, "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun", code="step_up_enroll")
+    if status == "locked":
+        return json_resp({"error": S("Çox sayda yanlış kod: giriş ləğv olundu. Parolu yenidən daxil edin.", req.lang), "code": "session_ended"},
+                         401, headers=[session_cookie(expire=True)])
+    return json_resp({"error": S("Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir: tətbiqdəki ən son kodu yazın", req.lang),
+                      "code": "code_required"}, 403)
+
+
 def _exam_scope(req, scope: str | None):
     """Task 27: a session scoped to an exam reaches that exam's routes and nothing else; an exam's routes answer only a
     session scoped to that exam (an ordinary session, or another exam's, gets 403)."""

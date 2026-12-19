@@ -240,13 +240,33 @@ def test_cr11_nothing_is_added_to_a_closed_exam_s_chain(app_db, world):
 
 
 # ---------------------------------------------------------------- C. release, the statement lock, who reads results
+def close_group(app_db, world) -> int:
+    """Task 49 (I-11): the teacher submits the group's statement (a student with no exam score is absent) and the dean's
+    office closes it; once closed it stays closed. Returns the statement's id."""
+    st = one("SELECT * FROM grade_statements WHERE course_id=? AND group_id=? AND attempt_no=1", (world["course"], world["group"]))
+    if st and st["status"] == "closed":
+        return st["id"]
+    key = one("SELECT component FROM grades WHERE course_id=? AND exam_id IS NOT NULL LIMIT 1", (world["course"],))["component"]
+    absent = [r["user_id"] for r in q("SELECT e.user_id FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.course_id=? "
+                                      "AND u.group_id=? AND u.status='active' AND NOT EXISTS (SELECT 1 FROM grades g WHERE g.user_id=e.user_id "
+                                      "AND g.course_id=e.course_id AND g.component=? AND g.status='published' AND g.score IS NOT NULL)",
+                                      (world["course"], world["group"], key))]
+    r = world["teacher"].post(f"/api/journal/courses/{world['course']}/groups/{world['group']}/submit", {"absent": absent})
+    assert r.status == 200, r.text
+    sid = r.json["statement"]["id"]
+    r = app_db.client("office").post(f"/api/journal/statements/{sid}/close")
+    assert r.status == 200, r.text
+    return sid
+
+
 def test_tm6_cr7_a_later_release_respects_a_closed_statement_and_a_newer_exam(app_db, world):
     office, t = app_db.client("office"), world["teacher"]
     sid = world["ids"]["cd.c"]
     first = new_exam(world)
     sit(app_db, first, "cd.c", right=True)
     assert t.post(f"/api/exams/{first}/close").status == 200 and t.post(f"/api/exams/{first}/release").status == 200
-    assert office.post(f"/api/exams/{first}/statements/{world['group']}/close").status == 200
+    statement = close_group(app_db, world)
+    assert one("SELECT 1 FROM exam_statements WHERE exam_id=? AND group_id=?", (first, world["group"])), "the exam records the close"
     other = new_exam(world, kind="individual")                     # same attempt number: may not replace a closed statement
     sit(app_db, other, "cd.c", right=False)
     assert t.post(f"/api/exams/{other}/close").status == 200
@@ -254,28 +274,38 @@ def test_tm6_cr7_a_later_release_respects_a_closed_statement_and_a_newer_exam(ap
     assert {"student_id": sid, "reason": "statement_closed", "exam_id": first} in r.json["skipped"]
     cell = one("SELECT * FROM grades WHERE user_id=? AND course_id=? AND exam_id IS NOT NULL", (sid, world["course"]))
     assert (cell["exam_id"], cell["score"]) == (first, 50.0)
+    r = t.post(f"/api/courses/{world['course']}/exams", {"title": "Təkrar", "kind": "retake", "day": store.now().date().isoformat(),
+                                                        "start": "00:01", "end": "23:59", "duration_min": 60, "plan": [{"count": 3}]})
+    assert t.post(f"/api/exams/{r.json['id']}/open").status == 400, "Task 49 (I-12): a retake sits the dean's office's retake sheet"
+    assert office.post(f"/api/journal/statements/{statement}/retake", {"student_ids": [sid]}).status == 200
     retake = new_exam(world, kind="retake")                        # a retake (attempt 2) is a new result: it goes in
+    assert {x["student_id"] for x in t.get(f"/api/exams/{retake}/manage").json["roster"]} == {sid}, "only the sheet's students"
     sit(app_db, retake, "cd.c", right=False)
     assert t.post(f"/api/exams/{retake}/close").status == 200 and t.post(f"/api/exams/{retake}/release").status == 200
     assert one("SELECT exam_id FROM grades WHERE user_id=? AND course_id=? AND exam_id IS NOT NULL", (sid, world["course"]))["exam_id"] == retake
-    r = office.put(f"/api/exams/{first}/scores/{sid}", {"score": 45, "reason": "apellyasiya", "order_no": "12/4"})
-    assert r.status == 409                                         # CR-7: the journal holds the retake's score now
+    assert office.put(f"/api/exams/{first}/scores/{sid}", {"score": 45, "reason": "apellyasiya", "order_no": "12/4"}).status == 404, "V4"
+    key = cell["component"]
+    r = t.post("/api/journal/corrections", {"statement_id": statement, "student_id": sid, "component": key, "new": 45,
+                                            "reason": "Apellyasiya komissiyasının qərarı", "order_no": "12/4", "order_date": "2026-11-01"})
+    assert r.status == 409, "CR-7: the journal holds the retake's score now: a correction goes to the retake's statement"
 
 
-def test_sec6_py9_an_appeal_counts_once_and_a_hand_score_is_rounded(app_db, world):
-    office, t = app_db.client("office"), world["teacher"]
-    sid = world["ids"]["cd.a"]
+def test_py9_a_regraded_score_is_rounded_by_the_one_rule(app_db, world):
+    """SEC-6's appeal that counts once is a correction's now (test_statements.py); PY-9's one rounding rule is the regrade's."""
+    admin, t = world["admin"], world["teacher"]
+    term = q("SELECT * FROM academic_terms WHERE active=1")[0]
+    fid = admin.get("/api/directory/faculties").json["items"][0]["id"]
+    gid = admin.post("/api/directory/groups", {"name": "CD-2", "year": 2025, "faculty_id": fid}).json["id"]
+    uid = admin.post("/api/directory/users", {"username": "cd.d", "full_name": "Yoxlama cd.d", "role": "student", "group_id": gid,
+                                              "student_no": "CD.D"}).json["id"]
+    admin.post(f"/api/directory/courses/{world['course']}/enrollments", {"user_id": uid})
+    assert term
     eid = new_exam(world)
-    sit(app_db, eid, "cd.a", right=False)
+    sit(app_db, eid, "cd.d", right=False)
     assert t.post(f"/api/exams/{eid}/close").status == 200 and t.post(f"/api/exams/{eid}/release").status == 200
-    assert office.post(f"/api/exams/{eid}/statements/{world['group']}/close").status == 200
-    rejected = run("INSERT INTO requests(type_code,student_id,data,status,created_at) VALUES('grade_appeal',?,'{}','rejected','x')", (sid,))
-    good = run("INSERT INTO requests(type_code,student_id,data,status,created_at) VALUES('grade_appeal',?,'{}','submitted','x')", (sid,))
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 20, "reason": "apellyasiya", "appeal_id": rejected}).status == 400
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 20, "reason": "apellyasiya", "order_no": "yox"}).status == 400
-    r = office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 16.94, "reason": "apellyasiya", "appeal_id": good})
+    r = t.post(f"/api/exams/{eid}/scores/{uid}/regrade", {"score": 16.94, "reason": "Yoxlamada səhv tapıldı"})
     assert r.status == 200 and r.json["score"] == 16.9
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 30, "reason": "yenə", "appeal_id": good}).status == 400   # used
+    assert t.post(f"/api/exams/{eid}/scores/{uid}/regrade", {"score": 16.9, "reason": "Yoxlamada səhv tapıldı"}).status == 400, "the same"
 
 
 def test_sec4_a_department_head_outside_the_course_sees_no_results(app_db, world):
@@ -296,19 +326,18 @@ def test_sec4_a_department_head_outside_the_course_sees_no_results(app_db, world
 
 
 def test_tm19_moving_the_student_keeps_the_statement_lock(app_db, world):
-    office, t = app_db.client("office"), world["teacher"]
+    t = world["teacher"]
     sid = world["ids"]["cd.b"]
-    eid = new_exam(world)
-    sit(app_db, eid, "cd.b")
-    assert t.post(f"/api/exams/{eid}/close").status == 200 and t.post(f"/api/exams/{eid}/release").status == 200
-    assert office.post(f"/api/exams/{eid}/statements/{world['group']}/close").status == 200
+    close_group(app_db, world)
     other = one("SELECT id FROM study_groups WHERE id<>? AND faculty_id=(SELECT faculty_id FROM study_groups WHERE id=?) LIMIT 1",
                 (world["group"], world["group"]))
     run("UPDATE users SET group_id=? WHERE id=?", (other["id"], sid))
     try:
-        key = one("SELECT component FROM grades WHERE user_id=? AND exam_id=?", (sid, eid))["component"]
-        r = t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": [{"student_id": sid, "component": key, "score": 10}], "reason": "köçdü"})
-        assert r.status == 403
+        for key in ("Kollokvium 1", one("SELECT component FROM grades WHERE course_id=? AND exam_id IS NOT NULL LIMIT 1",
+                                         (world["course"],))["component"]):
+            r = t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": [{"student_id": sid, "component": key, "score": 10}],
+                                                                        "reason": "Qrupu dəyişdi, yenə yazılır"})
+            assert r.status == 403, key
     finally:
         run("UPDATE users SET group_id=? WHERE id=?", (world["group"], sid))
 

@@ -207,7 +207,7 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         repo.publish_course(c, cid, json.dumps(domain.course_grading(data, rules["grading"]), ensure_ascii=False),
                             data["rules"]["attendance_limit"], json.dumps(modes), locked)
         from ..journal import service as journal
-        journal.refresh_finals(c, cid, repo.students(c, cid))      # the course's components and limit changed
+        journal.rescheme(c, cid)        # Task 49 (I-15, N1): the course's frozen scheme follows, or 409 once a statement is closed
         if graded:
             audit(c, user["id"], "syllabus_publish_override", "course", f"{co['code']} · v{v['version']} · {note}")
     if action == "submit":

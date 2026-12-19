@@ -6,7 +6,7 @@ import secrets
 from datetime import date, timedelta
 
 from ...core import tenant
-from ...core.web import an_id
+from ...core.web import HTTPError, an_id
 from ...core.i18n import E, Lit, S_, T3
 from ...legacy.store import audit, iso, notify, now
 from ..directory import domain as directory_rules
@@ -286,11 +286,19 @@ def _tell(c, les: dict, day: str, title, body: str):
         notify(c, ids, "schedule", title, body, "/student/schedule")
 
 
+def _open_term(les: dict):
+    """Task 49 (I-15): a lesson of a term the academic office has closed does not change (its hours are in the closed
+    statements' attendance)."""
+    if les.get("term_closed"):
+        raise HTTPError(403, E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir"), code="term_closed")
+
+
 def cancel_lesson(c, user, lid: int, reason: str) -> str:
     """'ok' | 'missing' | 'recorded' (attendance is already written) | 'cancelled' (already) | 'invalid'."""
     les = repo.lesson(c, lid)
     if not les:
         return "missing"
+    _open_term(les)
     if les["status"] == "cancelled":
         return "cancelled"
     if repo.has_attendance(c, lid):
@@ -308,6 +316,7 @@ def move_lesson(c, user, lid: int, body):
     les = repo.lesson(c, lid)
     if not les or les["status"] == "cancelled":
         return "missing", None
+    _open_term(les)
     if repo.has_attendance(c, lid):
         return "recorded", None
     day = body.get("day")

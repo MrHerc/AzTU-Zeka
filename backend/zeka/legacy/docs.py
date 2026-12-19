@@ -287,7 +287,7 @@ def _chain_row(doc: dict, s) -> list[tuple[str, str]]:
     return [(e(s("Zəncirin kökü")), f'<code style="word-break:break-all">{e(data["root"])}</code>')]
 
 
-def render_verify(doc: dict | None, holder: dict | None, ctx: dict, lang: str = "az", state: str = "ok") -> str:
+def render_verify(doc: dict | None, holder: dict | None, ctx: dict, lang: str = "az", state: str = "ok", superseded: dict | None = None) -> str:
     uni = ctx["university"]
     s = lambda text, **k: S(text, lang, **k)  # noqa: E731
     if not doc:
@@ -307,6 +307,10 @@ def render_verify(doc: dict | None, holder: dict | None, ctx: dict, lang: str = 
         head = (f'<div class="v-icon">✓</div><h1>{e(s("Sənəd etibarlıdır"))}</h1><p>{e(s("Sənəd universitetin rəsmi reyestrində qeydiyyatdadır."))}</p>' if ok else
                 f'<div class="v-icon">✕</div><h1>{e(s("Sənəd ləğv edilib"))}</h1>'
                 f'<p>{e(s("{date} tarixində ləğv edilib. Səbəb: {reason}", date=dmy(doc["revoked_at"]), reason=doc["revoked_reason"] or "—"))}</p>')
+        if ok and superseded:                       # Task 49 (SA-19): the new one's number and date only
+            ok = False
+            head = (f'<div class="v-icon">!</div><h1>{e(s("Sənəd əvəz olunub"))}</h1>'
+                    f'<p>{e(s("Bu sənəd düzəlişdən sonra {date} tarixli {reg_no} nömrəli yeni sənədlə əvəz olunub.", date=dmy(superseded["issued_at"]), reg_no=superseded["reg_no"]))}</p>')
         card = f'<div class="v-card {"good" if ok else "bad"}">{head}<table>{rows_html}</table></div>'
     body = f"""<div class="verify"><div class="v-brand"><img src="/static/img/brand/icon.png" alt="{e(uni['short'])}" class="v-logo">
 <div><b>{e(uni['name'])}</b><br><span>{e(s("Sənədlərin onlayn doğrulanması"))}</span></div></div>

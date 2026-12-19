@@ -116,7 +116,8 @@ def add_imported_lesson(c, unit_id: int, day: str, start: str, end: str, hours: 
 
 
 def lesson(c, lid: int):
-    return row(c, "SELECT l.*, co.name course FROM lessons l JOIN courses co ON co.id=l.course_id WHERE l.id=?", (lid,))
+    return row(c, "SELECT l.*, co.name course, t.closed_at term_closed FROM lessons l JOIN courses co ON co.id=l.course_id "
+                  "LEFT JOIN academic_terms t ON t.id=co.term_id WHERE l.id=?", (lid,))
 
 
 def lessons_on(c, day: str, group_id: int | None = None, teacher_id: int | None = None) -> list[dict]:

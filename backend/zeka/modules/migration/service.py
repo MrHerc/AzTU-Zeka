@@ -26,7 +26,8 @@ SAME = ("unchanged", "relink")
 
 def load(c, wave: int, source: str, kind: str, filename: str, data: bytes, *, as_of: str | None = None,
          exported_at: str | None = None, source_file: str | None = None, source_sha256: str | None = None,
-         user_id: int | None = None, dry_run: bool = False, force: bool = False, prefer_source: bool = False) -> dict:
+         user_id: int | None = None, dry_run: bool = False, force: bool = False, prefer_source: bool = False,
+         allow_overwrite: bool = False, reason: str | None = None, os_user: str | None = None) -> dict:
     """One file of the wave: imported (or checked) and, once written, logged for the reconciliation."""
     sha = hashlib.sha256(data).hexdigest()
 
@@ -35,7 +36,7 @@ def load(c, wave: int, source: str, kind: str, filename: str, data: bytes, *, as
                           "source_file": source_file or filename, "source_sha256": source_sha256 or sha, "rows": report["rows"],
                           "as_of": as_of, "exported_at": exported_at, "imported_at": iso(now()), "imported_by": user_id})
     return importer.run(c, kind, source, filename, data, dry_run=dry_run, prefer_source=prefer_source, user_id=user_id,
-                        as_of=as_of, force=force, on_written=log)
+                        as_of=as_of, force=force, on_written=log, allow_overwrite=allow_overwrite, reason=reason, os_user=os_user)
 
 
 def reconcile(c, wave: int, source: str, folder: Path, sample: int = 50, user_id: int | None = None) -> dict:

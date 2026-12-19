@@ -46,6 +46,7 @@ DEFAULTS: dict = {
 TT_CONFIRM = ("term_dates", "lesson_times", "pattern", "shifts", "rooms", "limits", "travel", "fixed_slots", "weights",
               "availability_cap", "review", "approver")
 SECTIONS = tuple(DEFAULTS)
+WHOLE = ("grading", "attendance")             # sections saved only whole (Task 49, V5)
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 PREFIX = re.compile(r"^[0-9A-Za-zƏəİıÖöÜüĞğŞşÇç]{2,12}$")
 LETTER = re.compile(r"^[A-Z][+-]?$")
@@ -79,9 +80,12 @@ def _iso(v) -> bool:
 
 
 def problem(section: str, v) -> dict | None:
-    """Why a section's new value cannot be saved, or None."""
+    """Why a section's new value cannot be saved, or None. A grading or attendance value is the whole section (Task 49, V5:
+    a partial one was filled in from the defaults and silently reset the rest of the rules every final grade follows)."""
     if section not in DEFAULTS or not isinstance(v, dict) or set(v) - set(DEFAULTS[section]):
         return E("Ayarın quruluşu düzgün deyil")
+    if section in WHOLE and set(v) != set(DEFAULTS[section]):
+        return E("Ayarın bütün sahələri göndərilməlidir: yarımçıq dəyər saxlanmır")
     return {"grading": _grading, "attendance": _attendance, "journal": _journal, "calendar": _calendar,
             "registry": _registry, "timetable": _timetable}[section]({**DEFAULTS[section], **v})
 

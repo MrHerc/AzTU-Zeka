@@ -67,6 +67,40 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/academic/orders": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "orders.manage",
+  "slow": false
+ },
+ "GET /api/academic/orders/{id:int}/file": {
+  "access": [
+   "academic_office",
+   "admin",
+   "dept_head",
+   "leader",
+   "office",
+   "proctor",
+   "teacher"
+  ],
+  "audit_read": "file",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/academic/schemes": {
+  "access": [
+   "academic_office",
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/academy": {
   "access": [
    "teacher"
@@ -699,6 +733,20 @@
   "perm": "integration.manage",
   "slow": false
  },
+ "GET /api/journal/corrections": {
+  "access": [
+   "academic_office",
+   "admin",
+   "dept_head",
+   "leader",
+   "office",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/journal/courses/{id:int}/grades": {
   "access": [
    "academic_office",
@@ -794,6 +842,34 @@
    "leader",
    "office",
    "proctor",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/journal/statements": {
+  "access": [
+   "academic_office",
+   "admin",
+   "dept_head",
+   "leader",
+   "office",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/journal/statements/{id:int}": {
+  "access": [
+   "academic_office",
+   "admin",
+   "dept_head",
+   "leader",
+   "office",
    "teacher"
   ],
   "audit_read": null,
@@ -1671,6 +1747,46 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/academic/orders": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "orders.manage",
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/academic/schemes/{id:int}/approve": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/academic/schemes/{id:int}/reject": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/academic/terms/{id:int}/close": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
  "POST /api/academy/module/{id:int}/complete": {
   "access": [
    "teacher"
@@ -2142,6 +2258,17 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/exams/{id:int}/scores/{sid:int}/regrade": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
  "POST /api/exams/{id:int}/seb-verify": {
   "access": [
    "student"
@@ -2174,13 +2301,13 @@
  },
  "POST /api/exams/{id:int}/statements/{gid:int}/close": {
   "access": [
-   "academic_office",
    "office"
   ],
   "audit_read": null,
   "demo": false,
-  "perm": null,
-  "slow": false
+  "perm": "journal.close",
+  "slow": false,
+  "stepup": true
  },
  "POST /api/exams/{id:int}/students/{sid:int}/{action}": {
   "access": [
@@ -2291,6 +2418,60 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/journal/corrections": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/journal/corrections/apply": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/journal/corrections/{id:int}/approve": {
+  "access": [
+   "academic_office",
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "journal.approve",
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/journal/corrections/{id:int}/cancel": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/journal/corrections/{id:int}/reject": {
+  "access": [
+   "academic_office",
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "journal.approve",
+  "slow": false,
+  "stepup": true
+ },
  "POST /api/journal/courses/{id:int}/grades/publish": {
   "access": [
    "academic_office",
@@ -2306,6 +2487,17 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/journal/courses/{id:int}/groups/{gid:int}/submit": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
  "POST /api/journal/lessons/{id:int}/teacher": {
   "access": [
    "dept_head"
@@ -2314,6 +2506,36 @@
   "demo": false,
   "perm": "journal.correct",
   "slow": false
+ },
+ "POST /api/journal/statements/{id:int}/close": {
+  "access": [
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "journal.close",
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/journal/statements/{id:int}/retake": {
+  "access": [
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "journal.close",
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/journal/statements/{id:int}/return": {
+  "access": [
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "journal.close",
+  "slow": false,
+  "stepup": true
  },
  "POST /api/journal/students/{id:int}/reconcile": {
   "access": [
@@ -2994,15 +3216,6 @@
    "admin",
    "dept_head",
    "teacher"
-  ],
-  "audit_read": null,
-  "demo": false,
-  "perm": null,
-  "slow": false
- },
- "PUT /api/exams/{id:int}/scores/{sid:int}": {
-  "access": [
-   "office"
   ],
   "audit_read": null,
   "demo": false,

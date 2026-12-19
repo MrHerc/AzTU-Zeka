@@ -44,7 +44,10 @@ def main(argv=None) -> int:
     im.add_argument("--force", action="store_true", help="import while an exam is going on (audited)")
     im.add_argument("--wave", type=int, help="log the file as part of this migration wave, for manage.py reconcile (Task 38)")
     im.add_argument("--exported-at", help="with --wave: when the old system exported the file (ISO date-time)")
-    im.add_argument("--by", help="the account the import is entered by (username); required for status-events")
+    im.add_argument("--by", help="the account the import is entered by (username); required for status-events, grades and "
+                                 "attendance-opening; in prod a university-wide academic office (Task 49)")
+    im.add_argument("--allow-overwrite", action="store_true", help="grades: overwrite published scores (each one audited and an alert)")
+    im.add_argument("--reason", help="with --allow-overwrite: why the published scores are overwritten (at least 10 characters)")
     rc = sub.add_parser("reconcile", help="compare a migration wave's files with what Zəka holds (Task 38)")
     rc.add_argument("--wave", type=int, required=True)
     rc.add_argument("--source", required=True)
@@ -114,7 +117,7 @@ def _run(args) -> int:
         return run_export(args.kind, args.since, args.registry, args.columns, args.out, args.term, args.version)
     if args.cmd == "import":
         return run_import(args.kind, args.source, Path(args.file), args.dry_run, args.prefer == "source", args.as_of, args.force,
-                          args.wave, args.exported_at, args.by)
+                          args.wave, args.exported_at, args.by, args.allow_overwrite, args.reason)
     if args.cmd == "reconcile":
         return run_reconcile(args.wave, args.source, Path(args.dir), args.sample, args.out, args.by)
     if args.cmd == "activation-codes":
@@ -456,12 +459,27 @@ def _az(v) -> str:
     return v.get("az", "") if isinstance(v, dict) else str(v)          # reasons are i18n dicts
 
 
+def os_user() -> str:
+    """Who ran a writing command on the host (SA-05): the sudo user, else the login, and the host's name."""
+    import getpass
+    import socket
+    try:
+        name = os.environ.get("SUDO_USER") or getpass.getuser()
+    except (KeyError, OSError):
+        name = "?"
+    return f"{name}@{socket.gethostname()}"[:120]
+
+
 def run_import(kind: str, source: str, path: Path, dry_run: bool, prefer_source: bool, as_of: str | None = None,
-               force: bool = False, wave: int | None = None, exported_at: str | None = None, by: str | None = None) -> int:
+               force: bool = False, wave: int | None = None, exported_at: str | None = None, by: str | None = None,
+               allow_overwrite: bool = False, reason: str | None = None) -> int:
     """Exit 0: imported (or checked); 1: refused rows, nothing written; 2: the file or the database cannot be used."""
     from zeka.modules.migration import service as migration
     if kind in integration_rules.JOURNAL_KINDS and not as_of:
         print(f"error: --as-of is required for {kind}: the cut-over date of the export (Task 38)", file=sys.stderr)
+        return 2
+    if kind in integration_rules.BY_KINDS and not by and not dry_run:
+        print(f"error: --by is required for {kind}: the account the import is entered by (Task 49)", file=sys.stderr)
         return 2
     try:                                               # Checkpoint F (PY-F8)
         integration_rules.moment(exported_at)
@@ -479,12 +497,18 @@ def run_import(kind: str, source: str, path: Path, dry_run: bool, prefer_source:
         if by and user_id is None:
             print(f"error: --by {by}: no active staff account with this username", file=sys.stderr)
             return 2
+        problem = by_problem(c, user_id, kind) if user_id else None
+        if problem:
+            print(f"error: --by {by}: {problem}", file=sys.stderr)
+            return 2
+        who = os_user()
         if wave is not None:
             report = migration.load(c, wave, source, kind, path.name, path.read_bytes(), as_of=as_of, exported_at=exported_at,
-                                    dry_run=dry_run, force=force, prefer_source=prefer_source, user_id=user_id)
+                                    dry_run=dry_run, force=force, prefer_source=prefer_source, user_id=user_id,
+                                    allow_overwrite=allow_overwrite, reason=reason, os_user=who)
         else:
             report = importer.run(c, kind, source, path.name, path.read_bytes(), dry_run=dry_run, prefer_source=prefer_source,
-                                  as_of=as_of, force=force, user_id=user_id)
+                                  as_of=as_of, force=force, user_id=user_id, allow_overwrite=allow_overwrite, reason=reason, os_user=who)
     except (OSError, tables.TableError, sqlite3.Error) as ex:
         print(f"error: {ex}", file=sys.stderr)
         return 2
@@ -492,7 +516,8 @@ def run_import(kind: str, source: str, path: Path, dry_run: bool, prefer_source:
         c.close()
     tail = " · dry run, nothing written" if dry_run else f" · write lock {report['lock_ms']} ms" if report["written"] else ""
     print(f"{kind} from {source}: {report['rows']} rows · new {report['inserted']} · changed {report['updated']} · "
-          f"unchanged {report['unchanged']} · conflicts {len(report['conflicts'])} · refused {report['error_count']} · "
+          f"unchanged {report['unchanged']} · locked {report.get('locked', 0)} · conflicts {len(report['conflicts'])} · "
+          f"refused {report['error_count']} · "
           f"{report['seconds']} s{tail}")
     for e in report["errors"]:
         print(f"  row {e['row']}: {_az(e['reason'])}")
@@ -501,6 +526,22 @@ def run_import(kind: str, source: str, path: Path, dry_run: bool, prefer_source:
     for x in report["conflicts"][:200]:
         print(f"  conflict, row {x['row']}: {_az(x['reason'])}" + (f" ({', '.join(x['fields'])})" if x.get("fields") else ""))
     return 1 if report["error_count"] else 0
+
+
+def by_problem(c, user_id: int, kind: str) -> str | None:
+    """Task 49 (SA-05): who enters the academic record from the host is never the administrator; in prod it is a
+    university-wide academic office."""
+    if kind not in (*integration_rules.JOURNAL_KINDS, "results", "status-events"):
+        return None
+    roles = {r["role"] for r in store.rows(c, "SELECT role FROM users WHERE id=? UNION SELECT role FROM role_grants WHERE user_id=?",
+                                            (user_id, user_id))}
+    if "admin" in roles:
+        return "the administrator does not enter the academic record"
+    wide = store.row(c, "SELECT 1 FROM users WHERE id=? AND role='academic_office' UNION ALL SELECT 1 FROM role_grants WHERE user_id=? "
+                        "AND role='academic_office' AND scope_type IS NULL", (user_id, user_id))
+    if config.prod() and not wide:
+        return "in prod the academic record is entered by a university-wide academic office"
+    return None
 
 
 def staff_id(c, username: str) -> int | None:

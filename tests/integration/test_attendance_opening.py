@@ -11,6 +11,7 @@ from datetime import timedelta
 import pytest
 
 from zeka.legacy import store
+from zeka.modules.integration import importer
 
 
 def q(sql, args=()):
@@ -42,9 +43,28 @@ def csv_b64(rows) -> str:
     return base64.b64encode(out.getvalue().encode()).decode()
 
 
+class Reply:
+    def __init__(self, data):
+        self.json = data
+
+
 def imp(admin, rows, dry_run=False, prefer=False):
-    return admin.post("/api/admin/import", {"kind": "attendance-opening", "source": "kts", "filename": "qaliq.csv",
-                                            "content_b64": csv_b64(rows), "dry_run": dry_run, "prefer_source": prefer})
+    """Opening balances come in through manage.py import with --by only (Task 49, V7): the importer as that command runs
+    it, entered by the demo's academic office (the screen refuses the kind: test_the_screen_refuses_opening_balances)."""
+    c = store.connect()
+    try:
+        by = store.row(c, "SELECT id FROM users WHERE username=?", (store.setting(c, "demo_logins")["office"],))["id"]
+        return Reply(importer.run(c, "attendance-opening", "kts", "qaliq.csv", base64.b64decode(csv_b64(rows)), dry_run=dry_run,
+                                  prefer_source=prefer, user_id=by))
+    finally:
+        c.close()
+
+
+def test_the_screen_refuses_opening_balances(app_db, world):
+    r = app_db.client("admin").post("/api/admin/import", {"kind": "attendance-opening", "source": "kts", "filename": "qaliq.csv",
+                                                         "content_b64": csv_b64([["T-OP", "C-OP", "S-OP-1", 60, 20, 0, world["as_of"]]]),
+                                                         "dry_run": True})
+    assert r.status == 400
 
 
 @pytest.fixture(scope="module")

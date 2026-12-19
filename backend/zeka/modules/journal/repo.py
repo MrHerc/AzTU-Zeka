@@ -1,6 +1,8 @@
 """SQL of the journal (tasks/todo.md, Task 20)."""
 from __future__ import annotations
 
+import json
+
 from ...legacy.store import row, rows
 
 
@@ -128,8 +130,11 @@ def excuse(c, request_id: int, student_id: int, lesson_ids: list[int], by: int, 
     """The student's absences on these lessons become excused by the request: {lesson changed: its course}. A mark
     corrected to present or late meanwhile stays as it is."""
     marks = ",".join("?" * len(lesson_ids))
+    # an absence a closed statement locks stays as it is (Task 49: the request's effect skips it)
     changed = [x[0] for x in c.execute("UPDATE attendance SET status='excused', request_id=?, marked_by=?, marked_at=? WHERE user_id=? "
-                                       f"AND status='absent' AND lesson_id IN ({marks}) RETURNING lesson_id",  # nosec B608 - placeholders only
+                                       f"AND status='absent' AND lesson_id IN ({marks}) AND NOT EXISTS (SELECT 1 FROM lessons l "  # nosec B608
+                                       "JOIN grade_locks k ON k.course_id=l.course_id AND k.user_id=attendance.user_id AND k.component='attendance' "
+                                       "WHERE l.id=attendance.lesson_id) RETURNING lesson_id",  # nosec B608 - placeholders only
                                        (request_id, by, at, student_id, *lesson_ids)).fetchall()]
     if not changed:
         return {}
@@ -180,7 +185,15 @@ def grade_rows(c, course_id: int, uid: int | None = None) -> dict[tuple[int, str
     return {(r["user_id"], r["component"]): r for r in rows(c, f"SELECT * FROM grades WHERE course_id=? {extra}", args)}  # nosec B608
 
 
-def put_grade(c, uid: int, course_id: int, component: str, score: float | None, maximum: float, status: str, by: int, at: str):
+def put_grade(c, uid: int, course_id: int, component: str, score: float | None, maximum: float, status: str, by: int, at: str,
+              attempt_no: int | None = None):
+    """A typed score; with ``attempt_no`` (a retake sheet's exam cell, Task 49) the cell becomes that attempt's, by hand."""
+    if attempt_no is not None:
+        c.execute("INSERT INTO grades(user_id,course_id,component,score,max,updated_at,status,source,entered_by,attempt_no) "
+                  "VALUES(?,?,?,?,?,?,?,'zeka',?,?) ON CONFLICT(user_id,course_id,component) DO UPDATE SET score=excluded.score, "
+                  "max=excluded.max, updated_at=excluded.updated_at, status=excluded.status, entered_by=excluded.entered_by, exam_id=NULL, "
+                  "attempt_no=excluded.attempt_no", (uid, course_id, component, score, maximum, at, status, by, attempt_no))
+        return
     c.execute("INSERT INTO grades(user_id,course_id,component,score,max,updated_at,status,source,entered_by) VALUES(?,?,?,?,?,?,?,'zeka',?) "
               "ON CONFLICT(user_id,course_id,component) DO UPDATE SET score=excluded.score, max=excluded.max, updated_at=excluded.updated_at, "
               "status=excluded.status, entered_by=excluded.entered_by", (uid, course_id, component, score, maximum, at, status, by))
@@ -201,6 +214,14 @@ def publish(c, course_id: int, user_ids: list[int], at: str) -> list[dict]:
 def add_change(c, uid: int, course_id: int, component: str, old, new, by: int | None, reason: str, at: str):
     c.execute("INSERT INTO grade_changes(user_id,course_id,component,old_score,new_score,changed_by,reason,changed_at) VALUES(?,?,?,?,?,?,?,?)",
               (uid, course_id, component, old, new, by, reason, at))
+
+
+def put_corrected(c, uid: int, course_id: int, component: str, score: float, maximum: float, by: int, at: str):
+    """A score as a correction of a closed statement applied it (Task 49, I-14): published, its exam reference kept."""
+    c.execute("INSERT INTO grades(user_id,course_id,component,score,max,updated_at,status,source,entered_by) "
+              "VALUES(?,?,?,?,?,?,'published','correction',?) ON CONFLICT(user_id,course_id,component) DO UPDATE SET score=excluded.score, "
+              "updated_at=excluded.updated_at, status='published', source='correction', entered_by=excluded.entered_by",
+              (uid, course_id, component, score, maximum, at, by))
 
 
 def changes(c, course_id: int) -> list[dict]:
@@ -274,19 +295,22 @@ def put_exam_grade(c, uid: int, course_id: int, component: str, score: float, ma
               "exam_id=excluded.exam_id, attempt_no=excluded.attempt_no", (uid, course_id, component, score, maximum, at, source, by, exam_id, attempt_no))
 
 
-def exam_locked(c, course_id: int, uid: int) -> bool:
-    """Whether the student's exam score sits on a statement the dean's office has closed."""
-    return row(c, "SELECT 1 FROM grades g JOIN users u ON u.id=g.user_id JOIN exam_roster r ON r.exam_id=g.exam_id AND r.student_id=g.user_id "
-                  "JOIN exam_statements s ON s.exam_id=g.exam_id AND s.group_id=COALESCE(r.group_id, u.group_id) "
-                  "WHERE g.user_id=? AND g.course_id=? AND g.exam_id IS NOT NULL LIMIT 1", (uid, course_id)) is not None
+def begin(c):
+    """Take the write lock before a statement's or a correction's state is read and changed (as exam/repo.lock): the read
+    and the write of a transition see the same state in every worker."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
 
 
-def locked_students(c, course_id: int) -> set[int]:
-    """The students of the course whose exam score sits on a statement the dean's office has closed (Task 30)."""
-    return {r["user_id"] for r in rows(c, "SELECT g.user_id FROM grades g JOIN users u ON u.id=g.user_id JOIN exam_roster r ON r.exam_id=g.exam_id "
-                                          "AND r.student_id=g.user_id JOIN exam_statements s ON s.exam_id=g.exam_id "
-                                          "AND s.group_id=COALESCE(r.group_id, u.group_id) WHERE g.course_id=? AND g.exam_id IS NOT NULL",
-                                       (course_id,))}
+def changes_since(c, uid: int, course_id: int, since: str) -> int:
+    return row(c, "SELECT COUNT(*) n FROM grade_changes WHERE user_id=? AND course_id=? AND changed_at>=?", (uid, course_id, since))["n"]
+
+
+def bump_notice(c, uid: int, kind: str, link: str, since: str, body) -> bool:
+    """Rewrite the body of the student's notice of this kind and link from the last hour (its count); False when none."""
+    return c.execute("UPDATE notifications SET body=? WHERE id=(SELECT id FROM notifications WHERE user_id=? AND kind=? AND link=? "
+                     "AND created_at>=? ORDER BY id DESC LIMIT 1)",
+                     (json.dumps(body, ensure_ascii=False), uid, kind, link, since)).rowcount == 1
 
 
 def finals_for(c, course_id: int, uids) -> dict[int, dict]:
@@ -377,3 +401,341 @@ def lesson_marks(c):
     """(lesson_id, course_id, user_id, status) of every mark, by lesson: the baseline's one event per lesson."""
     return c.execute("SELECT a.lesson_id, l.course_id, a.user_id, a.status FROM attendance a LEFT JOIN lessons l ON l.id=a.lesson_id "
                      "ORDER BY a.lesson_id, a.user_id")
+
+
+# ---------------------------------------------------------------- grade statements and their locks (Task 49, I-11, I-12)
+STATEMENT = ("SELECT s.*, co.code course_code, co.name course_name, co.teacher_id course_teacher, co.department_id, "
+             "g.name group_name, COALESCE(g.faculty_id, d.faculty_id) faculty_id, t.exam_end, t.closed_at term_closed_at "
+             "FROM grade_statements s JOIN courses co ON co.id=s.course_id LEFT JOIN study_groups g ON g.id=s.group_id "
+             "LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN academic_terms t ON t.id=s.term_id")
+
+
+def statements_of(c, course_id: int) -> list[dict]:
+    return rows(c, "SELECT * FROM grade_statements WHERE course_id=? ORDER BY group_id, attempt_no", (course_id,))
+
+
+def statement(c, sid: int):
+    return row(c, f"{STATEMENT} WHERE s.id=?", (sid,))  # nosec B608 - constant
+
+
+def statement_at(c, course_id: int, group_id: int, attempt_no: int):
+    return row(c, "SELECT * FROM grade_statements WHERE course_id=? AND group_id=? AND attempt_no=?", (course_id, group_id, attempt_no))
+
+
+def add_statement(c, v: dict) -> int:
+    return c.execute("INSERT INTO grade_statements(course_id, group_id, attempt_no, term_id, status, exam_component, created_by, created_at) "
+                     "VALUES(:course_id, :group_id, :attempt_no, :term_id, :status, :exam_component, :created_by, :created_at)", v).lastrowid
+
+
+STATEMENT_COLS = ("status", "absent", "submitted_by", "submitted_at", "returned_by", "returned_at", "returned_note", "closed_by", "closed_at",
+                  "document_id")
+
+
+def set_statement(c, sid: int, expect: str | None = None, **values) -> bool:
+    """Change a statement's state; with ``expect``, only while its status is that one (False when it no longer is)."""
+    if not values or set(values) - set(STATEMENT_COLS):
+        raise ValueError("unknown statement column")
+    sets = ", ".join(f"{k}=?" for k in values)
+    cond, args = (" AND status=?", (expect,)) if expect else ("", ())
+    return c.execute(f"UPDATE grade_statements SET {sets} WHERE id=?{cond}", (*values.values(), sid, *args)).rowcount == 1  # nosec B608
+
+
+def later_members(c, course_id: int) -> list[dict]:
+    """(user_id, statement_id, status, attempt_no, exam_component) of every student named on a later sheet of the course."""
+    return rows(c, "SELECT m.user_id, s.id statement_id, s.status, s.attempt_no, s.exam_component FROM grade_statement_students m "
+                   "JOIN grade_statements s ON s.id=m.statement_id WHERE s.course_id=? ORDER BY s.attempt_no", (course_id,))
+
+
+def statement_students(c, sid: int) -> list[int]:
+    return [r["user_id"] for r in rows(c, "SELECT user_id FROM grade_statement_students WHERE statement_id=? ORDER BY user_id", (sid,))]
+
+
+def add_members(c, sid: int, uids: list[int]):
+    c.executemany("INSERT INTO grade_statement_students(statement_id, user_id) VALUES(?,?)", [(sid, u) for u in uids])
+
+
+def locks_of(c, course_id: int) -> dict[tuple[int, str], int]:
+    """{(student, component): the statement that locked it} of the course."""
+    return {(r["user_id"], r["component"]): r["statement_id"]
+            for r in rows(c, "SELECT user_id, component, statement_id FROM grade_locks WHERE course_id=?", (course_id,))}
+
+
+def locked(c, user_id: int, course_id: int, component: str) -> int | None:
+    r = row(c, "SELECT statement_id FROM grade_locks WHERE user_id=? AND course_id=? AND component=?", (user_id, course_id, component))
+    return r["statement_id"] if r else None
+
+
+def lock(c, items: list[tuple[int, int, str, int]], at: str):
+    """Lock (student, course, component) for a statement; one already locked keeps the statement that locked it."""
+    c.executemany("INSERT INTO grade_locks(user_id, course_id, component, statement_id, locked_at) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(user_id, course_id, component) DO NOTHING", [(*x, at) for x in items])
+
+
+def unlock(c, user_id: int, course_id: int, components: list[str]) -> int:
+    marks = ",".join("?" * len(components))
+    return c.execute(f"DELETE FROM grade_locks WHERE user_id=? AND course_id=? AND component IN ({marks})",  # nosec B608 - placeholders
+                     (user_id, course_id, *components)).rowcount
+
+
+def locked_attendance_courses(c, user_id: int) -> set[int]:
+    return {r["course_id"] for r in rows(c, "SELECT course_id FROM grade_locks WHERE user_id=? AND component='attendance'", (user_id,))}
+
+
+def add_rows(c, items: list[dict]):
+    c.executemany("INSERT INTO grade_statement_rows(statement_id, user_id, rev, group_id, cells, attendance, semester, exam, total, letter, passed, "
+                  "result, ref, at) VALUES(:statement_id, :user_id, :rev, :group_id, :cells, :attendance, :semester, :exam, :total, :letter, "
+                  ":passed, :result, :ref, :at)", items)
+
+
+def statement_rows(c, sid: int) -> list[dict]:
+    """The statement's rows, each student's latest revision, with the student's name and number."""
+    return rows(c, "SELECT r.*, u.full_name, u.student_no FROM grade_statement_rows r JOIN users u ON u.id=r.user_id "
+                   "WHERE r.statement_id=? AND r.rev=(SELECT MAX(x.rev) FROM grade_statement_rows x WHERE x.statement_id=r.statement_id "
+                   "AND x.user_id=r.user_id) ORDER BY u.full_name, u.id", (sid,))
+
+
+def has_closed_statement(c, course_id: int) -> bool:
+    return row(c, "SELECT 1 FROM grade_statements WHERE course_id=? AND status='closed' LIMIT 1", (course_id,)) is not None
+
+
+def course_faculty(c, course_id: int) -> int | None:
+    r = row(c, "SELECT d.faculty_id FROM courses co JOIN departments d ON d.id=co.department_id WHERE co.id=?", (course_id,))
+    return r["faculty_id"] if r else None
+
+
+def office_covers_faculty(c, uid: int, faculty_id: int | None) -> bool:
+    return faculty_id is not None and row(c, "SELECT 1 FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty' "
+                                             "AND scope_id=? LIMIT 1", (uid, faculty_id)) is not None
+
+
+def office_faculties(c, uid: int) -> list[int]:
+    return [r["scope_id"] for r in rows(c, "SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty'", (uid,))]
+
+
+def office_users(c, faculty_id: int | None) -> list[int]:
+    return [r["id"] for r in rows(c, "SELECT DISTINCT u.id FROM role_grants g JOIN users u ON u.id=g.user_id WHERE g.role='office' "
+                                     "AND g.scope_type='faculty' AND g.scope_id=? AND u.status='active'", (faculty_id,))] if faculty_id else []
+
+
+def university_office(c, uid: int) -> bool:
+    """The academic office of the whole university: its primary role, or a grant without a scope."""
+    return row(c, "SELECT 1 FROM users WHERE id=? AND role='academic_office' AND status='active' UNION ALL SELECT 1 FROM role_grants "
+                  "WHERE user_id=? AND role='academic_office' AND scope_type IS NULL LIMIT 1", (uid, uid)) is not None
+
+
+def university_offices(c) -> list[int]:
+    return [r["id"] for r in rows(c, "SELECT id FROM users WHERE role='academic_office' AND status='active' UNION SELECT u.id FROM role_grants g "
+                                     "JOIN users u ON u.id=g.user_id WHERE g.role='academic_office' AND g.scope_type IS NULL "
+                                     "AND u.status='active' ORDER BY 1")]
+
+
+# the course x group pairs of a term (the active students' enrolments, a group 0 for those with none, SA-14), each with its
+# first-attempt statement, and the later sheets: the statements page (E3), filtered by who reads it, a page at a time
+PAIRS = ("WITH p AS (SELECT e.course_id, COALESCE(e.group_id, u.group_id, 0) gid, COUNT(*) students FROM courses co "
+         "JOIN enrollments e ON e.course_id=co.id JOIN users u ON u.id=e.user_id AND u.role='student' AND u.status='active' "
+         "WHERE co.term_id=? GROUP BY e.course_id, gid), "
+         "x AS (SELECT p.course_id, p.gid group_id, 1 attempt_no, p.students, s.id, s.status FROM p LEFT JOIN grade_statements s "
+         "ON s.course_id=p.course_id AND s.group_id=p.gid AND s.attempt_no=1 UNION ALL "
+         "SELECT s.course_id, s.group_id, s.attempt_no, (SELECT COUNT(*) FROM grade_statement_students m WHERE m.statement_id=s.id), s.id, s.status "
+         "FROM grade_statements s WHERE s.term_id=? AND s.attempt_no>1) "
+         "SELECT x.course_id, x.group_id, x.attempt_no, x.students, x.id, COALESCE(x.status, 'open') status, co.code course_code, "
+         "co.name course_name, g.name group_name, COALESCE(g.faculty_id, d.faculty_id) faculty_id, s.submitted_at, s.closed_at, "
+         "s.returned_note, s.document_id, doc.reg_no FROM x JOIN courses co ON co.id=x.course_id LEFT JOIN study_groups g ON g.id=x.group_id "
+         "LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN grade_statements s ON s.id=x.id LEFT JOIN documents doc ON doc.id=s.document_id")
+TEACHES = "x.course_id IN (SELECT id FROM courses WHERE teacher_id=? UNION SELECT course_id FROM teaching_units WHERE teacher_id=? AND active=1)"
+HEADS = ("x.course_id IN (SELECT co2.id FROM courses co2 LEFT JOIN departments d2 ON d2.id=co2.department_id WHERE EXISTS (SELECT 1 "
+         "FROM role_grants g2 WHERE g2.user_id=? AND g2.role='dept_head' AND ((g2.scope_type='department' AND g2.scope_id=co2.department_id) "
+         "OR (g2.scope_type='faculty' AND g2.scope_id=d2.faculty_id) OR (g2.scope_type='course' AND g2.scope_id=co2.id))) "
+         "OR (NOT EXISTS (SELECT 1 FROM role_grants g3 WHERE g3.user_id=? AND g3.role='dept_head') "
+         "AND co2.department_id=(SELECT department_id FROM users WHERE id=?)))")
+OFFICE = "COALESCE(g.faculty_id, d.faculty_id) IN (SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty')"
+
+
+def pairs(c, term_id: int, scope: str, scope_args: tuple, status: str | None, limit: int, offset: int) -> tuple[list[dict], int]:
+    where, args = [scope], [*scope_args]
+    if status:
+        where.append("COALESCE(x.status, 'open')=?")
+        args.append(status)
+    cond = " AND ".join(where)
+    items = rows(c, f"{PAIRS} WHERE {cond} ORDER BY co.code, g.name, x.group_id, x.attempt_no LIMIT ? OFFSET ?",  # nosec B608 - constants
+                 (term_id, term_id, *args, limit, offset))
+    total = row(c, f"SELECT COUNT(*) n FROM ({PAIRS} WHERE {cond})", (term_id, term_id, *args))["n"]  # nosec B608 - constants
+    return items, total
+
+
+def term_pairs_open(c, term_id: int) -> list[dict]:
+    """The course x group pairs and later sheets of a term that are not closed (closing the term waits for them)."""
+    return rows(c, f"{PAIRS} WHERE COALESCE(x.status, 'open')<>'closed' ORDER BY co.code, g.name, x.attempt_no LIMIT 200",  # nosec B608
+                (term_id, term_id))
+
+
+def unlocked_finals(c, term_id: int) -> int:
+    """The active enrolments of the term's courses whose final grade no closed statement locks."""
+    return row(c, "SELECT COUNT(*) n FROM courses co JOIN enrollments e ON e.course_id=co.id JOIN users u ON u.id=e.user_id "
+                  "AND u.role='student' AND u.status='active' WHERE co.term_id=? AND NOT EXISTS (SELECT 1 FROM grade_locks k "
+                  "WHERE k.user_id=e.user_id AND k.course_id=co.id AND k.component='final')", (term_id,))["n"]
+
+
+def overdue_by_faculty(c, term_id: int) -> dict[int, int]:
+    """{faculty: course x group pairs not closed} of a term, for the reminders (dean's offices, then the academic office)."""
+    out: dict[int, int] = {}
+    for r in rows(c, f"{PAIRS} WHERE COALESCE(x.status, 'open')<>'closed'", (term_id, term_id)):  # nosec B608 - constant
+        out[r["faculty_id"] or 0] = out.get(r["faculty_id"] or 0, 0) + 1
+    return out
+
+
+def terms_ended(c, before: str) -> list[dict]:
+    return rows(c, "SELECT * FROM academic_terms WHERE exam_end<? AND closed_at IS NULL ORDER BY exam_end", (before,))
+
+
+def close_term(c, term_id: int, by: int, at: str) -> bool:
+    return c.execute("UPDATE academic_terms SET closed_at=?, closed_by=? WHERE id=? AND closed_at IS NULL", (at, by, term_id)).rowcount == 1
+
+
+def lesson_term_closed(c, lesson_id: int) -> bool:
+    return row(c, "SELECT 1 FROM lessons l JOIN courses co ON co.id=l.course_id JOIN academic_terms t ON t.id=co.term_id "
+                  "WHERE l.id=? AND t.closed_at IS NOT NULL", (lesson_id,)) is not None
+
+
+# ---------------------------------------------------------------- the academic office's orders (Task 49, I-14)
+def add_order(c, v: dict) -> int:
+    return c.execute("INSERT INTO academic_orders(order_no, order_date, kind, subject, file_id, file_sha256, entered_by, entered_at) "
+                     "VALUES(:order_no, :order_date, :kind, :subject, :file_id, :file_sha256, :entered_by, :entered_at)", v).lastrowid
+
+
+def order(c, oid: int):
+    return row(c, "SELECT o.*, u.full_name entered_by_name FROM academic_orders o LEFT JOIN users u ON u.id=o.entered_by WHERE o.id=?", (oid,))
+
+
+def order_by_number(c, order_no: str, order_date: str):
+    return row(c, "SELECT * FROM academic_orders WHERE order_no=? AND order_date=?", (order_no, order_date))
+
+
+def orders(c, limit: int, offset: int) -> tuple[list[dict], int]:
+    items = rows(c, "SELECT o.*, u.full_name entered_by_name, (SELECT COUNT(*) FROM grade_corrections k WHERE k.order_id=o.id) used "
+                    "FROM academic_orders o LEFT JOIN users u ON u.id=o.entered_by ORDER BY o.order_date DESC, o.id DESC LIMIT ? OFFSET ?",
+                 (limit, offset))
+    return items, row(c, "SELECT COUNT(*) n FROM academic_orders")["n"]
+
+
+def order_uses(c, oid: int) -> int:
+    return row(c, "SELECT COUNT(*) n FROM grade_corrections WHERE order_id=?", (oid,))["n"]
+
+
+def file_row(c, fid: int):
+    return row(c, "SELECT * FROM files WHERE id=?", (fid,))
+
+
+# ---------------------------------------------------------------- corrections of a closed statement (Task 49, I-14)
+CORRECTION = ("SELECT k.*, s.course_id, s.group_id, s.attempt_no, co.code course_code, co.name course_name, co.teacher_id course_teacher, "
+              "co.department_id, COALESCE(g.faculty_id, d.faculty_id) faculty_id, u.full_name student, u.student_no, "
+              "o.order_no, o.order_date, o.entered_by order_entered_by, rb.full_name requested_by_name, ob.full_name office_by_name, "
+              "ab.full_name applied_by_name FROM grade_corrections k JOIN grade_statements s ON s.id=k.statement_id "
+              "JOIN courses co ON co.id=s.course_id LEFT JOIN study_groups g ON g.id=s.group_id LEFT JOIN departments d ON d.id=co.department_id "
+              "JOIN users u ON u.id=k.user_id JOIN academic_orders o ON o.id=k.order_id LEFT JOIN users rb ON rb.id=k.requested_by "
+              "LEFT JOIN users ob ON ob.id=k.office_by LEFT JOIN users ab ON ab.id=k.applied_by")
+
+
+def add_correction(c, v: dict) -> int:
+    return c.execute("INSERT INTO grade_corrections(statement_id, user_id, component, old, new, reason, order_id, appeal_id, status, "
+                     "requested_by, requested_at, expires_at) VALUES(:statement_id, :user_id, :component, :old, :new, :reason, :order_id, "
+                     ":appeal_id, 'requested', :requested_by, :requested_at, :expires_at)", v).lastrowid
+
+
+def correction(c, kid: int):
+    return row(c, f"{CORRECTION} WHERE k.id=?", (kid,))  # nosec B608 - constant
+
+
+CORRECTION_COLS = ("status", "office_by", "office_at", "applied_by", "applied_at", "rejected_by", "rejected_at", "note", "document_id")
+
+
+def move_correction(c, kid: int, expect: tuple[str, ...], **values) -> bool:
+    """A correction's next state, only from one of the ``expect`` states (SA-16: one of two parallel approvals wins)."""
+    if set(values) - set(CORRECTION_COLS):
+        raise ValueError("unknown correction column")
+    sets = ", ".join(f"{k}=?" for k in values)
+    marks = ",".join("?" * len(expect))
+    return c.execute(f"UPDATE grade_corrections SET {sets} WHERE id=? AND status IN ({marks})",  # nosec B608 - constants
+                     (*values.values(), kid, *expect)).rowcount == 1
+
+
+def open_correction(c, statement_id: int, user_id: int, component: str) -> bool:
+    return row(c, "SELECT 1 FROM grade_corrections WHERE statement_id=? AND user_id=? AND component=? AND status IN ('requested','office_ok') "
+                  "LIMIT 1", (statement_id, user_id, component)) is not None
+
+
+def corrections(c, scope: str, scope_args: tuple, status: str | None, limit: int, offset: int) -> tuple[list[dict], int]:
+    where, args = [scope], [*scope_args]
+    if status:
+        where.append("k.status=?")
+        args.append(status)
+    cond = " AND ".join(where)
+    items = rows(c, f"{CORRECTION} WHERE {cond} ORDER BY k.id DESC LIMIT ? OFFSET ?", (*args, limit, offset))  # nosec B608
+    n = row(c, "SELECT COUNT(*) n FROM grade_corrections k JOIN grade_statements s ON s.id=k.statement_id JOIN courses co ON co.id=s.course_id "  # nosec B608
+               f"LEFT JOIN study_groups g ON g.id=s.group_id LEFT JOIN departments d ON d.id=co.department_id WHERE {cond}", tuple(args))["n"]
+    return items, n
+
+
+def expired_corrections(c, at: str) -> list[dict]:
+    return rows(c, "SELECT id, requested_by, user_id FROM grade_corrections WHERE status IN ('requested','office_ok') AND expires_at<?", (at,))
+
+
+def appeal_used(c, appeal_id: int) -> bool:
+    return row(c, "SELECT 1 FROM grade_corrections WHERE appeal_id=? AND status NOT IN ('rejected','cancelled','expired','stale') LIMIT 1",
+               (appeal_id,)) is not None
+
+
+def appeal(c, rid: int, sid: int):
+    return row(c, "SELECT id, status FROM requests WHERE id=? AND student_id=? AND type_code='grade_appeal'", (rid, sid))
+
+
+def supersede(c, old_id: int, new_id: int, at: str):
+    c.execute("UPDATE documents SET superseded_by=?, superseded_at=? WHERE id=? AND superseded_by IS NULL", (new_id, at, old_id))
+
+
+# ---------------------------------------------------------------- grading snapshots and proposals (Task 49, I-15)
+def snapshot(c, term_id: int, course_id: int):
+    return row(c, "SELECT * FROM grading_snapshots WHERE term_id=? AND course_id=?", (term_id, course_id))
+
+
+def add_snapshot(c, term_id: int, course_id: int, scheme: str, sha: str, at: str, by: int | None) -> bool:
+    return c.execute("INSERT INTO grading_snapshots(term_id, course_id, scheme, sha256, taken_at, taken_by) VALUES(?,?,?,?,?,?) "
+                     "ON CONFLICT(term_id, course_id) DO NOTHING", (term_id, course_id, scheme, sha, at, by)).rowcount == 1
+
+
+def replace_snapshot(c, term_id: int, course_id: int, scheme: str, sha: str, at: str, by: int | None):
+    c.execute("UPDATE grading_snapshots SET scheme=?, sha256=?, taken_at=?, taken_by=? WHERE term_id=? AND course_id=? AND course_id<>0",
+              (scheme, sha, at, by, term_id, course_id))
+
+
+def terms(c) -> list[dict]:
+    return rows(c, "SELECT t.*, EXISTS (SELECT 1 FROM grading_snapshots s WHERE s.term_id=t.id AND s.course_id=0) snapped, "
+                   "EXISTS (SELECT 1 FROM courses co JOIN grades gr ON gr.course_id=co.id WHERE co.term_id=t.id AND gr.status='published') "
+                   "published FROM academic_terms t ORDER BY t.teaching_start, t.id")
+
+
+def term_published(c, term_id: int) -> bool:
+    return row(c, "SELECT 1 FROM courses co JOIN grades g ON g.course_id=co.id WHERE co.term_id=? AND g.status='published' LIMIT 1",
+               (term_id,)) is not None
+
+
+def add_proposal(c, v: dict) -> int:
+    return c.execute("INSERT INTO scheme_proposals(section, value, effective_term_id, status, proposed_by, proposed_at) "
+                     "VALUES(:section, :value, :effective_term_id, 'pending', :proposed_by, :proposed_at)", v).lastrowid
+
+
+def proposal(c, pid: int):
+    return row(c, "SELECT p.*, u.full_name proposed_by_name, t.name term_name FROM scheme_proposals p LEFT JOIN users u ON u.id=p.proposed_by "
+                  "LEFT JOIN academic_terms t ON t.id=p.effective_term_id WHERE p.id=?", (pid,))
+
+
+def proposals(c, limit: int, offset: int) -> tuple[list[dict], int]:
+    items = rows(c, "SELECT p.*, u.full_name proposed_by_name, d.full_name decided_by_name, t.name term_name FROM scheme_proposals p "
+                    "LEFT JOIN users u ON u.id=p.proposed_by LEFT JOIN users d ON d.id=p.decided_by LEFT JOIN academic_terms t "
+                    "ON t.id=p.effective_term_id ORDER BY p.status<>'pending', p.id DESC LIMIT ? OFFSET ?", (limit, offset))
+    return items, row(c, "SELECT COUNT(*) n FROM scheme_proposals")["n"]
+
+
+def decide_proposal(c, pid: int, status: str, by: int, at: str, note: str | None) -> bool:
+    return c.execute("UPDATE scheme_proposals SET status=?, decided_by=?, decided_at=?, note=? WHERE id=? AND status='pending'",
+                     (status, by, at, note, pid)).rowcount == 1

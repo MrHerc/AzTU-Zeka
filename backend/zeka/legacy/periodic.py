@@ -16,6 +16,9 @@
   timetable office is told once of each new problem (Task 48).
 - ``ops.check``, hourly: the server's warning signs (``core.ops``: backup age, free disk, a job failing in a row, the
   runner's lease); the administrators are told of each problem once a day, in the portal and by e-mail.
+- ``statements.remind``, daily: 14 days after a term's last day each dean's office hears of its statements not yet
+  closed, 30 days after it the academic office (Task 49, I-11; once each).
+- ``corrections.expire``, hourly: a correction of a closed statement not applied within 30 days expires (Task 49, I-14).
 
 Task 26 adds ``exam.autosubmit`` from the exam module.
 """
@@ -194,5 +197,19 @@ jobs.periodic("timetable.work", timedelta(seconds=30), timetable_work)
 jobs.periodic("timetable.health", DAY, timetable_health)
 jobs.periodic("syllabus.drafts", timedelta(seconds=30), syllabus_drafts)
 jobs.periodic("ops.check", timedelta(hours=1), ops_check)
+
+
+def statements_remind(c) -> str:
+    from ..modules.journal import service as journal          # here: the journal imports the legacy layer
+    return journal.remind_statements(c, _once)
+
+
+def corrections_expire(c) -> str:
+    from ..modules.journal import service as journal
+    return journal.expire_corrections(c)
+
+
+jobs.periodic("statements.remind", DAY, statements_remind)
+jobs.periodic("corrections.expire", timedelta(hours=1), corrections_expire)
 from ..modules.integration import webhooks as _webhooks  # noqa: E402,F401  (Task 37: webhooks.send, attendance.barred)
 from ..modules.exam import service as _exam  # noqa: E402,F401  registers exam.autosubmit (Task 26)

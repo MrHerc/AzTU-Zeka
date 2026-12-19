@@ -30,6 +30,12 @@ RULES = {
     "admin_actor": S_("Administrator akademik qeydə toxundu"),
     "new_factor_action": S_("Yeni qoşulmuş ikinci addımla təsdiqlənmiş əməl"),
     "step_up_locked": S_("Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi"),
+    # Task 49, B2: closed statements, corrections, schemes and imports
+    "after_close": S_("Bağlanmış cədvələ və ya müddəti keçmiş cədvələ aid əməl"),
+    "order_reuse": S_("Bir əmr çox sayda düzəlişin əsası olub"),
+    "scheme_change": S_("Qiymətləndirmə sxemi dəyişdi"),
+    "import_write": S_("İdxal qiymət jurnalına yazdı"),
+    "import_overwrite": S_("İdxal dərc olunmuş balın üzərinə yazdı"),
 }
 LINK = "/academic/integrity"
 SINK_ENV = "ZEKA_INTEGRITY_SINK"

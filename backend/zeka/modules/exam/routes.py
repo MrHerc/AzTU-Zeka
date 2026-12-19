@@ -199,14 +199,17 @@ def statement_list(req):
     return service.statement_list(req.db, req.user)
 
 
-@R("POST", "/api/exams/{id:int}/statements/{gid:int}/close", roles=("office", "academic_office"))    # never the administrator (Task 49)
+# the faculty's dean's office closes a submitted statement; never the academic office or the administrator (Task 49, I-11)
+@R("POST", "/api/exams/{id:int}/statements/{gid:int}/close", perm="journal.close", stepup=True)
 def close_statement(req):
     return _answer(*service.close_statement(req.db, req.user, req.params["id"], req.params["gid"]), missing="Qrup tapılmadı")
 
 
-@R("PUT", "/api/exams/{id:int}/scores/{sid:int}", roles=("office",))
-def change_score(req):
-    return _answer(*service.change_score(req.db, req.user, req.params["id"], req.params["sid"], req.json()), missing="Tələbə tapılmadı")
+# Task 49 (I-13, V1, V4): before the statement is closed the course's teacher grades a released score again here; after it,
+# only a correction changes it (the dean's office's own "change the score" is gone)
+@R("POST", "/api/exams/{id:int}/scores/{sid:int}/regrade", roles=MANAGERS, stepup=True)
+def regrade(req):
+    return _answer(*service.regrade(req.db, req.user, req.params["id"], req.params["sid"], req.json()), missing="Tələbə tapılmadı")
 
 
 @R("GET", "/api/exams/{id:int}/analysis", roles=MANAGERS)

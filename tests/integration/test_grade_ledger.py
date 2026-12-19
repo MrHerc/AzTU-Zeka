@@ -253,7 +253,10 @@ def test_attendance_exam_excuse_opening_import_and_finals_are_events_too(app_db,
     data = f"courseSourcedId,userSourcedId,component,score,max,asOf\nLG,LGA,{COMPONENT},6,10,2026-10-01\n".encode()
     c = store.connect()
     try:
-        report = importer.run(c, "grades", "old-sis", "g.csv", data, user_id=world["teacher"], prefer_source=True)
+        refused = importer.run(c, "grades", "old-sis", "g.csv", data, user_id=world["teacher"], prefer_source=True)
+        assert refused["updated"] == 0 and refused["conflicts"], "a published score: only with --allow-overwrite (Task 49, V7)"
+        report = importer.run(c, "grades", "old-sis", "g.csv", data, user_id=world["teacher"], prefer_source=True, allow_overwrite=True,
+                              reason="Köhnə sistemdə düzəldilmiş qiymət")
     finally:
         c.close()
     assert report["errors"] == [] and report["updated"] == 1, report

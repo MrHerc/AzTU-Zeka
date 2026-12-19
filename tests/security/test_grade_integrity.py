@@ -46,7 +46,17 @@ WRITES = [
     ("POST", "/api/exams/1/roster/{student}/exception", lambda w: {"reason": "Administrator düzəlişi"}),
     ("POST", "/api/exams/1/statements/1/close", lambda w: {}),
     ("POST", "/api/exams/1/students/{student}/reopen", lambda w: {"minutes": 30, "reason": "Administrator düzəlişi"}),
-    ("PUT", "/api/exams/1/scores/{student}", lambda w: {"score": 50, "reason": "Administrator düzəlişi", "basis": "order", "order": "1"}),
+    ("POST", "/api/exams/1/scores/{student}/regrade", lambda w: {"score": 50, "reason": "Administrator düzəlişi"}),
+    ("POST", "/api/journal/courses/{course}/groups/1/submit", lambda w: {}),
+    ("POST", "/api/journal/statements/1/close", lambda w: {}),
+    ("POST", "/api/journal/statements/1/return", lambda w: {"note": "Administrator düzəlişi"}),
+    ("POST", "/api/journal/statements/1/retake", lambda w: {"student_ids": [w["students"][0]]}),
+    ("POST", "/api/journal/corrections", lambda w: {"statement_id": 1, "student_id": w["students"][0], "component": "İmtahan", "new": 50}),
+    ("POST", "/api/journal/corrections/1/approve", lambda w: {}),
+    ("POST", "/api/journal/corrections/apply", lambda w: {"ids": [1]}),
+    ("POST", "/api/academic/orders", lambda w: {"order_no": "1", "order_date": "2026-11-01", "subject": "Administrator", "file_id": 1}),
+    ("POST", "/api/academic/schemes/1/approve", lambda w: {}),
+    ("POST", "/api/academic/terms/1/close", lambda w: {}),
 ]
 
 

@@ -87,7 +87,9 @@ REQUIRED = {
 KINDS = (*COLUMNS, "teaching-load")
 # the old system's history (Task 38): loaded by manage.py import or tools/etl with --by, never from the screen, so status
 # orders stay with the registry office (perm students.status) and the journal's history with a named operator (SEC-F1)
-CLI_KINDS = ("attendance", "results", "status-events")
+# Task 49 (V7): every kind that writes the academic record comes in through manage.py import only, with --by
+CLI_KINDS = ("attendance", "results", "status-events", "grades", "attendance-opening")
+BY_KINDS = ("status-events", "grades", "attendance-opening")         # a writing import of these names its account (--by)
 JOURNAL_KINDS = ("attendance", "attendance-opening", "grades")      # their rows carry the export's cut-over date (as_of)
 MARKS = {"present": "present", "iştirak": "present", "+": "present", "absent": "absent", "qayıb": "absent", "-": "absent",
          "late": "late", "gecikmə": "late", "excused": "excused", "üzrlü": "excused"}
