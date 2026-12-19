@@ -178,3 +178,12 @@ def test_a_new_assignment_is_told_to_its_students_only(app_db, k):
         assert told("s004", "Yeni tapşırıq: Xəbər verilir") == 1 and told("s002", "Yeni tapşırıq: Xəbər verilir") == 0
     finally:
         run("DELETE FROM enrollments WHERE user_id=? AND course_id=?", (uid("s004"), k["course"]))
+
+
+def test_setting_assignments_is_rate_limited(k, rate_limits):
+    """SA-40: 30 new assignments an hour per teacher; a refused one does not count."""
+    t = k["tb"]
+    assert t.post(f"/api/courses/{k['course']}/assignments", {"title": "x"}).status == 400
+    codes = [t.post(f"/api/courses/{k['course']}/assignments", {"title": f"Hədd {i}", "body": "x", "due_at": due(3), "max_score": 1,
+                                                                "component": "Sərbəst iş 2"}).status for i in range(31)]
+    assert codes == [200] * 30 + [429]
