@@ -182,3 +182,11 @@ def test_manage_push_key_names_the_fingerprint_never_the_key(app_db, keydir, cap
     monkeypatch.setenv("ZEKA_VAPID_PRIVATE", webpush.b64u(new.to_bytes(32, "big")))
     assert manage.main(["push-key", "--rotate"]) == 2
     assert "ZEKA_VAPID_PRIVATE" in capsys.readouterr().err
+
+
+def test_a_reset_demo_database_has_no_subscription(app_db):
+    """SA-39: run.py --reset starts the demo afresh: no browser of the old demo gets its pushes."""
+    add_subscription(app_db)
+    assert q("SELECT 1 FROM push_subscriptions")
+    store.init(reset=True)
+    assert not q("SELECT 1 FROM push_subscriptions") and not q("SELECT 1 FROM push_outbox")

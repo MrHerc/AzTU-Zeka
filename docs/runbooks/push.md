@@ -24,7 +24,8 @@ müddətindən, məsələn, son tarixdən) köhnə push atılır.
 
 ## Çıxış hostları (firewall)
 
-Prod serverdən 443-cü porta HTTPS çıxışı lazımdır (yalnız bu domenlərə):
+Prod serverdən 443-cü porta birbaşa HTTPS çıxışı lazımdır (yalnız bu domenlərə; job HTTP proksisindən keçmir, SMTP
+kimi):
 
 | Brauzer | Host |
 |---|---|

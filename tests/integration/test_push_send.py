@@ -336,3 +336,13 @@ def test_post_follows_no_redirect_and_reads_at_most_four_kilobytes(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_a_push_stays_small_whatever_the_notification_s_length(student, service):
+    """SA-33: a lock screen gets a short title and text; the encrypted body stays within 3 KB (one record, RFC 8291)."""
+    subscribe(student, service)
+    notify(student.user["id"], "announcement", "Elan: " + "ə" * 3000, "Mətn " * 2000)
+    job()
+    [s] = service.seen
+    assert len(s["message"]["title"]) <= 120 and len(s["message"]["body"]) <= 300
+    assert len(json.dumps(s["message"], ensure_ascii=False).encode()) <= 3072 and len(s["body"]) <= 3072 + 86 + 17
