@@ -12,7 +12,7 @@ const LET = "ABCD";
 const crumbsT = (...c) => [[t("Əsas"), "/teacher"], ...c];
 // Accepted upload formats (shared between the upload card and its info tip).
 const FORMATS = ".docx,.pptx,.txt,.md";
-const MAX_MB = 20;
+const MAX_MB = 10;                       // the server's limit of a material file (store.MAX_FILE)
 
 // ---------------------------------------------------------------- dashboard
 route("/teacher", async (el) => {
