@@ -210,7 +210,8 @@ rather than share it between, say, a load type and a tip label.
     section (C1: a note, never an edit). Only the head teacher resolves one. A note on someone's own course tells
     nobody.
   - *Approval.* Optional `protocol_no`/`protocol_date` (0252), printed in the approval block. Approving one's own
-    syllabus needs the protocol. A publication over a recorded score needs `override` and a reason: the audit
+    syllabus needs the protocol; nobody publishes a version they wrote. A publication over a recorded score needs
+    `override` and a reason: the audit
     `syllabus_publish_override` holds both schemes' SHA-256, and `refresh_finals` runs only if the scheme changed.
   - *Publication.* It seals a `digest` and a 12-character Crockford `verify_code`. 0251's triggers keep a published
     version's text, tags, code and digest unchanged (tests lift them with `sylhelp.tamper`). The staff are told; the
