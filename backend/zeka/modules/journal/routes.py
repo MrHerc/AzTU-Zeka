@@ -214,9 +214,9 @@ def enter_order(req):
     return _done(req, *corrections.enter_order(req.db, req.user, req.json()))
 
 
-@R("GET", "/api/academic/orders/{id:int}/file", roles=STAFF_ROLES, audit_read="file")
+@R("GET", "/api/academic/orders/{id:int}/file", audit_read="file")
 def order_file(req):
-    """The order's scanned file (SA-17): its readers only; anyone else gets "not found"."""
+    """The order's scanned file (SA-17): its readers only; anyone else, a student too, gets "not found"."""
     f = corrections.order_file(req.db, req.user, req.params["id"])
     if not f:
         raise HTTPError(404, "Fayl tapılmadı")

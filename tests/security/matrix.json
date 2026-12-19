@@ -77,15 +77,7 @@
   "slow": false
  },
  "GET /api/academic/orders/{id:int}/file": {
-  "access": [
-   "academic_office",
-   "admin",
-   "dept_head",
-   "leader",
-   "office",
-   "proctor",
-   "teacher"
-  ],
+  "access": "any",
   "audit_read": "file",
   "demo": false,
   "perm": null,
