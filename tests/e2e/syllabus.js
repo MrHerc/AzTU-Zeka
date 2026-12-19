@@ -237,8 +237,14 @@ async function run(id, fn, out) {
       return { modal: Math.round(document.querySelector(".modal").getBoundingClientRect().width), close: right(".modal .modal-h button"),
         note: right("#sv-note"), buttons: right(".modal .modal-f button"), view: window.innerWidth };
     });
+    // S16: a step the gate refuses (409 with items, e.g. a university rule changed since the submission) lists what to fix
+    // in the window; the answer is the server's shape, played here so that the version itself stays as it is
+    await x.p.route("**/approve", (q) => q.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Sillabusda düzəldilməli problemlər var",
+      items: [{ id: "rule", level: "block", where: "assessment.2.weight", text: "İmtahanın çəkisi universitetin qaydasına görə 40 olmalıdır" }] }) }));
+    const gated = await said(x.p, async () => { await x.p.click(".modal .modal-f button:has-text('Təsdiqlə')"); await confirmed(x.p); });
+    const gate = await x.p.$eval("#sv-gate", (n) => ({ hidden: n.hidden, text: n.innerText }));
     await x.ctx.close();
-    return { ...r, errors: x.S.errors };
+    return { ...r, gated, gate, errors: x.S.errors };
   }, out);
 
   await run("resubmit", async () => {

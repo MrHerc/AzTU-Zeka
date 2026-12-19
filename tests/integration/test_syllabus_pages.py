@@ -197,6 +197,9 @@ def test_the_reviewers_window_fits_a_phone(seen):
     # F2: at 390 px the window was 431 px wide; its close button, the comment box and «Təsdiqlə» were cut off
     s = got(seen, "narrow")
     assert s["view"] == 390 and s["modal"] <= 390 and max(s["close"], s["note"], s["buttons"]) <= 390, s
+    # S16: a refusal of the gate (409 with items) lists what to fix in the window
+    assert s["gated"] == "Sillabusda düzəldilməli problemlər var" and not s["gate"]["hidden"], s
+    assert "İmtahanın çəkisi universitetin qaydasına görə 40 olmalıdır" in s["gate"]["text"] and "Blok" in s["gate"]["text"], s
 
 
 def test_the_user_menu_fits_the_screen_and_has_one_switcher_per_kind(seen):
