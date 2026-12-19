@@ -140,6 +140,8 @@ LIMITS = {
     "ical_client": RateLimiter(600, 60),    # calendar feed fetches per client per minute (calendar services share addresses)
     "export": RateLimiter(5, 3600),         # a person's own data exports per hour: each reads every inventory table (Checkpoint F, AR-F4)
     "push_sub": RateLimiter(10, 3600),      # new push subscriptions per user per hour (Task 50, SA-30)
+    "cw_upload_mb": RateLimiter(200, 86400),  # megabytes of classwork files a student uploads per day (Task 50, SA-12)
+    "cw_comment": RateLimiter(20, 600),     # private comments on classwork per user per 10 minutes (Task 50, SA-40)
 }
 for _name, _lim in LIMITS.items():
     _lim.name = _name

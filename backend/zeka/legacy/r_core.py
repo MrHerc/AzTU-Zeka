@@ -17,7 +17,6 @@ from .store import J, audit, iso, now, row, rows, setting
 from ..core.web import HTTPError, Response, json_resp, redirect
 from ..modules.comms import service as comms
 from ..modules.identity import privacy, sso
-from ..modules.learning import service as learning
 
 
 def _login(req, role, code, user=None):
@@ -302,11 +301,8 @@ def upload_file(req):
 def file_access(req, fid):
     c, u = req.db, req.user
     f = row(c, "SELECT * FROM files WHERE id=?", (fid,))
-    if not f:
+    if not f or f["purpose"]:            # Task 50 (SA-01): a classwork file is served only by /api/classwork/files, to its readers
         raise HTTPError(404, "Fayl tapılmadı")
-    if f["owner_id"] != u["id"] and learning.may_read_file(c, u, f["id"]):      # a submission to the user's course (Task 22)
-        req.read_owner, req.read_object = f["owner_id"], f["id"]
-        return f
     r = row(c, "SELECT * FROM requests WHERE id=?", (f["request_id"],)) if f["request_id"] and u["role"] in ACTORS and u["role"] not in STAFF else None
     if r and may_read_request(c, u, r):            # a request's attachment, to the role a step of it is assigned to (Task 46)
         req.read_owner, req.read_object = f["owner_id"], f["id"]

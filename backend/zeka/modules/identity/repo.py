@@ -311,6 +311,13 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("student_status_events", "entered_by"): (None, K),
     ("submissions", "student_id"): ("student_id = :uid", K),
     ("submissions", "graded_by"): (None, K),
+    ("submissions", "returned_by"): (None, K),
+    # Task 50 (classwork): the private comment thread of a student's work, extensions and the reminders of their deadlines
+    ("work_comments", "student_id"): ("student_id = :uid", K),
+    ("work_comments", "author_id"): ("author_id = :uid", K),
+    ("assignment_extensions", "student_id"): ("student_id = :uid", D),
+    ("assignment_extensions", "granted_by"): (None, K),
+    ("classwork_reminders", "student_id"): ("student_id = :uid", D),
     ("support_messages", "author_id"): ("author_id = :uid", D),
     ("support_tickets", "user_id"): ("user_id = :uid", D),
     ("support_tickets", "assignee_id"): (None, K),
@@ -351,9 +358,18 @@ VIA = {
     "support_messages": "internal = 0 AND ticket_id IN (SELECT id FROM support_tickets WHERE user_id = :uid)",
     "tt_availability": "subject_type = 'teacher' AND subject_id = :uid",
     "tt_blocks": "subject_type = 'teacher' AND subject_id = :uid",
+    # Task 50: the versions of the student's own work and their files (the files' rows are in files.owner_id)
+    "submission_versions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
+    "submission_files": "version_id IN (SELECT v.id FROM submission_versions v JOIN submissions s ON s.id = v.submission_id "
+                        "WHERE s.student_id = :uid)",
 }
 # An attempt's score is in the export only once its exam is released.
 SELECTS = {
+    # Task 50 (SA-06): a score and its feedback are the student's only once the work is returned to them
+    "submissions": "SELECT id, assignment_id, student_id, submitted_at, late, version_no, returned_at, revision_at, revision_note, "
+                   "revision_due, CASE WHEN returned_at IS NOT NULL THEN score END AS score, CASE WHEN returned_at IS NOT NULL "
+                   "THEN feedback END AS feedback, CASE WHEN returned_at IS NOT NULL THEN graded_at END AS graded_at "
+                   "FROM submissions WHERE student_id = :uid ORDER BY id",
     "exam_attempts": "SELECT a.id, a.exam_id, a.student_id, a.started_at, a.deadline_at, a.submitted_at, a.auto, a.status, a.paused_at, "
                      "CASE WHEN e.status = 'released' THEN a.score END AS score, CASE WHEN e.status = 'released' THEN a.max_score END "
                      "AS max_score FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE a.student_id = :uid ORDER BY a.id",

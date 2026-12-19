@@ -149,6 +149,18 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
+def clean_name(filename: str) -> str:
+    """A file name as it is stored and shown (SA-16; every upload path): its last part after / or \\, letters, digits and
+    ``.()-_`` and spaces only (a control, a direction mark or a line break becomes "_"), no dot or space at its end, at
+    most 120 characters with the extension kept. '' when nothing is left."""
+    base = re.split(r"[\\/]", str(filename))[-1]
+    safe = re.sub(r"[^\wəıöüşçğƏİÖÜŞÇĞ .()-]", "_", base).rstrip(". ").lstrip()
+    if len(safe) > 120:
+        stem, dot, ext = safe.rpartition(".")
+        safe = (stem[:119 - len(ext)].rstrip(". ") + "." + ext) if dot and stem and len(ext) <= 10 else safe[:120].rstrip(". ")
+    return safe
+
+
 def save_file(c, owner_id, filename, data: bytes, accept="doc", when=None) -> dict:
     """Validate (type by magic bytes, size) and store a file; returns its row."""
     if not data:
@@ -179,7 +191,7 @@ def save_file(c, owner_id, filename, data: bytes, accept="doc", when=None) -> di
     path = UPLOADS / f"{digest}.bin"
     if not path.exists():
         path.write_bytes(data)
-    safe = re.sub(r"[^\wəıöüşçğƏİÖÜŞÇĞ .()-]", "_", Path(filename).name)[:120] or f"fayl.{kind}"
+    safe = clean_name(filename) or f"fayl.{kind}"
     fid = c.execute("INSERT INTO files(owner_id,request_id,filename,mime,size,sha256,path,created_at) VALUES(?,?,?,?,?,?,?,?)",
                     (owner_id, None, safe, (MATERIAL if accept == "material" else ALLOWED)[kind], len(data), digest, path.name,
                      iso(when or now()))).lastrowid

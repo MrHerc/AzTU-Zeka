@@ -1,6 +1,7 @@
-"""Assignments (tasks/todo.md, Task 22, slice 1): set by the course's teacher, submitted by its students, late
-submissions by the rule, read only by the student and the teacher, graded into the journal's component."""
-import base64
+"""Assignments (tasks/todo.md, Task 22, slice 1; moved to modules/classwork by Task 50, CW-07): set by the course's
+teacher, submitted by its students, late submissions by the rule, read only by the student and the teacher, graded into
+the journal's component; the student sees the score once the work is returned (SA-06)."""
+import urllib.parse
 from datetime import timedelta
 
 import pytest
@@ -28,6 +29,11 @@ def course(app_db):
              (teacher.user["id"], student.user["id"]))[0]["id"]
 
 
+def upload(client, name: str, data: bytes):
+    return client.request("POST", "/api/classwork/files?name=" + urllib.parse.quote(name), raw=data,
+                          headers={"Content-Type": "application/octet-stream"})
+
+
 def make(teacher, course, **kw):
     body = {"title": "Om qanunu üzrə hesabat", "body": "Üç məsələni həll edin.", "due_at": due(3), "max_score": 3,
             "component": "Sərbəst iş 2", "late_rule": "mark", **kw}
@@ -40,7 +46,8 @@ def test_bad_assignments_are_refused(app_db, course):
                 {"late_rule": "maybe"}, {"title": "x"}, {"body": ""}):
         assert make(teacher, course, **bad).status == 400, bad
     assert make(app_db.client("student"), course).status == 403
-    other = q("SELECT id FROM courses WHERE teacher_id<>? ORDER BY id LIMIT 1", (teacher.user["id"],))[0]["id"]
+    other = q("SELECT id FROM courses WHERE teacher_id<>? AND id NOT IN (SELECT course_id FROM teaching_units WHERE teacher_id=?) "
+              "ORDER BY id LIMIT 1", (teacher.user["id"], teacher.user["id"]))[0]["id"]
     assert make(teacher, other).status == 404, "only the course's own teacher"
 
 
@@ -55,7 +62,8 @@ def test_a_submission_on_time_and_a_late_one_by_the_rule(app_db, course):
     assert student.post(f"/api/assignments/{late_mark['id']}/submit", {"text": "gec"}).json["late"] == 1
     assert student.post(f"/api/assignments/{late_refuse['id']}/submit", {"text": "gec"}).status == 409
     mine = {a["id"]: a for a in student.get(f"/api/courses/{course}/assignments").json}
-    assert mine[on_time["id"]]["submission"]["text"] == "R = U / I" and mine[late_refuse["id"]]["submission"] is None
+    assert mine[on_time["id"]]["state"] == "submitted" and mine[late_refuse["id"]]["submission"] is None
+    assert student.get(f"/api/assignments/{on_time['id']}").json["versions"][0]["text"] == "R = U / I"
 
 
 def test_only_an_enrolled_student_submits(app_db, course):
@@ -73,8 +81,8 @@ def test_only_the_student_and_the_teacher_read_a_submission(app_db, course):
     sid = student.post(f"/api/assignments/{a['id']}/submit", {"text": "cavab"}).json["id"]
     assert student.get(f"/api/submissions/{sid}").status == 200
     assert teacher.get(f"/api/submissions/{sid}").status == 200
-    for role in ("office", "leader"):
-        assert app_db.client(role).get(f"/api/submissions/{sid}").status in (403, 404), role
+    for role in ("office", "leader", "admin"):
+        assert app_db.client(role).get(f"/api/submissions/{sid}").status == 403, role
     assert app_db.client("office").get(f"/api/assignments/{a['id']}/submissions").status == 403
 
 
@@ -89,18 +97,28 @@ def test_a_graded_score_goes_to_the_journal_component(app_db, course):
     assert teacher.post(f"/api/submissions/{s2}/grade", {"score": 2.5}).status == 200
     cell = q("SELECT score, status FROM grades WHERE user_id=? AND course_id=? AND component='Sərbəst iş 2'", (student.user["id"], course))[0]
     assert cell == {"score": 5.0, "status": "draft"}, "3 + 2.5 capped at the component's 5, a draft until published"
-    assert student.post(f"/api/assignments/{a1['id']}/submit", {"text": "yenisi"}).status == 400, "graded: no new submission"
+    r = student.post(f"/api/assignments/{a1['id']}/submit", {"text": "yenisi"})
+    assert r.status == 400 and "3" not in r.text, "graded: no new submission, and the refusal tells no score"
     seen = {a["id"]: a for a in student.get(f"/api/courses/{course}/assignments").json}[a1["id"]]["submission"]
-    assert seen["score"] == 3 and seen["feedback"] == "Əla"
+    assert "score" not in seen and "feedback" not in seen and seen["state"] == "submitted", "not returned yet (SA-06)"
+    c = store.connect()
+    try:
+        c.execute("UPDATE submissions SET returned_at=graded_at, returned_by=graded_by WHERE id=?", (s1,))   # the return (CW-21)
+        c.commit()
+    finally:
+        c.close()
+    seen = {a["id"]: a for a in student.get(f"/api/courses/{course}/assignments").json}[a1["id"]]["submission"]
+    assert seen["score"] == 3 and seen["feedback"] == "Əla" and seen["state"] == "returned"
 
 
 def test_a_file_submission_is_read_by_the_course_s_teacher(app_db, course, pdf_bytes):
     teacher, student = app_db.client("teacher"), app_db.client("student")
     a = make(teacher, course, title="Fayl ilə").json
-    fid = student.post("/api/files", {"filename": "hesabat.pdf", "content_b64": base64.b64encode(pdf_bytes).decode()}).json["id"]
+    fid = upload(student, "hesabat.pdf", pdf_bytes).json["id"]
     other = q("SELECT id FROM files WHERE owner_id<>? ORDER BY id LIMIT 1", (student.user["id"],))
     if other:
-        assert student.post(f"/api/assignments/{a['id']}/submit", {"file_id": other[0]["id"]}).status == 400, "someone else's file"
-    assert student.post(f"/api/assignments/{a['id']}/submit", {"file_id": fid}).status == 200
-    got = teacher.get(f"/api/files/{fid}")
+        assert student.post(f"/api/assignments/{a['id']}/submit", {"file_ids": [other[0]["id"]]}).status == 400, "someone else's file"
+    assert student.post(f"/api/assignments/{a['id']}/submit", {"file_ids": [fid]}).status == 200
+    got = teacher.get(f"/api/classwork/files/{fid}")
     assert got.status == 200 and got.body == pdf_bytes
+    assert teacher.get(f"/api/files/{fid}").status == 404, "a classwork file is never served by the old route (SA-01)"

@@ -104,7 +104,7 @@ def ticket_create(req):
     tid = create_ticket(c, u, cat, prio, subject, body, b.text("page", 200))
     fid = b.integer("file_id")
     if fid:
-        f = row(c, "SELECT id FROM files WHERE id=? AND owner_id=? AND request_id IS NULL", (fid, u["id"]))
+        f = row(c, "SELECT id FROM files WHERE id=? AND owner_id=? AND request_id IS NULL AND purpose IS NULL", (fid, u["id"]))
         if f:
             c.execute("INSERT INTO support_messages(ticket_id,author_id,text,internal,file_id,created_at) VALUES(?,?,?,?,?,?)",
                       (tid, u["id"], "", 0, f["id"], t))

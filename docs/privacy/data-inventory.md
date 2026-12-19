@@ -42,7 +42,12 @@ ekran öyrənməyə kömək edir, ixrac isə şəxsin öz məlumatına çıxış
 
 Şəxsi sütunu olmayan, amma şəxsin öz işinə aid sətirlər (`VIA`): `exam_answers` (açıqlanmış cəhdin cavabları),
 `request_events` və `request_messages` (öz müraciətlərinin tarixçəsi), `support_messages` (öz dəstək sorğusuna
-cavablar; dəstək xidmətinin daxili qeydləri yox).
+cavablar; dəstək xidmətinin daxili qeydləri yox), `submission_versions` və `submission_files` (öz tapşırıq işinin
+təhvil verilmiş versiyaları, mətni, qəbzi və fayllarının siyahısı; Task 50).
+
+**Tapşırıq balı qaytarılana qədər ixraca düşmür** (Task 50, SA-06). Müəllim balı və rəyi yazır, tələbə onları işi
+qaytarılandan sonra görür (Classroom qaydası). İxrac eyni qaydanı tətbiq edir: `submissions.score`, `feedback` və
+`graded_at` yalnız `returned_at` olanda doludur. Rəsmi bal jurnalda dərc olunandan sonra `grades`-də görünür.
 
 **Silmə.** Şəxs profildən silmə sorğusu göndərir (`POST /api/me/erase`). Qərarı `privacy.decide` icazəsi olan rol verir:
 **tədris şöbəsi** (`academic_office`, `backend/zeka/core/perms.py`), öz əhatəsində (fakültə qrantı olan yalnız öz
@@ -232,6 +237,12 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `student_status_events.entered_by` | Əmri daxil edən | yox: icraçı | saxla | Q-müddət | İ |
 | `submissions.student_id` | Tapşırıq işləri və balları | bəli | saxla | Q-müddət | Q |
 | `submissions.graded_by` | Qiymətləndirən | yox: icraçı | saxla | Q-müddət | İ |
+| `submissions.returned_by` | Qiyməti və rəyi tələbəyə qaytaran müəllim (Task 50) | yox: icraçı | saxla | Q-müddət | İ |
+| `work_comments.student_id` | Tapşırıq üzrə tələbə ilə müəllim arasında şəxsi şərh zənciri: zəncir kimin işinə aiddir (Task 50) | bəli | saxla | Q-müddət | Q |
+| `work_comments.author_id` | Şərhi yazan (tələbə və ya müəllim) | bəli (öz şərhləri) | saxla; müəllif anonimləşdirilmiş hesaba bağlı qalır | Q-müddət | Q |
+| `assignment_extensions.student_id` | Tələbəyə verilmiş son tarix uzatması (Task 50) | bəli | sil | Q-müddət | Q |
+| `assignment_extensions.granted_by` | Uzatmanı verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `classwork_reminders.student_id` | Son tarix xatırlatmasının pillələri: hansı xatırlatma nə vaxt getdi (Task 50) | bəli | sil | son tarixdən 60 gün | Q |
 | `support_messages.author_id` | Dəstək sorğusunda öz mesajları | bəli | sil | sorğu qədər | T |
 | `support_tickets.user_id` | Dəstək sorğuları | bəli | sil | hesab qədər | T |
 | `support_tickets.assignee_id` | Sorğuya baxan işçi | yox: icraçı | saxla | sorğu qədər | İ |

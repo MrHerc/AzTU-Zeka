@@ -18,7 +18,7 @@
   runner's lease, the push channel); the administrators are told of each problem once a day, in the portal and by e-mail.
 
 Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` and Task 50 ``push.send`` (every 30 seconds)
-from the comms module.
+from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies) from classwork.
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from .store import J, iso, notify, now, rows
 from ..modules.identity import domain as identity
 from ..modules.identity import privacy
 from ..modules.comms import service as _comms  # noqa: F401  registers outbox.send (Task 36, slice 2)
+from ..modules.classwork import service as classwork  # registers classwork.files (Task 50)
 
 DAY = timedelta(days=1)
 
@@ -97,16 +98,14 @@ def reminders_sla(c) -> str:
             notify(c, [k["assignee_id"]], "support", T3("Dəstək sorğusunun müddəti keçdi: {subject}", subject=k["subject"]), "",
                    f"/staff/support/{k['id']}")
             sent += 1
-    for a in rows(c, "SELECT a.id, a.course_id, a.title, a.due_at FROM assignments a WHERE a.due_at>? AND a.due_at<=?",
-                  (t.strftime("%Y-%m-%dT%H:%M"), (t + DAY).strftime("%Y-%m-%dT%H:%M"))):
+    for a in rows(c, "SELECT a.id, a.course_id, a.title, a.due_at FROM assignments a WHERE a.due_at>? AND a.due_at<=? AND a.active=1 "
+                     "AND a.published_at IS NOT NULL", (t.strftime("%Y-%m-%dT%H:%M"), (t + DAY).strftime("%Y-%m-%dT%H:%M"))):
         if not _once(c, "assignment", a["id"], "soon"):
             continue
-        waiting = [x["user_id"] for x in rows(c, "SELECT e.user_id FROM enrollments e WHERE e.course_id=? AND NOT EXISTS "
-                                                 "(SELECT 1 FROM submissions s WHERE s.assignment_id=? AND s.student_id=e.user_id)",
-                                              (a["course_id"], a["id"]))]
+        waiting = classwork.waiting(c, a)                   # Task 50: the assignment's audience today, without a submission
         if waiting:
             notify(c, waiting, "assignment", T3("Tapşırığın son tarixi sabahdır: {title}", title=a["title"]), a["due_at"].replace("T", " "),
-                   f"/student/course/{a['course_id']}")
+                   f"/student/work/{a['id']}")
             sent += 1
     from ..modules.qa import office_hours                     # here: that module imports the legacy layer
     sent += office_hours.remind(c, _once)                     # office hours within two hours (Task 34)

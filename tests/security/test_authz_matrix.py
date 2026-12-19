@@ -1,8 +1,8 @@
 """Role x route matrix (tasks/todo.md, Task 13).
 
 tests/security/matrix.json holds, for every route, who may call it (``public``, ``any`` signed-in user, or the roles),
-whether it exists only in demo mode, runs in the slow slots, the permission it needs and the kind of personal data
-whose reading is audited. A route that is new, gone or changed fails this test until matrix.json is updated on purpose:
+whether it exists only in demo mode, runs in the slow slots, the permission it needs, the kind of personal data whose
+reading is audited and, for a raw upload (Task 50), its largest body. A route that is new, gone or changed fails this test until matrix.json is updated on purpose:
 
     python tests/security/test_authz_matrix.py        # rewrite matrix.json from the route table, then review the diff
 """
@@ -29,7 +29,8 @@ def current() -> dict:
         out[f"{method} {path}"] = {"access": sorted(roles) if roles else "any" if auth else "public",
                                    "demo": bool(getattr(fn, "demo_only", False)), "slow": bool(getattr(fn, "slow", False)),
                                    "perm": getattr(fn, "perm", None), "audit_read": getattr(fn, "audit_read", None),
-                                   **({"scope": fn.scope} if getattr(fn, "scope", None) else {})}
+                                   **({"scope": fn.scope} if getattr(fn, "scope", None) else {}),
+                                   **({"upload": fn.upload.limit} if getattr(fn, "upload", None) else {})}
     return out
 
 

@@ -179,6 +179,28 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/assignments/{id:int}": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/assignments/{id:int}/comments": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": "thread",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/assignments/{id:int}/submissions": {
   "access": [
    "dept_head",
@@ -249,6 +271,17 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/classwork/files/{id:int}": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": "file",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/clubs": {
   "access": "any",
   "audit_read": null,
@@ -309,7 +342,11 @@
   "slow": false
  },
  "GET /api/courses/{id:int}/assignments": {
-  "access": "any",
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -930,6 +967,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/me/work": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/news": {
   "access": "any",
   "audit_read": null,
@@ -1217,7 +1263,11 @@
   "slow": false
  },
  "GET /api/submissions/{id:int}": {
-  "access": "any",
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
   "audit_read": "submission",
   "demo": false,
   "perm": null,
@@ -1797,6 +1847,17 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/assignments/{id:int}/comments": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/assignments/{id:int}/submit": {
   "access": [
    "student"
@@ -1912,6 +1973,16 @@
   "demo": false,
   "perm": null,
   "slow": false
+ },
+ "POST /api/classwork/files": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "upload": 26214400
  },
  "POST /api/club-messages/{id:int}/hide": {
   "access": "any",

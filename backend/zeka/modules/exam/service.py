@@ -113,6 +113,11 @@ def list_for(c, user, cid: int) -> list[dict] | None:
     return None
 
 
+def dates_for(c, course_ids: list[int], frm: str | None, to: str | None) -> list[dict]:
+    """A student's exams of these courses as dates (Task 50, "My work"): the ones a student sees on the course page."""
+    return repo.dates_of(c, course_ids, ("open", "closed", "released"), frm, to)
+
+
 def manage(c, user, eid: int) -> dict | None:
     e = repo.exam(c, eid)
     if not e or not (_may_see_results(c, user, e) or may_manage(c, user, e["course_id"])):    # roster and raw scores: as /results

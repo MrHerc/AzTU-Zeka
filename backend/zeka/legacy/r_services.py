@@ -255,7 +255,7 @@ def attach_files(c, u, rt, file_ids, rid, existing=0):
     if len(ids) + existing > spec.get("max", 3):
         raise HTTPError(400, E("Ən çox {n} fayl əlavə etmək olar", n=spec.get("max", 3)))
     for fid in ids:
-        f = row(c, "SELECT * FROM files WHERE id=? AND owner_id=? AND request_id IS NULL", (fid, u["id"]))
+        f = row(c, "SELECT * FROM files WHERE id=? AND owner_id=? AND request_id IS NULL AND purpose IS NULL", (fid, u["id"]))
         if not f:
             raise HTTPError(400, "Fayl tapılmadı və ya artıq istifadə olunub")
         if spec.get("accept") == "image" and not f["mime"].startswith("image/"):
