@@ -26,7 +26,7 @@ export const NAV = {
                            ["heart", t("Dəstək planım"), "/student/plan", "plan"], ["message", t("Sual-cavab"), "/qa"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"]]],
             [t("Xidmətlər"), [["grid", t("E-xidmətlər"), "/student/services"], ["inbox", t("Müraciətlərim"), "/student/requests", "requests"], ["help", t("Kampus köməkçisi"), "/student/campus"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
-  dept_head: [[t("Kafedra"), [["inbox", t("Müraciətlər"), "/office"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["calcheck", t("Elektron jurnal"), "/journal"],
+  dept_head: [[t("Kafedra"), [["inbox", t("Müraciətlər"), "/office"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["calcheck", t("Elektron jurnal"), "/journal"],
               ["calendar", t("Kafedra cədvəli"), "/dept/timetable"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   proctor: [[t("İmtahan"), [["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
   teacher: [[t("Əsas"), [["home", t("Əsas səhifə"), "/teacher"], ["calendar", t("Dərs cədvəli"), "/teacher/schedule"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"]]],

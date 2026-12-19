@@ -110,9 +110,9 @@ def give_back(req):
 
 @R("GET", "/api/syllabi/queue", roles=("dept_head", "academic_office", "admin"))
 def queue(req):
-    """``?page=``: a page of the waiting versions (AR-11)."""
+    """``?page=``: a page of the waiting versions (AR-11); ``&course=``: one course's waiting version only."""
     req.raw_i18n = True
-    return service.queue(req.db, req.user, req.qint("page", 1, lo=1, hi=100000))
+    return service.queue(req.db, req.user, req.qint("page", 1, lo=1, hi=100000), req.qint("course", 0, lo=0) or None)
 
 
 @R("POST", "/api/syllabi/drafts", roles=service.DRAFT_ROLES)

@@ -112,7 +112,8 @@ def state(c, user, cid: int) -> dict | None:
             "published": _version(c, repo.published(c, cid)), "imported": forma3,
             "diff": domain.workload_diff(latest["data"].get("workload", {}), forma3) if latest else [],
             "can_edit": may_write(user, co), "limit_percent": rules["attendance"]["limit_percent"],
-            "actions": actions(c, user, co, row), "steps": repo.steps(c, latest["id"]) if latest else []}
+            "actions": actions(c, user, co, row), "steps": repo.steps(c, latest["id"]) if latest else [],
+            "placeholders": sorted(domain.PLACEHOLDERS)}  # the editor's own check of a week's topic while it is edited (S12)
 
 
 def writable(c, user, cid: int) -> str:
@@ -175,7 +176,8 @@ def version(c, user, cid: int, vid: int) -> dict | None:
     from . import frameworks
     out, co = _version(c, v) or {}, repo.course(c, cid)
     tags = frameworks.outcome_items(c, cid, [o["id"] for o in out["data"].get("outcomes", [])], v["tags"])
-    return out | {"tags": tags, "checks": _noted(c, cid, domain.checks(out["data"], tags, co["credits"], tenant.load(c), imported(c, cid)))}
+    return out | {"tags": tags, "steps": repo.steps(c, vid),
+                  "checks": _noted(c, cid, domain.checks(out["data"], tags, co["credits"], tenant.load(c), imported(c, cid)))}
 
 
 def print_view(c, user, cid: int, vid: int | None) -> tuple[str, object]:
@@ -499,12 +501,13 @@ def _tell(c, user, co: dict, v: dict, action: str, note: str, replaces: bool):
 QUEUE_PAGE = 50
 
 
-def queue(c, user, page: int = 1) -> dict:
+def queue(c, user, page: int = 1, course: int | None = None) -> dict:
     """The versions waiting for this user, a page at a time: submitted ones for a department head (of the courses the
     grant covers), approved ones for the academic office; an administrator sees both. A page costs the same few queries
-    whatever its length (AR-11): the waiting versions without their data, then the page's data, decisions and units."""
+    whatever its length (AR-11): the waiting versions without their data, then the page's data, decisions and units.
+    ``course``: that course's waiting version only (the read screen's «Qərar ver», S16)."""
     statuses = {"dept_head": ("submitted",), "academic_office": ("approved",), "admin": ("submitted", "approved")}.get(user["role"], ())
-    found = repo.pending(c, statuses) if statuses else []
+    found = [v for v in repo.pending(c, statuses) if course in (None, v["course_id"])] if statuses else []
     if user["role"] in SCOPED:
         from ..timetable import builder                # the grant's scope, as the journal and the timetable builder read it
         scope = builder.scope_of(c, user)

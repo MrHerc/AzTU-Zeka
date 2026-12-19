@@ -143,6 +143,7 @@ def course_detail(req):
     out["syllabus_id"] = co["id"] if pub else None          # the published syllabus (Task 25): what a student reads
     policy = syllabus.tutor_policy(c, co["id"])
     out["tutor_allowed"] = list(policy[0]) if policy else None   # S6: the modes the published syllabus's AI policy allows
+    out["tutor_policy_locked"] = bool(policy and policy[1])     # E8: the policy forbids AI, the tutor stays locked
     out["tutor_rules"] = co["tutor_rules"] or ""
     out["materials_list"] = rows(c, "SELECT m.id, m.title, m.filename, m.chunk_count, m.term_count, m.created_at, LENGTH(m.text) chars, "
                                     "m.file_id, m.replaces_id, NOT " + CURRENT + " replaced, u.full_name uploaded_by FROM materials m "

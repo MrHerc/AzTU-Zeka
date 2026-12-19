@@ -1,6 +1,7 @@
 // axe-core on the ten main pages (tasks/todo.md, Task 42: WCAG 2.2 AA) and on the screens added since Checkpoint F,
 // driven by tests/integration/test_a11y.py:
-//   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>}'
+//   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>,
+//     "published": <course with a published syllabus>, "code": <its verification code>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
@@ -42,6 +43,9 @@ const SCREENS = X ? [
   ["dept-timetable", "teacher", "/#/dept/timetable?tab=teachers", "dept_head"],
   ["teacher-availability", "teacher", "/#/teacher/availability"],
   ["faculty-timetable", "office", "/#/office/timetable"],
+  ["syllabus-overview", "dept_head", "/#/syllabi/overview"],
+  ["syllabus-read", "office", `/#/syllabi/course/${X.published}`, null, (p) => p.waitForSelector("#syl-notes [data-note]")],
+  ["syllabus-verify", null, `/verify/syllabus/${X.code}`],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

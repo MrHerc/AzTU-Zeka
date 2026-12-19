@@ -611,7 +611,7 @@ def my_course(c, teacher_id: int, course: dict, note: bool = True) -> dict:
     for x in repo.course_lessons(c, course["id"], t["teaching_start"], t["teaching_end"]):
         if x["status"] != "cancelled":
             weeks.setdefault(domain.teaching_week(date.fromisoformat(x["day"]), start), []).append({k: x[k] for k in ("day", "start", "end", "kind", "room")})
-    return {"term": {k: t[k] for k in ("id", "name", "teaching_start", "teaching_end")},
+    return {"term": {k: t[k] for k in ("id", "name", "teaching_start", "teaching_end")} | {"weeks_expected": tenant.load(c)["timetable"]["weeks_expected"]},
             "published": bool(repo.published_version(c, t["id"])),
             "availability": {"approved_at": st.get("approved_at") if approved else None, "waiting": _waiting(st),
                              "return_note": st.get("return_note") if note else None,

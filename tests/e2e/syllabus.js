@@ -7,10 +7,15 @@
 // The review of 2026-11-23 added: the user menu fits the screen and names one role switcher per kind (F1, F5, SYL-T3),
 // the reviewer's window fits 390 px (F2), the editor's fields grow with their text (F4), the academic office's own
 // bottom bar (F9), and the editor's untaught and Bloom warnings word for word (SYL-T1, SYL-T4).
+// The syllabus program's batch 4 (S12, S16, SA-15): a blocked draft's «Təsdiqə göndər» is disabled, a checklist line
+// focuses its field, a refused save marks its field (aria-invalid), «Cədvəlim» counts teaching weeks (no week 16), the
+// dean's office opens a course from the overview and writes a note, the teacher resolves it and the counter falls; a
+// reviewer's or a teacher's markup ("><img onerror>) in an outcome, a topic, a note, a return note, a source and a
+// protocol number runs nowhere (E1-E4, the decision window's differences included).
 // Prints one JSON line: { <step>: {...what was seen} } and, for a step that threw, { <step>: {error} }.
 const { chromium } = require("playwright");
 
-const [base, course] = process.argv.slice(2);
+const [base, course, bare] = process.argv.slice(2);                      // bare: a course of the teacher with no material
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let browser;
 
@@ -48,6 +53,12 @@ const api = async (x, method, path, data) => {
   if (r.status() >= 300) throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`);
   return r.json();
 };
+// a step's own confirmation (S16): the dialog opened over the decision window
+const confirmed = async (p) => { await p.waitForSelector(".modal-back:nth-child(2) .modal-f .btn-primary"); await p.click(".modal-back:nth-child(2) .modal-f .btn-primary"); };
+const XSS = '"><img src=x onerror=window.__x=1>';
+const ran = (p) => p.evaluate(() => window.__x === 1);
+// the checklist's lines as the author reads them (the level's badge aside)
+const checkLines = (p) => p.$$eval("#syl-checks li", (xs) => xs.map((li) => li.querySelector("button, span:not(.badge)").innerText.trim()));
 async function run(id, fn, out) {
   try { out[id] = await fn(); } catch (e) { out[id] = { error: String((e && e.stack) || e) }; }
 }
@@ -75,17 +86,30 @@ async function run(id, fn, out) {
     await x.p.waitForSelector("#cv-close");
     await sleep(400);
     const toasts = await x.p.$$eval(".toast", (xs) => xs.map((t) => t.innerText));
-    return { demoPosts: x.S.demo - before, toasts, card: await x.p.$eval("#cv-close", (b) => b.closest(".card").querySelector("h3").innerText), errors: x.S.errors };
+    const counts = await x.p.$eval("#page .page-head + p", (n) => n.innerText).catch(() => "");
+    return { demoPosts: x.S.demo - before, toasts, counts, card: await x.p.$eval("#cv-close", (b) => b.closest(".card").querySelector("h3").innerText), errors: x.S.errors };
   }, out);
 
   const teacher = await page();
   await api(teacher, "POST", "/api/auth/demo", { role: "teacher" });
   await api(teacher, "PUT", "/api/me/prefs", { tours: ["teacher"] });
 
+  // S12: a course with no material says so; the assistant's draft invents no outcome and the teacher writes N1, focused;
+  // the second draft button is «Layihəni yenidən hazırla»
+  await run("empty", async () => {
+    await open(teacher.p, `/teacher/syllabus?course=${bare}`);
+    const text = await teacher.p.$eval("#page .empty", (n) => n.innerText);
+    const made = await said(teacher.p, () => teacher.p.click("#gen-empty"));
+    await sleep(500);
+    return { text, made, focused: await teacher.p.evaluate(() => document.activeElement.dataset.where || ""),
+      n1: await teacher.p.$eval('[data-where="outcomes.0.text"]', (n) => n.value), again: await teacher.p.$eval("#gen", (b) => b.innerText.trim()),
+      errors: teacher.S.errors };
+  }, out);
+
   await run("editor", async () => {
     const d = (await api(teacher, "POST", `/api/syllabi/${course}/draft`)).data;
     d.outcomes = [{ id: "N1", text: "Sabit cərəyan dövrələrində Kirxhof qanunlarını tətbiq edərək cərəyan və gərginlikləri hesablayır", bloom: "apply" },
-      { id: "N2", text: "Keçid proseslərini zaman sabiti ilə izah edir və RC dövrəsinin cavabını qiymətləndirir", bloom: "understand" }];
+      { id: "N2", text: `Keçid proseslərini zaman sabiti ilə izah edir və RC dövrəsinin cavabını qiymətləndirir ${XSS}`, bloom: "understand" }];
     d.plan = [{ week: 1, topic: "Əsas anlayışlar, Om qanunu və sabit cərəyan dövrələrinin hesablanması üsulları", outcomes: ["N1"], activity: "Mühazirə, sonra kiçik qruplarda məsələ həlli" }];
     d.literature = [{ title: "Elektrik dövrələrinin nəzəriyyəsi, dərslik", kind: "main" }];
     d.assessment.forEach((a) => { a.outcomes = []; });
@@ -108,13 +132,42 @@ async function run(id, fn, out) {
         pageScroll: await teacher.p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) };
     }
     await teacher.p.setViewportSize({ width: 1280, height: 900 });
-    const warn = () => teacher.p.$eval("#syl-checks", (n) => n.innerText);
-    const first = await warn();
+    const first = await checkLines(teacher.p);
     await teacher.p.check('[data-a-out="0"][value="N2"]');                // a component now assesses N2
-    const after = await warn();
+    const after = await checkLines(teacher.p);
     const mine = await teacher.p.$eval("#syl-mine", (n) => n.innerText), weekDates = await teacher.p.$$eval(".syl-week-dates", (xs) => xs.length);
     const dated = await teacher.p.$$eval(".syl-week-dates", (xs) => xs.reduce((n, x) => n + Number(x.dataset.n || 0), 0));   // lessons shown with a date
-    return { seen, first, after, mine, weekDates, dated, assessBoxes: await teacher.p.$$eval("[data-a-out]", (xs) => xs.length), errors: teacher.S.errors };
+    return { seen, first, after, mine, weekDates, dated, assessBoxes: await teacher.p.$$eval("[data-a-out]", (xs) => xs.length), ran: await ran(teacher.p), errors: teacher.S.errors };
+  }, out);
+
+  // S12: the saved draft has blocks (N2 untaught, N1 and N2 unassessed): «Təsdiqə göndər» is disabled and says why; a line
+  // of the checklist focuses its field; a component's weight the server refuses is marked and focused, its reason beside it
+  await run("checklist", async () => {
+    await open(teacher.p, `/teacher/syllabus?course=${course}`);
+    const submit = await teacher.p.$eval("#submit", (b) => ({ disabled: b.disabled, why: document.getElementById(b.getAttribute("aria-describedby") || "-")?.innerText || "" }));
+    const line = await teacher.p.$eval("#syl-checks [data-jump]", (b) => ({ where: b.dataset.jump, text: b.innerText }));
+    await teacher.p.click("#syl-checks [data-jump]");
+    await sleep(500);
+    const focused = await teacher.p.evaluate(() => document.activeElement.dataset.where || document.activeElement.tagName);
+    await teacher.p.fill('[data-a-weight="0"]', "0.2");
+    const refused = await said(teacher.p, () => teacher.p.click("#save"));
+    await sleep(300);
+    const marked = await teacher.p.evaluate(() => ({ invalid: [...document.querySelectorAll("[aria-invalid='true']")].map((n) => n.dataset.where),
+      active: document.activeElement.dataset.where || "", said: document.querySelector(".syl-err")?.innerText || "" }));
+    // «Bundan davam et» names the framework items an older version would drop: N3 (tagged) is not in the first version
+    const d3 = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.data;
+    d3.outcomes.push({ id: "N3", text: "Dövrənin parametrlərini ölçür və nəticələri cədvəldə qeyd edir", bloom: "apply" });
+    const vs = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: d3 })).versions;
+    const bloom = (await api(teacher, "GET", "/api/frameworks")).find((f) => f.key === "bloom");
+    const apply = (await api(teacher, "GET", `/api/frameworks/${bloom.id}/items?size=10`)).items.find((i) => i.code === "apply");
+    await api(teacher, "PUT", `/api/syllabi/${course}/outcomes/N3/items`, { items: [apply.id] });
+    await open(teacher.p, `/teacher/syllabus?course=${course}`);
+    await teacher.p.click(`[data-from="${vs[vs.length - 1].id}"]`);
+    await teacher.p.waitForSelector(".modal .modal-f .btn-danger");
+    const lose = await teacher.p.$eval(".modal", (n) => n.innerText);
+    await teacher.p.click(".modal .modal-f .btn-ghost");
+    await sleep(300);
+    return { submit, line, focused, refused, marked, lose, ran: await ran(teacher.p), errors: teacher.S.errors };
   }, out);
 
   await run("picker", async () => {
@@ -135,6 +188,7 @@ async function run(id, fn, out) {
   // the submission's blocks (C2): every outcome taught in a week and assessed by a component; the Bloom warning stays
   const d1 = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.data, ids = d1.outcomes.map((o) => o.id);
   d1.plan[0].outcomes = ids;
+  d1.plan[0].topic += ` ${XSS}`;
   d1.assessment.forEach((a) => { if (a.kind === "exam") a.outcomes = ids; });
   const v1 = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: d1 })).latest.id;
   await api(teacher, "POST", `/api/syllabi/${course}/versions/${v1}/submit`, {});
@@ -145,13 +199,19 @@ async function run(id, fn, out) {
     await head.p.click(`[data-open="${v1}"]`);
     await head.p.waitForSelector(".modal #sv-note");
     const m = await head.p.$eval(".modal", (n) => ({ text: n.innerText, print: n.querySelector("a[href^='/syllabus/']")?.getAttribute("href") || "" }));
-    await head.p.fill("#sv-note", "Ədəbiyyatı tamamlayın");
+    await head.p.fill("#sv-note", `Ədəbiyyatı tamamlayın ${XSS}`);
     const returned = await said(head.p, () => head.p.click(".modal .modal-f button:has-text('Geri qaytar')"));
-    return { ...m, returned, errors: head.S.errors };
+    return { ...m, returned, ran: await ran(head.p), errors: head.S.errors };
+  }, out);
+
+  // S12: the returned version's note is the editor's banner, as written
+  await run("banner", async () => {
+    await open(teacher.p, `/teacher/syllabus?course=${course}`);
+    return { text: await teacher.p.$eval("#syl-returned", (n) => n.innerText), ran: await ran(teacher.p), errors: teacher.S.errors };
   }, out);
 
   const d2 = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.data;
-  d2.literature.push({ title: "Elektrotexnikanın nəzəri əsasları, məsələlər toplusu", kind: "extra" });
+  d2.literature.push({ title: `Elektrotexnikanın nəzəri əsasları, məsələlər toplusu ${XSS}`, kind: "extra" });
   const v2 = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: d2 })).latest.id;
   await api(teacher, "POST", `/api/syllabi/${course}/versions/${v2}/submit`, {});
 
@@ -176,8 +236,14 @@ async function run(id, fn, out) {
     await head.p.click(`[data-open="${v2}"]`);
     await head.p.waitForSelector(".modal #sv-note");
     const text = await head.p.$eval(".modal", (n) => n.innerText);
-    const approved = await said(head.p, () => head.p.click(".modal .modal-f button:has-text('Təsdiqlə')"));
-    return { v2, row, text, approved, errors: head.S.errors };
+    const diff = await head.p.$$eval(".modal .syl-diff", (xs) => xs.map((x) => x.innerText));
+    await head.p.fill("#sv-pno", XSS);
+    await head.p.fill("#sv-pdate", "2026-11-18");
+    const approved = await said(head.p, async () => { await head.p.click(".modal .modal-f button:has-text('Təsdiqlə')"); await confirmed(head.p); });
+    // the read screen of the approved version: its steps name the protocol, as written
+    await open(head.p, `/syllabi/course/${course}`);
+    const steps = await head.p.$eval("#page", (n) => n.innerText);
+    return { v2, row, text, diff, approved, protocol: steps.includes(`Protokol № ${XSS}`), ran: await ran(head.p), errors: head.S.errors };
   }, out);
 
   await run("publish", async () => {
@@ -185,13 +251,53 @@ async function run(id, fn, out) {
     await open(office.p, "/syllabi");
     await office.p.click(`[data-open="${out.resubmit.v2}"]`);
     await office.p.waitForSelector(".modal #sv-note");
-    const publish = () => office.p.click(".modal .modal-f button:has-text('Dərc et')");
+    const first = await office.p.$eval("#sv-override", (n) => !n.hidden);          // scores exist: the permission on the first screen
+    const publish = async () => { await office.p.click(".modal .modal-f button:has-text('Dərc et')"); await confirmed(office.p); };
     const blocked = await said(office.p, publish);
     await office.p.check("#sv-ok");
     const noReason = await said(office.p, publish);
     await office.p.fill("#sv-note", "Qiymət sxemi dəyişmir");
     const done = await said(office.p, publish);
-    return { blocked, noReason, done, errors: office.S.errors };
+    return { first, blocked, noReason, done, ran: await ran(office.p), errors: office.S.errors };
+  }, out);
+
+  // E8: after the publication the tutor's settings show the modes the syllabus's AI policy (limited) does not allow as disabled
+  await run("tutor", async () => {
+    await open(teacher.p, `/teacher/course/${course}?tab=tutor`);
+    await teacher.p.waitForSelector("[data-mode]", { state: "attached" });                // the switch hides its checkbox
+    const modes = await teacher.p.$$eval("[data-mode]", (xs) => Object.fromEntries(xs.map((x) => [x.dataset.mode, x.disabled])));
+    const why = await teacher.p.$$eval("[data-mode-off]", (xs) => xs.map((x) => x.innerText.trim()));
+    return { modes, why, errors: teacher.S.errors };
+  }, out);
+
+  // S16: the dean's office opens the course from the overview (E4 -> E2) and writes a note on a section; the teacher reads it
+  // in the editor, resolves it and the counter falls; the department head's navigation has the overview
+  await run("notes", async () => {
+    const office = await viaCard("office");
+    await open(office.p, "/syllabi/overview");
+    await office.p.click(`tr[data-course="${course}"] a`);
+    await office.p.waitForSelector("#note-form");
+    await sleep(300);
+    const hash = await office.p.evaluate(() => location.hash);
+    await office.p.selectOption("#nt-sec", "outcomes");
+    await office.p.fill("#nt-item", "N2");
+    await office.p.fill("#nt-text", `N2 ölçülə bilən deyil ${XSS}`);
+    const wrote = await said(office.p, () => office.p.click("#note-form button[type=submit]"));
+    const officeCount = await office.p.$eval("[data-open-notes]", (n) => n.dataset.openNotes);
+    await open(teacher.p, `/teacher/syllabus?course=${course}&notes=1`);
+    const seen = await teacher.p.$eval("#syl-notes", (n) => n.innerText);
+    const before = await teacher.p.$eval("[data-open-notes]", (n) => n.dataset.openNotes);
+    const resolved = await said(teacher.p, () => teacher.p.click("[data-resolve]"));
+    const after = await teacher.p.$eval("[data-open-notes]", (n) => n.dataset.openNotes);
+    const head = await viaCard("dept_head");
+    const nav = await head.p.$$eval('.sidebar [data-path="/syllabi/overview"]', (xs) => xs.length);
+    await open(head.p, "/syllabi/overview");
+    const ranHead = await ran(head.p);
+    await head.ctx.close();
+    const r = { hash, wrote, officeCount, seen, before, resolved, after, nav, ran: (await ran(office.p)) || (await ran(teacher.p)) || ranHead,
+      errors: [...office.S.errors, ...teacher.S.errors, ...head.S.errors] };
+    await office.ctx.close();
+    return r;
   }, out);
 
   // F1: «Çıxış» below the 720 px screen; F5: a one-item «Rolu dəyiş» for the head; SYL-T3: the demo's own-role switcher
