@@ -279,8 +279,8 @@ def build_syllabus(c, co, weeks=None):
         practice_week = subs == [PRACTICE]
         if L is None:
             topic = subs[0] if subs else ""
-        elif practice_week:
-            topic = L["title"] + " üzrə " + PRACTICE
+        elif practice_week:     # the title's head, as the outcomes name it ("Kinematika: yerdəyişmə, ..." -> "Kinematika")
+            topic = L["title"].split(":")[0].strip() + " üzrə " + PRACTICE
         else:   # the week's own sub-topics, never under the lecture's title; a lecture held in one week is its title
             topic = L["title"] if not subs or all(s[0] != lec_i for k, s in enumerate(slots) if k != ti) else "; ".join(subs)
         acts, lab = [], False
