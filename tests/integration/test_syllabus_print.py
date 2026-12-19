@@ -4,7 +4,11 @@ start of its digest; any other version says what it is and prints none. The head
 approval block who prepared, approved (with the department meeting's protocol) and published it, with dd.mm.yyyy dates.
 /verify/syllabus/{code} shows metadata only, says whether the version is in force or replaced, and is rate-limited. The
 pages' stamp is the demo's in the demo and the truth in prod (no electronic signature yet), never «DEMO» there."""
+import json
 import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -111,7 +115,7 @@ def test_the_approval_block_names_who_prepared_approved_and_published_with_the_p
     block = page.split("<h3>Təsdiq</h3>")[1].split("</table>")[0]
     names = [actors[k].user["full_name"] for k in ("teacher", "head", "registrar")]
     assert all(n in block for n in names), (names, block)
-    assert ["Hazırlayan", "Kafedra müdiri", "Dərc edən"] == re.findall(r"<td>(Hazırlayan|Kafedra müdiri|Dərc edən)</td>", block)
+    assert ["Hazırlayan", "Kafedra müdiri", "Dərc edən"] == re.findall(r"<th>(Hazırlayan|Kafedra müdiri|Dərc edən)</th>", block)
     assert "kafedra iclasının protokolu № 12, 18.11.2026" in block
     assert len(DMY.findall(block)) == 4 and not re.search(r"\d{4}-\d{2}-\d{2}", block)
 
@@ -144,7 +148,9 @@ def test_a_wrong_protocol_is_400_and_the_version_stays_submitted(actors, body, e
 
 def test_a_draft_prints_no_qr_and_says_so(actors, published):
     vid = save(actors, published["course"], lambda d: d.update(description="Növbəti qaralama"))
-    page = actors["teacher"].get(f"/syllabus/{published['course']}?v={vid}").text
+    r = actors["teacher"].get(f"/syllabus/{published['course']}?v={vid}")
+    page = r.text
+    assert r.headers.get("Cache-Control") == "no-store", "an unpublished version is never cached (SA-7)"
     assert "<svg" not in page and "Doğrulama kodu" not in page and "QARALAMA — dərc olunmayıb" in page
     assert "<h3>Təsdiq</h3>" not in page, "a draft has no approval block"
     assert actors["student"].get(f"/syllabus/{published['course']}?v={vid}").text.count("Növbəti qaralama") == 0
@@ -271,11 +277,39 @@ def test_the_61st_check_in_a_minute_is_refused(published, anon, rate_limits):
     assert got[:60] == [200] * 60 and got[60] == 429, got
 
 
+def _playwright() -> bool:
+    node = shutil.which("node")
+    return bool(node) and subprocess.run([node, "-e", "require('playwright')"], capture_output=True, timeout=30,
+                                         cwd=Path(__file__).resolve().parents[1] / "e2e").returncode == 0
+
+
+@pytest.mark.skipif(not _playwright(), reason="node with Playwright is not installed")
+def test_the_page_and_the_check_fit_a_phone_without_sideways_scrolling(app_db, published):
+    # K6: the printed page had no viewport and a fixed 794 px sheet; the check page is read from a phone's camera
+    script = Path(__file__).resolve().parents[1] / "e2e" / "syllabus_print.js"
+    r = subprocess.run([shutil.which("node"), str(script), app_db.url, str(published["course"]), published["v1"]["verify_code"]],
+                       capture_output=True, text=True, timeout=240)
+    assert r.stdout.strip(), r.stderr
+    seen = json.loads(r.stdout.strip().splitlines()[-1])
+    assert "fatal" not in seen, seen["fatal"]
+    for key, s in seen.items():
+        assert "error" not in s and s["status"] == 200 and not s["errors"], (key, s)
+        assert s["scrollWidth"] <= s["width"], (key, s)
+    assert seen["print@390"]["svg"] and seen["print@1280"]["svg"]
+
+
 # ---------------------------------------------------------------- S15: the stamp and the capitals of every official page
 @pytest.fixture(scope="module")
 def documents(app_db, registrar):
     student = app_db.client("student")
-    out = {}
+    teacher = app_db.client("teacher")
+    c = store.connect()
+    try:                                # an AI Academy certificate (its own layout, docs.py's third stamp)
+        out = {"certificate": store.issue_document(c, "certificate", teacher.user["id"], "Sertifikat: Sınaq", {"program": "Sınaq",
+                                                   "track": "probe", "modules": 3, "hours": "2"}, teacher.user["id"], "SRT")}
+        c.commit()
+    finally:
+        c.close()
     for kind, data in (("enrollment_certificate", {"purpose": "Bank", "lang": "Azərbaycan dili", "copies": "1", "delivery": "Elektron (QR kodlu PDF)"}),
                        ("transcript", {"purpose": "Magistraturaya qəbul", "lang": "Azərbaycan dili", "scope": "Bütün semestrlər",
                                        "delivery": "Elektron (QR kodlu PDF)"})):
@@ -295,7 +329,9 @@ def test_in_prod_no_official_page_says_demo(app_db, actors, published, documents
     from zeka.core import config
     office, anon = app_db.client("office"), app_db.client()         # signed in before: prod has no demo login
     monkeypatch.setattr(config, "MODE", "prod")
+    teacher = actors["teacher"]
     pages = {"certificate": office.get(f"/doc/{documents['enrollment_certificate']['id']}"),
+             "academy": teacher.get(f"/doc/{documents['certificate']['id']}"),
              "transcript": office.get(f"/doc/{documents['transcript']['id']}"),
              "verify": anon.get(f"/verify/{documents['transcript']['verify_code']}"),
              "syllabus": actors["teacher"].get(f"/syllabus/{published['course']}"),
@@ -303,5 +339,6 @@ def test_in_prod_no_official_page_says_demo(app_db, actors, published, documents
     for name, r in pages.items():
         assert r.status == 200, (name, r.status)
         assert "DEMO" not in r.text and "ASAN İmza / SİMA ilə imzalanacaq" not in r.text, name
-    for name in ("certificate", "transcript", "syllabus"):
+    for name in ("certificate", "academy", "transcript", "syllabus"):
         assert "Elektron imza ilə təsdiqlənməyib" in pages[name].text, name
+    assert "AZƏRBAYCAN TEXNİKİ UNİVERSİTETİ" in pages["syllabus"].text

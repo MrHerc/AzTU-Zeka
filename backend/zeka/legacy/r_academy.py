@@ -231,7 +231,7 @@ def _approvals(view) -> str:
         line = f"{e(st['who'] or '—')} · {e(docs.dmy(st['at']))}"
         if action == "approve" and v["protocol_no"]:
             line += " · " + e(PRINT["protocol"].format(no=v["protocol_no"], date=docs.dmy(v["protocol_date"])))
-        out.append(_row([e(PRINT[action]), line]))
+        out.append(f"<tr><th>{e(PRINT[action])}</th><td>{line}</td></tr>")
     return f'<h3>{e(PRINT["approvals"])}</h3><table class="meta approvals">{"".join(out)}</table>' if out else ""
 
 
