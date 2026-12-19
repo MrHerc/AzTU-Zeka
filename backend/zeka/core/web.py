@@ -266,6 +266,7 @@ def an_id(v) -> int | None:
 class Router:
     def __init__(self):
         self.routes = []
+        self.uploads: list = []         # (method, regex, rules) of the raw upload routes: looked up before every body is read
 
     def add(self, method, pattern, fn, roles=None, auth=True):
         # the literal parts are escaped: the "." of /api/v1/oneroster.zip or /.well-known/security.txt is a dot (Task 41)
@@ -287,15 +288,14 @@ class Router:
             fn.scope = scope           # Task 27: "exam" routes answer only a session scoped to that exam, and only they do
             fn.upload = upload         # Task 50: a raw upload, spooled to disk before a handler slot (CW-10)
             self.add(method, pattern, fn, perms.roles_for(perm) if perm else roles, auth)
+            if upload:
+                self.uploads.append((method, self.routes[-1][1], upload))
             return fn
         return deco
 
     def upload_of(self, method, path) -> Upload | None:
         """The upload rules of the route this request is for, or None (any other route, or no route at all)."""
-        for m, rx, fn, _, _ in self.routes:
-            if m == method and getattr(fn, "upload", None) and rx.match(path):
-                return fn.upload
-        return None
+        return next((up for m, rx, up in self.uploads if m == method and rx.match(path)), None)
 
     def match(self, method, path):
         allowed = False
