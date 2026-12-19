@@ -115,7 +115,10 @@ def test_syllabus_assistant(app_db, teacher, admin):
     assert teacher.get("/api/syllabi/1").json["latest"] is None
     syl = teacher.post("/api/syllabus/1/generate", {"weeks": 30}).json                 # the assistant fills the first draft
     assert len(syl["plan"]) == 18 and len(syl["outcomes"]) >= 3 and sum(p for _, p in syl["assessment"]) == 100
-    assert syl["plan"][5]["topic"] == "Kollokvium 1" and syl["plan"][11]["topic"] == "Kollokvium 2" and syl["workload"]["total"] == syl["course"]["credits"] * 30
+    # C13: a colloquium is an activity of its teaching week, which keeps its own topic
+    assert [p["week"] for p in syl["plan"] if "Kollokvium" in p["activity"]] == [6, 12] and syl["plan"][5]["activity"].endswith(
+        "Kollokvium 1: 1–5-ci həftələrdə keçilmiş mövzular") and not syl["plan"][5]["topic"].startswith("Kollokvium")
+    assert syl["workload"]["total"] == syl["course"]["credits"] * 30
     d = teacher.post("/api/syllabi/1/draft").json["data"]
     assert len(d["plan"]) == 15 and sum(a["weight"] for a in d["assessment"]) == 100
     d["outcomes"][0]["text"] = "Redaktə olunmuş nəticə"
