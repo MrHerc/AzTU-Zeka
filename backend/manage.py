@@ -87,12 +87,14 @@ def main(argv=None) -> int:
                                                  "confirm the same placements (audit; Task 48)")
     tr.add_argument("--version", type=int, required=True, help="the builder version's id")
     args = ap.parse_args(argv)
-    reqctx.start(role="system", request_id=f"cli:{args.cmd}")     # Task 49: the audit log and the ledger name the command
+    token = reqctx.start(role="system", request_id=f"cli:{args.cmd}")     # Task 49: the audit log and the ledger name the command
     try:
         return _run(args)
     except ledger.KeyProblem as ex:
         print(f"Qiymət dəftərinin açarı: {ex}", file=sys.stderr)
         return 2
+    finally:
+        reqctx.reset(token)
 
 
 def _run(args) -> int:
