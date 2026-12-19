@@ -44,7 +44,11 @@ h1 { text-align: center; font-size: 21px; letter-spacing: .14em; margin: 10px 0 
 .syllabus .meta th { text-align: left; color: #667089; font-weight: 500; padding: 7px 8px; width: 18%; border-bottom: 1px solid #e3e7ef; }
 .syllabus .meta td { padding: 7px 8px; font-weight: 600; border-bottom: 1px solid #e3e7ef; }
 .syllabus .mark { margin: 16px 0 0; padding: 8px 12px; border: 2px solid #d64045; border-radius: 8px; color: #a32a2e; font: 700 13.5px Inter, sans-serif; letter-spacing: .04em; }
-.syllabus .grades { table-layout: fixed; overflow-wrap: anywhere; }
+.syllabus .grades { table-layout: fixed; overflow-wrap: anywhere; } .syllabus .grades th { box-sizing: border-box; }
+/* the text columns take the width (a fixed layout would split it evenly): code, outcome, Bloom, items; week, topic, outcomes, activity */
+.syllabus .outcomes th:nth-child(1), .syllabus .plan th:nth-child(1) { width: 9%; } .syllabus .outcomes th:nth-child(2) { width: 49%; }
+.syllabus .outcomes th:nth-child(3) { width: 17%; } .syllabus .plan th:nth-child(2) { width: 43%; } .syllabus .plan th:nth-child(3) { width: 17%; }
+.syllabus .assess th:nth-child(1) { width: 40%; } .syllabus .assess th:nth-child(2) { width: 22%; } .syllabus .assess th:nth-child(3) { width: 12%; }
 .syllabus .approvals th { width: 26%; }
 /* the syllabus on a phone (the syllabus program, S11): the A4 sheet becomes the screen's width; print stays A4 */
 @media screen and (max-width: 820px) {
@@ -55,6 +59,13 @@ h1 { text-align: center; font-size: 21px; letter-spacing: .14em; margin: 10px 0 
   .paper.syllabus .meta th, .paper.syllabus .meta td { display: block; width: auto; border: 0; padding: 2px 0; }
   .paper.syllabus .meta td { padding-bottom: 8px; border-bottom: 1px solid #e3e7ef; overflow-wrap: anywhere; }
   .paper.syllabus .grades { font-size: 12.5px; } .paper.syllabus .grades th, .paper.syllabus .grades td { padding: 4px 5px; }
+  /* a header word must fit its column on a phone: wider short columns, the text columns give way */
+  .paper.syllabus .outcomes th:nth-child(1) { width: 11%; } .paper.syllabus .outcomes th:nth-child(2) { width: 41%; }
+  .paper.syllabus .outcomes th:nth-child(3) { width: 22%; } .paper.syllabus .plan th:nth-child(1) { width: 14%; }
+  .paper.syllabus .plan th:nth-child(2) { width: 36%; } .paper.syllabus .plan th:nth-child(3) { width: 22%; }
+  .paper.syllabus .assess th:nth-child(1) { width: 29%; } .paper.syllabus .assess th:nth-child(2) { width: 34%; }
+  .paper.syllabus .assess th:nth-child(3) { width: 13%; }
+  .paper.syllabus .grades th { overflow-wrap: normal; }
   .paper.syllabus .sign { flex-direction: column; align-items: flex-start; gap: 12px; overflow-wrap: anywhere; }
 }
 .verify { max-width: 620px; margin: 40px auto; padding: 0 16px; font-family: Inter, "Segoe UI", system-ui, sans-serif; }

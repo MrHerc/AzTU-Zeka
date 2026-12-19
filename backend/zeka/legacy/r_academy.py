@@ -294,10 +294,10 @@ def syllabus_page(req):
                             (t['teacher'], view['teacher']), (t['limit'], _num(r.get('attendance_limit')) + '%'),
                             (t['prereq'], ', '.join(pre) or '—'), (t['workload'], work)])}</table>
 {f"<h3>{e(t['aim'])}</h3><p>{e(d['aim'])}</p>" if d.get('aim') else ''}
-<h3>{e(t['description'])}</h3><p>{e(d.get('description', ''))}</p>
-<h3>{e(t['outcomes'])}</h3><table class="grades">{_row(map(e, COLS['outcomes']), 'th')}{outcomes}</table>
-<h3>{e(t['plan'])}</h3><table class="grades">{_row(map(e, COLS['plan']), 'th')}{plan}</table>
-<h3>{e(t['assessment'])}</h3><table class="grades">{_row(map(e, COLS['assessment']), 'th')}{ass}{_row([e(t['total']), '', '100', ''], 'th')}</table>{exam_min}
+{f"<h3>{e(t['description'])}</h3><p>{e(d['description'])}</p>" if d.get('description') else ''}
+<h3>{e(t['outcomes'])}</h3><table class="grades outcomes">{_row(map(e, COLS['outcomes']), 'th')}{outcomes}</table>
+<h3>{e(t['plan'])}</h3><table class="grades plan">{_row(map(e, COLS['plan']), 'th')}{plan}</table>
+<h3>{e(t['assessment'])}</h3><table class="grades assess">{_row(map(e, COLS['assessment']), 'th')}{ass}{_row([e(t['total']), '', '100', ''], 'th')}</table>{exam_min}
 <h3>{e(t['rules'])}</h3><ul>{li(rules)}</ul>
 <h3>{e(t['literature'])}</h3><p><b>{e(t['main'])}</b></p><ul>{li(x['title'] for x in lit if x['kind'] == 'main') or '<li>—</li>'}</ul>
 <p><b>{e(t['extra'])}</b></p><ul>{li(x['title'] for x in lit if x['kind'] == 'extra') or '<li>—</li>'}</ul>

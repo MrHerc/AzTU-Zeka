@@ -24,7 +24,10 @@ let browser;
 const sql = (q, args = []) => JSON.parse(execFileSync("python", ["-c",
   "import json,os,sqlite3,sys;c=sqlite3.connect(os.path.join(os.environ['ZEKA_DATA'],'campus.db'));c.row_factory=sqlite3.Row;" +
   "print(json.dumps([dict(r) for r in c.execute(sys.argv[1],json.loads(sys.argv[2]))]))", q, JSON.stringify(args)], { encoding: "utf8" }));
-const jobs = () => execFileSync("python", [path.join(ROOT, "backend", "manage.py"), "jobs", "run"], { encoding: "utf8" });
+// the job syllabus.drafts at once, four chunks of five (the runner would take one every 30 s)
+const drafts = () => execFileSync("python", ["-c", "import sys;sys.path.insert(0,sys.argv[1]);from zeka.legacy import store;" +
+  "from zeka.modules.syllabus import service;c=store.connect();print([service.drafts_work(c) for _ in range(4)]);c.close()",
+  path.join(ROOT, "backend")], { encoding: "utf8" });
 
 async function actor(role, name = role) {
   const ctx = await browser.newContext({ viewport: { width: SIZES[0][0], height: SIZES[0][1] } });
@@ -274,20 +277,25 @@ const data = (d) => { JSON.stringify(d, (k, v) => { if (typeof v === "string" &&
     return { override, published, verdict, told, verify, notes };
   });
 
-  // 8. batch drafts of the next term (copy of an earlier published syllabus or the assistant's), as the academic office
+  // 8. batch drafts of the next term, as the academic office: the walk's course offered again copies its published
+  // syllabus (C5); a course with no material and no earlier syllabus gets no invented draft, its head is told (ELM-2206)
   await step("8-batch", async () => {
     const next = sql("SELECT id FROM academic_terms WHERE teaching_start > (SELECT teaching_start FROM academic_terms WHERE id=?) ORDER BY teaching_start LIMIT 1", [term])[0];
+    const again = (await api(admin, "POST", "/api/directory/courses", { code, name, credits: 5, term_id: next.id, teacher_id: teacher.user.id, department_id: dep })).id;
     const ov = await screen(registrar, "8-batch", "overview-next", `/syllabi/overview?term=${next.id}`);
     let toast = "";
     if (await registrar.p.$("#ov-drafts")) toast = await said(registrar.p, () => registrar.p.click("#ov-drafts"));
     await sleep(500);
     const pending = await registrar.p.$eval("#ov-pending", (n) => n.innerText).catch(() => "");
-    const ran = [jobs(), jobs()].join("\n").trim().split("\n").filter((l) => /syllab/i.test(l)).slice(0, 4);
+    const ran = drafts().trim();
+    const copied = sql("SELECT version, status, source FROM syllabus_versions WHERE course_id=?", [again]);
+    const editor = await screen(teacher, "8-batch", "editor-copied", `/teacher/syllabus?course=${again}`);
+    const banner = await teacher.p.$eval("#page", (n) => n.innerText.split("\n").filter((l) => /WK-|2026\/2027/.test(l)).slice(0, 3)).catch(() => []);
     const told = ((await api(teacher, "GET", "/api/notifications")).items || []).map((n) => n.title).filter((s) => /ELM|sillab|syllab|силлаб/i.test(s)).slice(0, 8);
     const elm = sql("SELECT co.code, v.version, v.status, v.source FROM courses co LEFT JOIN syllabus_versions v ON v.course_id=co.id WHERE co.term_id=? ORDER BY co.code", [next.id]);
     const after = await screen(registrar, "8-batch", "overview-after", `/syllabi/overview?term=${next.id}`);
     const headView = await screen(head, "8-batch", "overview-head", `/syllabi/overview?term=${next.id}`);
-    return { toast, pending, ran, told, courses: elm, ov, after, headView };
+    return { toast, pending, ran, copied, banner, told, courses: elm, ov, after, headView, editor };
   });
 
   // 9. an academic office granted one faculty: another faculty's course is in neither its queue nor its overview, and 404

@@ -204,6 +204,20 @@ def test_a_course_without_a_version_prints_its_draft_for_the_head_only_and_runs_
     assert len(calls) == 1
 
 
+def test_a_section_with_no_text_prints_no_empty_heading_and_the_text_columns_are_the_wide_ones(actors):
+    # the walk of 2026-12 (S17): an empty «Fənnin təsviri» heading, and four equal columns that squeezed the outcome's text
+    cid = course(actors, "PR-109")
+
+    def bare(d):
+        d["description"] = ""
+    vid = save(actors, cid, bare)
+    page = actors["teacher"].get(f"/syllabus/{cid}?v={vid}").text
+    assert "<h3>Fənnin məqsədi</h3>" in page and "<h3>Fənnin təsviri</h3>" not in page
+    assert all(f'<table class="grades {k}">' in page for k in ("outcomes", "plan", "assess"))
+    css = (Path(__file__).resolve().parents[2] / "frontend" / "css" / "doc.css").read_text(encoding="utf-8")
+    assert ".syllabus .outcomes th:nth-child(2) { width: 49%; }" in css
+
+
 def test_every_printed_value_is_escaped(actors):
     far = run("INSERT INTO departments(faculty_id,code,name,active,created_at,updated_at) VALUES(1,'PRX',?,1,'2026-11-01','2026-11-01')", (XSS,))
     run("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) SELECT id,'dept_head','department',?,'2026-11-01' "
