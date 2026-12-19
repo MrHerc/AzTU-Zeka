@@ -21,7 +21,7 @@ PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
-           "admin-requests", "password-reset")
+           "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -117,6 +117,20 @@ def _admin_request(app_db):
         c.close()
 
 
+def _integrity():
+    """Task 49 (I-23): an alert of each severity and a run of the nightly check, for the integrity screen's tabs."""
+    from zeka.modules.integrity import check, service as integrity
+    c = store.connect()
+    try:
+        course = store.row(c, "SELECT id FROM courses ORDER BY id LIMIT 1")["id"]
+        integrity.alert(c, "bulk", actor_id=None, course_id=course, detail="25 · 25/h")
+        integrity.alert(c, "staff_account", detail="create · teacher")
+        integrity.record_check(c, check.run(c))
+        c.commit()
+    finally:
+        c.close()
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -131,6 +145,7 @@ def seen(app_db):
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
     more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office)}
     _admin_request(app_db)
+    _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr

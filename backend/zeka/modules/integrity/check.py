@@ -163,7 +163,9 @@ def run(c, *, root: str | None = None, backup_set: Path | None = None, backup_ke
     started = clock.now().isoformat(timespec="seconds")
     parts = {name: _part() for name in CHECKS}
     restore: list[dict] = []
-    c.execute("BEGIN")
+    own = not c.in_transaction                 # inside the caller's transaction the reads are one reading already
+    if own:
+        c.execute("BEGIN")
     try:
         head, replay = _chain(c, parts["chain"])
         for name, fn in (("roots", lambda p: restore.extend(_roots(c, p, head, root))), ("state", lambda p: _state(c, p, replay)),
@@ -174,7 +176,8 @@ def run(c, *, root: str | None = None, backup_set: Path | None = None, backup_ke
             except Exception as ex:                 # noqa: BLE001  one check that cannot finish is a finding, the others still run
                 _add(parts[name], {"problem": "check_error", "detail": f"{type(ex).__name__}: {ex}"[:300]})
     finally:
-        c.rollback()
+        if own:
+            c.rollback()
     for p in parts.values():
         if p["status"] != "skipped":
             p["status"] = "findings" if p["count"] else "ok"

@@ -28,6 +28,7 @@ import "./timetable-prep.js";
 import "./timetable-build.js";
 import "./journal.js";
 import "./records.js";
+import "./integrity.js";
 import { privacyCard } from "./privacy.js";
 import { demoButton } from "./demo.js";
 

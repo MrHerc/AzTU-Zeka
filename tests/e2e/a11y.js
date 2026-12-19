@@ -30,6 +30,7 @@ const PAGES = [
 // since Checkpoint F: a demo login, then the granted role where the page belongs to one, and what opens the state checked
 const picker = async (p) => { await p.click('[data-o-tags="N1"]'); await p.waitForSelector("#fw-list .list-item"); };
 const review = async (p) => { await p.click(`[data-open="${X.version}"]`); await p.waitForSelector(".modal #sv-note"); };
+const tab = (k, sel) => async (p) => { await p.click(`[data-tab="${k}"]`); await p.waitForSelector(sel); };
 const SCREENS = X ? [
   ["login", null, "/#/login"],
   ["syllabus-picker", "teacher", `/#/teacher/syllabus?course=${X.editor}`, null, picker],
@@ -44,6 +45,11 @@ const SCREENS = X ? [
   ["faculty-timetable", "office", "/#/office/timetable"],
   ["admin-requests", "admin", "/#/admin/requests"],                                  // Task 49 (I-17)
   ["password-reset", null, "/#/reset/0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"],    // Task 49 (I-18): the link's page
+  ["integrity-alerts", "office", "/#/academic/integrity", "academic_office"],          // Task 49 (I-23): the alerts
+  ["integrity-runs", "office", "/#/academic/integrity", "academic_office", tab("runs", "#int-box table")],
+  ["integrity-ledger", "office", "/#/academic/integrity", "academic_office", tab("ledger", "#int-box table")],
+  ["course-ledger", "teacher", `/#/ledger?course=${course}`],                          // a teacher's course ledger
+  ["admin-audit", "admin", "/#/admin/audit"],                                          // Task 49 (I-26): the filters
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

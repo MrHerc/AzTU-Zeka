@@ -1,5 +1,5 @@
-import { api, html, raw, mount, on, ic, toast, modal, route, go, S, pageHead, fmtDate, fmtDateTime, isoDay, ring, progress, loading, failed, empty,
-  infoTip, confirmBox, sparkline, lineChart, barChart, cnt, num, t, LANG, $, $$, esc, registerTour, currentPath } from "./core.js";
+import { api, html, raw, mount, on, ic, toast, modal, route, go, S, pageHead, fmtDate, fmtDateTime, ring, progress, loading, failed, empty,
+  infoTip, confirmBox, sparkline, lineChart, barChart, cnt, num, t, LANG, $, $$, registerTour, currentPath } from "./core.js";
 import { stat } from "./student.js";
 import { HOME } from "./shell.js";
 import { feedbackSummaryCard } from "./support.js";
@@ -107,7 +107,16 @@ const OPS = {
   disk: [t("Diskdə boş yer"), (x) => x.free_pct == null ? "—" : t("{pct}% · {gb} GB (hədd {limit}%)", { pct: num(x.free_pct, 1), gb: num(x.free_gb, 1), limit: num(x.limit, 1) })],
   jobs: [t("Ardıcıl uğursuz olan dövri işlər"), (x) => x.failing.length ? x.failing.map((j) => `${j.name} (${j.fails})`).join(", ") : t("Yoxdur")],
   runner: [t("Dövri işlərin icraçısı"), (x) => x.ok === null ? t("Söndürülüb") : x.ok ? t("İşləyir") : x.expired_min == null ? t("Heç işləməyib") : t("{n} dəqiqədir işləmir", { n: x.expired_min })],
+  integrity: [t("Qiymət dəftərinin qorunması"), (x) => x.problems.length ? x.problems.map((k) => (LEDGER_GUARDS()[k] || k)).join(", ") : t("Yoxdur")],
 };
+// Task 49 (I-27, SA-13, SA-34): what the ops check says of the grade ledger's guards (core/ops.py _integrity)
+const LEDGER_GUARDS = () => ({ key: t("açar faylı uyğun deyil"), db_mode: t("baza faylını başqaları oxuya bilir"), sink_unset: t("köklərin kənar qovluğu təyin edilməyib"),
+  sink_symlink: t("köklərin kənar qovluğu simvolik keçiddir"), sink_missing: t("köklərin kənar qovluğu yoxdur"), sink_inside_data: t("köklərin kənar qovluğu verilənlər qovluğundadır"),
+  sink_open: t("köklərin kənar qovluğunu başqaları oxuya bilir"), audit_sink_unset: t("audit ixracının qovluğu təyin edilməyib"),
+  audit_sink_symlink: t("audit ixracının qovluğu simvolik keçiddir"), audit_sink_missing: t("audit ixracının qovluğu yoxdur"),
+  audit_sink_inside_data: t("audit ixracının qovluğu verilənlər qovluğundadır"), audit_sink_open: t("audit ixracının qovluğunu başqaları oxuya bilir"),
+  smtp: t("e-poçt qurulmayıb"), jobs_off: t("dövri işlər söndürülüb"), check_old: t("gecə yoxlaması 36 saatdır işləməyib"),
+  root_old: t("gündəlik kök 36 saatdır yazılmayıb"), undelivered: t("göndərilməmiş kök var") });
 const opsCard = (checks) => html`<div class="card mt"><div class="card-h"><h3>${ic("shield", 17)} ${t("Serverin vəziyyəti")}</h3>${infoTip(t("Problem aşkarlanarsa, administratorlara gündə bir dəfə portalda və e-poçtla bildiriş göndərilir. Hədlər mühit dəyişənləri ilə təyin edilir."))}</div><div class="card-b">
   <div class="review-grid">${checks.map((x) => html`<div>${OPS[x.key][0]}</div><div class="small">${x.ok === false ? html`<span class="badge b-red">${t("Problem var")}</span> ` : x.ok ? html`<span class="badge b-green">${t("Qaydasındadır")}</span> ` : ""}${OPS[x.key][1](x)}</div>`)}</div></div></div>`;
 
@@ -171,44 +180,48 @@ const ACTIONS = {
 };
 const actionLabel = (code) => (ACTIONS[code] || [code, "b-gray"]);
 
+// Task 49 (I-26, SA-30): the filters run on the server, on their own indexes, a page of 100 rows at a time; the CSV holds every
+// filtered row (at most 10 000), each cell made safe for a spreadsheet. A typed filter value goes to the server as a
+// bound parameter; the rows' text is shown through the escaping html template.
 route("/admin/audit", async (el, p, q) => {
-  mount(el, loading());
-  let rows;
-  try { rows = await api.get("/api/admin/audit"); } catch (err) { mount(el, failed(err.message)); return; }
+  let f = { user: q.user || "", action: q.action || "", object: "", from: "", to: "", ip: "", request: "", page: 1 };
   const back = S.user.role === "admin" ? ["/admin", t("İdarəetmə")] : ["/leader", t("Pilot idarə paneli")];
-  // Build filter option lists from the data itself.
-  const presentActions = [...new Set(rows.map((r) => r.action))].sort((x, y) => actionLabel(x)[0].localeCompare(actionLabel(y)[0], "az"));
-  const presentUsers = [...new Set(rows.map((r) => r.full_name || ""))].filter(Boolean).sort((x, y) => x.localeCompare(y, "az"));
-  mount(el, html`${pageHead(t("Audit jurnalı"), t("Mühüm əməliyyatlar qeydə alınır: giriş, müraciət, sənəd, fayla baxış və tənzimləmələr."), "",
-      [[back[1], back[0]], [t("Audit jurnalı")]], { info: t("Son 200 qeyd göstərilir. Jurnal yalnız oxunur: qeydləri dəyişmək və ya silmək mümkün deyil. Vaxtlar yerli saatla göstərilir.") })}
-    <div class="card"><div class="card-h wrap">
-      <div class="row wrap">
-        <select class="input input-sm" id="f-action" aria-label="${t("Əməliyyat")}"><option value="">${t("Bütün əməliyyatlar")}</option>${presentActions.map((aC) => html`<option value="${aC}">${actionLabel(aC)[0]}</option>`)}</select>
-        <select class="input input-sm" id="f-user" aria-label="${t("İstifadəçi")}"><option value="">${t("Bütün istifadəçilər")}</option>${presentUsers.map((n) => html`<option value="${esc(n)}">${n}</option>`)}</select>
-        <input class="input input-sm" id="f-date" type="date" aria-label="${t("Tarix")}">
-      </div>
-      <div class="row wrap"><span class="small muted" id="f-count"></span><button class="btn btn-ghost btn-sm" id="f-clear">${ic("x", 14)} ${t("Filtrləri sıfırla")}</button></div></div>
-      <div id="audit-body"></div></div>`);
-  const bodyEl = $("#audit-body", el);
-  const draw = () => {
-    const fa = $("#f-action", el).value, fu = $("#f-user", el).value, fd = $("#f-date", el).value;
-    const filtered = rows.filter((r) => (!fa || r.action === fa) && (!fu || (r.full_name || "") === fu) && (!fd || isoDay(new Date(r.ts)) === fd));
-    $("#f-count", el).textContent = t("{n} qeyd", { n: filtered.length });
-    if (!filtered.length) {
-      mount(bodyEl, html`<div class="card-b">${empty("search", t("Bu filtrlərə uyğun qeyd yoxdur"), t("Filtrləri dəyişin və ya sıfırlayın."), { label: t("Filtrləri sıfırla"), id: "empty-clear", cls: "btn", icon: "x" })}</div>`);
-      return;
-    }
-    mount(bodyEl, html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Vaxt")}</th><th>${t("İstifadəçi")}</th><th>${t("Əməliyyat")}</th><th>${t("Obyekt")}</th><th>${t("Təfərrüat")}</th></tr></thead><tbody>
-      ${filtered.map((r) => { const [label, cls] = actionLabel(r.action); return html`<tr><td class="small nowrap">${fmtDateTime(r.ts)}</td><td>${r.full_name || t("Sistem")}</td>
-        <td><span class="badge ${cls}">${label}</span></td><td class="small">${r.entity || "—"}</td><td class="small muted">${r.detail || "—"}</td></tr>`; })}</tbody></table></div>`);
+  const qs = (extra = {}) => Object.entries({ ...f, ...extra }).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  const draw = async () => {
+    mount(el, loading());
+    let r;
+    try { r = await api.get(`/api/admin/audit?${qs()}`); } catch (err) { mount(el, failed(err.message)); return; }
+    const field = (name, label, type = "text", mode = "text") => html`<label class="field"><span class="label">${label}</span>
+      <input class="input input-sm" name="${name}" type="${type}" inputmode="${mode}" value="${f[name]}"></label>`;
+    mount(el, html`${pageHead(t("Audit jurnalı"), t("Mühüm əməliyyatlar qeydə alınır: giriş, müraciət, sənəd, fayla baxış və tənzimləmələr."), "",
+        [[back[1], back[0]], [t("Audit jurnalı")]], { info: t("Jurnal yalnız oxunur: qeydləri dəyişmək və ya silmək mümkün deyil. Filtrlər bütün jurnalda axtarır; bir səhifədə 100 qeyd göstərilir. Vaxtlar yerli saatla göstərilir.") })}
+      <div class="card"><div class="card-b"><form class="row wrap int-filters" id="af">
+        ${field("user", t("İstifadəçi (ID)"), "text", "numeric")}
+        <label class="field"><span class="label">${t("Əməliyyat")}</span><select class="input input-sm" name="action"><option value="">${t("Bütün əməliyyatlar")}</option>
+          ${Object.keys(ACTIONS).sort((x, y) => actionLabel(x)[0].localeCompare(actionLabel(y)[0], "az")).map((k) => html`<option value="${k}" ${k === f.action ? "selected" : ""}>${actionLabel(k)[0]}</option>`)}
+          ${f.action && !ACTIONS[f.action] ? html`<option value="${f.action}" selected>${f.action}</option>` : ""}</select></label>
+        ${field("object", t("Obyekt"))}${field("from", t("Başlanğıc"), "date")}${field("to", t("Son"), "date")}${field("ip", t("IP ünvanı"))}${field("request", t("Sorğu ID-si"))}
+        <button class="btn btn-sm" type="submit">${ic("search", 14)} ${t("Süz")}</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="f-clear">${ic("x", 14)} ${t("Filtrləri sıfırla")}</button>
+        <a class="btn btn-ghost btn-sm" href="/api/admin/audit?${qs({ page: "", format: "csv" })}" download>${ic("download", 14)} CSV</a></form>
+        <p class="small muted" id="f-count">${t("{n} qeyd", { n: r.total })}</p></div>
+      ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Audit jurnalı")}"><table class="table"><thead><tr><th>${t("Vaxt")}</th><th>${t("İstifadəçi")}</th>
+        <th>${t("Əməliyyat")}</th><th>${t("Obyekt")}</th><th>${t("Təfərrüat")}</th><th>${t("Mənbə")}</th></tr></thead><tbody>
+        ${r.items.map((x) => { const [label, cls] = actionLabel(x.action); return html`<tr><td class="small nowrap">${fmtDateTime(x.ts)}</td>
+          <td>${x.full_name || t("Sistem")}${x.role ? html`<div class="tiny muted">${x.role}</div>` : ""}</td>
+          <td><span class="badge ${cls}">${label}</span></td><td class="small">${x.entity || "—"}</td><td class="small muted">${x.detail || "—"}</td>
+          <td class="tiny muted">${x.ip || ""}${x.request_id ? html`<div>${x.request_id.slice(0, 12)}</div>` : ""}</td></tr>`; })}</tbody></table></div>
+        ${r.pages > 1 ? html`<div class="row wrap card-b">${r.page > 1 ? html`<button class="btn btn-sm" data-page="${r.page - 1}">${t("Əvvəlki")}</button>` : ""}
+          <span class="small muted">${t("Səhifə {p} / {n}", { p: r.page, n: r.pages })}</span>
+          ${r.page < r.pages ? html`<button class="btn btn-sm" data-page="${r.page + 1}">${t("Növbəti")}</button>` : ""}</div>` : ""}`
+      : html`<div class="card-b">${empty("search", t("Bu filtrlərə uyğun qeyd yoxdur"), t("Filtrləri dəyişin və ya sıfırlayın."), { label: t("Filtrləri sıfırla"), id: "empty-clear", cls: "btn", icon: "x" })}</div>`}</div>`);
+    $("#af", el).addEventListener("submit", (e) => { e.preventDefault(); f = { ...f, ...Object.fromEntries(new FormData(e.target).entries()), page: 1 }; draw(); });
   };
+  const reset = () => { f = { user: "", action: "", object: "", from: "", to: "", ip: "", request: "", page: 1 }; draw(); };
+  on(el, "click", "#f-clear", reset);
+  on(el, "click", "#empty-clear", reset);
+  on(el, "click", "[data-page]", (e, b) => { f.page = Number(b.dataset.page); draw(); });
   draw();
-  const resetFilters = () => { $("#f-action", el).value = ""; $("#f-user", el).value = ""; $("#f-date", el).value = ""; draw(); };
-  $("#f-action", el).addEventListener("change", draw);
-  $("#f-user", el).addEventListener("change", draw);
-  $("#f-date", el).addEventListener("change", draw);
-  $("#f-clear", el).addEventListener("click", resetFilters);
-  on(el, "click", "#empty-clear", resetFilters);
 });
 
 // ---------------------------------------------------------------- page guides

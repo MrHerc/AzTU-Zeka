@@ -52,7 +52,7 @@ def alert(c, rule: str, severity: str | None = None, *, actor_id: int | None = N
     """Record the alert in the caller's transaction; the new row's id, or None when it only counted one more. A rule has
     one severity (``domain.RULES``); a caller that names one names that one."""
     if rule not in domain.RULES or (severity is not None and severity != domain.severity(rule)):
-        raise ValueError(f"unknown integrity rule or severity: {rule} {severity}")
+        raise ValueError("unknown integrity rule or severity: " + rule + " " + str(severity))
     severity = domain.severity(rule)
     t = now()
     if repo.bump(c, rule, actor_id, course_id, t.strftime("%Y-%m-%dT%H"), iso(t)):
