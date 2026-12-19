@@ -426,7 +426,6 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
     kept = "" if action == "publish" else note           # a publication's note is its permission's reason: the audit's only
     if action == "publish":
         seal = {"digest": digest(c, v)}
-        kept = f"sha256:{seal['digest']}"                # the publish step keeps the digest beside the version and the audit
     if not _set_status(c, v, new, kept, user["id"], at, seal):
         return "stale", E("Bu sillabusun vəziyyəti artıq dəyişib: səhifəni yeniləyin")
     if action == "submit":
@@ -443,7 +442,8 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
             audit(c, user["id"], "syllabus_publish_override", "course",
                   f"{co['code']} · v{v['version']} · {note} · grading {_sha(J(co['grading'], None))} → {_sha(grading)} · "
                   f"limit {co['attendance_limit']} → {limit} · students {len(students)}")
-    repo.add_step(c, vid, action, user["id"], kept, at)
+    # the publish step keeps the digest, as the version and the audit row do (SA-4: three places to change, not one)
+    repo.add_step(c, vid, action, user["id"], f"sha256:{seal['digest']}" if action == "publish" else kept, at)
     audit(c, user["id"], f"syllabus_{action}", "course", f"{co['code']} · v{v['version']}" + (f" · {note}" if note else "") +
           (f" · protocol {seal['protocol_no']} ({seal['protocol_date']})" if seal.get("protocol_no") else "") +
           (f" · sha256 {seal['digest']}" if seal.get("digest") else ""))
