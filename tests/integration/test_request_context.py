@@ -154,3 +154,27 @@ def test_an_alert_is_never_deleted_nor_rewritten_and_is_acknowledged_once(app_db
         c.close()
     with pytest.raises(ValueError):
         _alert(rule="no_such_rule", severity="high")
+
+
+def test_with_no_academic_office_to_tell_leadership_and_the_security_contact_hear_of_it(app_db, monkeypatch):
+    """SA-27: an alert never goes nowhere; the administrator is never the one told."""
+    monkeypatch.setenv("ZEKA_SMTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("ZEKA_SMTP_TLS", "none")
+    monkeypatch.setenv("ZEKA_SECURITY_CONTACT", "mailto:security@aztu.example")
+    held = q("SELECT id, role FROM role_grants WHERE role='academic_office'")
+    office = q("SELECT id FROM users WHERE role='academic_office'")
+    c = store.connect()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("UPDATE users SET status='inactive' WHERE role='academic_office' OR id IN (SELECT user_id FROM role_grants WHERE role='academic_office')")
+        start = c.execute("SELECT COALESCE(MAX(id), 0) FROM notifications").fetchone()[0]
+        mail = c.execute("SELECT COALESCE(MAX(id), 0) FROM outbox").fetchone()[0]
+        integrity.alert(c, "admin_actor", "high", actor_id=12, course_id=5)
+        told = {r[0] for r in c.execute("SELECT user_id FROM notifications WHERE kind='integrity' AND id>?", (start,))}
+        to = [r[0] for r in c.execute("SELECT address FROM outbox WHERE id>?", (mail,))]
+        c.rollback()
+    finally:
+        c.close()
+    leaders = {r["id"] for r in q("SELECT id FROM users WHERE role='leader'")}
+    assert held or office, "the demo has an academic office to switch off"
+    assert told == leaders and 12 not in told and "security@aztu.example" in to

@@ -306,3 +306,24 @@ def test_thirty_cells_and_thirty_marks_pass_the_write_lock_guard(app_db, world):
     r = teacher.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(s): "late" for s in sids}})
     assert r.status == 200, r.text
     assert [len(store.J(e["new"])) for e in events(start, "attendance")] == [30]
+
+
+@pytest.mark.parametrize("col", [*journal_repo.EVENT_COLS, "mac"])
+def test_every_column_is_in_the_mac_a_change_of_any_breaks_the_chain_at_that_event(db, col):
+    """SA-08: a column outside the MAC would change without a trace; the sequence number, the time and the key id too."""
+    db.commit()
+    target = store.row(db, "SELECT seq FROM grade_events ORDER BY seq LIMIT 1 OFFSET 2")["seq"]
+    guards = store.rows(db, "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name='grade_events'")
+    db.execute("BEGIN IMMEDIATE")
+    for g in guards:
+        db.execute(f'DROP TRIGGER "{g["name"]}"')
+    value = {"seq": 10 ** 9, "lesson_id": 77, "course_id": 77, "user_id": 77, "actor_id": 77}.get(col, "x")
+    db.execute(f'UPDATE grade_events SET "{col}"=? WHERE seq=?', (value, target))    # nosec B608 - a column name of the table
+    for g in guards:
+        db.execute(g["sql"])
+    db.commit()
+    bad = chain_problems(db)
+    if col == "seq":                                    # a renumbered event leaves a gap where it was, and is caught where it went
+        assert bad[0] == target + 1 and 10 ** 9 in bad, bad[:3]
+    else:
+        assert bad and bad[0] == target, (col, bad[:3])
