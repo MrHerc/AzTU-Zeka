@@ -23,20 +23,26 @@ def hours(lesson: dict) -> int:
     return lesson.get("academic_hours") or DEFAULT_HOURS
 
 
-def marks_input(body, roster: set[int]) -> tuple[dict[int, str], dict | None]:
-    """{student id: mark} from {"marks": {"<id>": "absent" | "late" | "present"}}; everyone else on the list is present."""
+def marks_input(body, roster: set[int]) -> tuple[dict[int, str], int | None, dict | None]:
+    """({student id: mark} of the students named in {"marks": {"<id>": "absent" | "late" | "present"}}, the count of
+    "all_present", a problem). Only a named student's mark changes (Task 49, V8: a correction of one student once marked
+    everyone else present). "all_present": N is the explicit «everyone else was here» of a lesson's first save, with the
+    number of students it covers, which the service checks."""
     raw = body.get("marks") or {}
     if not isinstance(raw, dict):
-        return {}, E("Qeydlər siyahı kimi göndərilməlidir")
-    out = {uid: "present" for uid in roster}
+        return {}, None, E("Qeydlər siyahı kimi göndərilməlidir")
+    out: dict[int, str] = {}
     for k, v in raw.items():
         uid = int(k) if isinstance(k, str) and k.isascii() and k.isdigit() else None
         if uid not in roster:
-            return {}, E("Tələbə bu dərsin siyahısında deyil")
+            return {}, None, E("Tələbə bu dərsin siyahısında deyil")
         if v not in STATUSES:                       # 'excused' passes only for a row that is excused already (the service checks)
-            return {}, E("Qeyd iştirak, qayıb və ya gecikmə olmalıdır")
+            return {}, None, E("Qeyd iştirak, qayıb və ya gecikmə olmalıdır")
         out[uid] = v
-    return out, None
+    rest = body.get("all_present")
+    if rest is not None and (type(rest) is not int or not 0 <= rest <= len(roster)):
+        return {}, None, E("«Qalan hamı iştirak etdi» tələbələrin sayı ilə göndərilir")
+    return out, rest, None
 
 
 def window_open(day: str, end: str, now: datetime, hours_: int) -> bool:

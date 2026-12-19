@@ -182,12 +182,13 @@ route("/office/exams", async (el) => {
     let st, res;
     try { [st, res] = await Promise.all([api.get(`/api/exams/${eid}/statements`), api.get(`/api/exams/${eid}/results`)]); } catch (err) { toast(err.message, "err"); return; }
     const closed = new Set(st.groups.filter((g) => g.closed).map((g) => g.group_id));
+    const reader = S.user.role === "admin";            // the administrator reads statements, never closes or changes them (Task 49)
     const w = modal({ title: st.exam.title, size: "lg", body: html`<div class="stack">
       <div class="list">${st.groups.map((g) => html`<div class="list-item"><div class="grow"><b class="small">${g.group_name}</b>
         <div class="tiny muted">${t("{n} tələbə", { n: g.students })}${g.closed ? ` · ${g.reg_no}` : ""}</div></div>
         ${g.closed ? html`<button class="btn btn-sm" data-doc="${g.document_id}">${ic("qr", 14)} ${t("Cədvəl")}</button>`
-          : html`<button class="btn btn-sm btn-primary" data-close-group="${g.group_id}">${t("Cədvəli bağla")}</button>`}</div>`)}</div>
-      ${resultsTable(res, (x) => (closed.has(x.group_id) ? html`<button class="btn btn-sm" data-score="${x.student_id}">${t("Balı dəyiş")}</button>` : ""))}</div>` });
+          : reader ? "" : html`<button class="btn btn-sm btn-primary" data-close-group="${g.group_id}">${t("Cədvəli bağla")}</button>`}</div>`)}</div>
+      ${resultsTable(res, reader ? null : (x) => (closed.has(x.group_id) ? html`<button class="btn btn-sm" data-score="${x.student_id}">${t("Balı dəyiş")}</button>` : ""))}</div>` });
     on(w.el, "click", "[data-doc]", (ev, d) => openDoc(d.dataset.doc));
     on(w.el, "click", "[data-close-group]", async (ev, b) => {
       if (!confirm(t("Cədvəl bağlanacaq və QR kodlu sənəd kimi veriləcək. Bundan sonra balı yalnız dekanlıq dəyişə bilər. Davam edək?"))) return;

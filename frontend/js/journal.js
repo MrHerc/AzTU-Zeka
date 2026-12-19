@@ -1,4 +1,5 @@
-// The attendance journal (Task 20): a teacher marks a lesson's list (everyone present by default, exceptions marked);
+// The attendance journal (Task 20): a teacher marks a lesson's list (on its first save everyone not marked otherwise is
+// present, said explicitly; later saves send only the changed students, Task 49);
 // after the edit window a department head corrects with a reason; each student's share of missed hours per course.
 import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, go, $, $$, t, S } from "./core.js";
 import { HOME } from "./shell.js";
@@ -173,7 +174,8 @@ route("/journal/lesson/:id", async (el, p) => {
         crumbs(l.day))}
       ${l.status === "cancelled" ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${t("Dərs ləğv edilib")}${l.note ? ": " + l.note : ""}</div></div>` : ""}
       ${v.before_cutover ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${t("Bu dərs kəsid tarixindən əvvəldir: davamiyyəti köhnə sistemdən idxal olunur.")}</div></div>` : ""}
-      ${!v.can_mark && !v.before_cutover && l.status !== "cancelled" ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${v.window_open ? t("Bu dərs hələ keçirilməyib.")
+      ${v.reader ? html`<div class="notice info mb">${ic("info", 16)}<div>${t("Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitəndən sonra isə kafedra müdiri yazır.")}</div></div>`
+        : !v.can_mark && !v.before_cutover && l.status !== "cancelled" ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${v.window_open ? t("Bu dərs hələ keçirilməyib.")
         : t("Düzəliş müddəti ({n} saat) bitib: dəyişikliyi kafedra müdiri səbəb göstərməklə edir.", { n: v.edit_hours })}</div></div>` : ""}
       <div class="card"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Siyahı: {n} tələbə", { n: v.students.length })}</h3>
         ${v.can_mark ? html`<button class="btn btn-sm" id="all-present">${t("Hamısı iştirak edir")}</button>` : ""}
@@ -187,6 +189,7 @@ route("/journal/lesson/:id", async (el, p) => {
             : html`<span>${s.status ? MARK()[s.status] : "—"}</span>`}</td></tr>`)}</tbody></table></div>
       ${v.can_mark ? html`<div class="card-b stack">${v.needs_reason ? html`<div class="field"><label class="label" for="why">${t("Düzəlişin səbəbi")}</label>
           <input class="input" id="why" maxlength="300"></div>` : ""}
+        ${v.recorded ? "" : html`<p class="small muted">${t("İlk qeyd: «qayıb» və ya «gecikmə» seçilməyən hər kəs «iştirak edir» kimi yazılır.")}</p>`}
         <button class="btn btn-primary" id="save" style="align-self:flex-start">${t("Davamiyyəti saxla")}</button></div>` : ""}</div>`);
   };
   on(el, "click", "[data-m]", (e, b) => {
@@ -194,8 +197,15 @@ route("/journal/lesson/:id", async (el, p) => {
     $$(`[data-s="${b.dataset.s}"]`, el).forEach((x) => { const sel = x.dataset.m === b.dataset.m; x.classList.toggle("active", sel); x.setAttribute("aria-checked", sel); });
   });
   on(el, "click", "#all-present", () => { for (const k of marks.keys()) marks.set(k, "present"); draw(); });
+  // Only the students whose mark differs from the stored one are sent (Task 49, V8); a lesson's first save says
+  // «everyone else was here» explicitly, with their number, which the server checks.
+  const body0 = () => {
+    if (v.recorded) return { marks: Object.fromEntries(v.students.filter((s) => marks.get(s.id) !== s.status).map((s) => [s.id, marks.get(s.id)])) };
+    const named = Object.fromEntries([...marks].filter(([, m]) => m !== "present"));
+    return { marks: named, all_present: v.students.length - Object.keys(named).length };
+  };
   on(el, "click", "#save", async (e, b) => {
-    const body = { marks: Object.fromEntries([...marks].filter(([, m]) => m !== "present")) };
+    const body = body0();
     const why = $("#why", el);
     if (why) body.reason = why.value;
     b.classList.add("loading");

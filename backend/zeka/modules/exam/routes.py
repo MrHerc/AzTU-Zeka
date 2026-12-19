@@ -61,7 +61,7 @@ def close(req):
     return _answer(*service.close(req.db, req.user, req.params["id"]))
 
 
-@R("POST", "/api/exams/{id:int}/roster/{sid:int}/exception", roles=("office", "academic_office", "admin"))
+@R("POST", "/api/exams/{id:int}/roster/{sid:int}/exception", roles=("office", "academic_office"))    # never the administrator (Task 49)
 def exception(req):
     return _answer(*service.exception(req.db, req.user, req.params["id"], req.params["sid"], req.json()))
 
@@ -150,7 +150,7 @@ def proctors(req):
     return _answer(*service.set_proctors(req.db, req.user, req.params["id"], req.json()))
 
 
-@R("POST", "/api/exams/{id:int}/students/{sid:int}/{action}", roles=PROCTORS)
+@R("POST", "/api/exams/{id:int}/students/{sid:int}/{action}", roles=tuple(r for r in PROCTORS if r != "admin"))   # watches, never acts (Task 49)
 def act(req):
     return _answer(*service.act(req.db, req.user, req.params["id"], req.params["sid"], str(req.params["action"]), req.json()),
                    missing="Tələbə bu imtahanın siyahısında tapılmadı")
@@ -199,7 +199,7 @@ def statement_list(req):
     return service.statement_list(req.db, req.user)
 
 
-@R("POST", "/api/exams/{id:int}/statements/{gid:int}/close", roles=("office", "academic_office", "admin"))
+@R("POST", "/api/exams/{id:int}/statements/{gid:int}/close", roles=("office", "academic_office"))    # never the administrator (Task 49)
 def close_statement(req):
     return _answer(*service.close_statement(req.db, req.user, req.params["id"], req.params["gid"]), missing="Qrup tapılmadı")
 

@@ -80,9 +80,11 @@ def test_a_lesson_of_thirty_is_marked_with_one_request_and_again_changes_nothing
     assert len(view["students"]) == 30 and view["can_mark"] and not view["needs_reason"]
     s = world["students"]
     body = {"marks": {str(s[0]): "absent", str(s[1]): "late"}}
-    assert teacher.put(f"/api/journal/lessons/{lid}/attendance", body).status == 200
+    assert teacher.put(f"/api/journal/lessons/{lid}/attendance", {**body, "all_present": 27}).status == 400, "28 are not named"
+    assert teacher.put(f"/api/journal/lessons/{lid}/attendance", {**body, "all_present": 28}).status == 200
     got = {x["user_id"]: x["status"] for x in q("SELECT user_id, status FROM attendance WHERE lesson_id=?", (lid,))}
     assert len(got) == 30 and got[s[0]] == "absent" and got[s[1]] == "late" and got[s[2]] == "present"
+    assert teacher.put(f"/api/journal/lessons/{lid}/attendance", {**body, "all_present": 28}).status == 400, "a first save only"
     audits = len(q("SELECT 1 FROM audit WHERE action LIKE 'attendance_%'"))
     assert teacher.put(f"/api/journal/lessons/{lid}/attendance", body).status == 200
     assert {x["user_id"]: x["status"] for x in q("SELECT user_id, status FROM attendance WHERE lesson_id=?", (lid,))} == got
@@ -108,15 +110,18 @@ def test_subgroup_one_is_not_on_subgroup_two_s_lab_nor_in_its_plan(app_db, world
     assert standing_of(teacher, world["course"], s[15])["planned_hours"] == standing_of(teacher, world["course"], s[0])["planned_hours"] + 2
 
 
-def test_after_the_window_only_a_department_head_corrects_with_a_reason(app_db, world):
-    teacher, admin = app_db.client("teacher"), app_db.client("admin")
+def test_after_the_window_only_a_department_head_corrects_with_a_reason(app_db, world, department_head):
+    teacher, admin, head = app_db.client("teacher"), app_db.client("admin"), department_head(world["course"])
     old = world["lessons"]["old"]
     s = world["students"]
     view = teacher.get(f"/api/journal/lessons/{old}").json
     assert not view["can_mark"] and not view["window_open"]
     assert teacher.put(f"/api/journal/lessons/{old}/attendance", {"marks": {str(s[3]): "absent"}}).status == 403
-    assert admin.put(f"/api/journal/lessons/{old}/attendance", {"marks": {str(s[3]): "absent"}}).status == 400, "a reason"
-    r = admin.put(f"/api/journal/lessons/{old}/attendance", {"marks": {str(s[3]): "absent"}, "reason": "Müəllimin yazılı müraciəti"})
+    assert admin.get(f"/api/journal/lessons/{old}").json["reader"], "the administrator reads it (Task 49)"
+    assert admin.put(f"/api/journal/lessons/{old}/attendance", {"marks": {str(s[3]): "absent"}, "reason": "Müəllimin yazılı müraciəti"}
+                     ).status == 403, "and never writes it"
+    assert head.put(f"/api/journal/lessons/{old}/attendance", {"marks": {str(s[3]): "absent"}}).status == 400, "a reason"
+    r = head.put(f"/api/journal/lessons/{old}/attendance", {"marks": {str(s[3]): "absent"}, "reason": "Müəllimin yazılı müraciəti"})
     assert r.status == 200
     last = q("SELECT detail FROM audit WHERE action='attendance_corrected' ORDER BY id DESC LIMIT 1")[0]["detail"]
     assert f"#{old}" in last and "Müəllimin yazılı müraciəti" in last
@@ -137,21 +142,23 @@ def test_a_department_head_of_another_department_cannot_correct(app_db, world):
         admin.delete(f"/api/admin/users/{teacher_id}/roles/{gid}")
 
 
-def test_a_substitute_teacher_needs_a_reason_and_then_marks_the_lesson(app_db, world):
-    admin, teacher = app_db.client("admin"), app_db.client("teacher")
+def test_a_substitute_teacher_needs_a_reason_and_then_marks_the_lesson(app_db, world, department_head):
+    admin, teacher, head = app_db.client("admin"), app_db.client("teacher"), department_head(world["course"])
     leyla = q("SELECT id FROM users WHERE username='leyla'")[0]["id"]
     lid = world["lessons"]["today"]
     run("UPDATE lessons SET teacher_id=? WHERE id=?", (leyla, lid))
     try:
         assert teacher.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": teacher.user["id"], "reason": "özüm"}).status == 403
-        assert admin.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": teacher.user["id"]}).status == 400
-        r = admin.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": teacher.user["id"], "reason": "Leyla xanım xəstədir"})
+        assert admin.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": teacher.user["id"], "reason": "Leyla xanım xəstədir"}
+                          ).status == 403, "never the administrator (Task 49)"
+        assert head.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": teacher.user["id"]}).status == 400
+        r = head.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": teacher.user["id"], "reason": "Leyla xanım xəstədir"})
         assert r.status == 200 and r.json["lesson"]["teacher_id"] == teacher.user["id"]
         detail = q("SELECT detail FROM audit WHERE action='lesson_substitute' ORDER BY id DESC LIMIT 1")[0]["detail"]
         assert f"#{leyla} → #{teacher.user['id']}" in detail and "xəstədir" in detail
         assert teacher.put(f"/api/journal/lessons/{lid}/attendance", {}).status == 200, "the new teacher writes it"
-        assert admin.post(f"/api/journal/lessons/{world['lessons']['old']}/teacher",
-                          {"teacher_id": teacher.user["id"], "reason": "keçmiş dərs"}).status == 400
+        assert head.post(f"/api/journal/lessons/{world['lessons']['old']}/teacher",
+                         {"teacher_id": teacher.user["id"], "reason": "keçmiş dərs"}).status == 400
     finally:
         run("UPDATE lessons SET teacher_id=? WHERE id=?", (teacher.user["id"], lid))
 
@@ -239,3 +246,23 @@ def test_the_edit_window_is_a_university_setting(app_db):
         assert admin.put("/api/admin/settings/journal", {"value": {**journal, "edit_hours": bad}}).status == 400, bad
     assert admin.put("/api/admin/settings/journal", {"value": {**journal, "edit_hours": 72}}).status == 200
     admin.put("/api/admin/settings/journal", {"value": journal})
+
+
+def test_a_correction_of_one_student_changes_no_one_else(app_db, world, department_head):
+    """Task 49 (V8): a correction once sent one student and marked the 14 others of the list present, erasing their absences."""
+    teacher, head = app_db.client("teacher"), department_head(world["course"])
+    s = world["students"]
+    day = (today() - timedelta(days=4)).isoformat()                         # a lesson of its own: the tests above count the others
+    lid = run("INSERT INTO lessons(course_id,day,start,end,kind,unit_id,teacher_id,academic_hours,slot_day,slot_start) "
+              "VALUES(?,?,'01:00','01:30','Mühazirə',?,?,2,?,'01:00')", (world["course"], day, world["units"]["lecture"],
+                                                                          app_db.client("teacher").user["id"], day))
+    absent = s[:15]
+    for uid in absent:
+        run("INSERT INTO attendance(lesson_id,user_id,status) VALUES(?,?,'absent') ON CONFLICT(lesson_id,user_id) DO UPDATE SET status='absent'",
+            (lid, uid))
+    assert head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(absent[0]): "present"}, "reason": "Arayış təqdim edilib"}).status == 200
+    got = {x["user_id"]: x["status"] for x in q("SELECT user_id, status FROM attendance WHERE lesson_id=?", (lid,))}
+    assert got[absent[0]] == "present" and [got[u] for u in absent[1:]] == ["absent"] * 14
+    ev = q("SELECT old, new FROM grade_events WHERE lesson_id=? AND kind='attendance' ORDER BY seq DESC LIMIT 1", (lid,))[0]
+    assert ev == {"old": f'{{"{absent[0]}":"absent"}}', "new": f'{{"{absent[0]}":"present"}}'}, "the event names the one change"
+    assert teacher.get(f"/api/journal/lessons/{lid}").status == 200

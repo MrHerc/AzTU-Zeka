@@ -124,7 +124,7 @@ def demo_row():
     run("UPDATE timetable SET start=?, end=?, academic_hours=? WHERE id=?", (r["start"], r["end"], r["academic_hours"], r["id"]))
 
 
-def test_r2_editing_a_row_keeps_a_moved_and_a_substituted_lesson(app_db, demo_row):
+def test_r2_editing_a_row_keeps_a_moved_and_a_substituted_lesson(app_db, demo_row, department_head):
     admin = app_db.client("admin")
     today = store.now().date().isoformat()
     rid = demo_row["id"]
@@ -133,7 +133,8 @@ def test_r2_editing_a_row_keeps_a_moved_and_a_substituted_lesson(app_db, demo_ro
     sat = date.fromisoformat(a["day"]) + timedelta(days=(6 - date.fromisoformat(a["day"]).isoweekday()) % 7)
     assert admin.post(f"/api/lessons/{a['id']}/move", {"day": sat.isoformat(), "start": "19:00", "end": "20:20"}).status == 200
     other = q("SELECT id FROM users WHERE role='teacher' AND id<>? ORDER BY id LIMIT 1", (b["teacher_id"],))[0]["id"]
-    assert admin.post(f"/api/journal/lessons/{b['id']}/teacher", {"teacher_id": other, "reason": "Müəllim ezamiyyətdədir"}).status == 200
+    head = department_head(q("SELECT course_id FROM lessons WHERE id=?", (b["id"],))[0]["course_id"])     # never the administrator (Task 49)
+    assert head.post(f"/api/journal/lessons/{b['id']}/teacher", {"teacher_id": other, "reason": "Müəllim ezamiyyətdədir"}).status == 200
     notes = q("SELECT COUNT(*) n FROM notifications")[0]["n"]
     assert admin.put(f"/api/timetable/{rid}", {"academic_hours": 3}).status == 200
     assert q("SELECT day, start FROM lessons WHERE id=?", (a["id"],))[0] == {"day": sat.isoformat(), "start": "19:00"}, "the move stays"
@@ -209,7 +210,7 @@ def test_r7_the_access_log_does_not_hold_a_calendar_token(app_db, monkeypatch, c
     ("post", "/api/assignments/1/submit", {"file_id": 2 ** 70, "text": "x"}),
 ])
 def test_r11_an_id_beyond_64_bits_is_a_400(app_db, method, path, body):
-    who = "student" if "submit" in path else "admin"
+    who = "student" if "submit" in path else "dept_head" if "/teacher" in path else "admin"     # a substitute: never the admin (Task 49)
     r = getattr(app_db.client(who), method)(path, body)
     assert r.status in (400, 404), r.text
 
@@ -424,19 +425,19 @@ def _publish_all(app_db, cc, sid):
         g = tenant.load(c)["grading"]
     finally:
         c.close()
-    admin = app_db.client("admin")
+    teacher = app_db.client("teacher")                  # the course's teacher writes its scores (Task 49: never the administrator)
     cells = [{"student_id": sid, "component": x["name"], "score": x["max"]} for x in g["components"] if not x.get("attendance")]
     cells.append({"student_id": sid, "component": g["exam"]["name"], "score": g["exam"]["max"]})
-    assert admin.put(f"/api/journal/courses/{cc['course']}/grades", {"cells": cells}).status == 200
-    assert admin.post(f"/api/journal/courses/{cc['course']}/grades/publish").status == 200
+    assert teacher.put(f"/api/journal/courses/{cc['course']}/grades", {"cells": cells}).status == 200
+    assert teacher.post(f"/api/journal/courses/{cc['course']}/grades/publish").status == 200
 
 
-def test_j3_a_correction_of_attendance_moves_the_final_grade(app_db, cc):
-    admin, sid = app_db.client("admin"), cc["students"]["cc.a"]
+def test_j3_a_correction_of_attendance_moves_the_final_grade(app_db, cc, department_head):
+    admin, head, sid = app_db.client("admin"), department_head(cc["course"]), cc["students"]["cc.a"]
     _publish_all(app_db, cc, sid)
     before = q("SELECT score FROM final_grades WHERE user_id=? AND course_id=?", (sid, cc["course"]))[0]["score"]
     for lid in cc["lessons"][:6]:
-        assert admin.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(sid): "absent"}, "reason": "Kağız jurnalla tutuşdurma"}).status == 200
+        assert head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(sid): "absent"}, "reason": "Kağız jurnalla tutuşdurma"}).status == 200
     after = q("SELECT score FROM final_grades WHERE user_id=? AND course_id=?", (sid, cc["course"]))[0]["score"]
     table = admin.get(f"/api/journal/courses/{cc['course']}/grades").json
     total = next(s for s in table["students"] if s["id"] == sid)["result"]["total"]
@@ -497,9 +498,9 @@ def test_j6_one_cell_sent_twice_keeps_the_last_value(app_db, cc):
     assert q("SELECT score FROM grades WHERE user_id=? AND course_id=? AND component='Kollokvium 2'", (sid, cc["course"]))[0]["score"] == 5
 
 
-def test_j7_a_lesson_before_the_cut_over_takes_no_new_row(app_db, cc):
+def test_j7_a_lesson_before_the_cut_over_takes_no_new_row(app_db, cc, department_head):
     from zeka.core import tenant
-    admin = app_db.client("admin")
+    admin, head = app_db.client("admin"), department_head(cc["course"])
     c = db()
     try:
         keep = tenant.load(c)["journal"]
@@ -510,7 +511,7 @@ def test_j7_a_lesson_before_the_cut_over_takes_no_new_row(app_db, cc):
     assert admin.put("/api/admin/settings/journal", {"value": {**keep, "cutover_date": day}}).status == 200
     try:
         sid = cc["students"]["cc.a"]
-        r = admin.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(sid): "absent"}, "reason": "Köhnə jurnal"})
+        r = head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(sid): "absent"}, "reason": "Köhnə jurnal"})
         assert r.status == 403
         assert q("SELECT status FROM attendance WHERE lesson_id=? AND user_id=?", (lid, sid))[0]["status"] == "present"
     finally:
@@ -655,13 +656,13 @@ def _today_lesson(cc, start="00:00"):
                (today, start, start[:3] + "30", today, start, cc["lessons"][0]))
 
 
-def test_t3_after_a_substitution_the_lesson_s_first_teacher_no_longer_marks_it(app_db, cc):
-    admin, teacher = app_db.client("admin"), app_db.client("teacher")
+def test_t3_after_a_substitution_the_lesson_s_first_teacher_no_longer_marks_it(app_db, cc, department_head):
+    head, teacher = department_head(cc["course"]), app_db.client("teacher")
     lid = _today_lesson(cc, "01:00")
     a = str(cc["students"]["cc.a"])
     assert teacher.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {a: "late"}}).status == 200
     leyla = q("SELECT id FROM users WHERE username='leyla'")[0]["id"]
-    assert admin.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": leyla, "reason": "Müəllim xəstədir"}).status == 200
+    assert head.post(f"/api/journal/lessons/{lid}/teacher", {"teacher_id": leyla, "reason": "Müəllim xəstədir"}).status == 200
     assert teacher.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {a: "absent"}}).status in (403, 404), \
         "the course's own teacher, no longer the lesson's"
 

@@ -2126,7 +2126,6 @@
  "POST /api/exams/{id:int}/roster/{sid:int}/exception": {
   "access": [
    "academic_office",
-   "admin",
    "office"
   ],
   "audit_read": null,
@@ -2167,7 +2166,6 @@
  "POST /api/exams/{id:int}/statements/{gid:int}/close": {
   "access": [
    "academic_office",
-   "admin",
    "office"
   ],
   "audit_read": null,
@@ -2178,7 +2176,6 @@
  "POST /api/exams/{id:int}/students/{sid:int}/{action}": {
   "access": [
    "academic_office",
-   "admin",
    "dept_head",
    "proctor",
    "teacher"
@@ -2302,7 +2299,6 @@
  },
  "POST /api/journal/lessons/{id:int}/teacher": {
   "access": [
-   "admin",
    "dept_head"
   ],
   "audit_read": null,
@@ -2313,7 +2309,6 @@
  "POST /api/journal/students/{id:int}/reconcile": {
   "access": [
    "academic_office",
-   "admin",
    "office"
   ],
   "audit_read": null,
@@ -3046,7 +3041,6 @@
  },
  "PUT /api/journal/openings/{id:int}": {
   "access": [
-   "admin",
    "dept_head"
   ],
   "audit_read": null,

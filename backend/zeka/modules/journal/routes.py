@@ -131,7 +131,7 @@ def debts(req):
     return Response(buf.getvalue(), 200, "text/csv; charset=utf-8", [("Content-Disposition", 'attachment; filename="akademik-borclar.csv"')])
 
 
-@R("POST", "/api/journal/students/{id:int}/reconcile", roles=("office", "academic_office", "admin"))
+@R("POST", "/api/journal/students/{id:int}/reconcile", roles=("office", "academic_office"))     # never the administrator (Task 49)
 def reconcile(req):
     c, u = req.db, req.user
     if (u["role"] == "office" and not serves(c, u, req.params["id"])) or not service.reconcile(c, u, req.params["id"]):

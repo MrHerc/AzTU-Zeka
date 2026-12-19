@@ -25,7 +25,7 @@ def run(sql, args=()):
         c.close()
 
 
-def test_an_unreconciled_history_gets_no_transcript_until_the_office_checks_it(app_db):
+def test_an_unreconciled_history_gets_no_transcript_until_the_office_checks_it(app_db, registrar):
     student, admin = app_db.client("student"), app_db.client("admin")
     sid = student.user["id"]
     keep = q("SELECT admission_year, history_reconciled_at FROM users WHERE id=?", (sid,))[0]
@@ -34,7 +34,8 @@ def test_an_unreconciled_history_gets_no_transcript_until_the_office_checks_it(a
         r = student.post("/api/requests", {"type_code": "transcript", "data": ORDER})
         assert r.status == 400 and "Transkript hələ verilmir" in r.json["error"]
         assert app_db.client("teacher").post(f"/api/journal/students/{sid}/reconcile").status == 403
-        assert admin.post(f"/api/journal/students/{sid}/reconcile").status == 200
+        assert admin.post(f"/api/journal/students/{sid}/reconcile").status == 403, "never the administrator (Task 49)"
+        assert registrar.post(f"/api/journal/students/{sid}/reconcile").status == 200
         assert q("SELECT 1 FROM audit WHERE action='history_reconciled' AND detail=?", (f"#{sid}",))
         assert student.post("/api/requests", {"type_code": "transcript", "data": ORDER}).status == 200
     finally:

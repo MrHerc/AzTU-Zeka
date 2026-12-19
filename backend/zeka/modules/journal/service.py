@@ -147,14 +147,14 @@ def head_covers(c, uid: int, course_id: int, department_id: int | None) -> bool:
 
 
 def may_correct(c, user, course: dict) -> bool:
-    """An administrator, or a department head whose grant covers the course (Checkpoint C, J1): a grant of its department,
-    of its faculty, of the course itself or one with no scope; a department head with no grant, of the department the
-    person belongs to. ``course`` is a course row or a row of one (a lesson, an opening) with ``course_id``."""
+    """A department head whose grant covers the course (Checkpoint C, J1): a grant of its department, of its faculty or of
+    the course itself; a department head with no grant, of the department the person belongs to. It corrects attendance
+    after the teacher's window, opening balances and a lesson's substitute, never a score (Task 49, SA-04); the
+    administrator never (Task 49, V6). ``course`` is a course row or a row of one (a lesson, an opening) with
+    ``course_id``."""
     if not perms.has(user["role"], "journal.correct"):
         return False
-    if user["role"] == "dept_head":
-        return repo.dept_head_covers(c, user["id"], course.get("course_id") or course["id"], course.get("department_id"))
-    return True
+    return repo.dept_head_covers(c, user["id"], course.get("course_id") or course["id"], course.get("department_id"))
 
 
 def _audience(c, lessons: list[dict]):
@@ -189,6 +189,7 @@ def lesson_view(c, user, lid: int) -> dict | None:
     return {"lesson": {k: les[k] for k in ("id", "course_id", "course", "course_code", "day", "start", "end", "kind", "room", "status",
                                            "note", "teacher_id", "teacher", "academic_hours", "unit_id")},
             "students": students, "recorded": bool(marks), "before_cutover": before, "window_open": window, "corrector": corrector,
+            "reader": not (mine or corrector),         # the academic office, leadership, the administrator: they read it (Task 49)
             "edit_hours": rules["edit_hours"], "can_mark": held and (teacher_may or corrector), "needs_reason": held and corrector and not teacher_may,
             "can_substitute": corrector and les["day"] >= _today() and les["status"] != "cancelled"}
 
@@ -199,6 +200,8 @@ def save_marks(c, user, lid: int, body) -> tuple[str, object]:
     view = lesson_view(c, user, lid)
     if not view:
         return "missing", None
+    if view["reader"]:                              # the academic office, leadership, the administrator: they read it (Task 49)
+        return "forbidden", "Bu bölməyə giriş icazəniz yoxdur"
     if not view["can_mark"]:
         les = view["lesson"]
         if les["status"] == "cancelled" or les["day"] > _today():
@@ -209,28 +212,31 @@ def save_marks(c, user, lid: int, body) -> tuple[str, object]:
     reason = " ".join(str(body.get("reason") or "").split())[:300]
     if view["needs_reason"] and len(reason) < 3:
         return "invalid", E("Düzəlişin səbəbini yazın")
-    marks, problem = domain.marks_input(body, {s["id"] for s in view["students"]})
+    marks, rest, problem = domain.marks_input(body, {s["id"] for s in view["students"]})
     if problem:
         return "invalid", problem
     current = {s["id"]: s for s in view["students"]}
+    if rest is not None:                            # «everyone else was here»: a first save only, its count checked (V8)
+        others = [uid for uid in current if uid not in marks]
+        if view["recorded"] or view["before_cutover"]:
+            return "invalid", E("«Qalan hamı iştirak etdi» yalnız dərsin ilk qeydində verilir: sonra yalnız dəyişən tələbələr göndərilir")
+        if rest != len(others):
+            return "invalid", E("«Qalan hamı iştirak etdi» sayı siyahıya uyğun gəlmir: adı çəkilməyən {n} tələbədir", n=len(others))
+        marks |= dict.fromkeys(others, "present")
     if any(m == "excused" and current[uid]["status"] != "excused" for uid, m in marks.items()):
         return "invalid", E("Qeyd iştirak, qayıb və ya gecikmə olmalıdır")          # 'excused' comes from an approved request
     changes = [(uid, current[uid]["status"], m) for uid, m in marks.items()
                if current[uid]["status"] != m and not (current[uid]["status"] == "excused" and current[uid]["request_id"])]
     if not view["corrector"] and any(current[uid]["source"] == "legacy" for uid, _, _ in changes):
         return "forbidden", E("İdxal olunmuş davamiyyəti yalnız kafedra müdiri səbəb göstərməklə dəyişir")
-    if view["before_cutover"]:
-        # before the cut-over only imported rows count (Checkpoint C, J7): a new row there would change nothing, so a mark
-        # sent for a student with no imported row is refused and the "present" every other student defaults to is not written
-        named = {int(k) for k in (body.get("marks") or {}) if str(k).isdigit()}
-        if any(current[uid]["source"] != "legacy" and uid in named for uid, _, _ in changes):
-            return "forbidden", E("Kəsid tarixinə qədərki dərsin davamiyyəti köhnə sistemdən idxal olunur; onu kafedra müdiri düzəldir")
-        changes = [x for x in changes if current[x[0]]["source"] == "legacy"]
+    if view["before_cutover"] and any(current[uid]["source"] != "legacy" for uid, _, _ in changes):
+        # before the cut-over only imported rows count (Checkpoint C, J7): a new row there would change nothing
+        return "forbidden", E("Kəsid tarixinə qədərki dərsin davamiyyəti köhnə sistemdən idxal olunur; onu kafedra müdiri düzəldir")
     if changes:
         repo.write_marks(c, lid, [(uid, new) for uid, _, new in changes], user["id"], iso(now()))
         _events(c, [{"kind": "attendance", "course_id": view["lesson"]["course_id"], "lesson_id": lid, "component": "attendance",
                      "old": _marks_text({uid: old for uid, old, _ in changes}), "new": _marks_text({uid: new for uid, _, new in changes}),
-                     "reason": reason or None}])
+                     "reason": reason or None, "ref": f"all_present:{rest}" if rest is not None else None}])
         refresh_finals(c, view["lesson"]["course_id"], [uid for uid, _, _ in changes])
         if view["needs_reason"] or any(old is not None for _, old, _ in changes):
             audit(c, user["id"], "attendance_corrected" if view["needs_reason"] else "attendance_changed", "lesson",
@@ -351,10 +357,11 @@ def course_grading(c, co: dict) -> dict:
 
 
 def _writable(c, user, co: dict, students: list[dict]) -> set[int]:
-    """The students whose scores this user writes: a corrector all of them; a teacher the students on the lists of their
-    own units of the course (all of them for the course's teacher when the course has no units)."""
-    if may_correct(c, user, co):
-        return {s["id"] for s in students}
+    """The students whose scores this user writes: the students on the lists of their own units of the course (all of them
+    for the course's teacher when the course has no units). Nobody else writes a score: not a department head, whose
+    correction of a closed statement is a request (Task 49, SA-04), nor the administrator (V6)."""
+    if user["role"] not in ("teacher", "dept_head"):
+        return set()
     mine = repo.units_of(c, co["id"], user["id"])
     if not mine:
         return {s["id"] for s in students} if co["teacher_id"] == user["id"] and not repo.units_of(c, co["id"]) else set()

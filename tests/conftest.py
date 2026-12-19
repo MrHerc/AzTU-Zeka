@@ -258,6 +258,35 @@ def registrar(app_db):
 
 
 @pytest.fixture
+def department_head(app_db):
+    """The demo's department head («kafedra») given a grant of a course: who corrects its attendance after the teacher's
+    window, its opening balances and its lessons' substitutes (Task 49: never the administrator). Call it with the
+    course's id for the head's client; the grants made here are removed afterwards."""
+    made: list[int] = []
+
+    def make(course_id: int) -> ApiClient:
+        c = store.connect()
+        try:
+            uid = c.execute("SELECT id FROM users WHERE username='kafedra'").fetchone()[0]
+            cur = c.execute("INSERT OR IGNORE INTO role_grants(user_id, role, scope_type, scope_id, granted_at) "
+                            "VALUES(?, 'dept_head', 'course', ?, ?)", (uid, course_id, store.iso(store.now())))
+            if cur.rowcount:
+                made.append(cur.lastrowid)
+            c.commit()
+        finally:
+            c.close()
+        return app_db.client("dept_head")
+
+    yield make
+    c = store.connect()
+    try:
+        c.executemany("DELETE FROM role_grants WHERE id=?", [(x,) for x in made])
+        c.commit()
+    finally:
+        c.close()
+
+
+@pytest.fixture
 def anon(app_db):
     """A client without a session."""
     return app_db.client()

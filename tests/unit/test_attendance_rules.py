@@ -80,13 +80,17 @@ def test_nothing_imported_for_lessons_before_the_cut_over_is_incomplete_not_refu
     assert standing(lessons(5, first_day=20), {}, cutover="2026-10-10")["status"] == "normal", "no lesson before the cut-over"
 
 
-def test_marks_default_to_present_and_refuse_strangers():
-    marks, problem = domain.marks_input({"marks": {"2": "absent", "3": "late"}}, {1, 2, 3})
-    assert problem is None and marks == {1: "present", 2: "absent", 3: "late"}
-    assert domain.marks_input({"marks": {"9": "absent"}}, {1})[1] is not None
-    assert domain.marks_input({"marks": {"1": "excused"}}, {1})[1] is None, "an excused row is sent back as it is; the service refuses a new one"
-    assert domain.marks_input({"marks": {"1": "ill"}}, {1})[1] is not None
-    assert domain.marks_input({"marks": ["1"]}, {1})[1] is not None
+def test_only_named_students_change_and_strangers_are_refused():
+    """Task 49 (V8): a correction of one student no longer marks everyone else present; «everyone else» is said, counted."""
+    marks, rest, problem = domain.marks_input({"marks": {"2": "absent", "3": "late"}}, {1, 2, 3})
+    assert problem is None and marks == {2: "absent", 3: "late"} and rest is None
+    assert domain.marks_input({"marks": {"2": "absent"}, "all_present": 2}, {1, 2, 3})[1:] == (2, None)
+    for bad in (True, -1, 4, "2", 1.0):
+        assert domain.marks_input({"all_present": bad}, {1, 2, 3})[2] is not None, bad
+    assert domain.marks_input({"marks": {"9": "absent"}}, {1})[2] is not None
+    assert domain.marks_input({"marks": {"1": "excused"}}, {1})[2] is None, "an excused row is sent back as it is; the service refuses a new one"
+    assert domain.marks_input({"marks": {"1": "ill"}}, {1})[2] is not None
+    assert domain.marks_input({"marks": ["1"]}, {1})[2] is not None
 
 
 def test_the_edit_window():

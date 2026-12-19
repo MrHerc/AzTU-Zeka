@@ -191,7 +191,7 @@ route("/admin/directory", async (el, p, q) => {
     const box = $("#st-box", m.el);
     await loadRefs({ fields: [["", "", "ref:groups"]] });
     const show = (s) => mount(box, html`<p>${t("Hazırkı status")}: <b>${STATUS()[s.status] || s.status}</b></p>
-      ${MANAGERS.includes(role) ? html`<div class="row wrap mb"><button class="btn btn-sm" id="st-reconcile">${t("Əvvəlki semestrləri uzlaşdırılmış kimi qeyd et")}</button>
+      ${role === "academic_office" ? html`<div class="row wrap mb"><button class="btn btn-sm" id="st-reconcile">${t("Əvvəlki semestrləri uzlaşdırılmış kimi qeyd et")}</button>
         <span class="small muted">${t("Köhnə sistemdən gələn qiymətlər yoxlanıldıqdan sonra transkript verilir.")}</span></div>` : ""}
       <div class="table-wrap"><table class="table"><thead><tr><th>${t("Əmr")}</th><th>${t("Nömrə")}</th><th>${t("Əmrin tarixi")}</th>
         <th>${t("Qüvvəyə minir")}</th><th>${t("Qeyd")}</th></tr></thead><tbody>

@@ -3,8 +3,9 @@ patched; the server runs in this process), then ``manage.py export --kind attend
 rows written or changed after T, whatever zone T is written in, and the screen's export gives the same rows. The
 queries use the indexes of migration 0371.
 
-The marks and scores are written on the screen by the administrator (a corrector: any held lesson, with a reason). The
-moments are minutes apart: a staff session ends after an idle hour."""
+The marks are written on the screen by the course's department head (a corrector: any held lesson, with a reason), the
+scores by its teacher (Task 49: the administrator writes neither). The moments are minutes apart: a staff session ends
+after an idle hour."""
 import csv
 import io
 import os
@@ -38,18 +39,18 @@ def wall(t) -> str:
 FLIP = {"present": "absent", "absent": "present", "late": "present"}
 
 
-def mark(admin, lid: int, flip: list[int]):
+def mark(head, lid: int, flip: list[int]):
     """Send every mark of the lesson as it is, the students in ``flip`` changed: only those rows are written."""
-    students = admin.get(f"/api/journal/lessons/{lid}").json["students"]
+    students = head.get(f"/api/journal/lessons/{lid}").json["students"]
     assert all(s["status"] for s in students), "every student on a held demo lesson has a mark"
     marks = {str(s["id"]): FLIP[s["status"]] if s["id"] in flip else s["status"] for s in students}
-    r = admin.put(f"/api/journal/lessons/{lid}/attendance", {"marks": marks, "reason": "eksport sınağı"})
+    r = head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": marks, "reason": "eksport sınağı"})
     assert r.status == 200, r.text
 
 
-def score(admin, course: int, cells: list[tuple[int, float]]):
-    r = admin.put(f"/api/journal/courses/{course}/grades", {"cells": [{"student_id": s, "component": COMPONENT, "score": v} for s, v in cells],
-                                                            "reason": "eksport sınağı"})
+def score(teacher, course: int, cells: list[tuple[int, float]]):
+    r = teacher.put(f"/api/journal/courses/{course}/grades", {"cells": [{"student_id": s, "component": COMPONENT, "score": v} for s, v in cells],
+                                                              "reason": "eksport sınağı"})
     assert r.status == 200, r.text
 
 
@@ -57,23 +58,23 @@ def score(admin, course: int, cells: list[tuple[int, float]]):
 def world(app_db):
     """BEFORE: lesson 1 of students 1 and 2, their scores. AFTER: student 1 of lesson 1 and student 3 of lesson 2 again,
     the score of student 1 changed and student 3's new. T lies between."""
-    admin = app_db.client("admin")
+    head, teacher = app_db.client("dept_head"), app_db.client("teacher")        # course 1 is in the demo department head's department
     base = clock.now().replace(microsecond=0)
     before, t, after = base + timedelta(minutes=2), base + timedelta(minutes=5), base + timedelta(minutes=10)
     course = 1
     l1, l2 = [x["id"] for x in q("SELECT id FROM lessons WHERE course_id=? AND day<? AND status='scheduled' ORDER BY day DESC, start DESC "
                                  "LIMIT 2", (course, store.now().date().isoformat()))]
-    s1, s2 = [s["id"] for s in admin.get(f"/api/journal/lessons/{l1}").json["students"] if s["status"] in FLIP][:2]
-    s3 = [s["id"] for s in admin.get(f"/api/journal/lessons/{l2}").json["students"] if s["status"] in FLIP and s["id"] not in (s1, s2)][0]
+    s1, s2 = [s["id"] for s in head.get(f"/api/journal/lessons/{l1}").json["students"] if s["status"] in FLIP][:2]
+    s3 = [s["id"] for s in head.get(f"/api/journal/lessons/{l2}").json["students"] if s["status"] in FLIP and s["id"] not in (s1, s2)][0]
     real = clock.now
     try:
         clock.now = lambda: before
-        mark(admin, l1, [s1, s2])
-        score(admin, course, [(s1, 5), (s2, 6)])
+        mark(head, l1, [s1, s2])
+        score(teacher, course, [(s1, 5), (s2, 6)])
         clock.now = lambda: after
-        mark(admin, l1, [s1])
-        mark(admin, l2, [s3])
-        score(admin, course, [(s1, 7), (s3, 8)])
+        mark(head, l1, [s1])
+        mark(head, l2, [s3])
+        score(teacher, course, [(s1, 7), (s3, 8)])
     finally:
         clock.now = real
     no = {r["id"]: r["student_no"] for r in q("SELECT id, student_no FROM users WHERE id IN (?,?,?)", (s1, s2, s3))}

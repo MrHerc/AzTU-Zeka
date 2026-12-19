@@ -141,18 +141,20 @@ def test_nothing_imported_before_the_cut_over_is_incomplete(app_db, world):
     assert mine(app_db, world, 5)["status"] == "incomplete"
 
 
-def test_a_teacher_changes_neither_an_opening_nor_an_imported_row(app_db, world):
-    teacher, admin = app_db.client("teacher"), app_db.client("admin")
+def test_a_teacher_changes_neither_an_opening_nor_an_imported_row(app_db, world, department_head):
+    teacher, admin, head = app_db.client("teacher"), app_db.client("admin"), department_head(world["course"])
     oid = mine(app_db, world, 1)["opening_id"]
     assert teacher.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 0, "reason": "səhv"}).status == 403
     legacy_lesson = [x for x in world["lessons"] if x["day"] <= world["as_of"]][0]["id"]
     assert teacher.put(f"/api/journal/lessons/{legacy_lesson}/attendance", {}).status == 403
-    assert admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18}).status == 400, "a reason"
-    assert admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 70, "reason": "Köhnə sistemin hesabatı"}).status == 400
-    r = admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18, "reason": "Köhnə sistemin kağız jurnalı"})
+    assert admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18, "reason": "Köhnə sistemin kağız jurnalı"}).status == 403, \
+        "never the administrator (Task 49)"
+    assert head.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18}).status == 400, "a reason"
+    assert head.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 70, "reason": "Köhnə sistemin hesabatı"}).status == 400
+    r = head.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18, "reason": "Köhnə sistemin kağız jurnalı"})
     assert r.status == 200 and mine(app_db, world, 1)["missed_hours"] == 24
     s3 = world["students"][3]
-    r = admin.put(f"/api/journal/lessons/{legacy_lesson}/attendance", {"marks": {}, "reason": "Arayış təqdim edilib"})
+    r = head.put(f"/api/journal/lessons/{legacy_lesson}/attendance", {"marks": {str(s3): "present"}, "reason": "Arayış təqdim edilib"})
     assert r.status == 200
     row = q("SELECT status, source FROM attendance WHERE lesson_id=? AND user_id=?", (legacy_lesson, s3))[0]
     assert row == {"status": "present", "source": "legacy"}, "a corrected imported row keeps its source"
