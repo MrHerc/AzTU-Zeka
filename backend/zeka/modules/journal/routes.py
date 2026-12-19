@@ -71,7 +71,7 @@ def standing(req):
     return [x for x in out if serves(c, u, x["student_id"])] if u["role"] == "office" else out
 
 
-@R("PUT", "/api/journal/openings/{id:int}", perm="journal.correct")
+@R("PUT", "/api/journal/openings/{id:int}", perm="journal.correct", stepup=True)
 def correct_opening(req):
     status, value = service.correct_opening(req.db, req.user, req.params["id"], req.json())
     if status == "missing":
@@ -103,7 +103,7 @@ def save_grades(req):
     return _table(req, _answer(status, value))
 
 
-@R("POST", "/api/journal/courses/{id:int}/grades/publish", roles=STAFF_ROLES)
+@R("POST", "/api/journal/courses/{id:int}/grades/publish", roles=STAFF_ROLES, stepup=True)
 def publish_grades(req):
     status, value = service.publish_grades(req.db, req.user, req.params["id"])
     if status == "missing":
@@ -136,7 +136,7 @@ def debts(req):
     return Response(buf.getvalue(), 200, "text/csv; charset=utf-8", [("Content-Disposition", 'attachment; filename="akademik-borclar.csv"')])
 
 
-@R("POST", "/api/journal/students/{id:int}/reconcile", roles=("office", "academic_office"))     # never the administrator (Task 49)
+@R("POST", "/api/journal/students/{id:int}/reconcile", roles=("office", "academic_office"), stepup=True)     # never the administrator
 def reconcile(req):
     c, u = req.db, req.user
     if (u["role"] == "office" and not serves(c, u, req.params["id"])) or not service.reconcile(c, u, req.params["id"]):

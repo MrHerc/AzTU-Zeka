@@ -1,9 +1,14 @@
 """Directory changes: validation, references, uniqueness and the audit log (tasks/todo.md, Task 15)."""
 from __future__ import annotations
 
+from typing import Any
+
 from ...core.i18n import E, Lit, T3
-from ...legacy.store import audit, notify, now
+from ...legacy.store import audit, iso, notify, now
+from ..comms import service as comms
+from ..identity import domain as identity_rules
 from ..identity import service as identity
+from ..integrity import service as integrity
 from . import domain, repo
 
 
@@ -39,21 +44,34 @@ def _label(entity: str, values: dict) -> str:
     return str(values.get(keys[0]) if keys else values.get("name") or values.get("course_id") or "")
 
 
+def _staff_alert(c, user, rid: int, roles: set, what: str):
+    """Task 49 (N10, SA-27): a new staff account or a change of one is an alert; of an account that is told of alerts
+    (the academic office, leadership, an administrator) a critical one, so leadership and the security contact hear it."""
+    severity = "critical" if roles & set(identity_rules.OVERSIGHT_ROLES) else "info"
+    integrity.alert(c, "staff_account", severity, actor_id=user["id"], subject_id=rid, detail=what)
+
+
 def create(c, user, entity: str, body: dict):
-    """('ok', id) | ('invalid', reason) | ('taken', None)."""
+    """('ok', id) | ('invalid', reason) | ('taken', None). A new account has no password: its first way in is an
+    activation code (a student) or, for staff in prod, a temporary password two administrators approve (Task 49)."""
     values, problem = domain.clean(entity, body)
     problem = problem or domain.record_problem(entity, values) or _check_refs(c, entity, values)
     if problem:
         return "invalid", problem
     if _taken(c, entity, values):
         return "taken", None
+    if entity == "users" and values.get("email"):
+        values = {**values, "email_changed_at": iso(now()), "email_changed_by": user["id"]}      # SA-03: a new address settles first
     rid = repo.insert(c, entity, values)
     audit(c, user["id"], "directory_create", entity, f"{rid} · {_label(entity, values)}")
+    if entity == "users" and values.get("role") in identity_rules.MFA_ROLES:
+        _staff_alert(c, user, rid, {values["role"]}, f"create · {values['role']}")
     return "ok", rid
 
 
-def update(c, user, entity: str, rid: int, body: dict):
-    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None)."""
+def check(c, entity: str, rid: int, body: dict) -> tuple[str, Any]:
+    """('ok', {changed values}) | ('missing'|'invalid'|'taken', reason): an update's checks without writing it (a request
+    two administrators approve is checked when it is asked, Task 49)."""
     current = repo.get(c, entity, rid)
     if not current:
         return "missing", None
@@ -64,31 +82,73 @@ def update(c, user, entity: str, rid: int, body: dict):
         return "invalid", problem
     if _taken(c, entity, values, exclude=rid):
         return "taken", None
-    changed = {k: v for k, v in values.items() if current[k] != v}
+    return "ok", {k: v for k, v in values.items() if current[k] != v}
+
+
+def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
+    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None) | ('mixed', None) |
+    ('exam', None) | ('second_admin', [requests]). Task 49 (SA-01): in prod one administrator does not change a staff
+    account's role, address or department, nor make an account staff: the answer names the requests to open, and
+    ``approved`` is the second administrator's approval of one. A student's new address is refused while the student sits
+    an exam (N7); the old address hears of every change."""
+    status, changed = check(c, entity, rid, body)
+    if status != "ok":
+        return status, changed
+    current = repo.get(c, entity, rid)
     if entity == "terms" and current.get("closed_at") and changed.keys() & {"teaching_start", "teaching_end", "exam_start", "exam_end"}:
         return "invalid", E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir")      # Task 49 (I-15): its dates too
-    if entity == "users" and "role" in changed:
-        if rid == user["id"]:
-            return "self", None                 # nobody takes their own administrator role away by accident
-        if identity.role_mix(c, rid, primary=changed["role"]):
-            return "mixed", None                # Task 49 (SA-02): the administrator's role never with an academic one
-        identity.end_all_sessions(c, rid)       # a new role starts from a new sign-in
+    if entity == "users":
+        if "role" in changed:
+            if rid == user["id"]:
+                return "self", None                 # nobody takes their own administrator role away by accident
+            if identity.role_mix(c, rid, primary=changed["role"]):
+                return "mixed", None                # Task 49 (SA-02): the administrator's role never with an academic one
+        asked = [k for k in identity_rules.TWO_ADMIN_FIELDS if k in changed]
+        if asked and not approved and identity.needs_second_admin(c, current, changed.get("role")):
+            return "second_admin", [{"kind": identity_rules.FIELD_KIND[k], "user_id": rid, "payload": {k: changed[k]}} for k in asked]
+        if "email" in changed and current["role"] == "student" and not approved and identity.student_guard(c, user, current):
+            return "exam", None
+        if "role" in changed:
+            identity.end_all_sessions(c, rid)       # a new role starts from a new sign-in
+        if "email" in changed:
+            changed |= {"email_changed_at": iso(now()), "email_changed_by": user["id"]}
+            _tell_old_address(c, current)
     if changed:
         repo.update(c, entity, rid, changed)
         audit(c, user["id"], "directory_update", entity, f"{rid} · " + ", ".join(f"{k}: {current[k]} → {v}" for k, v in changed.items()))
+        if entity == "users" and changed.keys() & {"role", "email", "department_id"}:
+            roles = {current["role"], changed.get("role") or current["role"]}
+            if roles & set(identity_rules.MFA_ROLES):
+                _staff_alert(c, user, rid, roles, "update · " + ", ".join(k for k in changed if k in identity_rules.TWO_ADMIN_FIELDS))
     return "ok", None
 
 
-def set_active(c, user, entity: str, rid: int, active: bool) -> str:
-    """'ok' | 'missing' | 'self'. A deactivated account can no longer sign in; its sessions end at once."""
-    if not repo.get(c, entity, rid):
+def _tell_old_address(c, u):
+    """SA-01: the address an account had hears that it was replaced (the new one hears through the owner's notice)."""
+    if u["email"]:
+        comms.queue_to(c, u["email"], "security", "notification",
+                       {"title": T3("Hesabınızın e-poçt ünvanı dəyişdirildi"),
+                        "body": T3("Bunu siz istəməmisinizsə, dərhal universitetin İT xidmətinə xəbər verin."), "link": "/profile"})
+    notify(c, u["id"], "security", T3("Hesabınızın e-poçt ünvanı dəyişdirildi"),
+           T3("Bunu siz istəməmisinizsə, dərhal universitetin İT xidmətinə xəbər verin."), "/profile")
+
+
+def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = False):
+    """'ok' | 'missing' | 'self' | ('second_admin', [request]). A deactivated account can no longer sign in; its sessions
+    end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
+    current = repo.get(c, entity, rid)
+    if not current:
         return "missing"
     if entity == "users" and not active:
         if rid == user["id"]:
             return "self"
         identity.end_all_sessions(c, rid)
+    if entity == "users" and active and current["status"] != "active" and not approved and identity.needs_second_admin(c, current):
+        return "second_admin", [{"kind": "reactivate", "user_id": rid, "payload": {}}]
     repo.set_active(c, entity, rid, active)
     audit(c, user["id"], "directory_activate" if active else "directory_deactivate", entity, str(rid))
+    if entity == "users" and current["status"] != ("active" if active else "disabled") and identity.has_staff_role(c, current):
+        _staff_alert(c, user, rid, {current["role"]}, "activate" if active else "deactivate")
     return "ok"
 
 

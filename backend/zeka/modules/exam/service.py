@@ -41,6 +41,12 @@ def open_count(c) -> int:
     return repo.open_count(c)
 
 
+def on_open_roster(c, student_id: int) -> bool:
+    """Whether the student is on the roster of an exam going on now: nobody hands out a way into the account then (Task 49,
+    N7: an administrator would sit the exam in the student's name)."""
+    return repo.on_open_roster(c, student_id)
+
+
 def question_locked(c, q: dict) -> bool:
     """An exam question is not edited or deleted while an exam of its course is open (Checkpoint D, CR-3/TM-4): forms
     drawn from it would show or grade something else."""

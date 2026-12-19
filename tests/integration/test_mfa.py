@@ -245,26 +245,32 @@ def prod(monkeypatch):
 
 
 def test_a_step_up_route_in_prod_waits_for_the_code_and_then_holds_five_minutes(app_db, prod):
+    from datetime import timedelta
     client, name, secret, codes = full_admin(app_db)
     teacher = _uid(_demo_login("teacher"))
-    grant = {"role": "proctor"}
-    r = client.post(f"/api/admin/users/{teacher}/roles", grant)
+    _run("DELETE FROM role_grants WHERE user_id=? AND role='proctor'", (teacher,))
+    _run("INSERT INTO role_grants(user_id, role, granted_at) VALUES(?, 'proctor', 'x')", (teacher,))
+    gid = _q("SELECT id FROM role_grants WHERE user_id=? AND role='proctor'", (teacher,))[0]["id"]
+    path = f"/api/admin/users/{teacher}/roles/{gid}"
+    r = client.delete(path)
     assert r.status == 403 and r.json["code"] == "step_up_required"
-    assert not _q("SELECT 1 FROM role_grants WHERE user_id=? AND role='proctor'", (teacher,)), "nothing written"
-    assert _q("SELECT 1 FROM audit WHERE action='step_up_asked' AND detail=?", (f"/api/admin/users/{teacher}/roles",))
+    assert _q("SELECT 1 FROM role_grants WHERE id=?", (gid,)), "nothing written"
+    assert _q("SELECT 1 FROM audit WHERE action='step_up_asked' AND detail=?", (path,))
     wait_for_next_step()
     assert client.post("/api/auth/step-up", {"code": "000000"}).status == 401
     ok = client.post("/api/auth/step-up", {"code": code(secret)})
     assert ok.status == 200 and ok.json["valid_for"] == 300
     assert client.post("/api/auth/step-up", {"code": code(secret)}).status == 401, "a code is accepted once"
-    r = client.post(f"/api/admin/users/{teacher}/roles", grant)
-    assert r.status == 200
-    _run("UPDATE sessions SET stepup_at=? WHERE stepup_at IS NOT NULL", (store.iso(store.now() - __import__("datetime").timedelta(minutes=6)),))
-    assert client.delete(f"/api/admin/users/{teacher}/roles/{r.json['id']}").json["code"] == "step_up_required", "five minutes, no more"
+    sessions = client.get("/api/admin/settings").json["sessions"]
+    assert client.put("/api/admin/settings/sessions", {"value": sessions}).status == 200
+    granted = client.post(f"/api/admin/users/{teacher}/roles", {"role": "academic_office"})
+    assert granted.status == 409 and granted.json["code"] == "second_admin_required", "Task 49 (I-17): a staff role is a request"
+    _run("UPDATE sessions SET stepup_at=? WHERE stepup_at IS NOT NULL", (store.iso(store.now() - timedelta(minutes=6)),))
+    assert client.delete(path).json["code"] == "step_up_required", "five minutes, no more"
     assert client.post("/api/auth/step-up", {"code": codes[0]}).json["recovery_left"] == 9, "a recovery code counts and is spent"
-    assert client.delete(f"/api/admin/users/{teacher}/roles/{r.json['id']}").status == 200
-    _run("UPDATE sessions SET anomaly_at=? WHERE stepup_at IS NOT NULL", (store.iso(store.now()),))
-    assert client.post(f"/api/admin/users/{teacher}/roles", grant).json["code"] == "step_up_required", "a newer network change"
+    assert client.delete(path).status == 200
+    _run("UPDATE sessions SET anomaly_at=? WHERE stepup_at IS NOT NULL", (store.iso(store.now() + timedelta(seconds=1)),))
+    assert client.put("/api/admin/settings/sessions", {"value": sessions}).json["code"] == "step_up_required", "a newer network change"
 
 
 def test_a_staff_session_without_its_own_second_factor_is_asked_to_enrol(app_db, prod):

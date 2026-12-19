@@ -12,13 +12,13 @@ import time
 
 from ...core import perms
 from ...core.security import LIMITS
-from ...core.i18n import S
+from ...core.i18n import S, localize
 from ...core.web import HTTPError, json_resp, redirect
-from ...legacy.common import (BASE_URL, R, ROLE_HOME, _own_commit, blocked_response, password_field, pub_user,
-                             rotate_session, session_cookie, start_session)
+from ...legacy.common import (BASE_URL, R, ROLE_HOME, _own_commit, blocked_response, confirm_code, password_field, pub_user,
+                             rotate_session, second_admin_response, session_cookie, start_session)
 from ...legacy.qr import qr_svg
 from ...legacy.store import audit
-from . import domain, privacy, repo, service, sso
+from . import domain, privacy, recovery, repo, requests, service, sso
 
 _password, _blocked = password_field, blocked_response      # shared with the activation route (legacy.common)
 
@@ -85,9 +85,23 @@ def _target(req):
     return u
 
 
+def _ask(req, kind: str, u, payload: dict | None = None):
+    """Task 49 (I-17): in prod a staff account's way in or powers change only by a second administrator's approval."""
+    return second_admin_response(req, [{"kind": kind, "user_id": u["id"] if u else None, "payload": payload or {}}])
+
+
+def _student_guard(req, u):
+    """N7: never while the student sits an exam; many in an hour is an alert (identity.service.student_guard)."""
+    if u["role"] == "student" and service.student_guard(req.db, req.user, u):
+        raise HTTPError(409, "Tələbə hazırda açıq imtahanın siyahısındadır: imtahan bitənə qədər onun hesabına giriş vasitəsi verilmir")
+
+
 @R("POST", "/api/admin/users/{id:int}/temp-password", roles=("admin",))
 def temporary_password(req):
     u = _target(req)
+    if service.needs_second_admin(req.db, u):
+        return _ask(req, "temp_password", u)
+    _student_guard(req, u)
     return {"username": u["username"], "password": service.issue_temporary(req.db, req.user, u),
             "min_length": domain.MIN_ALONE}
 
@@ -198,7 +212,10 @@ def mfa_reset(req):
     reason = req.json().text("reason", 500)
     if len(reason) < 3:
         raise HTTPError(400, "Sıfırlamanın səbəbini yazın")
-    service.reset_second_factor(req.db, req.user, _target(req), reason)
+    u = _target(req)
+    if service.needs_second_admin(req.db, u):
+        return _ask(req, "mfa_reset", u)
+    service.reset_second_factor(req.db, req.user, u, reason)
     return {"ok": True}
 
 
@@ -246,6 +263,8 @@ def grant_role(req):
         raise HTTPError(409, "Bu, istifadəçinin əsas roludur")
     if service.role_mix(req.db, u["id"], grant=role):          # Task 49 (SA-02): the administrator is a technical role
         raise HTTPError(409, "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur")
+    if service.needs_second_admin(req.db, u, role):           # Task 49 (SA-02): every staff role, by two administrators
+        return _ask(req, "role_grant", u, {"role": role, "scope_type": scope_type, "scope_id": scope_id})
     try:
         gid = repo.grant_role(req.db, u["id"], role, scope_type, scope_id, req.user["id"])
     except sqlite3.IntegrityError:
@@ -381,7 +400,11 @@ def admin_sso_link(req):
         raise HTTPError(409, "Vahid giriş qoşulmayıb")
     if not sub:
         raise HTTPError(400, "Provayderdəki istifadəçi identifikatorunu (sub) yazın")
-    if not service.link_identity(req.db, req.user, _target(req), cfg["issuer"], sub, None, "admin"):
+    u = _target(req)
+    if service.needs_second_admin(req.db, u):                 # Task 49 (N2): one administrator's identity on a staff account
+        return _ask(req, "sso_link", u, {"sub": sub})
+    _student_guard(req, u)
+    if not service.link_identity(req.db, req.user, u, cfg["issuer"], sub, None, "admin"):
         raise HTTPError(409, "Bu identifikator və ya hesab artıq əlaqələndirilib")
     return {"ok": True}
 
@@ -393,6 +416,84 @@ def admin_sso_unlink(req):
     if not gone:
         raise HTTPError(404, "Bağlantı tapılmadı")
     audit(req.db, req.user["id"], "sso_unlinked", "user", f"{u['username']} · {gone['iss']}")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- two administrators (Task 49, I-17)
+REQUEST_STATUSES = ("pending", "approved", "rejected", "cancelled", "expired")
+
+
+def _decided(req, status: str, value):
+    if status == "ok":
+        return value
+    code = {"missing": 404, "own": 403, "invalid": 400}.get(status, 409)
+    msg = S(value, req.lang) if isinstance(value, str) else localize(value, req.lang)
+    return json_resp({"error": msg, "code": status}, code)       # returned, not raised: an expiry it found commits
+
+
+@R("GET", "/api/admin/requests", roles=("admin",))
+def admin_requests(req):
+    status = req.query.get("status") or None
+    if status not in (None, *REQUEST_STATUSES):
+        raise HTTPError(400, "Naməlum status")
+    return requests.listing(req.db, status, req.qint("page", 1, lo=1, hi=100000))
+
+
+@R("POST", "/api/admin/requests", roles=("admin",))
+def ask_admin_request(req):
+    b = req.json()
+    uid = b.get("user_id")
+    status, value = requests.ask(req.db, req.user, b.text("kind", 40), uid if type(uid) is int else None, b.get("payload") or {},
+                                 b.text("reason", 500))
+    return _decided(req, status, value)
+
+
+@R("POST", "/api/admin/requests/{id:int}/approve", roles=("admin",), stepup=True)
+def approve_admin_request(req):
+    refused = confirm_code(req)                     # SA-24: the code itself in prod, not the step-up window
+    if refused is not None:
+        return refused
+    return _decided(req, *requests.decide(req.db, req.user, req.params["id"], True, req.json().text("note", 500)))
+
+
+@R("POST", "/api/admin/requests/{id:int}/reject", roles=("admin",))
+def reject_admin_request(req):
+    return _decided(req, *requests.decide(req.db, req.user, req.params["id"], False, req.json().text("note", 500)))
+
+
+@R("POST", "/api/admin/requests/{id:int}/cancel", roles=("admin",))
+def cancel_admin_request(req):
+    return _decided(req, *requests.cancel(req.db, req.user, req.params["id"]))
+
+
+# ---------------------------------------------------------------- password self-service (Task 49, I-18)
+FORGOT_ANSWER = "Hesab varsa və e-poçt ünvanı qeydə alınıbsa, bir neçə dəqiqə ərzində ona parolun bərpası linki göndəriləcək."
+
+
+@R("POST", "/api/auth/forgot", auth=False)
+def forgot_password(req):
+    """The same answer for every login, known or not, limited or not (SA-25)."""
+    recovery.forgot(req.db, req.json().text("login", 254), req.ip)
+    return {"ok": True, "message": S(FORGOT_ANSWER, req.lang)}
+
+
+@R("POST", "/api/auth/reset", auth=False)
+def reset_password(req):
+    b = req.json()
+    token, password, code = b.text("token", 100), _password(b, "password"), b.text("code", 40)
+    if not LIMITS["reset"].hit(domain.client_key(req.ip)):
+        return _blocked(req, int(LIMITS["reset"].window))
+    status, value = recovery.reset(req.db, token, password, code)
+    if status == "invalid":
+        raise HTTPError(400, "Link etibarsızdır və ya vaxtı keçib: parolun bərpasını yenidən istəyin")
+    if status == "weak":
+        raise HTTPError(400, value)
+    if status == "no_factor":
+        raise HTTPError(403, "İşçi hesabının parolu ikinci addım olmadan bərpa edilmir: universitetin İT xidmətinə müraciət edin")
+    if status == "wrong":                           # returned: the count of wrong codes commits
+        return json_resp({"error": S("Kod yanlışdır. Qalan cəhd: {n}", req.lang, n=value), "code": "code_required"}, 401)
+    if status == "spent":
+        return json_resp({"error": S("Çox sayda yanlış kod: link etibarsız oldu. Parolun bərpasını yenidən istəyin.", req.lang)}, 400)
     return {"ok": True}
 
 

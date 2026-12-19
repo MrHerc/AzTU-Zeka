@@ -20,6 +20,9 @@
   closed, 30 days after it the academic office (Task 49, I-11; once each).
 - ``corrections.expire``, hourly: a correction of a closed statement not applied within 30 days expires (Task 49, I-14).
 
+The identity module adds ``password.links`` (every 30 seconds: the password links asked for, made and e-mailed) and
+``admin_requests.expire`` (hourly: an administrator's request nobody approved within a day expires; Task 49, I-17, I-18).
+
 Task 26 adds ``exam.autosubmit`` from the exam module.
 """
 from __future__ import annotations
@@ -35,6 +38,8 @@ from .store import J, iso, notify, now, rows
 from ..modules.identity import domain as identity
 from ..modules.identity import privacy
 from ..modules.comms import service as _comms  # noqa: F401  registers outbox.send (Task 36, slice 2)
+from ..modules.identity import recovery as _recovery  # noqa: F401  registers password.links (Task 49, I-18)
+from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
 
 DAY = timedelta(days=1)
 
@@ -59,9 +64,11 @@ def retention_purge(c) -> str:
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
+    links = purge(c, "password_resets", "expires_at<?", (iso(t - timedelta(days=30)),))     # Task 49 (SA-31): a month after they end
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
-            f" · club messages {club} · webhook deliveries {hooks} · notifications {notes} · audit {logged} · events {events}")
+            f" · club messages {club} · webhook deliveries {hooks} · notifications {notes} · audit {logged} · events {events}"
+            f" · password links {links}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence

@@ -304,6 +304,11 @@ def open_count(c) -> int:
     return row(c, "SELECT COUNT(*) n FROM exams WHERE status='open'")["n"]
 
 
+def on_open_roster(c, sid: int) -> bool:
+    return row(c, "SELECT 1 FROM exam_roster r JOIN exams e ON e.id=r.exam_id WHERE r.student_id=? AND e.status='open' LIMIT 1",
+               (sid,)) is not None
+
+
 def open_exam_of(c, cid: int) -> bool:
     return row(c, "SELECT 1 FROM exams WHERE course_id=? AND status='open' LIMIT 1", (cid,)) is not None
 

@@ -139,6 +139,18 @@ def _run(args) -> int:
                 from zeka.modules.identity import service as identity_service
                 for k, n in identity_service.grant_problems(c).items():
                     print(f"{k.replace('_', ' ')}: {n}" + ("  (fix them: docs/runbooks/integrity.md)" if n else ""))
+                from zeka.modules.identity import requests as admin_requests     # Task 49 (I-17, I-18)
+                admins = admin_requests.problems(c)["active_admins"]
+                print(f"active admins: {admins}" + ("  (WARNING: a staff account's password, second factor, role or address "
+                                                    "changes only with a second administrator's approval: create one)" if admins < 2 else ""))
+                from zeka.core import mail
+                try:
+                    relay = mail.settings()
+                except mail.MailConfigError as ex:
+                    relay, problem = None, str(ex)
+                else:
+                    problem = "ZEKA_SMTP_HOST is not set"
+                print("e-mail: " + ("on" if relay else f"off  (WARNING: {problem}: no password link, alert or notice is e-mailed)"))
         else:
             done = migrate.apply(c, backup_dir=store.DATA / "backups")
             print("applied: " + (", ".join(f"{v:04d}" for v in done) or "nothing to do"))

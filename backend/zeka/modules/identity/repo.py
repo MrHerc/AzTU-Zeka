@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from ...core import clock
 from ...legacy.store import iso, now, row, rows
 from . import domain
 
@@ -88,7 +89,12 @@ def unlock(c, u):
 
 # ---------------------------------------------------------------- sessions (Task 11)
 def sessions_of(c, uid: int) -> list:
-    return rows(c, "SELECT id, created_at, last_seen, ip, agent FROM sessions WHERE user_id=? ORDER BY last_seen DESC", (uid,))
+    return rows(c, "SELECT id, created_at, last_seen, ip, agent, anomaly_at FROM sessions WHERE user_id=? ORDER BY last_seen DESC", (uid,))
+
+
+def session_moved(c, session_id: int, at: str, ip: str, agent: str):
+    """Task 49 (I-21): the session's network or browser changed; it carries on from the new one."""
+    c.execute("UPDATE sessions SET anomaly_at=?, ip=?, agent=? WHERE id=?", (at, ip, agent, session_id))
 
 
 def end_session(c, uid: int, session_id: int) -> bool:
@@ -139,7 +145,7 @@ def recovery_left(c, uid: int) -> int:
 
 def stepped_up(c, session_id: int, uid: int):
     """A confirmed step-up: the session holds it for domain.STEPUP_WINDOW, the account's wrong codes start again."""
-    c.execute("UPDATE sessions SET stepup_at=? WHERE id=?", (iso(now()), session_id))
+    c.execute("UPDATE sessions SET stepup_at=? WHERE id=?", (clock.local().isoformat(timespec="microseconds"), session_id))   # after a change this second
     c.execute("UPDATE users SET stepup_failures=0 WHERE id=?", (uid,))
 
 
@@ -181,6 +187,110 @@ def grant(c, uid: int, grant_id: int):
 
 def drop_grant(c, grant_id: int):
     c.execute("DELETE FROM role_grants WHERE id=?", (grant_id,))
+
+
+# ---------------------------------------------------------------- two administrators (Task 49, I-17)
+def begin(c):
+    """The write lock before a request's state is read and changed: of two approvals at once, one reads it decided."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+
+
+def active_admins(c) -> list[int]:
+    """Active accounts holding the administrator's role, as their primary role or by a grant."""
+    return [r["id"] for r in rows(c, "SELECT id FROM users WHERE role='admin' AND status='active' UNION SELECT u.id FROM role_grants g "
+                                     "JOIN users u ON u.id=g.user_id WHERE g.role='admin' AND u.status='active' ORDER BY 1")]
+
+
+def grants_of(c, uid: int) -> list[dict]:
+    return rows(c, "SELECT role, scope_type, scope_id FROM role_grants WHERE user_id=? ORDER BY role, scope_type, scope_id", (uid,))
+
+
+def add_admin_request(c, kind: str, uid: int | None, payload: str, reason: str, by: int, at: str, expires: str) -> int:
+    return c.execute("INSERT INTO admin_requests(kind,user_id,payload,reason,status,requested_by,requested_at,expires_at) "
+                     "VALUES(?,?,?,?,'pending',?,?,?)", (kind, uid, payload, reason, by, at, expires)).lastrowid
+
+
+def admin_request(c, rid: int):
+    return row(c, "SELECT * FROM admin_requests WHERE id=?", (rid,))
+
+
+def pending_like(c, kind: str, uid: int | None) -> int | None:
+    """The pending request of this kind for this account, if one is open already."""
+    r = row(c, "SELECT id FROM admin_requests WHERE status='pending' AND kind=? AND user_id IS ? LIMIT 1", (kind, uid))
+    return r["id"] if r else None
+
+
+ADMIN_REQUEST_LIST = ("SELECT r.*, t.full_name target_name, t.username target_username, t.role target_role, t.email target_email, "
+                      "t.email_changed_at, e.full_name email_changed_by_name, q.full_name requested_by_name, d.full_name decided_by_name "
+                      "FROM admin_requests r LEFT JOIN users t ON t.id=r.user_id LEFT JOIN users e ON e.id=t.email_changed_by "
+                      "LEFT JOIN users q ON q.id=r.requested_by LEFT JOIN users d ON d.id=r.decided_by ")
+
+
+def admin_requests(c, status: str | None, limit: int, offset: int) -> list[dict]:
+    """A page of the requests (of one status, or all), the newest first, with the names of the people involved."""
+    where = "WHERE r.status=? " if status else ""
+    return rows(c, ADMIN_REQUEST_LIST + where + "ORDER BY r.id DESC LIMIT ? OFFSET ?",  # nosec B608: constant text
+                (*((status,) if status else ()), limit, offset))
+
+
+def admin_request_view(c, rid: int) -> dict:
+    return row(c, ADMIN_REQUEST_LIST + "WHERE r.id=?", (rid,))  # nosec B608: constant text
+
+
+def count_admin_requests(c, status: str | None) -> int:
+    if status:
+        return row(c, "SELECT COUNT(*) n FROM admin_requests WHERE status=?", (status,))["n"]
+    return row(c, "SELECT COUNT(*) n FROM admin_requests")["n"]
+
+
+def decide_admin_request(c, rid: int, status: str, by: int | None, at: str, note: str | None, result: str | None = None) -> bool:
+    """True when this call moved the pending request on (of two decisions at once, only one gets True)."""
+    return c.execute("UPDATE admin_requests SET status=?, decided_by=?, decided_at=?, note=?, result=? WHERE id=? AND status='pending'",
+                     (status, by, at, note, result, rid)).rowcount == 1
+
+
+def stale_admin_requests(c, at: str) -> list[dict]:
+    return rows(c, "SELECT * FROM admin_requests WHERE status='pending' AND expires_at<? ORDER BY id", (at,))
+
+
+def clear_password(c, uid: int):
+    """No password until the owner sets one through the link the administrators approved (the old one stops working)."""
+    c.execute("UPDATE users SET password_hash=NULL, must_change=0, failed_count=0, locked_until=NULL WHERE id=?", (uid,))
+
+
+# ---------------------------------------------------------------- password links (Task 49, I-18)
+def queue_reset(c, uid: int | None, kind: str, request_id: int | None, at: str, expires: str, ip: str | None) -> int:
+    return c.execute("INSERT INTO password_resets(user_id,kind,request_id,status,created_at,expires_at,ip) VALUES(?,?,?,'queued',?,?,?)",
+                     (uid, kind, request_id, at, expires, ip)).lastrowid
+
+
+def queued_resets(c, limit: int) -> list[dict]:
+    return rows(c, "SELECT * FROM password_resets WHERE status='queued' ORDER BY id LIMIT ?", (limit,))
+
+
+def set_reset(c, rid: int, status: str, token_hash: str | None = None, sent_at: str | None = None):
+    c.execute("UPDATE password_resets SET status=?, token_hash=COALESCE(?, token_hash), sent_at=COALESCE(?, sent_at) WHERE id=?",
+              (status, token_hash, sent_at, rid))
+
+
+def void_resets(c, uid: int, keep: int | None = None) -> int:
+    """Every other link of the account stops working (a newer one is sent, or the password changed)."""
+    return c.execute("UPDATE password_resets SET status='void' WHERE user_id=? AND status IN ('queued','sending','sent') AND id IS NOT ?",
+                     (uid, keep)).rowcount
+
+
+def reset_by_hash(c, token_hash: str):
+    return row(c, "SELECT * FROM password_resets WHERE token_hash=?", (token_hash,))
+
+
+def reset_failure(c, rid: int) -> int:
+    return c.execute("UPDATE password_resets SET failures=failures+1 WHERE id=? RETURNING failures", (rid,)).fetchone()[0]
+
+
+def use_reset(c, rid: int, at: str) -> bool:
+    """The link is spent by this call (of two uses at once, only one gets True)."""
+    return c.execute("UPDATE password_resets SET status='used', used_at=? WHERE id=? AND status='sent'", (at, rid)).rowcount == 1
 
 
 # ---------------------------------------------------------------- single sign-on (Task 14)
@@ -300,6 +410,14 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("grade_events", "actor_id"): (None, K),
     ("integrity_alerts", "actor_id"): (None, K),
     ("integrity_alerts", "ack_by"): (None, K),
+    # Task 49, B3: an administrator's request about the person's account is in their export (the record stays); the
+    # password links are security records (their token's hash), never exported, deleted a month after they end
+    ("admin_requests", "user_id"): ("user_id = :uid", K),
+    ("admin_requests", "requested_by"): (None, K),
+    ("admin_requests", "decided_by"): (None, K),
+    ("password_resets", "user_id"): (None, D),
+    ("password_resets", "ip"): (None, K),             # goes with the link's row (password_resets.user_id)
+    ("users", "email_changed_by"): (None, K),         # the administrator who set the address (SA-03)
     # Task 49, B2: the statements, their frozen rows and locks, the corrections, the orders and the grading schemes are the
     # academic record (kept); a student's export holds their own rows, locks and corrections
     ("grade_statements", "created_by"): (None, K),

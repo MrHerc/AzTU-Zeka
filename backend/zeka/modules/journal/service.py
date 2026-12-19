@@ -6,6 +6,7 @@ import hashlib
 from datetime import timedelta
 
 from ...core import config, ledger, perms, reqctx, tenant
+from ...core.security import LIMITS
 from ...core.web import HTTPError, an_id
 from ...core.i18n import E, Lit, T3
 from ...legacy import store
@@ -236,6 +237,9 @@ def save_marks(c, user, lid: int, body) -> tuple[str, object]:
         co = repo.course(c, view["lesson"]["course_id"])
         enrolled = {s["id"]: s for s in repo.enrolments(c, co["id"])}
         statements.guard(c, co, [(enrolled.get(uid) or {"id": uid, "group_id": None}, "attendance") for uid, _, _ in changes])
+        if view["needs_reason"]:                    # SA-23: a correction after the teacher's window asks the second factor
+            _require_stepup(c, user, f"/api/journal/lessons/{lid}/attendance")
+        _limit(c, user, "attendance", len(changes), co["id"])
         repo.write_marks(c, lid, [(uid, new) for uid, _, new in changes], user["id"], iso(now()))
         _events(c, [{"kind": "attendance", "course_id": view["lesson"]["course_id"], "lesson_id": lid, "component": "attendance",
                      "old": _marks_text({uid: old for uid, old, _ in changes}), "new": _marks_text({uid: new for uid, _, new in changes}),
@@ -527,6 +531,9 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
             return "invalid", problem
         if statements.overdue(c, co):           # SA-15: past the term's end + 14 days, a published value waits for a correction
             raise HTTPError(403, statements.OVERDUE, code="statement_overdue")
+        _require_stepup(c, user, f"/api/journal/courses/{course_id}/grades")     # SA-23: a draft asks none
+    _limit(c, user, "grade_change", len(published_changes), course_id)
+    _limit(c, user, "grade_draft", len(todo) - len(published_changes), course_id)
     at = iso(now())
     touched, events = set(), []
     for sid, col, v in todo:
@@ -549,6 +556,29 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
         _published(c, course_id, len(touched))
         tell_students(c, co, sorted(touched))
     return "ok", grade_table(c, user, course_id) if answer else None
+
+
+def _require_stepup(c, user, what: str) -> None:
+    from ...legacy.common import require_stepup                 # here: the common layer reads the journal's modules
+    require_stepup(c, user, what)
+
+
+LIMITED = E("Bu qədər yazı qısa müddətdə qəbul edilmir: bir qədər sonra yenidən cəhd edin. Tədris hissəsinə xəbər verildi.")
+
+
+def _limit(c, user, name: str, cells: int, course_id: int) -> None:
+    """Task 49 (I-20, SA-33): the cells one account writes are counted across its sessions and the workers (``LIMITS``);
+    a request over its limit writes nothing (429 with Retry-After) and is an alert. Called before the request's first
+    write: the limiter takes the database's lock in a transaction of its own."""
+    if not cells or not user or not user.get("id"):
+        return
+    lim, busy = LIMITS[name], c.in_transaction      # another module's change already writes (an assignment graded first)
+    if lim.hit(user["id"], cells, conn=c if busy else None):
+        return
+    if not busy:                                    # the refusal is kept; with another module's write pending, it rolls back too
+        integrity.alert(c, "rate_limited", "high", actor_id=user["id"], course_id=course_id, detail=f"{name} · {cells}")
+        c.commit()
+    raise HTTPError(429, LIMITED, headers=[("Retry-After", str(int(lim.window)))])
 
 
 def tell_students(c, co: dict, uids: list[int]) -> None:

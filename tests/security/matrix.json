@@ -137,6 +137,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/admin/requests": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/admin/settings": {
   "access": [
    "admin"
@@ -1806,6 +1815,43 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/admin/requests": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/admin/requests/{id:int}/approve": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/admin/requests/{id:int}/cancel": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/admin/requests/{id:int}/reject": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/admin/reset": {
   "access": [
    "admin"
@@ -1902,6 +1948,13 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/auth/forgot": {
+  "access": "public",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/auth/login": {
   "access": "public",
   "audit_read": null,
@@ -1946,6 +1999,13 @@
  },
  "POST /api/auth/password": {
   "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/auth/reset": {
+  "access": "public",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -2238,7 +2298,8 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "POST /api/exams/{id:int}/roster/{sid:int}/exception": {
   "access": [
@@ -2477,7 +2538,8 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "POST /api/journal/courses/{id:int}/groups/{gid:int}/submit": {
   "access": [
@@ -2537,7 +2599,8 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "POST /api/kb": {
   "access": [
@@ -3143,7 +3206,8 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "PUT /api/admin/settings/{section}": {
   "access": [
@@ -3152,7 +3216,8 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "PUT /api/apps": {
   "access": [
@@ -3260,7 +3325,8 @@
   "audit_read": null,
   "demo": false,
   "perm": "journal.correct",
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "PUT /api/kb/{id:int}": {
   "access": [

@@ -19,7 +19,7 @@ from datetime import timedelta
 
 from ...core.i18n import E, S_, T3, Lit
 from ...legacy.store import audit, iso, now, setting
-from ...core import tenant
+from ...core import config, tenant
 from ..directory import domain as directory_rules
 from ..exam import service as exam
 from ..identity import domain as identity_rules
@@ -657,6 +657,26 @@ WRITERS = loaders.WRITERS
 
 
 JOURNAL_LINKS = ("grades", "attendance", "attendance_opening")
+STAFF_FIELDS = ("role", "email", "department_id", "status")
+
+
+def _account_rules(ctx: Context, items: list[Item], conflicts: list, screen: bool) -> None:
+    """Task 49 (SA-01, N10): in prod an import from the screen (one administrator) never changes a staff account's role,
+    address, department or status, nor makes an account staff: two administrators do, through a request. A new or
+    changed address is dated, so no link goes to it for a while (SA-03)."""
+    guard = screen and config.prod()
+    for it in items:
+        if it.link != "users" or it.action not in ("insert", "update", "overwrite"):
+            continue
+        new, cur = _new(it), _current(ctx, it)
+        if (cur or {}).get("email") != new.get("email") and new.get("email"):
+            it.extra["email_changed"] = True
+        changed = [k for k in STAFF_FIELDS if cur and cur.get(k) != new.get(k)]
+        if guard and changed and {(cur or {}).get("role"), new.get("role")} & set(identity_rules.MFA_ROLES):
+            it.action = "conflict"
+            conflicts.append({"row": it.extra.get("where", it.row), "id": it.row_id, "fields": changed,
+                              "reason": E("İşçi hesabının rolu, e-poçtu, kafedrası və statusu ekran idxalı ilə dəyişmir: "
+                                          "bunu iki administrator sorğu ilə edir")})
 
 
 def _journal_rules(c, items: list[Item], conflicts: list, allow_overwrite: bool) -> None:
@@ -700,8 +720,10 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
         values = {k: (new_ids[(v.link, v.source_id)] if isinstance(v, Pending) else v) for k, v in it.values.items()}
         table, cols, key = TARGETS[it.link]
         writer = WRITERS.get(it.link)
+        # Task 49 (SA-03): a new address settles before a link goes to it (not a compared field: not in the row's hash)
+        dated = {"email_changed_at": t, "email_changed_by": user_id} if it.link == "users" and it.extra.get("email_changed") else {}
         if it.action == "insert":
-            extra: dict = {"synthetic": 0} if table == "users" else {"created_at": t, "updated_at": t} if table in STAMPED else {}
+            extra: dict = {"synthetic": 0, **dated} if table == "users" else {"created_at": t, "updated_at": t} if table in STAMPED else {}
             rid = writer(c, ctx, it, values, user_id, t) if writer else repo.insert(c, table, {**values, **extra})
             new_ids[(it.link, it.source_id)] = rid
         else:
@@ -718,7 +740,7 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             if it.action in ("update", "overwrite") and writer:
                 writer(c, ctx, it, values, user_id, t)
             elif it.action in ("update", "overwrite"):
-                repo.update(c, table, rid, {**values, **({"updated_at": t} if table in STAMPED else {})}, key)
+                repo.update(c, table, rid, {**values, **dated, **({"updated_at": t} if table in STAMPED else {})}, key)
             if it.action == "overwrite":
                 audit(c, user_id, "import_overwrite", it.link, f"#{rid} · {ctx.source}:{it.source_id} · {', '.join(it.extra['fields'])}")
         it.row_id = rid
@@ -734,7 +756,7 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
 def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool = False, prefer_source: bool = False,
         user_id: int | None = None, max_rows: int | None = None, as_of: str | None = None, force: bool = False,
         detail: bool = False, on_written=None, departments: dict | None = None, allow_overwrite: bool = False,
-        reason: str | None = None, os_user: str | None = None) -> dict:
+        reason: str | None = None, os_user: str | None = None, screen: bool = False) -> dict:
     """Import one file; the report says what was (or, with ``dry_run``, would be) written. ``as_of``: the cut-over date of
     the export for the journal kinds (a row may also carry its own). A writing import does not start while an exam is
     going on, unless ``force`` (audited). ``on_written(c, report)`` runs in the import's own transaction before it commits
@@ -793,6 +815,8 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
         items = _plan_rows(kind, ctx, cells, errors)
         total = len(cells)
     _classify(ctx, items, prefer_source, conflicts, errors)
+    if kind == "users":
+        _account_rules(ctx, items, conflicts, screen)
     if kind in domain.JOURNAL_KINDS:
         _journal_rules(c, items, conflicts, allow_overwrite)
     if kind == "teaching-load":
@@ -832,6 +856,9 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
             for cid, uids in sorted(by_course.items()):
                 journal.refresh_finals(c, cid, uids)
             _alerts(c, kind, user_id, items, filename)
+        staff = sum(it.link == "users" and it.action == "insert" and it.values.get("role") in identity_rules.MFA_ROLES for it in items)
+        if staff:                                      # Task 49 (N10): new staff accounts; their first way in takes two administrators
+            integrity.alert(c, "staff_account", "info", actor_id=user_id, detail=f"import · {filename} · {staff}")
         counts = _counts(items)
         audit(c, user_id, "import", kind, f"{source} · {filename} · +{counts['inserted']} ~{counts['updated']} "
                                           f"={counts['unchanged']} !{len(conflicts)}")

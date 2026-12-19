@@ -1,9 +1,10 @@
 """HTTP routes of the university settings (tasks/todo.md, Task 17): the administrator reads them and saves one section."""
 from __future__ import annotations
 
+from ...core import config
 from ...core.i18n import localize
 from ...core.web import HTTPError, json_resp
-from ...legacy.common import R
+from ...legacy.common import R, second_admin_response
 from . import service
 
 PROPOSED = ("grading", "attendance")          # Task 49 (I-15): a change of these is a proposal the academic office approves
@@ -14,7 +15,7 @@ def settings(req):
     return service.read(req.db)
 
 
-@R("PUT", "/api/admin/settings/{section}", roles=("admin",))
+@R("PUT", "/api/admin/settings/{section}", roles=("admin",), stepup=True)
 def save_section(req):
     section = req.params["section"]
     if section not in service.SECTIONS:
@@ -24,6 +25,8 @@ def save_section(req):
     problem = service.problem(section, value)
     if problem:
         raise HTTPError(400, problem)
+    if section == "sso" and config.prod():     # Task 49 (N2): the provider decides who every SSO account is: two administrators
+        return second_admin_response(req, [{"kind": "sso_settings", "user_id": None, "payload": {"value": value}}])
     if section in PROPOSED:                   # never saved here: a proposal, effective from a term without published scores
         from ..journal import service as journal
         status, out = journal.propose_scheme(req.db, req.user, section, value, b.get("effective_term_id"))

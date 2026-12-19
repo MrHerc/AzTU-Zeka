@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ...core import perms
 from ...core.web import HTTPError
-from ...legacy.common import R, course_access, serves
+from ...legacy.common import R, course_access, second_admin_response, serves
 from . import domain, repo, service
 
 READ_PERM = {"users": "directory.manage"}       # people's names, numbers and addresses: not every staff member
@@ -51,6 +51,8 @@ def _answer(status, value=None):
         raise HTTPError(409, "Öz hesabınızın rolunu dəyişə və ya onu deaktiv edə bilməzsiniz")
     if status == "mixed":
         raise HTTPError(409, "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur")
+    if status == "exam":
+        raise HTTPError(409, "Tələbə hazırda açıq imtahanın siyahısındadır: imtahan bitənə qədər onun hesabına giriş vasitəsi verilmir")
 
 
 @R("POST", "/api/directory/{entity}", perm="directory.manage")
@@ -65,13 +67,18 @@ def create_entity(req):
 def update_entity(req):
     entity = _entity(req, manage=True)
     status, value = service.update(req.db, req.user, entity, req.params["id"], req.json())
+    if status == "second_admin":                   # Task 49 (SA-01): a staff account's role, address or department
+        return second_admin_response(req, value)
     _answer(status, value)
     return repo.get(req.db, entity, req.params["id"], public=True)
 
 
 def _toggle(req, active: bool):
     entity = _entity(req, manage=True)
-    _answer(service.set_active(req.db, req.user, entity, req.params["id"], active))
+    out = service.set_active(req.db, req.user, entity, req.params["id"], active)
+    if isinstance(out, tuple):                     # Task 49 (SA-01): a staff account's reactivation
+        return second_admin_response(req, out[1])
+    _answer(out)
     return repo.get(req.db, entity, req.params["id"], public=True)
 
 

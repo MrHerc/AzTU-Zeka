@@ -36,9 +36,9 @@ class HTTPError(Exception):
     """An error answered to the client; ``message`` is an Azerbaijani catalog key or an i18n dict (``E(...)``). ``code``: a
     stable machine word the page acts on (Task 49: ``step_up_required`` opens the confirmation dialog)."""
 
-    def __init__(self, status: int, message: str | dict, code: str | None = None):
+    def __init__(self, status: int, message: str | dict, code: str | None = None, headers: list | None = None):
         super().__init__(message)
-        self.status, self.message, self.code = status, message, code
+        self.status, self.message, self.code, self.headers = status, message, code, headers or []
 
 
 def _reject_constant(name):
@@ -381,6 +381,7 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                         sem.release()
             except HTTPError as e:
                 resp = self._error(path, e.status, e.message, req.lang, e.code)
+                resp.headers.extend(e.headers)          # Task 49: Retry-After of a 429, the expired cookie of an ended session
                 if e.status == 503:
                     resp.headers.append(("Retry-After", "5"))
             except (ValueError, TypeError, OverflowError) as ex:      # malformed input a handler did not validate (an id > 2**63 too)

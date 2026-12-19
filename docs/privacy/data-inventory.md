@@ -194,6 +194,12 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `grade_events.actor_id` | Yazını edən | yox: icraçı | saxla | Q-müddət | İ |
 | `integrity_alerts.actor_id` | Bütövlük xəbərdarlığının aktoru | yox: icraçı | saxla | `audit_days` | S |
 | `integrity_alerts.ack_by` | Xəbərdarlığı qəbul edən | yox: icraçı | saxla | `audit_days` | S |
+| `admin_requests.user_id` | İki administratorun təsdiqi ilə şəxsin hesabına edilən əməl: növ, səbəb, vəziyyət (Task 49) | bəli | saxla | `audit_days` | S |
+| `admin_requests.requested_by` | Sorğunu açan administrator | yox: icraçı | saxla | `audit_days` | İ |
+| `admin_requests.decided_by` | Sorğunu təsdiqləyən, rədd və ya ləğv edən administrator | yox: icraçı | saxla | `audit_days` | İ |
+| `password_resets.user_id` | Parolun bərpası linki: yalnız tokenin SHA-256-sı, vəziyyət, vaxtlar (Task 49) | yox: təhlükəsizlik qeydi | sil | bitəndən 30 gün sonra | S |
+| `password_resets.ip` | Linki istəyən ünvan | yox | sətri ilə gedir | bitəndən 30 gün sonra | S |
+| `users.email_changed_by` | Hesabın e-poçt ünvanını sonuncu dəfə yazan administrator (link təzə ünvana getmir) | yox: icraçı | saxla | hesab qədər | İ |
 | `grade_statements.created_by` | İmtahan-qiymət cədvəlini (vərəqi) açan (Task 49) | yox: icraçı | saxla | Q-müddət | İ |
 | `grade_statements.submitted_by` | Cədvəli təhvil verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
 | `grade_statements.returned_by` | Cədvəli qaytaran dekanlıq | yox: icraçı | saxla | Q-müddət | İ |

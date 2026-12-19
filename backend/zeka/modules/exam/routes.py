@@ -165,7 +165,7 @@ def signal(req):
 STAFF_READ = ("teacher", "dept_head", "office", "academic_office", "admin", "leader")
 
 
-@R("POST", "/api/exams/{id:int}/release", roles=MANAGERS)
+@R("POST", "/api/exams/{id:int}/release", roles=MANAGERS, stepup=True)    # Task 49 (I-19): it publishes the scores
 def release(req):
     return _answer(*service.release(req.db, req.user, req.params["id"]))
 

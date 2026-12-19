@@ -36,6 +36,18 @@ RULES = {
     "scheme_change": S_("Qiymətləndirmə sxemi dəyişdi"),
     "import_write": S_("İdxal qiymət jurnalına yazdı"),
     "import_overwrite": S_("İdxal dərc olunmuş balın üzərinə yazdı"),
+    # Task 49, B3: accounts, limits and sessions
+    "temp_password": S_("Hesaba müvəqqəti parol və ya parol bərpası linki verildi"),
+    "mfa_reset": S_("Hesabın ikinci addımı sıfırlandı"),
+    "sso_link": S_("Hesaba universitet hesabı (SSO) bağlandı"),
+    "sso_settings": S_("Vahid giriş (SSO) ayarları dəyişdi"),
+    "staff_account": S_("İşçi hesabı yaradıldı və ya onun rolu, e-poçtu, kafedrası, statusu dəyişdi"),
+    "student_accounts": S_("Bir saatda çox sayda tələbə hesabına giriş vasitəsi verildi"),
+    "admin_request_refused": S_("Administrator sorğusu rədd edildi və ya vaxtı keçdi"),
+    "rate_limited": S_("Qiymət və ya davamiyyət yazılarının həddi aşıldı"),
+    "session_anomaly_action": S_("Şəbəkəsi və ya brauzeri dəyişmiş sessiyada həssas əməliyyat"),
+    "reset_flood": S_("Parol bərpası sorğularının ümumi həddi aşıldı"),
+    "reset_burned": S_("Parol bərpası linki yanlış kodlarla etibarsız oldu"),
 }
 LINK = "/academic/integrity"
 SINK_ENV = "ZEKA_INTEGRITY_SINK"

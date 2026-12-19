@@ -48,6 +48,27 @@ def test_the_matrix_names_only_known_roles_and_permissions():
         assert entry["perm"] is None or entry["perm"] in perms.PERMS, key
 
 
+# Task 49 (I-19, SA-23): a route that writes the academic record or the platform's rules asks the second factor again in
+# prod. A write route whose path looks like one and does not is listed here with the reason; a new one fails until it is
+# marked stepup=True or listed on purpose.
+SENSITIVE = re.compile(r"^(POST|PUT|DELETE) /api/(journal|academic|integrity)/|^(POST|PUT|DELETE) /api/admin/(settings|users/\{id:int\}/roles)\b"
+                       r"|^POST /api/admin/requests/\{id:int\}/approve|^(POST|PUT|DELETE) \S*/(statements|scores)/|^POST /api/exams/\{id:int\}/release")
+NO_STEPUP = {
+    "PUT /api/journal/courses/{id:int}/grades": "a draft asks none; a published score's change asks it in journal.service (SA-23)",
+    "PUT /api/journal/lessons/{id:int}/attendance": "a teacher's marks within the window are limited (I-20); a correction after it "
+                                                    "asks it in journal.service (SA-23)",
+    "POST /api/journal/lessons/{id:int}/teacher": "who teaches one lesson, not a mark or a score",
+}
+
+
+def test_every_academic_write_route_asks_the_second_factor():
+    routes = current()
+    missing = sorted(k for k, v in routes.items() if SENSITIVE.search(k) and not v.get("stepup") and k not in NO_STEPUP)
+    assert not missing, "mark these stepup=True (or list them in NO_STEPUP with the reason): " + ", ".join(missing)
+    assert set(NO_STEPUP) <= set(routes), "NO_STEPUP names a route that is gone"
+    assert not [k for k in NO_STEPUP if routes[k].get("stepup")], "a listed route asks it now: drop it from NO_STEPUP"
+
+
 if __name__ == "__main__":
     MATRIX.write_text(json.dumps(current(), ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"{MATRIX}: {len(current())} routes")

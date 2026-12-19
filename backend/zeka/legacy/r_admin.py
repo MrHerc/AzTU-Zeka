@@ -98,7 +98,7 @@ def _rel(p):
         return p.name
 
 
-@R("PUT", "/api/admin/settings", roles=("admin",))
+@R("PUT", "/api/admin/settings", roles=("admin",), stepup=True)      # Task 49 (I-19): the AI settings purge old chats too
 def admin_settings(req):
     b = req.json()
     lim = setting(req.db, "limits", {})
