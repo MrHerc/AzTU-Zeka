@@ -355,21 +355,25 @@ def eligible(c, co: dict, st: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- reading
-def readable(c, user, st: dict) -> bool:
+def readable(c, user, st: dict) -> set[int] | None | bool:
     """Who opens a statement: the dean's office of its faculty, the academic office, leadership and the administrator, the
-    course's teachers and a department head covering it."""
+    course's teachers and a department head covering it. False: not this user; None: every row; a set: only these
+    students' rows (a seminar teacher's own group, Task 49 S1)."""
     role = user["role"]
     if role in ("academic_office", "leader", "admin"):
-        return True
+        return None
     if role == "office":
-        return repo.office_covers_faculty(c, user["id"], st["faculty_id"])
+        return None if repo.office_covers_faculty(c, user["id"], st["faculty_id"]) else False
     co = repo.course(c, st["course_id"])
-    return bool(co) and (repo.teaches(c, user["id"], co["id"]) or service.may_correct(c, user, co))
+    if not co or not (repo.teaches(c, user["id"], co["id"]) or service.may_correct(c, user, co)):
+        return False
+    return service.scope_students(c, user, co["id"])
 
 
 def view(c, user, sid: int) -> dict | None:
     st = repo.statement(c, sid)
-    if not st or not readable(c, user, st):
+    scope = readable(c, user, st) if st else False
+    if not st or scope is False:
         return None
     co = repo.course(c, st["course_id"])
     if st["status"] == "closed":
@@ -377,6 +381,10 @@ def view(c, user, sid: int) -> dict | None:
     else:
         absent = set(json.loads(st["absent"] or "[]"))
         items = frozen(c, co, members(c, co, st, st["group_id"]), absent)
+    if isinstance(scope, set):
+        items = [r for r in items if r["user_id"] in scope]
+        if not items:
+            return None                                       # another group's statement: not found (SA-18)
     for r in items:
         r["cells"] = json.loads(r["cells"])
     office = user["role"] == "office"

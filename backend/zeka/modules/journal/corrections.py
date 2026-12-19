@@ -87,7 +87,8 @@ def request(c, user, body) -> tuple[str, object]:
     if st["status"] != "closed":
         return "conflict", E("Düzəliş yalnız bağlanmış cədvələ verilir: açıq cədvəldə balı müəllim jurnalda dəyişir")
     row_ = next((r for r in repo.statement_rows(c, st["id"]) if r["user_id"] == uid), None) if isinstance(uid, int) else None
-    if not row_:
+    scope = service.scope_students(c, user, co["id"])                 # a seminar teacher: its own group's students (S1)
+    if not row_ or (scope is not None and uid not in scope):
         return "missing", None
     col = next((x for x in service.columns(c, co) if x["key"] == comp and x["kind"] != "attendance"), None)
     if not col:
@@ -315,7 +316,7 @@ def _scope(c, user) -> tuple[str, tuple]:
     if role == "office":
         return repo.CORRECTION_SCOPES["office"], (uid,)
     if role in ("teacher", "dept_head"):
-        return repo.CORRECTION_SCOPES["teacher"], (uid, uid, uid)
+        return repo.CORRECTION_SCOPES["teacher"], (uid, uid)
     return repo.CORRECTION_SCOPES["none"], ()
 
 

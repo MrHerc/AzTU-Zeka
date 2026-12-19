@@ -306,3 +306,16 @@ def test_a_seminar_teacher_sees_and_grades_only_its_own_group(app_db, seminar):
     assert {s["id"] for s in rauf.get(f"/api/journal/courses/{course}/grades").json["students"]} == {own, other}
     assert {x["student_id"] for x in rauf.get(f"/api/assignments/{seminar['assignment']}/submissions").json} == {own, other}
     assert rauf.get(f"/api/submissions/{seminar['subs']['s1.a']}").status == 200
+
+
+def test_a_seminar_teacher_opens_no_other_group_s_statement(app_db, seminar):
+    """S1 for the statements (Task 49, B2): the course's teacher submits group S1-A's statement; the seminar teacher of
+    S1-B neither opens it nor asks a correction for its student."""
+    leyla, rauf, ids, course = seminar["leyla"], app_db.client("teacher"), seminar["ids"], seminar["course"]
+    ga = q("SELECT group_id FROM users WHERE id=?", (ids["s1.a"],))[0]["group_id"]
+    r = rauf.post(f"/api/journal/courses/{course}/groups/{ga}/submit", {"absent": [ids["s1.a"]]})
+    assert r.status == 200, r.text
+    sid = r.json["statement"]["id"]
+    assert rauf.get(f"/api/journal/statements/{sid}").status == 200
+    assert leyla.get(f"/api/journal/statements/{sid}").status == 404
+    assert leyla.post(f"/api/journal/courses/{course}/groups/{ga}/submit", {}).status == 404

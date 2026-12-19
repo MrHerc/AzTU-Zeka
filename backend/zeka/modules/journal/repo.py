@@ -681,7 +681,9 @@ def corrections(c, scope: str, scope_args: tuple, status: str | None, limit: int
 CORRECTION_SCOPES = {
     "all": "1=1", "none": "0=1",
     "office": "COALESCE(g.faculty_id, d.faculty_id) IN (SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty')",
-    "teacher": "(k.requested_by=? OR co.teacher_id=? OR s.course_id IN (SELECT course_id FROM teaching_units WHERE teacher_id=? AND active=1))",
+    # a teacher: its own requests and the corrections of the courses it heads (a seminar teacher never sees another
+    # group's student: Task 49, S1)
+    "teacher": "(k.requested_by=? OR co.teacher_id=?)",
 }
 
 
