@@ -2,12 +2,15 @@
 department head with a reason, a substitute teacher, and each student's share of missed hours per course."""
 from __future__ import annotations
 
+import hashlib
 from datetime import timedelta
 
-from ...core import perms, tenant
-from ...core.web import an_id
+from ...core import config, ledger, perms, reqctx, tenant
+from ...core.web import HTTPError, an_id
 from ...core.i18n import E
+from ...legacy import store
 from ...legacy.store import J, audit, iso, now
+from ..integrity import service as integrity
 from ..timetable import domain as timetable_rules
 from ..timetable import service as timetable
 from . import domain, repo
@@ -17,6 +20,125 @@ READERS = ("admin", "academic_office", "leader", "office")          # see every 
 
 def _today() -> str:
     return now().date().isoformat()
+
+
+# ---------------------------------------------------------------- the grade ledger (Task 49, I-02, I-03)
+GENESIS = "0" * 64
+BATCH = 5000
+
+
+def _cell(score, status: str, exam_id=None, attempt_no=None) -> str:
+    """A score cell as the ledger holds it: canonical text, never a float."""
+    v: dict = {"score": ledger.num(score), "status": status}
+    if exam_id:
+        v |= {"exam_id": exam_id, "attempt_no": attempt_no or 1}
+    return ledger.canonical(v)
+
+
+def _cell_of(r) -> str | None:
+    return _cell(r["score"], r["status"], r.get("exam_id"), r.get("attempt_no")) if r else None
+
+
+def _final_of(r) -> str | None:
+    return ledger.canonical({"score": ledger.num(r["score"]), "letter": r["letter"], "passed": int(r["passed"])}) if r else None
+
+
+def _marks_text(marks: dict) -> str:
+    return ledger.canonical({str(k): v for k, v in marks.items()})
+
+
+def _opening_of(r) -> str | None:
+    return ledger.canonical({k: r[k] for k in ("held_hours", "unexcused_hours", "excused_hours", "as_of")}) if r else None
+
+
+def _events(c, items: list[dict], start: bool = False) -> None:
+    """Append to the grade ledger: the only writer of ``grade_events``. It runs inside the write transaction of the change
+    it records, so both commit or roll back together, and reads the head under the write lock, so two writers never
+    chain from one head. Each item names its kind and what changed; who acted comes from the request (an item's ``by``
+    names the actor of a writer outside one: an import, an exam's release). An empty chain is started only by
+    ``ensure_baseline``: a chain that vanished refuses every write (SA-06)."""
+    if not items:
+        return
+    if not ledger.loaded():
+        ledger.load(store.DATA, config.prod())
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+    head = repo.event_head(c)
+    if head is None and not start:
+        raise HTTPError(503, "Qiymət dəftəri tapılmadı: yazı dayandırılıb. Tədris hissəsinə xəbər verin")
+    seq, prev = (head["seq"], head["mac"]) if head else (0, GENESIS)
+    x, kid, at = reqctx.get(), ledger.current(), iso(now())
+    out = []
+    for it in items:
+        seq += 1
+        f = dict.fromkeys(repo.EVENT_COLS)
+        f.update(seq=seq, at=at, actor_id=x["actor_id"], actor_role=x["role"], session=x["session"], request_id=x["request_id"],
+                 kid=kid, prev=prev)
+        by = it.get("by")
+        f.update({k: v for k, v in it.items() if k != "by"})
+        if by is not None:
+            f["actor_id"] = by
+        f["mac"] = prev = ledger.mac(kid, f)
+        out.append(f)
+    repo.add_events(c, out)
+
+
+def ensure_baseline(c, sink_roots: bool = False) -> dict:
+    """The ledger's start, once in a database's life (I-03, SA-06): when it holds no event and no root, and the outside
+    folder (prod: ``sink_roots``) holds none either, a ``genesis`` event (each ledger table's row count and the SHA-256
+    of its rows), then one ``baseline`` event per score, final grade, lesson's marks and opening balance, and the
+    genesis root. A later start never writes one: a row without an event is a finding of the check (B4). A chain that
+    is gone while a root remains is never restarted: every write is refused (``_events``) and the academic office,
+    leadership and the security contact are told."""
+    if repo.event_head(c):
+        return {"events": 0}
+    if repo.roots_count(c) or sink_roots:
+        integrity.alert(c, "ledger_missing", "critical", detail="grade_events")
+        return {"events": 0, "halted": True}
+    counts, digest = {}, hashlib.sha256()
+    for t in repo.STATE:
+        counts[t] = 0
+        digest.update(f"{t}\n".encode())
+        for (text,) in repo.state_text(c, t):
+            digest.update(text.encode() + b"\n")
+            counts[t] += 1
+    _events(c, [{"kind": "genesis", "new": ledger.canonical({"counts": counts, "sha256": digest.hexdigest()})}], start=True)
+    n = 1 + _baseline(c)
+    head = repo.event_head(c)
+    integrity.anchor(c, "genesis", head["seq"], head["mac"])
+    return {"events": n}
+
+
+def _baseline(c) -> int:
+    n, batch = 0, []
+
+    def add(item):
+        nonlocal n, batch
+        batch.append({"kind": "baseline", **item})
+        if len(batch) >= BATCH:
+            _events(c, batch)
+            n, batch = n + len(batch), []
+
+    for r in repo.state_rows(c, "grades"):
+        add({"user_id": r["user_id"], "course_id": r["course_id"], "component": r["component"], "new": _cell_of(dict(r))})
+    for r in repo.state_rows(c, "final_grades"):
+        add({"user_id": r["user_id"], "course_id": r["course_id"], "component": "final", "new": _final_of(r),
+             "ref": None if r["course_id"] else f"final_grades#{r['id']}"})
+    lesson, course = None, None
+    marks: dict[int, str] = {}
+    for r in repo.lesson_marks(c):
+        if r["lesson_id"] != lesson and marks:
+            add({"lesson_id": lesson, "course_id": course, "component": "attendance", "new": _marks_text(marks)})
+            marks = {}
+        lesson, course = r["lesson_id"], r["course_id"]
+        marks[r["user_id"]] = r["status"]
+    if marks:
+        add({"lesson_id": lesson, "course_id": course, "component": "attendance", "new": _marks_text(marks)})
+    for r in repo.state_rows(c, "attendance_opening"):
+        add({"user_id": r["student_id"], "course_id": r["course_id"], "component": "opening", "new": _opening_of(r),
+             "ref": f"attendance_opening#{r['id']}"})
+    _events(c, batch)
+    return n + len(batch)
 
 
 def head_covers(c, uid: int, course_id: int, department_id: int | None) -> bool:
@@ -106,6 +228,9 @@ def save_marks(c, user, lid: int, body) -> tuple[str, object]:
         changes = [x for x in changes if current[x[0]]["source"] == "legacy"]
     if changes:
         repo.write_marks(c, lid, [(uid, new) for uid, _, new in changes], user["id"], iso(now()))
+        _events(c, [{"kind": "attendance", "course_id": view["lesson"]["course_id"], "lesson_id": lid, "component": "attendance",
+                     "old": _marks_text({uid: old for uid, old, _ in changes}), "new": _marks_text({uid: new for uid, _, new in changes}),
+                     "reason": reason or None}])
         refresh_finals(c, view["lesson"]["course_id"], [uid for uid, _, _ in changes])
         if view["needs_reason"] or any(old is not None for _, old, _ in changes):
             audit(c, user["id"], "attendance_corrected" if view["needs_reason"] else "attendance_changed", "lesson",
@@ -197,6 +322,8 @@ def correct_opening(c, user, oid: int, body) -> tuple[str, object]:
     if len(reason) < 3:
         return "invalid", E("Düzəlişin səbəbini yazın")
     repo.update_opening(c, oid, values, iso(now()))
+    _events(c, [{"kind": "opening", "user_id": o["student_id"], "course_id": o["course_id"], "component": "opening",
+                 "old": _opening_of(o), "new": _opening_of({**o, **values}), "reason": reason, "ref": f"attendance_opening#{oid}"}])
     refresh_finals(c, o["course_id"], [o["student_id"]])
     audit(c, user["id"], "opening_corrected", "attendance_opening",
           f"#{oid} · " + ", ".join(f"{k}: {o[k]} → {values[k]}" for k in values if o[k] != values[k]) + f" · {reason}")
@@ -318,16 +445,20 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
                          if (cur := rows_.get((sid, col["key"]))) and cur["status"] == "published" and cur["score"] != v]
     if published_changes and len(reason) < 3:
         return "invalid", E("Dərc olunmuş balın dəyişməsinin səbəbini yazın")
-    touched = set()
+    touched, events = set(), []
     for sid, col, v in dict(((sid, col["key"]), (sid, col, v)) for sid, col, v in todo).values():   # one cell twice: the last wins
         cur = rows_.get((sid, col["key"]))
         if cur and cur["score"] == v:
             continue
         status = "published" if cur and cur["status"] == "published" else "draft"
         repo.put_grade(c, sid, course_id, col["key"], v, col["max"], status, user["id"], at)
+        events.append({"kind": "change" if status == "published" else "draft", "user_id": sid, "course_id": course_id,
+                       "component": col["key"], "old": _cell_of(cur), "reason": reason if status == "published" else None,
+                       "new": _cell(v, status, cur and cur["exam_id"], cur and cur["attempt_no"])})
         if status == "published":
             repo.add_change(c, sid, course_id, col["key"], cur["score"] if cur else None, v, user["id"], reason, at)
             touched.add(sid)
+    _events(c, events)
     refresh_finals(c, course_id, touched)
     if published_changes:
         audit(c, user["id"], "grades_changed", "course", f"#{course_id} · {len(published_changes)} · {reason}")
@@ -349,17 +480,16 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
     mine = [s["id"] for s in table["students"] if s["writable"]]
     if not mine:
         return "forbidden", E("Bu fənndə sizin tədris vahidinizin tələbəsi yoxdur")
-    changed = repo.publish(c, course_id, mine, iso(now()))
+    cells = repo.publish(c, course_id, mine, iso(now()))
+    _events(c, [{"kind": "publish", "user_id": x["user_id"], "course_id": course_id, "component": x["component"],
+                 "old": _cell(x["score"], "draft", x["exam_id"], x["attempt_no"]),
+                 "new": _cell(x["score"], "published", x["exam_id"], x["attempt_no"])} for x in cells])
+    changed = sorted({x["user_id"] for x in cells})
     refresh_finals(c, course_id, changed)
     audit(c, user["id"], "grades_published", "course", f"#{course_id} · {len(changed)}")
     if changed:
         _published(c, course_id, len(changed))
     return "ok", grade_table(c, user, course_id)
-
-
-def log_change(c, uid: int, course_id: int, component: str, old, new, by: int | None, reason: str, at: str):
-    """A change of a published score made outside the table (an import), in the grade journal like the table's own."""
-    repo.add_change(c, uid, course_id, component, old, new, by, reason, at)
 
 
 def excuse(c, by: int, request_id: int, student_id: int, lesson_ids: list[int]) -> list[int]:
@@ -368,16 +498,46 @@ def excuse(c, by: int, request_id: int, student_id: int, lesson_ids: list[int]) 
     absence was excused (an absence corrected meanwhile is not)."""
     if not lesson_ids:
         return []
-    changed, courses = repo.excuse(c, request_id, student_id, lesson_ids, by, iso(now()))
-    for cid in courses:
+    changed = repo.excuse(c, request_id, student_id, lesson_ids, by, iso(now()))
+    _events(c, [{"kind": "excuse", "by": by, "user_id": student_id, "course_id": cid, "lesson_id": lid, "component": "attendance",
+                 "old": _marks_text({student_id: "absent"}), "new": _marks_text({student_id: "excused"}), "ref": f"request#{request_id}"}
+                for lid, cid in sorted(changed.items())])
+    for cid in sorted(set(changed.values())):
         refresh_finals(c, cid, [student_id])
-    return changed
+    return sorted(changed)
 
 
 # ---------------------------------------------------------------- records of the old system (Task 38)
-def import_mark(c, lesson_id: int, student_id: int, status: str, as_of: str, by: int | None, at: str) -> int:
+def import_mark(c, lesson_id: int, student_id: int, status: str, as_of: str, by: int | None, at: str, course_id: int,
+                reason: str | None = None) -> int:
     """One lesson record of the old system up to the cut-over: source ``legacy`` with the export's date; the row's key."""
-    return repo.put_legacy_mark(c, lesson_id, student_id, status, as_of, by, at)
+    old = repo.mark_of(c, lesson_id, student_id)
+    rid = repo.put_legacy_mark(c, lesson_id, student_id, status, as_of, by, at)
+    _events(c, [{"kind": "import", "by": by, "user_id": student_id, "lesson_id": lesson_id, "course_id": course_id, "component": "attendance",
+                 "old": _marks_text({student_id: old["status"]}) if old else None, "new": _marks_text({student_id: status}), "reason": reason}])
+    return rid
+
+
+def import_grade(c, rid: int | None, v: dict, by: int | None, reason: str, as_of: str | None, at: str) -> int:
+    """An imported score (Task 21; Task 49 routes it here): written as ``legacy`` and published, but a teacher's draft stays
+    a draft until the teacher publishes it; a changed published score is in the grade journal like the table's own."""
+    prior = repo.grade_rows(c, v["course_id"], v["user_id"]).get((v["user_id"], v["component"]))
+    status = prior["status"] if prior and prior["status"] != "published" else "published"
+    rid = repo.import_grade(c, v, status, by, reason, as_of, at)
+    if prior and prior["status"] == "published" and prior["score"] != v["score"]:
+        repo.add_change(c, v["user_id"], v["course_id"], str(v["component"]), prior["score"], v["score"], by, reason, at)
+    _events(c, [{"kind": "import", "by": by, "user_id": v["user_id"], "course_id": v["course_id"], "component": v["component"],
+                 "old": _cell_of(prior), "new": _cell(v["score"], status), "reason": reason}])
+    return rid
+
+
+def import_opening(c, rid: int | None, v: dict, by: int | None, reason: str, at: str) -> int:
+    """An imported opening balance of attendance hours (Task 20; Task 49 routes it here)."""
+    prior = repo.opening_row(c, rid) if rid is not None else None
+    rid = repo.put_opening(c, rid, v, at)
+    _events(c, [{"kind": "import", "by": by, "user_id": v["student_id"], "course_id": v["course_id"], "component": "opening",
+                 "old": _opening_of(prior), "new": _opening_of(v), "reason": reason, "ref": f"attendance_opening#{rid}"}])
+    return rid
 
 
 def legacy_pairs(c) -> dict[tuple[int, int], str]:
@@ -396,11 +556,15 @@ def imported_hours(c, course_id: int) -> dict[int, tuple[int, int]]:
     return repo.imported_hours(c, course_id)
 
 
-def put_history(c, rid: int | None, v: dict, at: str) -> int:
+def put_history(c, rid: int | None, v: dict, at: str, by: int | None = None, reason: str | None = None) -> int:
     """A final grade of a term before Zəka; the letter and the pass mark are the university's."""
     grading = tenant.load(c)["grading"]
-    return repo.put_history(c, rid, {**v, "letter": tenant.letter(v["score"], grading["scale"]),
-                                     "passed": int(v["score"] >= grading["pass_mark"])}, at)
+    prior = repo.final_row(c, rid) if rid is not None else None
+    row_ = {**v, "letter": tenant.letter(v["score"], grading["scale"]), "passed": int(v["score"] >= grading["pass_mark"])}
+    rid = repo.put_history(c, rid, row_, at)
+    _events(c, [{"kind": "import", "by": by, "user_id": v["user_id"], "component": "final", "old": _final_of(prior), "new": _final_of(row_),
+                 "reason": reason, "ref": f"final_grades#{rid}"}])
+    return rid
 
 
 def refresh_final(c, uid: int, course_id: int):
@@ -418,14 +582,22 @@ def refresh_finals(c, course_id: int, uids) -> None:
         return
     has_attendance = any(x["kind"] == "attendance" for x in columns(c, co))
     t = repo.term(c, co["term_id"])
+    before, events = repo.finals_for(c, course_id, uids), []
     for uid, (att, res) in published_results(c, co, uids).items():
+        old = _final_of(before.get(uid))
         if res["total"] is None or (has_attendance and att is None):
-            repo.drop_final(c, uid, course_id)
+            if old:
+                repo.drop_final(c, uid, course_id)
+                events.append({"kind": "final_drop", "user_id": uid, "course_id": course_id, "component": "final", "old": old})
             continue
-        repo.upsert_final(c, {"user_id": uid, "course_id": course_id, "term_id": co["term_id"], "term_name": t["name"] if t else "—",
-                              "term_name_en": t["name"] if t else None, "term_start": t["teaching_start"] if t else None,
-                              "course_code": co["code"], "course_name": co["name"], "course_name_en": None, "credits": co["credits"] or 0,
-                              "score": res["total"], "letter": res["letter"], "passed": int(bool(res["passed"])), "published_at": iso(now())})
+        v = {"user_id": uid, "course_id": course_id, "term_id": co["term_id"], "term_name": t["name"] if t else "—",
+             "term_name_en": t["name"] if t else None, "term_start": t["teaching_start"] if t else None,
+             "course_code": co["code"], "course_name": co["name"], "course_name_en": None, "credits": co["credits"] or 0,
+             "score": res["total"], "letter": res["letter"], "passed": int(bool(res["passed"])), "published_at": iso(now())}
+        repo.upsert_final(c, v)
+        if _final_of(v) != old:
+            events.append({"kind": "final", "user_id": uid, "course_id": course_id, "component": "final", "old": old, "new": _final_of(v)})
+    _events(c, events)
 
 
 def published_results(c, co: dict, uids) -> dict[int, tuple[float | None, dict]]:
@@ -543,6 +715,8 @@ def put_exam_score(c, by: int, course_id: int, student_id: int, score: float, ex
     repo.put_exam_grade(c, student_id, course_id, col["key"], score, col["max"], by, at, exam_id, attempt_no, source)
     if cur and cur["status"] == "published" and cur["score"] != score:
         repo.add_change(c, student_id, course_id, col["key"], cur["score"], score, by, reason, at)
+    _events(c, [{"kind": "exam", "by": by, "user_id": student_id, "course_id": course_id, "component": col["key"], "old": _cell_of(cur),
+                 "new": _cell(score, "published", exam_id, attempt_no), "reason": reason, "ref": f"exam#{exam_id}:{source}"}])
     refresh_finals(c, course_id, [student_id])
 
 
@@ -556,7 +730,7 @@ def put_exam_scores(c, by: int, course_id: int, scores: list[tuple[int, float]],
     current = repo.grade_rows(c, course_id)
     locked = repo.locked_students(c, course_id)
     at = iso(now())
-    written, skipped = [], []
+    written, skipped, events = [], [], []
     for sid, score in scores:
         cur = current.get((sid, col["key"]))
         if cur and cur["exam_id"] and cur["exam_id"] != exam_id:
@@ -570,7 +744,10 @@ def put_exam_scores(c, by: int, course_id: int, scores: list[tuple[int, float]],
         repo.put_exam_grade(c, sid, course_id, col["key"], score, col["max"], by, at, exam_id, attempt_no, "exam")
         if cur and cur["status"] == "published" and cur["score"] != score:
             repo.add_change(c, sid, course_id, col["key"], cur["score"], score, by, reason, at)
+        events.append({"kind": "exam", "by": by, "user_id": sid, "course_id": course_id, "component": col["key"], "old": _cell_of(cur),
+                       "new": _cell(score, "published", exam_id, attempt_no), "reason": reason, "ref": f"exam#{exam_id}:exam"})
         written.append(sid)
+    _events(c, events)
     refresh_finals(c, course_id, written)
     return written, skipped
 

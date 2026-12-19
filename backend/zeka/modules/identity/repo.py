@@ -225,6 +225,7 @@ def remove_identity(c, uid: int, identity_id: int):
 # that is missing here.
 D, K = "delete", "keep"
 RELEASED = "exam_id IN (SELECT id FROM exams WHERE status = 'released')"
+LEDGER_OWN = "user_id = :uid AND kind <> 'draft' AND instr(IFNULL(new, ''), '\"status\":\"draft\"') = 0"
 INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("users", "id"): ("id = :uid", "anonymise"),
     ("academy_progress", "user_id"): ("user_id = :uid", D),
@@ -236,6 +237,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("attendance", "marked_by"): (None, K),
     ("attendance_opening", "student_id"): ("student_id = :uid", K),
     ("audit", "user_id"): ("user_id = :uid", K),
+    ("audit", "ip"): (None, K),                        # Task 49: the address of the request, kept for the audit period
     ("campus_kb", "updated_by"): (None, K),
     ("campus_kb_versions", "changed_by"): (None, K),
     ("club_members", "user_id"): ("user_id = :uid", D),
@@ -267,6 +269,12 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("files", "owner_id"): ("owner_id = :uid", K),
     ("final_grades", "user_id"): ("user_id = :uid", K),
     ("grade_changes", "user_id"): ("user_id = :uid", K),
+    # Task 49: the grade ledger is the academic record's history, never erased; a person's export holds the events of
+    # their own published values (no draft, no session or request id: SELECTS)
+    ("grade_events", "user_id"): (LEDGER_OWN, K),
+    ("grade_events", "actor_id"): (None, K),
+    ("integrity_alerts", "actor_id"): (None, K),
+    ("integrity_alerts", "ack_by"): (None, K),
     ("grade_changes", "changed_by"): (None, K),
     ("grades", "user_id"): ("user_id = :uid AND status = 'published'", K),
     ("grades", "entered_by"): (None, K),
@@ -302,6 +310,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("role_grants", "user_id"): ("user_id = :uid", D),
     ("role_grants", "granted_by"): (None, K),
     ("sessions", "user_id"): ("user_id = :uid", D),
+    ("sessions", "ip"): (None, K),                     # goes with the session's row (sessions.user_id)
     ("sso_identities", "user_id"): ("user_id = :uid", D),
     ("sso_identities", "linked_by"): (None, K),
     ("sso_pending", "link_user_id"): (None, D),
@@ -350,8 +359,10 @@ VIA = {
     "tt_availability": "subject_type = 'teacher' AND subject_id = :uid",
     "tt_blocks": "subject_type = 'teacher' AND subject_id = :uid",
 }
-# An attempt's score is in the export only once its exam is released.
+# An attempt's score is in the export only once its exam is released; a ledger event without the session and request id.
 SELECTS = {
+    "grade_events": f"SELECT seq, at, kind, actor_id, course_id, user_id, component, lesson_id, old, new, reason FROM grade_events "
+                    f"WHERE {LEDGER_OWN} ORDER BY seq",
     "exam_attempts": "SELECT a.id, a.exam_id, a.student_id, a.started_at, a.deadline_at, a.submitted_at, a.auto, a.status, a.paused_at, "
                      "CASE WHEN e.status = 'released' THEN a.score END AS score, CASE WHEN e.status = 'released' THEN a.max_score END "
                      "AS max_score FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE a.student_id = :uid ORDER BY a.id",

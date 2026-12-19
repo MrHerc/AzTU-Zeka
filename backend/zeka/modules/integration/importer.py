@@ -669,12 +669,10 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             continue
         values = {k: (new_ids[(v.link, v.source_id)] if isinstance(v, Pending) else v) for k, v in it.values.items()}
         table, cols, key = TARGETS[it.link]
-        legacy = {"source": "legacy", "status": "published", "entered_by": user_id, "reason": ctx.reason, "as_of": it.extra.get("as_of"),
-                  "updated_at": t} if table == "grades" else {}        # an imported score (Task 21): who, from which file
         writer = WRITERS.get(it.link)
         if it.action == "insert":
             extra: dict = {"synthetic": 0} if table == "users" else {"created_at": t, "updated_at": t} if table in STAMPED else {}
-            rid = writer(c, ctx, it, values, user_id, t) if writer else repo.insert(c, table, {**values, **extra, **legacy})
+            rid = writer(c, ctx, it, values, user_id, t) if writer else repo.insert(c, table, {**values, **extra})
             new_ids[(it.link, it.source_id)] = rid
         else:
             rid = it.row_id if it.row_id is not None else 0       # set by _classify for every action but insert
@@ -690,13 +688,7 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             if it.action in ("update", "overwrite") and writer:
                 writer(c, ctx, it, values, user_id, t)
             elif it.action in ("update", "overwrite"):
-                prior = repo.one(c, "grades", ("score", "status"), rid, "rowid") if table == "grades" else None
-                if prior and prior["status"] != "published":
-                    legacy["status"] = prior["status"]           # a teacher's draft stays a draft until the teacher publishes it
-                repo.update(c, table, rid, {**values, **({"updated_at": t} if table in STAMPED else {}), **legacy}, key)
-                if prior and prior["status"] == "published" and prior["score"] != values["score"]:
-                    journal.log_change(c, values["user_id"], values["course_id"], str(values["component"]), prior["score"], values["score"],
-                                       user_id, ctx.reason, t)        # every change of a published score is in the grade journal
+                repo.update(c, table, rid, {**values, **({"updated_at": t} if table in STAMPED else {})}, key)
             if it.action == "overwrite":
                 audit(c, user_id, "import_overwrite", it.link, f"#{rid} · {ctx.source}:{it.source_id} · {', '.join(it.extra['fields'])}")
         it.row_id = rid

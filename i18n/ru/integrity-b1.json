@@ -1,0 +1,8 @@
+{
+ "Qiymət dəftəri tapılmadı: yazı dayandırılıb. Tədris hissəsinə xəbər verin": "Журнал оценок не найден: запись остановлена. Сообщите в учебную часть",
+ "Qiymət dəftəri yoxa çıxıb: qiymət yazıları dayandırılıb": "Журнал оценок исчез: запись оценок остановлена",
+ "Administrator akademik qeydə toxundu": "Администратор изменил академическую запись",
+ "Yeni qoşulmuş ikinci addımla təsdiqlənmiş əməl": "Действие подтверждено недавно настроенным двухэтапным входом",
+ "Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi": "Код подтверждения многократно введён неверно: сеанс завершён",
+ "Fənn: {code}": "Дисциплина: {code}"
+}

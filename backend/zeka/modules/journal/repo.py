@@ -124,17 +124,17 @@ def put_history(c, rid: int | None, v: dict, at: str) -> int:
     return rid
 
 
-def excuse(c, request_id: int, student_id: int, lesson_ids: list[int], by: int, at: str) -> tuple[list[int], list[int]]:
-    """The student's absences on these lessons become excused by the request: (the lessons changed, their courses). A mark
+def excuse(c, request_id: int, student_id: int, lesson_ids: list[int], by: int, at: str) -> dict[int, int]:
+    """The student's absences on these lessons become excused by the request: {lesson changed: its course}. A mark
     corrected to present or late meanwhile stays as it is."""
     marks = ",".join("?" * len(lesson_ids))
     changed = [x[0] for x in c.execute("UPDATE attendance SET status='excused', request_id=?, marked_by=?, marked_at=? WHERE user_id=? "
                                        f"AND status='absent' AND lesson_id IN ({marks}) RETURNING lesson_id",  # nosec B608 - placeholders only
                                        (request_id, by, at, student_id, *lesson_ids)).fetchall()]
     if not changed:
-        return [], []
+        return {}
     marks = ",".join("?" * len(changed))
-    return changed, [x["course_id"] for x in rows(c, f"SELECT DISTINCT course_id FROM lessons WHERE id IN ({marks})", tuple(changed))]  # nosec B608
+    return {x["id"]: x["course_id"] for x in rows(c, f"SELECT id, course_id FROM lessons WHERE id IN ({marks})", tuple(changed))}  # nosec B608
 
 
 def dept_head_covers(c, uid: int, course_id: int, department_id: int | None) -> bool:
@@ -185,17 +185,16 @@ def put_grade(c, uid: int, course_id: int, component: str, score: float | None, 
               "status=excluded.status, entered_by=excluded.entered_by", (uid, course_id, component, score, maximum, at, status, by))
 
 
-def publish(c, course_id: int, user_ids: list[int], at: str) -> list[int]:
-    """Publish the drafts of these students; the students whose scores changed."""
-    out: set[int] = set()
+def publish(c, course_id: int, user_ids: list[int], at: str) -> list[dict]:
+    """Publish the drafts of these students; the cells published (user_id, component, score, exam_id, attempt_no)."""
+    out: list[dict] = []
     for i in range(0, len(user_ids), 500):
         part = user_ids[i:i + 500]
         marks = ",".join("?" * len(part))
-        out |= {r["user_id"] for r in rows(c, f"SELECT DISTINCT user_id FROM grades WHERE course_id=? AND status='draft' AND user_id IN ({marks})",  # nosec B608
-                                          (course_id, *part))}
-        c.execute(f"UPDATE grades SET status='published', updated_at=? WHERE course_id=? AND status='draft' AND user_id IN ({marks})",  # nosec B608
-                  (at, course_id, *part))
-    return sorted(out)
+        out += [dict(r) for r in c.execute(f"UPDATE grades SET status='published', updated_at=? WHERE course_id=? AND status='draft' "  # nosec B608
+                                           f"AND user_id IN ({marks}) RETURNING user_id, component, score, exam_id, attempt_no",
+                                           (at, course_id, *part)).fetchall()]
+    return out
 
 
 def add_change(c, uid: int, course_id: int, component: str, old, new, by: int | None, reason: str, at: str):
@@ -287,3 +286,93 @@ def locked_students(c, course_id: int) -> set[int]:
                                           "AND r.student_id=g.user_id JOIN exam_statements s ON s.exam_id=g.exam_id "
                                           "AND s.group_id=COALESCE(r.group_id, u.group_id) WHERE g.course_id=? AND g.exam_id IS NOT NULL",
                                        (course_id,))}
+
+
+def finals_for(c, course_id: int, uids) -> dict[int, dict]:
+    """The course's final grades of these students, before a refresh compares them."""
+    uids = list(uids)
+    out: dict[int, dict] = {}
+    for i in range(0, len(uids), 500):
+        part = uids[i:i + 500]
+        out |= {r["user_id"]: r for r in rows(c, f"SELECT user_id, score, letter, passed FROM final_grades WHERE course_id=? "  # nosec B608
+                                                 f"AND user_id IN ({','.join('?' * len(part))})", (course_id, *part))}
+    return out
+
+
+def final_row(c, rid: int):
+    return row(c, "SELECT * FROM final_grades WHERE id=?", (rid,))
+
+
+def mark_of(c, lesson_id: int, uid: int):
+    return row(c, "SELECT status, source FROM attendance WHERE lesson_id=? AND user_id=?", (lesson_id, uid))
+
+
+# ---------------------------------------------------------------- records of the old system, written here only (Task 49)
+def import_grade(c, v: dict, status: str, by: int | None, reason: str, as_of: str | None, at: str) -> int:
+    """An imported score (Task 21): inserted, or the cell changed in place (a teacher's draft keeps its status)."""
+    return c.execute("INSERT INTO grades(user_id,course_id,component,score,max,updated_at,status,source,entered_by,reason,as_of) "
+                     "VALUES(?,?,?,?,?,?,?,'legacy',?,?,?) ON CONFLICT(user_id,course_id,component) DO UPDATE SET score=excluded.score, "
+                     "max=excluded.max, updated_at=excluded.updated_at, status=excluded.status, source='legacy', "
+                     "entered_by=excluded.entered_by, reason=excluded.reason, as_of=excluded.as_of RETURNING rowid",
+                     (v["user_id"], v["course_id"], v["component"], v["score"], v["max"], at, status, by, reason, as_of)).fetchone()[0]
+
+
+def put_opening(c, rid: int | None, v: dict, at: str) -> int:
+    """An imported opening balance: inserted, or its row changed."""
+    cols = ("student_id", "course_id", "term_id", "held_hours", "unexcused_hours", "excused_hours", "as_of")
+    if rid is None:
+        return c.execute(f"INSERT INTO attendance_opening({', '.join(cols)}, created_at, updated_at) "  # nosec B608 - constants
+                         f"VALUES({', '.join('?' * len(cols))}, ?, ?)", (*(v[k] for k in cols), at, at)).lastrowid
+    c.execute(f"UPDATE attendance_opening SET {', '.join(f'{k}=?' for k in cols)}, updated_at=? WHERE id=?",  # nosec B608 - constants
+              (*(v[k] for k in cols), at, rid))
+    return rid
+
+
+def opening_row(c, rid: int):
+    return row(c, "SELECT * FROM attendance_opening WHERE id=?", (rid,))
+
+
+# ---------------------------------------------------------------- the grade ledger (Task 49, I-02)
+EVENT_COLS = ("seq", "at", "kind", "actor_id", "actor_role", "session", "request_id", "course_id", "user_id", "component", "lesson_id",
+              "old", "new", "reason", "ref", "kid", "prev")
+
+
+def event_head(c):
+    return row(c, "SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1")
+
+
+def add_events(c, items: list[dict]):
+    c.executemany(f"INSERT INTO grade_events({', '.join(EVENT_COLS)}, mac) VALUES({', '.join('?' * len(EVENT_COLS))}, ?)",  # nosec B608
+                  [(*(x[k] for k in EVENT_COLS), x["mac"]) for x in items])
+
+
+def roots_count(c) -> int:
+    return row(c, "SELECT COUNT(*) n FROM integrity_roots")["n"]
+
+
+# what the genesis counts and hashes, and each table's order: the state the ledger starts from (SA-06)
+STATE = {"grades": ("user_id, course_id, component, score, max, status, source, exam_id, attempt_no", "user_id, course_id, component"),
+         "final_grades": ("id, user_id, course_id, course_code, term_name, score, letter, passed, source", "id"),
+         "attendance": ("lesson_id, user_id, status, source, request_id", "lesson_id, user_id"),
+         "attendance_opening": ("id, student_id, course_id, term_id, held_hours, unexcused_hours, excused_hours, as_of", "id"),
+         "grade_changes": ("id, user_id, course_id, component, old_score, new_score, changed_by, reason, changed_at", "id")}
+
+
+def state_rows(c, table: str):
+    """Every row of one ledger table, in its key's order, streamed (the university's attendance is millions of rows)."""
+    cols, order = STATE[table]
+    return c.execute(f"SELECT {cols} FROM {table} ORDER BY {order}")  # nosec B608 - constants
+
+
+def state_text(c, table: str):
+    """Every row of one ledger table as one text (SQLite's own ``quote()`` of each column, joined by "|"), in its key's
+    order: the genesis hashes them without a Python round trip per value."""
+    cols, order = STATE[table]
+    text = "||'|'||".join(f"quote({x.strip()})" for x in cols.split(","))
+    return c.execute(f"SELECT {text} FROM {table} ORDER BY {order}")  # nosec B608 - constants
+
+
+def lesson_marks(c):
+    """(lesson_id, course_id, user_id, status) of every mark, by lesson: the baseline's one event per lesson."""
+    return c.execute("SELECT a.lesson_id, l.course_id, a.user_id, a.status FROM attendance a LEFT JOIN lessons l ON l.id=a.lesson_id "
+                     "ORDER BY a.lesson_id, a.user_id")

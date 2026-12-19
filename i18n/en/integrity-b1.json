@@ -1,0 +1,8 @@
+{
+ "Qiymət dəftəri tapılmadı: yazı dayandırılıb. Tədris hissəsinə xəbər verin": "The grade ledger is missing: writing has stopped. Tell the academic office",
+ "Qiymət dəftəri yoxa çıxıb: qiymət yazıları dayandırılıb": "The grade ledger has disappeared: grade writing has stopped",
+ "Administrator akademik qeydə toxundu": "An administrator touched the academic record",
+ "Yeni qoşulmuş ikinci addımla təsdiqlənmiş əməl": "An action confirmed with a newly set up two-step sign-in",
+ "Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi": "The confirmation code was entered wrong many times: the session was ended",
+ "Fənn: {code}": "Course: {code}"
+}

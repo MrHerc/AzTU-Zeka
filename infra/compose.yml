@@ -21,6 +21,8 @@ services:
       - zeka-data:/var/lib/zeka/data
       - zeka-backups:/var/lib/zeka/backups
       - zeka-logs:/app/logs
+    secrets:
+      - integrity_key                # the grade ledger's key (Task 49): never in the data volume, never in a backup
     read_only: true
     tmpfs:
       - /tmp
@@ -77,6 +79,8 @@ services:
 secrets:
   backup_key:
     file: ./secrets/backup.key       # one random line, owner 10001, mode 600 (BACKUP_KEY_FILE=/run/secrets/backup_key)
+  integrity_key:
+    file: ./secrets/integrity.key    # "k1:" + openssl rand -hex 32, owner 10001, mode 400 (ZEKA_INTEGRITY_KEY_FILE=/run/secrets/integrity_key)
 
 volumes:
   zeka-data:

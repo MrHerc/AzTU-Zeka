@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from zeka.core import backup, config, migrate  # noqa: E402
+from zeka.core import backup, config, ledger, migrate, reqctx  # noqa: E402
 from zeka.legacy import store  # noqa: E402
 from zeka.modules.identity import domain as identity  # noqa: E402
 from zeka.modules.integration import domain as integration_rules, export, importer, tables  # noqa: E402
@@ -87,6 +87,15 @@ def main(argv=None) -> int:
                                                  "confirm the same placements (audit; Task 48)")
     tr.add_argument("--version", type=int, required=True, help="the builder version's id")
     args = ap.parse_args(argv)
+    reqctx.start(role="system", request_id=f"cli:{args.cmd}")     # Task 49: the audit log and the ledger name the command
+    try:
+        return _run(args)
+    except ledger.KeyProblem as ex:
+        print(f"Qiymət dəftərinin açarı: {ex}", file=sys.stderr)
+        return 2
+
+
+def _run(args) -> int:
     if args.cmd == "timetable-replay":
         return timetable_replay(args.version)
     if args.cmd == "import-framework":

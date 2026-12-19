@@ -17,7 +17,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import clock, config, perms
+from . import clock, config, perms, reqctx
 from .i18n import E, L, localize, norm_lang, tr
 from .security import CFG, RateLimiter, client_ip, cross_site, header_ok
 
@@ -33,11 +33,12 @@ mimetypes.add_type("font/woff2", ".woff2")
 
 
 class HTTPError(Exception):
-    """An error answered to the client; ``message`` is an Azerbaijani catalog key or an i18n dict (``E(...)``)."""
+    """An error answered to the client; ``message`` is an Azerbaijani catalog key or an i18n dict (``E(...)``). ``code``: a
+    stable machine word the page acts on (Task 49: ``step_up_required`` opens the confirmation dialog)."""
 
-    def __init__(self, status: int, message: str | dict):
+    def __init__(self, status: int, message: str | dict, code: str | None = None):
         super().__init__(message)
-        self.status, self.message = status, message
+        self.status, self.message, self.code = status, message, code
 
 
 def _reject_constant(name):
@@ -156,6 +157,7 @@ class Request:
         self.read_object = None         # the id of what was read
         self.route_scope = None         # Task 27: the route's scope ("exam" or None)
         self.endpoint = None            # Task 39: the route's handler; its module and name go to the event log
+        self.request_id = reqctx.new_id()   # Task 49: made here, never taken from the client (SA-26)
 
     def content_length(self) -> int:
         raw = (self.headers.get("Content-Length") or "").strip()
@@ -248,9 +250,11 @@ class Router:
                               for i, x in enumerate(parts)) + "$"
         self.routes.append((method, re.compile(regex), fn, roles, auth))
 
-    def __call__(self, method, pattern, roles=None, auth=True, demo=False, slow=False, perm=None, audit_read=None, scope=None):
+    def __call__(self, method, pattern, roles=None, auth=True, demo=False, slow=False, perm=None, audit_read=None, scope=None, stepup=False):
         if perm and roles:
             raise ValueError(f"{method} {pattern}: give roles= or perm=, not both")
+        if stepup and (not auth or method == "GET"):
+            raise ValueError(method + " " + pattern + ": a step-up confirms a signed-in user's change")
 
         def deco(fn):
             fn.demo_only = demo        # demo-only routes do not exist in prod mode (404, not 403)
@@ -258,6 +262,7 @@ class Router:
             fn.perm = perm             # Task 13: a permission from core/perms.py, checked as the roles that hold it
             fn.audit_read = audit_read  # Task 13: reading another person's data of this kind is written to the audit log
             fn.scope = scope           # Task 27: "exam" routes answer only a session scoped to that exam, and only they do
+            fn.stepup = stepup         # Task 49: prod asks the second factor again (legacy/common.py, within STEPUP_WINDOW)
             self.add(method, pattern, fn, perms.roles_for(perm) if perm else roles, auth)
             return fn
         return deco
@@ -335,6 +340,7 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
             shown = "/ical/…" if path.startswith("/ical/") else path      # a calendar feed's path is its secret: never logged
             query = dict(urllib.parse.parse_qsl(parts.query))
             req = Request(self, method, path, query)
+            ctx = reqctx.start(ip=req.ip, request_id=req.request_id)   # cleared below: a keep-alive's next request starts clean
             try:
                 req.length = _body_length(req)
                 if method == "GET" and (path == "/" or path.startswith("/static/") or path == "/favicon.ico"):
@@ -372,7 +378,7 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                     finally:
                         sem.release()
             except HTTPError as e:
-                resp = self._error(path, e.status, e.message, req.lang)
+                resp = self._error(path, e.status, e.message, req.lang, e.code)
                 if e.status == 503:
                     resp.headers.append(("Retry-After", "5"))
             except (ValueError, TypeError, OverflowError) as ex:      # malformed input a handler did not validate (an id > 2**63 too)
@@ -383,6 +389,9 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                 if _TRACE_LIMIT.hit("trace"):
                     log("".join(traceback.format_exception(*sys.exc_info())))
                 resp = json_resp({"error": tr("Daxili server xətası", req.lang)}, 500)
+            finally:
+                reqctx.reset(ctx)
+            resp.headers.append(("X-Request-Id", req.request_id))
             # An unread request body would be parsed as the next request on this keep-alive connection.
             close = bool(req.length and not req.body_read) or resp.status in (400, 413, 501) and not req.body_read
             self._send(resp, close or _STOPPING[0])
@@ -394,10 +403,10 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                                             ensure_ascii=False) + "\n")
                 sys.stdout.flush()
 
-        def _error(self, path, status, message, lang):
+        def _error(self, path, status, message, lang, code=None):
             msg = L(message, lang) if isinstance(message, dict) else tr(message, lang)
             if path.startswith("/api/"):
-                return json_resp({"error": msg}, status)
+                return json_resp({"error": msg, **({"code": code} if code else {})}, status)
             return html_resp(f"<h1>{status}</h1><p>{html.escape(str(msg))}</p>", status)
 
         def _static(self, rel):

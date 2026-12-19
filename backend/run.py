@@ -14,7 +14,7 @@ BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parent  # repository: frontend/, content/, data/, logs/
 sys.path.insert(0, str(BACKEND))
 
-from zeka.core import clock, config, jobs, mail, migrate  # noqa: E402
+from zeka.core import clock, config, jobs, ledger, mail, migrate  # noqa: E402
 from zeka.legacy import api, store  # noqa: E402
 from zeka.core.security import CFG, LOOPBACK  # noqa: E402
 from zeka.core import web  # noqa: E402
@@ -93,6 +93,8 @@ def main():
         ap.error(f"e-poçt ayarı: {ex}")
     try:
         store.init(reset=args.reset)
+    except ledger.KeyProblem as ex:          # Task 49: no grade is ever written without the ledger's key
+        sys.exit(f"Qiymət dəftərinin açarı: {ex}")
     except migrate.MigrationError as ex:     # files and database disagree: never start on a guessed schema
         sys.exit(f"Verilənlər bazasının sxemi: {ex}")
     api.BASE_URL["value"] = public or f"http://127.0.0.1:{args.port}"

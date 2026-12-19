@@ -157,6 +157,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `attendance.marked_by` | Davamiyyəti qeyd edən | yox: icraçı | saxla | Q-müddət | İ |
 | `attendance_opening.student_id` | Kəsid tarixinə qədərki davamiyyət | bəli | saxla | Q-müddət | Q |
 | `audit.user_id` | Şəxsin öz əməlləri (giriş, razılıq, müraciət) | bəli (`detail` yox) | saxla | `audit_days` | S |
+| `audit.ip` | Əməlin gəldiyi ünvan (Task 49: sorğu ID-si ilə qiymət dəftərinin hadisəsinə bağlanır) | yox | saxla | `audit_days` | S |
 | `campus_kb.updated_by` | Bilik bazası məqaləsini dəyişən | yox: icraçı | saxla | məqalə qədər | İ |
 | `campus_kb_versions.changed_by` | Məqalə versiyasının müəllifi | yox: icraçı | saxla | məqalə qədər | İ |
 | `club_members.user_id` | Klub üzvlüyü | bəli | sil | hesab qədər | T |
@@ -189,6 +190,10 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `final_grades.user_id` | Yekun qiymətlər (transkript) | bəli | saxla | Q-müddət | Q |
 | `grade_changes.user_id` | Dərc olunmuş balın dəyişmə tarixçəsi | bəli | saxla | Q-müddət | Q |
 | `grade_changes.changed_by` | Balı dəyişən | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_events.user_id` | Qiymət dəftəri (Task 49): balın, yekunun, davamiyyətin hər yazısı, HMAC zəncirində | yalnız dərc olunmuş dəyərlərin hadisələri (qaralama, sessiya və sorğu ID-si yox) | saxla (zəncir silinmir) | Q-müddət | Q |
+| `grade_events.actor_id` | Yazını edən | yox: icraçı | saxla | Q-müddət | İ |
+| `integrity_alerts.actor_id` | Bütövlük xəbərdarlığının aktoru | yox: icraçı | saxla | `audit_days` | S |
+| `integrity_alerts.ack_by` | Xəbərdarlığı qəbul edən | yox: icraçı | saxla | `audit_days` | S |
 | `grades.user_id` | Komponent balları | yalnız dərc olunmuş | saxla | Q-müddət | Q |
 | `grades.entered_by` | Balı yazan | yox: icraçı | saxla | Q-müddət | İ |
 | `ical_feeds.user_id` | Şəxsi təqvim lenti | bəli (hash yox) | sil | hesab qədər | T |
@@ -222,6 +227,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `role_grants.user_id` | Əlavə rollar | bəli | sil | hesab qədər | S |
 | `role_grants.granted_by` | Rolu verən admin | yox: icraçı | saxla | qrant qədər | İ |
 | `sessions.user_id` | Sessiyalar (IP, brauzer) | bəli (hash yox) | sil | boş qalma həddi | S |
+| `sessions.ip` | Sessiyanın açıldığı ünvan | yox | sessiya ilə silinir | boş qalma həddi | S |
 | `sso_identities.user_id` | Universitet hesabı (SSO) bağlantısı | bəli | sil | hesab qədər | S |
 | `sso_identities.linked_by` | Bağlantının üsulu (şəxs id-si deyil) | yox | saxla | bağlantı qədər | S |
 | `sso_pending.link_user_id` | Yarımçıq SSO girişi | yox: canlı sirr | sil | 10 dəqiqə | S |

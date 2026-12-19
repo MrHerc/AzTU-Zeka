@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import clock
+from . import clock, reqctx
 
 
 @dataclass(frozen=True)
@@ -113,6 +113,7 @@ def run_due(c: sqlite3.Connection, holder: str, now: datetime | None = None, nam
         if rid is None:
             continue
         started = time.monotonic()
+        token = reqctx.start(role="system", request_id=f"job:{name}")      # Task 49: the audit log and the ledger name the job
         try:
             detail = job.fn(c)
             c.commit()
@@ -120,6 +121,8 @@ def run_due(c: sqlite3.Connection, holder: str, now: datetime | None = None, nam
         except Exception as ex:                       # noqa: BLE001  one job's failure must not stop the others
             c.rollback()
             status, text = "error", f"{type(ex).__name__}: {ex}"[:500] + " | " + traceback.format_exc(limit=3)[-400:]
+        finally:
+            reqctx.reset(token)
         c.execute("UPDATE job_runs SET status=?, finished_at=?, detail=?, ms=? WHERE id=?",
                   (status, _iso(clock.now()), text, round((time.monotonic() - started) * 1000), rid))
         c.commit()

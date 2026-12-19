@@ -16,7 +16,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from . import engine
-from ..core import clock, config, migrate, security, tenant
+from ..core import clock, config, ledger, migrate, reqctx, security, tenant
 from ..core.i18n import T3, tr3
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/zeka/legacy/ -> repo
@@ -83,8 +83,10 @@ def J(v, default=None):
 
 
 def audit(c, user_id, action, entity="", detail=""):
-    c.execute("INSERT INTO audit(ts,user_id,action,entity,detail) VALUES(?,?,?,?,?)",
-              (iso(now()), user_id, action, entity, detail))
+    """One audit row, with the request's address, session, role and id (Task 49, I-08; ``role='system'`` outside one)."""
+    x = reqctx.get()
+    c.execute("INSERT INTO audit(ts,user_id,action,entity,detail,ip,session,role,request_id) VALUES(?,?,?,?,?,?,?,?,?)",
+              (iso(now()), user_id, action, entity, detail, x["ip"], x["session"], x["role"], x["request_id"]))
 
 
 def setting(c, key, default=None):
@@ -981,6 +983,7 @@ def init(reset: bool = False):
     engine is recreated. Raises ``migrate.MigrationError`` when the files and the database disagree.
     """
     DATA.mkdir(exist_ok=True)
+    ledger.load(DATA, config.prod())                # Task 49: no grade is written without the ledger's key (prod: never in DATA)
     reason = DB_PATH.exists() and ("reset" if reset else _rebuild_reason())
     if reason and config.prod():
         raise migrate.MigrationError(f"{DB_PATH}: {reason}; prod mode never deletes the database (restore a backup instead)")
@@ -1007,11 +1010,20 @@ def init(reset: bool = False):
             content = _load("seed.json").get("tenant")      # a database from before Task 17: the university's own rules
             if content:
                 set_setting(c, "tenant", content)
+        _ensure_baseline(c)
         purge_expired(c)
         c.commit()
         build_indexes(c)
     finally:
         c.close()
+
+
+def _ensure_baseline(c):
+    """The grade ledger's genesis, once in the database's life (Task 49, I-03, SA-06); prod also asks the outside folder."""
+    from ..modules.integrity import service as integrity
+    from ..modules.journal import service as journal
+    journal.ensure_baseline(c, sink_roots=config.prod() and integrity.sink_has_roots())
+    c.commit()
 
 
 def purge_expired(c, batched: bool = True) -> int:
@@ -1062,7 +1074,7 @@ def reseed():
         for g in guards:
             c.execute(g["sql"])
         seed(c)
-        c.commit()
+        _ensure_baseline(c)
     except BaseException:
         c.rollback()
         c.close()

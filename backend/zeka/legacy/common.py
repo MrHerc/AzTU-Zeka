@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from . import engine, store
 from ..modules.identity import domain as identity
-from ..core import events, tenant
+from ..core import events, reqctx, tenant
 from ..core.i18n import E, S
 from .store import J, iso, now, row, rows, setting
 from ..core.web import HTTPError, Router, json_resp
@@ -174,6 +174,8 @@ def before(req, roles, auth):
         raise HTTPError(403, "Əvvəlcə ikinci addımı tamamlayın")
     elif must_change:
         raise HTTPError(403, "Əvvəlcə müvəqqəti parolu dəyişin")
+    if req.user and req.user.get("session_id"):          # Task 49: who acts, in which session and role (audit, grade ledger)
+        reqctx.update(actor_id=req.user["id"], role=req.user["role"], session=identity.session_hash(sid)[:8] if sid else None)
     if auth and not req.user:
         raise HTTPError(401, "Daxil olmamısınız")
     if roles and req.user["role"] not in roles:

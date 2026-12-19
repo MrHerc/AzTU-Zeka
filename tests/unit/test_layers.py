@@ -66,3 +66,39 @@ def test_no_module_imports_another_module_s_repo():
             if len(p) >= 4 and p[:2] == ["zeka", "modules"] and p[3] == "repo" and p[2] != own:
                 bad.setdefault(str(f.relative_to(ZEKA)), set()).add(m)
     assert not bad, bad
+
+
+JOURNAL_TABLES = ("grades", "final_grades", "attendance", "attendance_opening", "grade_changes", "grade_events")
+SEEDS = ("legacy/store.py", "legacy/radar_seed.py")      # the demo seed, written before the ledger's genesis
+
+
+def test_only_the_journal_s_repo_writes_the_journal_s_tables():
+    """Task 49 (I-02): every write of a score, a final grade, a mark or an opening balance goes through journal.service,
+    which writes its ledger event in the same transaction; its SQL is in journal/repo.py and nowhere else."""
+    import re
+    write = re.compile(r'\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+"?(' + "|".join(JOURNAL_TABLES) + r')\b')
+    bad = {}
+    for f in ZEKA.rglob("*.py"):
+        rel = f.relative_to(ZEKA).as_posix()
+        if rel == "modules/journal/repo.py" or rel in SEEDS:
+            continue
+        found = sorted(set(write.findall(f.read_text(encoding="utf-8"))))
+        if found:
+            bad[rel] = found
+    assert not bad, bad
+
+
+def test_the_generic_writers_never_reach_the_journal_s_tables():
+    """The import's generic insert and update refuse them, every import link onto them has a writer of the journal's,
+    and the erasure of a person (Task 40) never deletes their rows."""
+    import pytest
+    from zeka.modules.identity.repo import INVENTORY
+    from zeka.modules.integration import importer, repo
+    assert set(JOURNAL_TABLES) <= set(repo.JOURNAL_TABLES)
+    assert {link for link, (table, _, _) in importer.TARGETS.items() if table in JOURNAL_TABLES} <= set(importer.WRITERS)
+    for name in JOURNAL_TABLES:
+        with pytest.raises(ValueError):
+            repo.insert(None, name, {"x": 1})
+        with pytest.raises(ValueError):
+            repo.update(None, name, 1, {"x": 1})
+    assert not [k for k, (_, action) in INVENTORY.items() if k[0] in JOURNAL_TABLES and action == "delete"]
