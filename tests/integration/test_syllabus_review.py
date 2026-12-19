@@ -208,3 +208,49 @@ def test_the_printed_and_published_syllabus_shows_what_each_component_assesses(a
     for page in (app_db.client("student").get(f"/syllabus/{cid}").text, walk["head"].get(f"/syllabus/{cid}?v={vid}").text):
         table = page.split("<h3>Qiymətləndirmə</h3>", 1)[1].split("</table>", 1)[0]
         assert "<th>Nəticələr</th>" in table and "<td>N1, N2</td>" in table and "<td>N2</td>" in table, table
+
+
+def test_the_overview_shows_a_syllabus_revised_in_force_how_long_a_version_waits_and_the_teacher_s_times(app_db, walk, monkeypatch):
+    # S9 (C7, C14): a published syllabus whose author saved a new version is still in force («revising»), in the
+    # counts, the filter and the CSV; a submitted version shows the days it has waited, in the overview and the queue;
+    # whether the head teacher's times are approved is shown, never a block
+    from datetime import timedelta
+
+    from zeka.core import clock
+    office, cid = walk["office"], walk["course"]
+    co = q("SELECT term_id, teacher_id FROM courses WHERE id=?", (cid,))[0]
+    url = f"/api/syllabi/overview?term={co['term_id']}&q=ELM-2105"
+
+    def mine(path=url):
+        r = office.get(path)
+        assert r.status == 200, r.text
+        return r.json, next(x for x in r.json["items"] if x["id"] == cid)
+    published(walk)
+    save(walk, lambda d: d.update(description="Yeni versiya üzərində iş"))
+    rep, row = mine()
+    assert row["state"] == "revising" and row["waiting_days"] is None and rep["counts"]["revising"] == 1, row
+    assert [x["id"] for x in mine(url + "&state=revising")[0]["items"]] == [cid]
+    text = office.get(url + "&format=csv").text
+    assert "Dərc olunub, yeni versiya hazırlanır" in next(line for line in text.splitlines() if "ELM-2105" in line)
+    assert isinstance(rep["drafts_pending"], int)
+    vid = submitted(walk)
+    real = clock.now()
+    monkeypatch.setattr(clock, "now", lambda: real + timedelta(days=3))
+    office, head = app_db.client("academic_office"), app_db.client("dept_head")       # signed in three days later
+    assert mine()[1]["waiting_days"] == 3 and mine()[1]["state"] == "submitted"
+    assert next(x for x in head.get("/api/syllabi/queue").json["items"] if x["id"] == vid)["waiting_days"] == 3
+    c = store.connect()
+    try:
+        c.execute("DELETE FROM tt_availability_status WHERE term_id=? AND teacher_id=?", (co["term_id"], co["teacher_id"]))
+        c.commit()
+        assert mine()[1]["availability_approved"] is False
+        c.execute("INSERT INTO tt_availability_status(term_id,teacher_id,confirmed_at,approved_at,approved_by) VALUES(?,?,?,?,1)",
+                  (co["term_id"], co["teacher_id"], "2026-11-01T09:00:00", "2026-11-02T09:00:00"))
+        c.commit()
+        assert mine()[1]["availability_approved"] is True
+        c.execute("UPDATE tt_availability_status SET pending='[]' WHERE term_id=? AND teacher_id=?", (co["term_id"], co["teacher_id"]))
+        c.commit()
+        assert mine()[1]["availability_approved"] is False, "a change waits for the dean's office"
+    finally:
+        c.close()
+    assert step(head, walk, vid, "return", note="Sınaq bitdi").status == 200

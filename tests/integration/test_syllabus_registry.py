@@ -482,3 +482,26 @@ def test_the_queue_pages_and_reads_the_same_queries_for_a_page_of_50_as_for_a_sh
         assert reg.get(f"/api/syllabi/queue?page={page}").status == 200
         counts.append(len([s for s in ran if "syllabus_versions" in s or "teaching_units" in s or "courses" in s]))
     assert counts[0] and counts[0] == counts[1] == counts[2], f"a query per row (AR-11): {counts}"
+
+
+def test_the_overview_reads_the_same_queries_for_one_course_as_for_a_term(world, overview, monkeypatch):
+    # S9: the waiting days, the teachers' approved times and the queued drafts cost one read each per page, not per row
+    ran: list[str] = []
+    connect = store.connect
+
+    def traced():
+        c = connect()
+        c.set_trace_callback(ran.append)
+        return c
+    monkeypatch.setattr(store, "connect", traced)
+    monkeypatch.setattr(common, "_TX_GUARD", False)              # its own trace callback would replace this one
+    counts, sizes = [], []
+    for who in ("registrar", "head"):
+        for q_ in ("OV-1", "OV-", ""):
+            ran.clear()
+            r = world[who].get(f"/api/syllabi/overview?term={overview['term']}&q={q_}")
+            assert r.status == 200
+            sizes.append(len(r.json["items"]))
+            counts.append(len([s for s in ran if any(t in s for t in ("syllabus_versions", "courses", "tt_availability_status", "settings"))]))
+        assert counts[-1] == counts[-2] == counts[-3], f"a query per row: {counts}"
+    assert sizes[0] == 1 and sizes[2] > 8, sizes

@@ -575,7 +575,11 @@ def test_a_department_head_reads_the_department_s_programmes_and_no_other_depart
         rep = head.get(url)
         assert rep.status == 200 and draft not in rep.text and draft not in head.get(url + "&format=csv").text
         assert draft in admin.get(url).text, "a reader of the course sees its latest version"
-        before = admin.get(url).json["courses"]
+        every = admin.get(url).json
+        # S9: the head counts the course it may not read, and is told its outcomes are not among those it sees
+        assert rep.json["courses"] == every["courses"] and rep.json["readable_courses"] <= every["readable_courses"] - 1
+        assert every["readable_courses"] <= every["courses"]
+        before = every["courses"]
         run("UPDATE teaching_units SET active=0 WHERE course_id=?", (cid,))
         rep = admin.get(url)
         assert rep.json["courses"] == before - 1 and draft not in rep.text, "an inactive unit does not make the course the programme's"
