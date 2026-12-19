@@ -72,6 +72,8 @@ def test_the_teacher_routes_of_batch_c_reach_only_the_teacher_s_own_group(k):
     assert ta.post(f"/api/submissions/{k['sub2']}/return").status == 404
     assert ta.post(f"/api/submissions/{k['sub2']}/revision", {"version_no": 1, "note": "Yenidən"}).status == 404
     assert ta.post(f"/api/assignments/{a}/return", {"student_ids": [k["u2"]]}).json == {"returned": 0}
+    assert ta.post(f"/api/assignments/{a}/remind", {"student_ids": [k["u2"]]}).status == 404, "«Xatırlat» (CW-32)"
+    assert ta.post(f"/api/assignments/{a}/remind", {"student_ids": [k["u1"], k["u2"]]}).status == 404, "the whole request"
     assert q("SELECT component, score, status FROM grades WHERE user_id=? AND course_id=?", (k["u2"], k["course"])) == journal
     assert q("SELECT score, returned_at, revision_at FROM submissions WHERE id=?", (k["sub2"],)) == work
 
@@ -116,6 +118,7 @@ def test_a_missing_id_and_someone_else_s_answer_the_same_on_the_teacher_routes(k
              (ta, "POST", f"/api/assignments/{k['a']}/students/{k['u2']}/grade", f"/api/assignments/{k['a']}/students/987654/grade",
               {"version_no": 1, "score": 1}),
              (ta, "GET", f"/api/classes/{k['course']}/{g2}", f"/api/classes/{k['course']}/987654", None),
+             (ta, "POST", f"/api/assignments/{k['a']}/remind", "/api/assignments/987654/remind", {"student_ids": [k["u2"]]}),
              (s3, "GET", f"/api/courses/{other}/posts", "/api/courses/987654/posts", None)]
     for who, method, theirs, missing, body in pairs:
         a, b = who.request(method, theirs, body), who.request(method, missing, body)
@@ -189,7 +192,8 @@ def test_the_audience_is_one_set_in_every_place_that_reads_it(app_db, k):
                 people = [store.row(c, "SELECT * FROM users WHERE username=?", (n,)) for n in names]
                 submit = {p["id"] for p in people if service._for_student(c, p, aid)}
                 work = {p["id"] for p in people if aid in {w["id"] for w in repo.work_of(c, p["id"], today)}}
-                remind = set(service.waiting(c, a))
+                remind = {s["id"] for s in service.owing(a, repo.students_of(c, [cid], today), repo.targets_of(c, [aid])[aid],
+                                                         repo.work_of_assignments(c, [aid]))}
                 thread = {p["id"] for p in people if service._thread_of(c, lead, aid, p["id"])}
                 count = service.teacher_view(c, lead, aid)["students"]
                 assert submit == work == remind == thread == want and count == len(want), (aid, submit, work, remind, thread, count)

@@ -28,6 +28,7 @@ from ..timetable import service as timetable
 from . import domain, filecheck, repo
 
 TEACHERS = ("teacher", "dept_head")
+MIN = "%Y-%m-%dT%H:%M"                             # a due time: local university time to the minute
 PURPOSES = ("submission", "material")              # a student's work; a teacher's file of an assignment or a post
 ORPHAN_AFTER = timedelta(hours=24)
 MATERIAL_MAX = store.MAX_FILE                       # a teacher's file of an assignment or a post (decision 11)
@@ -156,19 +157,27 @@ def create(c, user, course_id: int, body, gate=None) -> tuple[str, object]:
     repo.set_targets(c, aid, _own_groups(c, co, sc) if targets is None else targets)
     repo.attach(c, "assignment_files", "assignment_id", aid, files)
     audit(c, user["id"], "assignment_create", "course", f"#{course_id} · {values['title']}")
-    _tell_students(c, aid, [s["id"] for s in repo.audience(c, course_id, _today(), aid)], "assignment",
-                   T3("Yeni tapşırıq: {title}", title=Lit(values["title"])),
-                   T3("{course} · son tarix {due}", course=Lit(co["name"]), due=_when(values["due_at"])))
+    announce(c, repo.assignment(c, aid), co)
     return "ok", teacher_view(c, user, aid)
 
 
+def announce(c, a: dict, co: dict) -> int:
+    """«Yeni tapşırıq» to the students the assignment is for today, at its publication (CW-31)."""
+    return _tell(c, a, [s["id"] for s in repo.audience(c, co["id"], _today(), a["id"])], "assignment",
+                 T3("Yeni tapşırıq: {title}", title=Lit(a["title"])), T3("{course} · son tarix {due}", course=Lit(co["name"]), due=_when(a["due_at"])))
+
+
 def _when(due: str) -> dict:
-    return date3(datetime.strptime(due, "%Y-%m-%dT%H:%M"), time=True)
+    return date3(datetime.strptime(due, MIN), time=True)
 
 
-def _tell_students(c, aid: int, ids: list[int], kind: str, title, body):
-    """A notification about an assignment to its students (by the fan-out when there are many, SA-40)."""
-    comms.notify_many(c, ids, kind, title, body, f"/student/work/{aid}")
+def _tell(c, a: dict, ids: list[int], kind: str, title, body, email: bool = True) -> int:
+    """A notification about an assignment to some of its students, linked to its page; nothing while it is not published
+    (SA-07: a draft or a scheduled one tells nobody); a crowd by the fan-out job (SA-40). The title and the text carry
+    names and times only, never a score, a feedback, a comment or a note (SA-33)."""
+    if not a.get("published_at") or not ids:
+        return 0
+    return comms.notify_many(c, ids, kind, title, body, f"/student/work/{a['id']}", email=email)
 
 
 def _targets(c, co: dict, sc: list, raw) -> tuple[list | None, dict | None]:
@@ -294,8 +303,8 @@ def edit(c, user, aid: int, body) -> tuple[str, object]:
         exts = repo.extensions(c, aid)
         moved = [s["id"] for s in repo.audience(c, co["id"], day, aid)
                  if _due({**a, "due_at": values["due_at"]}, s, None, exts) != _due(a, s, None, exts)]
-        _tell_students(c, aid, moved, "assignment", T3("Son tarix dəyişdi: {title}", title=Lit(values["title"])),
-                       T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(values["due_at"])))
+        _tell(c, a, moved, "assignment", T3("Son tarix dəyişdi: {title}", title=Lit(values["title"])),
+              T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(values["due_at"])))
     return "ok", teacher_view(c, user, aid)
 
 
@@ -390,9 +399,8 @@ def extend(c, user, aid: int, body) -> tuple[str, object]:
     audit(c, user["id"], "assignment_extend", "assignment",
           f"#{aid} · {'student' if sid else 'group'} #{sid or gid} · {cur['due_at'] if cur else a['due_at']} → {due}")
     exts = repo.extensions(c, aid)
-    _tell_students(c, aid, [s["id"] for s in reached if _due(a, s, None, exts) == due], "assignment",
-                   T3("Son tarix uzadıldı: {title}", title=Lit(a["title"])),
-                   T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)))
+    _tell(c, a, [s["id"] for s in reached if _due(a, s, None, exts) == due], "assignment",
+          T3("Son tarix uzadıldı: {title}", title=Lit(a["title"])), T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)))
     return "ok", teacher_view(c, user, aid)
 
 
@@ -605,7 +613,7 @@ def grade_student(c, user, aid: int, student_id, body) -> tuple[str, object]:
     _to_journal(c, user, co, a, [student_id], comps, _reason("grade", a))
     audit(c, user["id"], "assignment_graded", "submission", f"#{sid} · {sub['score'] if sub else None} → {score}")
     if sub and sub["returned_at"] and sub["score"] != score:
-        notify(c, student_id, "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]), f"/student/work/{aid}")
+        _tell(c, a, [student_id], "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]))
     return "ok", submission(c, user, sid)
 
 
@@ -659,8 +667,7 @@ def grade_many(c, user, aid: int, body) -> tuple[str, object]:
             changed.append(uid)
     _to_journal(c, user, co, a, list(todo), comps, _reason("grade", a))
     audit(c, user["id"], "assignment_graded", "assignment", f"#{aid} · {len(todo)}")
-    if changed:
-        comms.notify_many(c, changed, "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]), f"/student/work/{aid}")
+    _tell(c, a, changed, "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]))
     return "ok", {"graded": len(todo)}
 
 
@@ -700,8 +707,7 @@ def _give_back(c, user, a: dict, co: dict, sids: list[int]) -> int:
     done = repo.give_back(c, sids, user["id"], iso(now()))
     if done:
         audit(c, user["id"], "work_returned", "assignment", f"#{a['id']} · {len(done)}")
-        comms.notify_many(c, [d["student_id"] for d in done], "grade", T3("Qiymət qaytarıldı: {title}", title=Lit(a["title"])),
-                          Lit(co["name"]), f"/student/work/{a['id']}")
+        _tell(c, a, [d["student_id"] for d in done], "grade", T3("Qiymət qaytarıldı: {title}", title=Lit(a["title"])), Lit(co["name"]))
     return len(done)
 
 
@@ -734,8 +740,8 @@ def revision(c, user, sid: int, body) -> tuple[str, object]:
     if comps:
         _to_journal(c, user, co, a, [sub["student_id"]], comps, _reason("revision", a))
     audit(c, user["id"], "work_revision", "submission", f"#{sid} · v{sub['version_no']} · {sub['score']} → – · {due or ''}")
-    notify(c, sub["student_id"], "grade", T3("Yenidən işləməyə qaytarıldı: {title}", title=Lit(a["title"])),
-           T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)) if due else Lit(co["name"]), f"/student/work/{a['id']}")
+    _tell(c, a, [sub["student_id"]], "grade", T3("Yenidən işləməyə qaytarıldı: {title}", title=Lit(a["title"])),
+          T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)) if due else Lit(co["name"]))
     return "ok", submission(c, user, sid)
 
 
@@ -776,17 +782,165 @@ def comment(c, user, aid: int, student, body) -> tuple[str, object]:
         co = repo.course(c, a["course_id"])
         me = repo.enrolment(c, co["id"], sid)
         to = [t_["id"] for t_ in repo.course_teachers(c, co["id"]) if covers(scope(c, t_, co), me)]
-        if to:
-            notify(c, to, "comment", title, Lit(co["name"]), f"/teacher/course/{co['id']}")
+        if to:                                          # the teacher's grading page opens on this student and the thread
+            notify(c, to, "comment", title, Lit(co["name"]), f"/teacher/grade/{aid}?student={sid}")
     else:
-        notify(c, sid, "comment", title, Lit(a["course"]), f"/student/work/{aid}")
+        _tell(c, a, [sid], "comment", title, Lit(a["course"]))
     return "ok", repo.comment(c, cid)
 
 
-def waiting(c, a: dict) -> list[int]:
-    """The students of the assignment's audience today who have handed nothing in (the deadline reminder)."""
-    done = {s["student_id"] for s in repo.submissions_of(c, a["id"]) if s["submitted_at"]}
-    return [s["id"] for s in repo.audience(c, a["course_id"], _today(), a["id"]) if s["id"] not in done]
+# ---------------------------------------------------------------- reminders (CW-30)
+REMIND_BATCH = 200                                  # recipients of one transaction of the job (the write lock stays short)
+
+
+def _since(a: dict, s: dict, w: dict | None, exts: list[dict], due: str) -> datetime:
+    """When the student's due time ``due`` came into force: the return for revision, else the extension that sets it,
+    else the assignment's publication or the edit that last moved its due time."""
+    if w and w["revision_at"]:
+        at = w["revision_at"]
+    else:
+        granted = [x["granted_at"] for x in exts if x["due_at"] == due > a["due_at"]
+                   and (x["student_id"] == s["id"] or (x["student_id"] is None and x["group_id"] == s["group_id"]))]
+        at = max(granted) if granted else max(a["published_at"], a["due_set_at"] or "")
+    return datetime.fromisoformat(at[:19])
+
+
+def _reminder_text(a: dict, tier: str, due: str) -> tuple[dict, dict]:
+    """A reminder names the real due time, never the tier (a tier moved out of the quiet hours goes earlier, §1.3)."""
+    if tier == "due":
+        return T3("Son tarix keçdi: {title}", title=Lit(a["title"])), (
+            T3("{course} · gecikmiş iş hələ qəbul olunur", course=Lit(a["course"])) if a["late_rule"] == "mark"
+            else T3("{course} · son tarixdən sonra iş qəbul olunmur", course=Lit(a["course"])))
+    return T3("Son tarix {due}: {title}", due=_when(due), title=Lit(a["title"])), T3("{course} · iş hələ təhvil verilməyib", course=Lit(a["course"]))
+
+
+def owing(a: dict, students: list[dict], targets: list[dict], work: dict) -> list[dict]:
+    """Whom an assignment's reminders go to: of the course's students today (``repo.students_of``), those of its targets
+    (``repo._audience``'s rule, ``domain.in_targets``) who still owe the work (``work``: by (assignment, student))."""
+    return [s for s in students if domain.in_targets(s, targets) and domain.to_do(work.get((a["id"], s["id"])))]
+
+
+def remind(c, at: datetime | None = None) -> str:
+    """The job classwork.remind (every 5 minutes; decisions 4 to 6). Each student who still owes a published assignment
+    (``domain.to_do``) hears of their due time 48, 24 and 2 hours before it and at it, each tier once per due time
+    (``classwork_reminders``: a new due time plans the tiers again), moved out of their quiet hours (``domain.fire_time``);
+    after a standstill, only the nearest tier still worth sending (``domain.reminder_plan``). The students are the
+    assignment's audience now (SA-41), never a stored list. E-mail on the 24-hour tier only, the deadline tier within the
+    quiet hours in the portal only; at most REMIND_BATCH recipients per transaction."""
+    t = at or now()
+    lo, hi = (t - domain.LATE_WINDOW).strftime(MIN), (t + domain.HORIZON).strftime(MIN)
+    found = repo.reminder_assignments(c, lo, hi)
+    if not found:
+        return "reminders 0"
+    aids = [a["id"] for a in found]
+    targets, exts, work, done = repo.targets_of(c, aids), repo.extensions_of(c, aids), repo.work_of_assignments(c, aids), repo.reminders_of(c, aids)
+    by_course: dict[int, list[dict]] = {}
+    for s in repo.students_of(c, sorted({a["course_id"] for a in found}), t.date().isoformat()):
+        by_course.setdefault(s["course_id"], []).append(s)
+    quiet = comms.quiet_hours(c, sorted({s["id"] for group in by_course.values() for s in group}))
+    sends: dict[tuple, list[int]] = {}
+    passed: list[tuple] = []
+    for a in found:
+        for s in owing(a, by_course.get(a["course_id"], []), targets[a["id"]], work):
+            w = work.get((a["id"], s["id"]))
+            due_s = _due(a, s, w, exts[a["id"]])
+            if not lo <= due_s <= hi:
+                continue
+            due, q = datetime.strptime(due_s, MIN), quiet.get(s["id"])
+            settled = {k for k, r in done.get((a["id"], s["id"]), {}).items() if r["due_at"] == due_s}
+            send, skip = domain.reminder_plan(due, _since(a, s, w, exts[a["id"]], due_s), q, settled, t)
+            passed += [(a["id"], s["id"], k, due_s, None) for k in skip]
+            if send:
+                sends.setdefault((a["id"], send, due_s, *domain.reminder_channels(send, due, q, t)), []).append(s["id"])
+    for i in range(0, len(passed), 500):
+        repo.settle(c, passed[i:i + 500])
+        c.commit()
+    by_id, stamp, told = {a["id"]: a for a in found}, iso(t), 0
+    for (aid, tier, due_s, email, push), uids in sends.items():
+        title, body = _reminder_text(by_id[aid], tier, due_s)
+        due = datetime.strptime(due_s, MIN)
+        for i in range(0, len(uids), REMIND_BATCH):
+            part = uids[i:i + REMIND_BATCH]
+            notify(c, part, "deadline", title, body, f"/student/work/{aid}", email=email, push=push,
+                   push_until=due + domain.LATE_WINDOW if tier == "due" else due)
+            repo.settle(c, [(aid, u, tier, due_s, stamp) for u in part])
+            c.commit()
+            told += len(part)
+    return f"reminders {told} · passed {len(passed)}"
+
+
+# ---------------------------------------------------------------- the teacher's «Xatırlat» and daily digest (CW-32)
+def remind_students(c, user, aid: int, body, gate=None) -> tuple[str, object]:
+    """«Xatırlat»: a fixed reminder (SA-33: the teacher writes no text) to the chosen students of the teacher's own who
+    still owe the work and may still hand it in, each at most once in ``domain.MANUAL_EVERY`` whoever asks. A student
+    outside the teacher's scope or the assignment's audience makes the whole request 404 (SA-02); the answer says how many
+    were reminded and why the others were not. ``gate()``: the rate limit, counted for a valid request only (SA-40)."""
+    ids, problem = domain.ids_input(body.get("student_ids"), "student_ids", domain.MAX_STUDENTS)
+    m = _mine(c, user, aid)
+    if not m:
+        return "missing", None
+    if problem or not ids:
+        return "invalid", problem or E("Tələbə seçin")
+    a, co, sc = m
+    aud = {s["id"]: s for s in repo.audience(c, co["id"], _today(), aid) if covers(sc, s)}
+    if any(i not in aud for i in ids):
+        return "missing", None
+    if not a["published_at"]:
+        return "conflict", E("Tapşırıq hələ dərc olunmayıb")
+    if gate:
+        gate()                                      # its own short transaction: before this request takes the write lock
+    repo.lock(c)                                    # the work and the last reminders are read under it (two presses, one each)
+    t = now()
+    t_now, recent = iso(t), iso(t - domain.MANUAL_EVERY)
+    work = {w["student_id"]: w for w in repo.work_of_assignments(c, [aid]).values()}
+    exts, last = repo.extensions(c, aid), repo.manual_reminders(c, aid, ids)
+    skipped = {"handed_in": 0, "closed": 0, "recent": 0}
+    send: dict[str, list[int]] = {}
+    for i in ids:
+        w = work.get(i)
+        due = _due(a, aud[i], w, exts)
+        why = ("handed_in" if not domain.to_do(w) else "closed" if a["late_rule"] == "refuse" and t_now[:16] > due
+               else "recent" if (last.get(i) or "") > recent else None)
+        if why:
+            skipped[why] += 1
+        else:
+            send.setdefault(due, []).append(i)
+    for due, uids in send.items():
+        _tell(c, a, uids, "deadline", T3("Müəllim xatırladır: {title}", title=Lit(a["title"])),
+              T3("{course} · son tarix {due}", course=Lit(co["name"]), due=_when(due)), email=False)
+        repo.settle(c, [(aid, u, "manual", due, t_now) for u in uids])
+    sent = sum(len(x) for x in send.values())
+    audit(c, user["id"], "assignment_remind", "assignment", f"#{aid} · {sent} · " + " · ".join(f"{k} {v}" for k, v in skipped.items()))
+    return "ok", {"sent": sent, "skipped": skipped}
+
+
+DIGEST_HOUR = 8                                     # the digest goes from this local hour on, once a day
+REVIEW_LINK = "/teacher/review"
+
+
+def to_check(c, user) -> int:
+    """How many works handed in and not graded yet the teacher's classes hold (the review queue's total)."""
+    d = _load(c, user)
+    return sum(st == "submitted" for *_, st in _states(d, iso(now()))) if d else 0
+
+
+def digest(c, at: datetime | None = None) -> str:
+    """The job classwork.digest (hourly; decision 24: no push or e-mail for each submission): from DIGEST_HOUR on, once a
+    day, each teacher with work to check in their classes hears how many, in the portal only; nothing is sent for none."""
+    t = at or now()
+    if t.hour < DIGEST_HOUR:
+        return "not yet"
+    teachers = repo.teachers_to_review(c)
+    told = repo.told_today(c, [u["id"] for u in teachers], REVIEW_LINK, t.date().isoformat())
+    n = 0
+    for u in teachers:
+        k = 0 if u["id"] in told else to_check(c, u)
+        if k:
+            notify(c, u["id"], "assignment", T3("Yoxlanılmamış işlər: {n}", n=k), T3("Siniflərim · yoxlama növbəsi"), REVIEW_LINK,
+                   email=False, push=False)
+            c.commit()
+            n += 1
+    return f"teachers {n} of {len(teachers)}"
 
 
 # ---------------------------------------------------------------- "My work" (CW-13)
@@ -1001,6 +1155,8 @@ def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dic
     here = {s["id"] for s in students}
     left = [s for s in repo.students_ever(c, co["id"], [u for u in work if u not in here]) if covers(sc, s)]
     exts = repo.extensions(c, aid)
+    reminded = repo.manual_reminders(c, aid, [s["id"] for s in students]) if students else {}
+    recent = iso(now() - domain.MANUAL_EVERY)
     rows_ = []
     for s in students + left:
         if group_id is not None and (s["group_id"] != group_id or (subgroup is not None and s["subgroup"] != subgroup)):
@@ -1009,7 +1165,8 @@ def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dic
         due = _due(a, s, w, exts)
         rows_.append({"student_id": s["id"], "full_name": s["full_name"], "student_no": s["student_no"], "group_id": s["group_id"],
                       "group": s["grp"], "subgroup": s["subgroup"], "left": s["id"] not in here, "due_at": due,
-                      "extended": next((x["due_at"] for x in exts if x["student_id"] == s["id"]), None),
+                      "extended": next((x["due_at"] for x in exts if x["student_id"] == s["id"]), None), "reminded_at": reminded.get(s["id"]),
+                      "reminded_recently": (reminded.get(s["id"]) or "") > recent,
                       "state": domain.state(w, due, t_now) if a["published_at"] else "assigned",
                       **({k: w[k] for k in ("submitted_at", "late", "version_no", "score", "feedback", "returned_at", "revision_at")}
                          | {"submission_id": w["id"]} if w else {"submission_id": None, "version_no": 0, "score": None})})
@@ -1220,3 +1377,5 @@ def clean_files(c) -> str:
 
 
 jobs.periodic("classwork.files", timedelta(hours=1), clean_files)
+jobs.periodic("classwork.remind", timedelta(minutes=5), remind)
+jobs.periodic("classwork.digest", timedelta(hours=1), digest)

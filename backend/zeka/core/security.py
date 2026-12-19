@@ -145,6 +145,7 @@ LIMITS = {
     "cw_upload_mb_staff": RateLimiter(1024, 86400),  # megabytes of classwork files a teacher uploads per day (SA-12)
     "cw_assign": RateLimiter(30, 3600),     # new assignments per teacher per hour (SA-40)
     "cw_post": RateLimiter(10, 3600),       # class posts per teacher and course per hour (SA-40)
+    "cw_remind": RateLimiter(5, 3600),      # «Xatırlat» presses per teacher and assignment per hour (SA-40)
 }
 for _name, _lim in LIMITS.items():
     _lim.name = _name

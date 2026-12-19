@@ -188,6 +188,15 @@ def prefs(c, user) -> dict:
                       for k, label in domain.KINDS.items()]}
 
 
+def quiet_hours(c, uids: list[int]) -> dict[int, tuple | None]:
+    """Each person's quiet hours, (start, end) of the day or None (the reminders move a tier out of them, CW-30)."""
+    out: dict[int, tuple | None] = {}
+    for i in range(0, len(uids), 500):
+        for r in repo.recipients(c, uids[i:i + 500]):
+            out[r["id"]] = domain.quiet_of(J(r["prefs"], {}) or {})
+    return out
+
+
 def set_prefs(c, user, body) -> tuple[str, object]:
     changes, problem = domain.settings_input(body)
     if problem:

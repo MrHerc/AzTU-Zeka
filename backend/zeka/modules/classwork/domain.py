@@ -246,3 +246,69 @@ def in_targets(student: dict, targets: list[dict]) -> bool:
     """``repo._audience``'s target rule for one student (``group_id``: the effective group): no target is the whole course."""
     return not targets or any(t["group_id"] == student["group_id"] and (t["subgroup"] is None or t["subgroup"] == student["subgroup"])
                               for t in targets)
+
+
+# ---------------------------------------------------------------- reminders (CW-30, CW-32; decisions 3 to 6)
+TIERS = (("48h", timedelta(hours=48)), ("24h", timedelta(hours=24)), ("2h", timedelta(hours=2)), ("due", timedelta(0)))
+EMAIL_TIER = "24h"                  # decision 3: a reminder is e-mailed on this tier only
+LATE_WINDOW = timedelta(hours=6)    # decision 6: «vaxt keçdi» still goes this long after the due time, never later
+LEAD = timedelta(minutes=10)        # a tier before the due time goes out up to this much early: the 5-minute job sends one
+                                    # moved to the start of the quiet hours before they begin (the deadline tier never early)
+MAX_PULL = timedelta(hours=24)      # quiet hours are shorter than a day: a tier moves at most this much earlier
+HORIZON = TIERS[0][1] + MAX_PULL + LEAD   # the furthest due time a reminder can be due for now
+MANUAL_EVERY = timedelta(hours=12)  # the teacher's «Xatırlat»: one student at most once in this time
+
+
+def to_do(sub: dict | None) -> bool:
+    """Whether a student still owes the work: nothing handed in nor graded, or sent back for revision."""
+    return not sub or bool(sub.get("revision_at")) or (not sub.get("submitted_at") and sub.get("score") is None)
+
+
+def quiet_start(quiet, local: datetime) -> datetime | None:
+    """The start of the quiet hours ``local`` (a naive local time) falls in, None outside them; ``quiet`` is the day's
+    (start, end) times, None for none. Its first minute is the start itself, its last the minute before the end."""
+    if not quiet:
+        return None
+    start, end = quiet
+    t = local.time()
+    day = local.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
+    if start < end:                                   # within one day, e.g. 13:00-15:00
+        return day if start <= t < end else None
+    if t >= start:                                    # across midnight, e.g. 22:00-08:00: the evening part
+        return day
+    return day - timedelta(days=1) if t < end else None
+
+
+def fire_time(due: datetime, tier: str, quiet) -> datetime:
+    """When a tier's reminder is meant for: its time before ``due``, moved earlier to the start of the quiet hours it
+    falls in (decision 5: the student is not woken and the warning is not lost), so never after the due time. The
+    deadline tier stays at the due time: inside the quiet hours it goes in the portal only (``reminder_channels``)."""
+    at = due - dict(TIERS)[tier]
+    return at if tier == "due" else quiet_start(quiet, at) or at
+
+
+def reminder_plan(due: datetime, since: datetime, quiet, settled: set[str], now: datetime) -> tuple[str | None, list[str]]:
+    """(the tier to send now or None, the tiers to record as passed unsent) for one student's missing work. ``due``: their
+    effective due time; ``since``: when it came into force (the publication, the edit that moved it, the extension, the
+    return for revision): a tier before it is not sent, the student was just told of the time; ``settled``: the tiers
+    already sent or passed for this due time. A tier before the due time is worth nothing once it passes, the deadline
+    tier for LATE_WINDOW; a job that stood still sends only the nearest one still worth it (decision 6: no flood)."""
+    ready = []
+    for tier, _ in TIERS:
+        at = fire_time(due, tier, quiet)
+        if tier not in settled and (due <= now < due + LATE_WINDOW if tier == "due" else at - LEAD <= now < due):
+            ready.append((tier, at))
+    sendable = [tier for tier, at in ready if at >= since]
+    send = sendable[-1] if sendable else None
+    passed = [tier for tier, _ in ready if tier != send]
+    if send:                                          # a tier before the one sent never goes after it
+        passed += [t for t, _ in TIERS[:[t for t, _ in TIERS].index(send)] if t not in settled and t not in passed]
+    return send, passed
+
+
+def reminder_channels(tier: str, due: datetime, quiet, now: datetime) -> tuple[bool, bool]:
+    """(e-mail, push) of a tier's reminder: e-mail on the 24-hour tier only (decision 3); push on every tier but the
+    deadline's when the due time or the moment of sending is within the quiet hours (decision 5: the portal only)."""
+    if tier == "due":
+        return False, quiet_start(quiet, due) is None and quiet_start(quiet, now) is None
+    return tier == EMAIL_TIER, True

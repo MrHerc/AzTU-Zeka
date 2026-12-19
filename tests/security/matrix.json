@@ -1969,6 +1969,16 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/assignments/{id:int}/remind": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/assignments/{id:int}/restore": {
   "access": [
    "dept_head",

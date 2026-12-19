@@ -4,8 +4,8 @@
   their retention periods (university settings, Task 40), spent one-time keys, rate-limit events, old sign-in blocks,
   sessions past every idle limit and events older than a year (Task 39).
 - ``reminders.sla``, every 15 minutes: a request about to pass its SLA and one past it (to the dean's office), a support
-  ticket past its SLA (to whoever holds it), an assignment due within a day (to its students who have not submitted);
-  each threshold once per object.
+  ticket past its SLA (to whoever holds it), office hours within two hours; each threshold once per object. An
+  assignment's due time is the classwork module's ``classwork.remind`` (Task 50, CW-30: per student and tier).
 - ``lessons.generate``, daily: the current term's lessons from tomorrow on, as Task 19 makes them (idempotent).
 - ``radar.snapshot``, weekly: this week's Zəka Radar counts, which only the demo seed wrote before.
 - ``radar.summary``, every 15 minutes: the campus-wide Radar counts and the plans' impact that the leadership dashboard
@@ -18,7 +18,9 @@
   runner's lease, the push channel); the administrators are told of each problem once a day, in the portal and by e-mail.
 
 Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` and Task 50 ``push.send`` (every 30 seconds)
-from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies) from classwork.
+from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies), ``classwork.remind``
+(every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it) and ``classwork.digest`` (hourly, once a
+day per teacher: the work to check) from classwork.
 """
 from __future__ import annotations
 
@@ -33,7 +35,7 @@ from .store import J, iso, notify, now, rows
 from ..modules.identity import domain as identity
 from ..modules.identity import privacy
 from ..modules.comms import service as _comms  # noqa: F401  registers outbox.send (Task 36, slice 2)
-from ..modules.classwork import service as classwork  # registers classwork.files (Task 50)
+from ..modules.classwork import service as _classwork  # noqa: F401  registers classwork.files, .remind and .digest (Task 50)
 
 DAY = timedelta(days=1)
 
@@ -56,16 +58,18 @@ def retention_purge(c) -> str:
     club = community.purge(c)
     hooks = purge(c, "webhook_deliveries", "status IN ('sent','failed') AND created_at<?", (iso(t - logs),))   # Checkpoint E (AR-E7)
     pushes = purge(c, "push_outbox", "created_at<?", ((clock.now() - KEEP_PUSHES).isoformat(timespec="seconds"),))
+    planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
-            f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · notifications {notes} · audit {logged} · events {events}")
+            f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · notifications {notes} · audit {logged} · events {events}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence
 KEEP_PUSHES = timedelta(days=30)        # Task 50 (CW-50): a push's row, without its text, for the delivery counts
+KEEP_REMINDERS = timedelta(days=60)     # Task 50 (CW-30): a due time's reminder tiers, kept 60 days after it (0502)
 
 
 def _once(c, kind: str, obj_id: int, threshold: str) -> bool:
@@ -97,15 +101,6 @@ def reminders_sla(c) -> str:
         if due <= t and _once(c, "ticket", k["id"], "overdue"):
             notify(c, [k["assignee_id"]], "support", T3("Dəstək sorğusunun müddəti keçdi: {subject}", subject=k["subject"]), "",
                    f"/staff/support/{k['id']}")
-            sent += 1
-    for a in rows(c, "SELECT a.id, a.course_id, a.title, a.due_at FROM assignments a WHERE a.due_at>? AND a.due_at<=? AND a.active=1 "
-                     "AND a.published_at IS NOT NULL", (t.strftime("%Y-%m-%dT%H:%M"), (t + DAY).strftime("%Y-%m-%dT%H:%M"))):
-        if not _once(c, "assignment", a["id"], "soon"):
-            continue
-        waiting = classwork.waiting(c, a)                   # Task 50: the assignment's audience today, without a submission
-        if waiting:
-            notify(c, waiting, "assignment", T3("Tapşırığın son tarixi sabahdır: {title}", title=a["title"]), a["due_at"].replace("T", " "),
-                   f"/student/work/{a['id']}")
             sent += 1
     from ..modules.qa import office_hours                     # here: that module imports the legacy layer
     sent += office_hours.remind(c, _once)                     # office hours within two hours (Task 34)

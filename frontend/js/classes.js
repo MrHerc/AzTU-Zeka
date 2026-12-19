@@ -295,6 +295,7 @@ route("/teacher/assignment/:id", async (el, p, q) => {
   const course = { id: s.course_id, name: s.course, code: s.course_code };
   const back = group ? classLink(s.course_id, group, sub) : `/teacher/course/${s.course_id}?tab=assignments`;
   const missing = s.rows.filter((r) => ["missing", "assigned", "revision"].includes(r.state));
+  const remindable = s.published_at ? missing.filter((r) => !r.left) : [];
   const unreturned = s.rows.filter((r) => r.state === "graded").length;
   const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
   mount(el, html`${pageHead(s.title, html`${s.course} · ${t("Son tarix")}: ${fmtDateTime(s.due_at)}${s.archived ? html` <span class="badge b-gray">${t("arxivdə")}</span>` : ""}`,
@@ -322,9 +323,12 @@ route("/teacher/assignment/:id", async (el, p, q) => {
         <section class="card" aria-labelledby="as-miss-h"><div class="card-h"><h2 class="h3" id="as-miss-h">${ic("alert", 17)} ${t("Kim göndərməyib")}
           <span class="badge ${missing.length ? "b-red" : "b-green"}">${missing.length}</span></h2></div>
           <div class="card-b list">${missing.length ? missing.map((r) => html`<div class="list-item"><div class="grow"><b class="small">${r.full_name}</b>
-            <div class="tiny muted">${groupName(r)} · ${t("Son tarix")}: ${fmtDateTime(r.due_at)}</div></div>${stateBadge(r.state)}</div>`)
+            <div class="tiny muted">${groupName(r)} · ${t("Son tarix")}: ${fmtDateTime(r.due_at)}</div>
+            ${r.reminded_at ? html`<div class="tiny muted">${t("Xatırladılıb: {d}", { d: fmtDateTime(r.reminded_at) })}</div>` : ""}</div>${stateBadge(r.state)}</div>`)
             : empty("check", t("Hamı təhvil verib"))}</div>
-          ${!s.archived && s.groups.length ? html`<div class="card-b"><button class="btn btn-sm" id="as-ext-group">${ic("clock", 14)} ${t("Qrupa uzat")}</button></div>` : ""}</section>
+          ${!s.archived && (s.groups.length || remindable.length) ? html`<div class="card-b row wrap">
+            ${remindable.length ? html`<button class="btn btn-sm" id="as-remind">${ic("bell", 14)} ${t("Xatırlat")}</button>` : ""}
+            ${s.groups.length ? html`<button class="btn btn-sm" id="as-ext-group">${ic("clock", 14)} ${t("Qrupa uzat")}</button>` : ""}</div>` : ""}</section>
         <section class="card" aria-labelledby="as-info-h"><div class="card-h"><h2 class="h3" id="as-info-h">${ic("file", 17)} ${t("Tapşırıq")}</h2></div><div class="card-b">
           <p class="small pre-wrap">${s.body}</p>
           <div class="tiny muted mt">${s.component} · ${t("maks. {n}", { n: num(s.max_score, 2) })} · ${RULE()[s.late_rule]}</div>
@@ -342,6 +346,23 @@ route("/teacher/assignment/:id", async (el, p, q) => {
     const r = s.rows.find((x) => x.student_id === Number(b.dataset.extend));
     extend({ student_id: r.student_id }, t("Tələbə: {name}", { name: r.full_name }));
   });
+  // «Xatırlat» (CW-32): the fixed reminder to the ticked students; one reminded in the last 12 hours starts unticked
+  $("#as-remind", el)?.addEventListener("click", () => modal({ title: t("Xatırlat"), size: "sm", body: html`
+      <p class="small" style="margin-top:0">${t("Seçilən tələbələr son tarix haqqında bildiriş alacaq. Eyni tələbəyə 12 saatda bir dəfə gedir.")}</p>
+      <fieldset class="field"><legend class="label">${t("Tələbələr")}</legend><div class="stack sm">
+        ${remindable.map((r) => html`<label class="check"><input type="checkbox" name="rm-who" value="${r.student_id}" ${r.reminded_recently ? "" : "checked"}> ${r.full_name}
+          ${r.reminded_recently ? html`<span class="tiny muted">${t("12 saat içində xatırladılıb")}</span>` : ""}</label>`)}</div></fieldset>`,
+    actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Göndər"), cls: "btn-primary", onClick: async (w) => {
+      const ids = [...w.querySelectorAll('input[name="rm-who"]:checked')].map((b) => Number(b.value));
+      if (!ids.length) { toast(t("Tələbə seçin"), "err"); return false; }
+      try {
+        const r = await api.post(`/api/assignments/${s.id}/remind`, { student_ids: ids });
+        const skipped = r.skipped.handed_in + r.skipped.closed + r.skipped.recent;
+        toast(skipped ? t("{n} tələbəyə xatırlatma göndərildi, {m} tələbə atlandı", { n: r.sent, m: skipped })
+          : t("{n} tələbəyə xatırlatma göndərildi", { n: r.sent }), "ok");
+        reload();
+      } catch (err) { toast(err.message, "err"); return false; }
+    } }] }));
   $("#as-ext-group", el)?.addEventListener("click", () => {
     const whole = s.groups.filter((g) => !g.subgroup);
     if (!whole.length) return toast(t("Qrupun hamısı sizin vahidinizdə deyil: tələbələrə ayrı-ayrı uzadın"), "err");

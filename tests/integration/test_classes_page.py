@@ -1,9 +1,9 @@
 """Task 50 (CW-23; SA-19, SA-42): «Siniflərim» in a browser (tests/e2e/classes.js). The teacher opens a class from its card
 and sets an assignment in the form (a file, the class as its target, a title with markup that stays text); the dialog
 gives the focus back to its button; two students hand in; the teacher scores both with J/K and Ctrl+Enter only and
-returns them with «Hamısını qaytar»; the student sees the score. Every screen at 1280 and 390 px, light and dark: no
-horizontal scroll, the 120-student status page included, and every scrolling table a named, focusable region. The static
-rules of classes.js are checked without a browser."""
+returns them with «Hamısını qaytar»; the student sees the score; «Xatırlat» reminds one ticked student (CW-32). Every
+screen at 1280 and 390 px, light and dark: no horizontal scroll, the 120-student status page included, and every
+scrolling table a named, focusable region. The static rules of classes.js are checked without a browser."""
 import json
 import re
 import shutil
@@ -73,6 +73,9 @@ def test_a_teacher_sets_grades_and_returns_work_by_keyboard(seen):
     assert f["warning"] == {"label": True, "antivirus": True}, "SA-19: a student's code file is labelled and warned about"
     a = q("SELECT COUNT(*) n FROM submissions WHERE assignment_id=? AND score=2.5 AND returned_at IS NOT NULL", (f["aid"],))[0]["n"]
     assert a == 2
+    assert f["remindListed"] == f["remindTicked"] >= 100 and f["remindToast"].startswith("1 tələbəyə xatırlatma göndərildi")
+    assert f["remindAgainTicked"] == f["remindListed"] - 1, "the one reminded starts unticked (12 hours)"
+    assert f["remindFocusBack"] == "as-remind", "the closed dialog gives the focus back to its button"
 
 
 @browser

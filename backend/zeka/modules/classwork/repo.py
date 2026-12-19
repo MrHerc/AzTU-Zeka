@@ -93,8 +93,10 @@ def set_targets(c, aid: int, targets: list[tuple[int, int | None]], table: str =
 
 
 def update(c, aid: int, v: dict, at: str):
-    c.execute("UPDATE assignments SET title=?, body=?, due_at=?, max_score=?, component=?, late_rule=?, updated_at=?, edited_at=? WHERE id=?",
-              (v["title"], v["body"], v["due_at"], v["max_score"], v["component"], v["late_rule"], at, at, aid))
+    """The assignment's fields; ``due_set_at`` moves only with its due time (the reminders count from it, CW-30)."""
+    c.execute("UPDATE assignments SET title=?, body=?, due_set_at = CASE WHEN due_at = ? THEN due_set_at ELSE ? END, due_at=?, "
+              "max_score=?, component=?, late_rule=?, updated_at=?, edited_at=? WHERE id=?",
+              (v["title"], v["body"], v["due_at"], at, v["due_at"], v["max_score"], v["component"], v["late_rule"], at, at, aid))
 
 
 def set_active(c, aid: int, active: bool, at: str):
@@ -450,7 +452,7 @@ def extensions_of(c, aids: list[int]) -> dict[int, list[dict]]:
     out: dict[int, list[dict]] = {a: [] for a in aids}
     for i in range(0, len(aids), 500):
         part = aids[i:i + 500]
-        for r in rows(c, "SELECT assignment_id, student_id, group_id, due_at FROM assignment_extensions "  # nosec B608
+        for r in rows(c, "SELECT assignment_id, student_id, group_id, due_at, granted_at FROM assignment_extensions "  # nosec B608
                          f"WHERE assignment_id IN ({','.join('?' * len(part))})", tuple(part)):
             out[r["assignment_id"]].append(r)
     return out
@@ -517,4 +519,62 @@ def post_files(c, pids: list[int]) -> dict[int, list[dict]]:
         for r in rows(c, "SELECT x.post_id, f.id, f.filename, f.size, f.scan FROM class_post_files x JOIN files f ON f.id = x.file_id "  # nosec B608
                          f"WHERE x.post_id IN ({','.join('?' * len(pids))}) ORDER BY x.post_id, x.position", tuple(pids)):
             out[r["post_id"]].append({k: r[k] for k in ("id", "filename", "size", "scan")})
+    return out
+
+
+# ---------------------------------------------------------------- reminders (CW-30, CW-32)
+def reminder_assignments(c, lo: str, hi: str) -> list[dict]:
+    """The published assignments of which some student's due time (the assignment's, an extension's or a revision's) lies
+    in [lo, hi]: the reminder job's candidates, found by indexes only."""
+    return rows(c, "SELECT a.id, a.course_id, a.title, a.due_at, a.late_rule, a.published_at, a.due_set_at, co.name AS course "
+                   "FROM assignments a JOIN courses co ON co.id = a.course_id WHERE a.active = 1 AND a.published_at IS NOT NULL AND a.id IN ("
+                   "SELECT id FROM assignments WHERE due_at BETWEEN :lo AND :hi "
+                   "UNION SELECT assignment_id FROM assignment_extensions WHERE due_at BETWEEN :lo AND :hi "
+                   "UNION SELECT assignment_id FROM submissions WHERE revision_due BETWEEN :lo AND :hi) ORDER BY a.id", {"lo": lo, "hi": hi})
+
+
+def reminders_of(c, aids: list[int]) -> dict[tuple[int, int], dict[str, dict]]:
+    """The reminder rows of these assignments: {(assignment, student): {tier: row}}."""
+    out: dict[tuple[int, int], dict[str, dict]] = {}
+    for i in range(0, len(aids), 500):
+        part = aids[i:i + 500]
+        for r in rows(c, "SELECT assignment_id, student_id, tier, due_at, sent_at FROM classwork_reminders "  # nosec B608
+                         f"WHERE assignment_id IN ({','.join('?' * len(part))})", tuple(part)):
+            out.setdefault((r["assignment_id"], r["student_id"]), {})[r["tier"]] = r
+    return out
+
+
+def manual_reminders(c, aid: int, uids: list[int]) -> dict[int, str]:
+    """When the teacher's «Xatırlat» last reached each of these students for the assignment."""
+    marks = ",".join("?" * len(uids))
+    return {r["student_id"]: r["sent_at"] for r in rows(c, "SELECT student_id, sent_at FROM classwork_reminders WHERE assignment_id = ? "  # nosec B608
+                                                           f"AND tier = 'manual' AND student_id IN ({marks})", (aid, *uids))}
+
+
+def settle(c, items: list[tuple[int, int, str, str, str | None]]):
+    """(assignment, student, tier, due time, sent_at): the tier sent (or passed unsent, sent_at None) for that due time;
+    a row of an earlier due time is replaced."""
+    c.executemany("INSERT INTO classwork_reminders(assignment_id, student_id, tier, due_at, sent_at) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(assignment_id, student_id, tier) DO UPDATE SET due_at = excluded.due_at, sent_at = excluded.sent_at", items)
+
+
+def teachers_to_review(c) -> list[dict]:
+    """The active teachers (their primary role) of the courses that have work handed in and not graded yet: the digest's
+    candidates (the partial index holds only such work)."""
+    return rows(c, "WITH w AS (SELECT DISTINCT a.course_id FROM submissions s INDEXED BY idx_submissions_ungraded "
+                   "JOIN assignments a ON a.id = s.assignment_id WHERE s.submitted_at IS NOT NULL AND s.score IS NULL "
+                   "AND s.revision_at IS NULL AND a.active = 1 AND a.published_at IS NOT NULL) "
+                   "SELECT u.id, u.role FROM users u WHERE u.status = 'active' AND u.role IN ('teacher', 'dept_head') AND u.id IN ("
+                   "SELECT COALESCE(t.teacher_id, co.teacher_id) FROM teaching_units t JOIN courses co ON co.id = t.course_id "
+                   "WHERE t.active = 1 AND t.course_id IN (SELECT course_id FROM w) "
+                   "UNION SELECT co.teacher_id FROM courses co WHERE co.id IN (SELECT course_id FROM w)) ORDER BY u.id")
+
+
+def told_today(c, uids: list[int], link: str, since: str) -> set[int]:
+    """Who of ``uids`` already has a notification with ``link`` since ``since`` (the digest's once a day)."""
+    out: set[int] = set()
+    for i in range(0, len(uids), 500):
+        part = uids[i:i + 500]
+        out |= {r["user_id"] for r in rows(c, f"SELECT DISTINCT user_id FROM notifications WHERE user_id IN ({','.join('?' * len(part))}) "  # nosec B608
+                                              "AND link = ? AND created_at >= ?", (*part, link, since))}
     return out

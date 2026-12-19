@@ -4,7 +4,8 @@
 // The flow, at 1280 px: the teacher opens the class from its card and sets an assignment in the form (a title with markup,
 // a file, the class as its target); the dialog closed with Escape gives the focus back to its button; two students hand in
 // (through the API); on the grading page the teacher scores both with J/K and Ctrl+Enter only; «Hamısını qaytar» returns
-// them; a student sees the score. Then each screen at 1280 and 390 px in the light and the dark theme: no horizontal scroll
+// them; a student sees the score; «Xatırlat» reminds the one student ticked on the whole stream's status page and the
+// next dialog starts with that student unticked. Then each screen at 1280 and 390 px in the light and the dark theme: no horizontal scroll
 // (the 120-student status page too), every scrolling table a named, focusable region, no page error. SHOTS=<folder>
 // keeps a screenshot of each. Prints one JSON line: { <check>: {...} | {error} }.
 const path = require("path");
@@ -136,6 +137,27 @@ async function flow() {
     await p.waitForSelector(".modal [data-act='1']");
     await p.click(".modal [data-act='1']");
     out.returned = await until(async () => (await p.$$eval(".cls-col b", (xs) => xs.map((x) => x.textContent)))[3] === "2", 10000);
+    // «Xatırlat» (CW-32) on the whole stream's status page: one student ticked, the dialog's focus back to its button
+    await p.goto(`${base}/#/teacher/assignment/${X.big}`);
+    await until(() => p.$$eval(".cls-table tbody tr", (xs) => xs.length >= 100));   // the new page, not the one it came from
+    await p.waitForSelector("#as-remind");
+    await p.focus("#as-remind");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector('.modal input[name="rm-who"]');
+    out.remindTicked = await p.$$eval('.modal input[name="rm-who"]:checked', (xs) => xs.length);
+    out.remindListed = await p.$$eval('.modal input[name="rm-who"]', (xs) => xs.length);
+    await p.$$eval('.modal input[name="rm-who"]', (xs) => xs.forEach((x, i) => { x.checked = i === 0; }));
+    await p.click(".modal [data-act='1']");
+    out.remindToast = await until(() => p.$$eval(".toast", (xs) => xs.map((x) => x.textContent).find((x) => x.includes("xatırlatma")) || ""));
+    await p.waitForSelector(".list-item .tiny.muted >> text=Xatırladılıb");
+    await p.focus("#as-remind");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector('.modal input[name="rm-who"]');
+    out.remindAgainTicked = await p.$$eval('.modal input[name="rm-who"]:checked', (xs) => xs.length);
+    await p.keyboard.press("Escape");
+    await until(async () => !(await p.$(".modal-back")));
+    await sleep(300);
+    out.remindFocusBack = await p.evaluate(() => document.activeElement && document.activeElement.id);
     const s = await signIn("390/light", "student", X.students[0]);
     await s.p.goto(`${base}/#/student/work/${aid}`);
     await s.p.waitForSelector(".page-head h1");

@@ -248,7 +248,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `work_comments.author_id` | Şərhi yazan (tələbə və ya müəllim) | bəli (öz şərhləri) | saxla; müəllif anonimləşdirilmiş hesaba bağlı qalır | Q-müddət | Q |
 | `assignment_extensions.student_id` | Tələbəyə verilmiş son tarix uzatması (Task 50) | bəli | sil | Q-müddət | Q |
 | `assignment_extensions.granted_by` | Uzatmanı verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
-| `classwork_reminders.student_id` | Son tarix xatırlatmasının pillələri: hansı xatırlatma nə vaxt getdi (Task 50) | bəli | sil | son tarixdən 60 gün | Q |
+| `classwork_reminders.student_id` | Son tarix xatırlatmasının pillələri (48 s, 24 s, 2 s, son tarix) və müəllimin «Xatırlat»ı: hansı xatırlatma hansı son tarix üçün nə vaxt getdi və ya keçdi (Task 50, CW-30, CW-32) | bəli | sil | son tarixdən 60 gün (`retention.purge`) | Q |
 | `submission_revisions.graded_by` | Yenidən işləməyə qaytarılan işi əvvəl qiymətləndirən müəllim (Task 50) | yox: icraçı | saxla | Q-müddət | İ |
 | `submission_revisions.revised_by` | İşi yenidən işləməyə qaytaran müəllim | yox: icraçı | saxla | Q-müddət | İ |
 | `class_posts.author_id` | Müəllimin sinif elanı (mətni, faylları, hədəf qrupları; Task 50) | bəli (öz elanları) | saxla; müəllif anonimləşdirilmiş hesaba bağlı qalır | fənn qədər | Q |

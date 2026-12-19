@@ -116,6 +116,13 @@ def extend(req):
     return _answer(*service.extend(req.db, req.user, req.params["id"], req.json()))
 
 
+@R("POST", "/api/assignments/{id:int}/remind", roles=TEACHERS)
+def remind(req):
+    """«Xatırlat» (CW-32): the chosen students who still owe the work, each at most once in 12 hours."""
+    return _answer(*service.remind_students(req.db, req.user, req.params["id"], req.json(),
+                                            gate=lambda: _limit("cw_remind", f"u{req.user['id']}a{req.params['id']}")))
+
+
 @R("POST", "/api/assignments/{id:int}/students/{uid:int}/grade", roles=TEACHERS)
 def grade_student(req):
     return _answer(*service.grade_student(req.db, req.user, req.params["id"], req.params["uid"], req.json()))
