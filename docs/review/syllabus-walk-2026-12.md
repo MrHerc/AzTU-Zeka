@@ -59,6 +59,13 @@ The plan's acceptance criteria were all met in the last run:
 | W-6 | «Cədvəlim» on the read screen | For a course with no syllabus, a reviewer saw all 15 weeks under «… no row in the weekly plan: add the weeks», and the count said «the weekly plan shows each week's dates». | With no plan there is no week to add, and the count names no plan. A reviewer is never told to add a week (own key). | `94a8344` |
 | W-7 | batch drafts | Each click of «Layihələri hazırla» queued the courses without content again. Their heads got «Sillabus üçün məzmun lazımdır» again, also by e-mail. | The notice is sent again only once the earlier one was read (`repo.unread_notice`, `idx_notif_user`). | `defa3a8` |
 
+W-1 to W-4 and W-7 were fixed before the last run of the walk, and that run confirms them. W-5 and W-6 were found while
+reading that run's screenshots. They were checked afterwards on the same server:
+
+- W-5: every header and data cell of the three printed tables was measured at 390 and 1440 px. No cell overflows. The
+  column widths are 39/146/79/93 px for the outcomes at 390 px, and 59/320/111/163 px at 1440 px.
+- W-6: «Cədvəlim» on ELM-2105 was opened as department head and teacher in three languages at both widths.
+
 Each fix has a test:
 
 - `test_syllabus_pages.py`: `…no_week_to_add` and the existing e2e checks for W-1.
