@@ -163,6 +163,9 @@ def course_tool(req):
 def syllabus_generate(req):
     co = course_access(req, req.params["cid"])
     weeks = req.json().integer("weeks", int(tenant.load(req.db)["timetable"]["weeks_expected"]), 10, 18)
+    from ..core.security import LIMITS
+    if not LIMITS["ai"].hit(f"u{req.user['id']}"):          # SA-14: the assistant runs per request, limited like the tutor
+        raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
     audit(req.db, req.user["id"], "syllabus_generate", "course", co["code"])
     return build_syllabus(req.db, co, weeks)
 

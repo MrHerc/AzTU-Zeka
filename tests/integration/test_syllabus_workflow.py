@@ -608,3 +608,8 @@ def test_the_assistant_is_rate_limited_per_user(app_db, actors, rate_limits):
     t, cid = actors["teacher"], actors["course"]
     got = [t.post(f"/api/syllabi/{cid}/draft").status for _ in range(31)]
     assert got[:30] == [200] * 30 and got[30] == 429
+    # the same per-user counter: the copy and the assistant's generator route (SA-14)
+    assert t.post(f"/api/syllabi/{cid}/copy", {"from": cid}).status == 429
+    assert t.post(f"/api/syllabus/{cid}/generate", {}).status == 429
+    rate_limits["ai"].reset()
+    assert t.post(f"/api/syllabus/{cid}/generate", {}).status == 200
