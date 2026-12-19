@@ -1,7 +1,7 @@
 // University settings (Task 17): profile, grading scheme, attendance rules, journal cut-over, lesson times and holidays,
 // document register, sessions, single sign-on, activation codes. Each card saves one section; the server checks it.
 // List values are edited one item per line: "Name | max | attendance", "A 91", "10 9", "09:00-10:20", "2026-01-01".
-import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S } from "./core.js";
+import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin } from "./core.js";
 import { HOME } from "./shell.js";
 
 const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -114,6 +114,6 @@ route("/admin/settings", async (el) => {
       if (section === "grading") S.app.grading = { pass_mark: s.grading.pass_mark, scale: s.grading.scale };
       draw(s);
       toast(t("Saxlanıldı"), "ok");
-    } catch (err) { b.classList.remove("loading"); toast(err.message, "err"); }
+    } catch (err) { b.classList.remove("loading"); if (!(await secondAdmin(err))) toast(err.message, "err"); }   // Task 49: SSO by two administrators
   });
 });

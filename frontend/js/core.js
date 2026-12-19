@@ -251,6 +251,26 @@ export function askCode(title) {
   });
 }
 
+// Task 49 (I-17): in prod an act on a staff account answers 409 second_admin_required with the request(s) to open; this
+// asks the reason and opens them for another administrator to approve. Returns true when it handled the error.
+export async function secondAdmin(err) {
+  if (!err || !err.data || err.data.code !== "second_admin_required") return false;
+  return new Promise((resolve) => {
+    let done = false;
+    modal({ title: t("İkinci administratorun təsdiqi lazımdır"), size: "sm", onClose: () => { if (!done) resolve(true); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("İşçi hesabının parolu, ikinci addımı, rolu, e-poçtu, kafedrası və universitet hesabı bir administratorla dəyişmir. Sorğu açın: onu başqa administrator 24 saat ərzində təsdiqləyir.")}</p>
+        <div class="field"><label class="label" for="req-reason">${t("Səbəb (ən azı 10 simvol)")}</label>
+          <textarea class="input" id="req-reason" rows="3" maxlength="500"></textarea></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Sorğunu aç"), cls: "btn-primary", onClick: async (w) => {
+                  const reason = w.querySelector("#req-reason").value;
+                  try { for (const r of err.data.requests) await req("POST", "/api/admin/requests", { ...r, reason }); }
+                  catch (e) { toast(e.message, "err"); return false; }
+                  done = true; toast(t("Sorğu açıldı: başqa administrator təsdiqləməlidir"), "ok"); resolve(true);
+                } }] });
+  });
+}
+
 export const confirmBox = (title, text, okLabel = t("Təsdiqlə"), danger = false) => new Promise((res) => {
   let done = false;
   modal({ title, size: "sm", body: html`<p style="margin:0">${text}</p>`, onClose: () => { if (!done) res(false); },

@@ -42,6 +42,8 @@ const SCREENS = X ? [
   ["dept-timetable", "teacher", "/#/dept/timetable?tab=teachers", "dept_head"],
   ["teacher-availability", "teacher", "/#/teacher/availability"],
   ["faculty-timetable", "office", "/#/office/timetable"],
+  ["admin-requests", "admin", "/#/admin/requests"],                                  // Task 49 (I-17)
+  ["password-reset", null, "/#/reset/0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"],    // Task 49 (I-18): the link's page
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

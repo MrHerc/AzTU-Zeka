@@ -20,7 +20,8 @@ SAMPLE = Path(__file__).resolve().parents[1] / "fixtures" / "nice_sample.json"
 PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "teacher-home", "teacher-course",
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
-           "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable")
+           "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
+           "admin-requests", "password-reset")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -100,6 +101,22 @@ def _draft(office) -> int:
     return vid
 
 
+def _admin_request(app_db):
+    """Task 49 (I-17): a pending request another administrator opened, for the requests page (with its address line)."""
+    c = store.connect()
+    try:
+        other = c.execute("INSERT INTO users(username, full_name, role, title, color, status) VALUES('a11y.admin', 'İkinci Admin', 'admin', '', "
+                          "'#333', 'active')").lastrowid
+        teacher = store.row(c, "SELECT id FROM users WHERE username=?", (store.setting(c, "demo_logins")["teacher"],))["id"]
+        now = store.iso(store.now())
+        c.execute("INSERT INTO admin_requests(kind, user_id, payload, reason, status, requested_by, requested_at, expires_at) "
+                  "VALUES('temp_password', ?, '{}', 'Müəllim parolunu unudub, ərizə verdi', 'pending', ?, ?, '2999-01-01T00:00:00')",
+                  (teacher, other, now))
+        c.commit()
+    finally:
+        c.close()
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -113,6 +130,7 @@ def seen(app_db):
     office = app_db.client("office")
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
     more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office)}
+    _admin_request(app_db)
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr

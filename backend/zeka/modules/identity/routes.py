@@ -12,7 +12,7 @@ import time
 
 from ...core import perms
 from ...core.security import LIMITS
-from ...core.i18n import S, localize
+from ...core.i18n import S, S_, localize
 from ...core.web import HTTPError, json_resp, redirect
 from ...legacy.common import (BASE_URL, R, ROLE_HOME, _own_commit, blocked_response, confirm_code, password_field, pub_user,
                              rotate_session, second_admin_response, session_cookie, start_session)
@@ -467,7 +467,7 @@ def cancel_admin_request(req):
 
 
 # ---------------------------------------------------------------- password self-service (Task 49, I-18)
-FORGOT_ANSWER = "Hesab varsa və e-poçt ünvanı qeydə alınıbsa, bir neçə dəqiqə ərzində ona parolun bərpası linki göndəriləcək."
+FORGOT_ANSWER = S_("Hesab varsa və e-poçt ünvanı qeydə alınıbsa, bir neçə dəqiqə ərzində ona parolun bərpası linki göndəriləcək.")
 
 
 @R("POST", "/api/auth/forgot", auth=False)

@@ -16,6 +16,7 @@ import "./support.js";
 import "./achievements.js";
 import "./radar.js";
 import "./admin-directory.js";
+import "./admin-requests.js";
 import "./admin-kb.js";
 import "./qa.js";
 import "./community.js";
@@ -89,9 +90,46 @@ function passwordLogin() {
       <div class="field"><label class="label" for="login-pass">${t("Parol")}</label>
         <input class="input" id="login-pass" name="password" type="password" autocomplete="current-password" required></div>
       <button class="btn btn-primary btn-block" type="submit">${ic("lock", 16)} ${t("Daxil ol")}</button>
-      <p class="small muted" style="margin:0">${t("Parolu unutmusunuzsa, dekanlığa və ya İT xidmətinə müraciət edin: sizə müvəqqəti parol veriləcək.")}</p>
+      <button class="btn btn-ghost btn-sm" type="button" id="forgot-open" style="align-self:flex-start">${t("Parolu unutmuşam")}</button>
+      <p class="small muted" style="margin:0">${t("Hesabınızda e-poçt ünvanı yoxdursa, dekanlığa və ya İT xidmətinə müraciət edin.")}</p>
       <button class="btn btn-ghost btn-sm" type="button" id="activate-open" style="align-self:flex-start">${ic("lock", 15)} ${t("Tələbə hesabını aktivləşdir")}</button>
     </form>`;
+}
+// Task 49 (I-18): a one-time link by e-mail; the answer is the same whether the account exists or not
+function forgotModal() {
+  modal({ title: t("Parolun bərpası"), size: "sm", body: html`<div class="stack">
+      <p class="small muted" style="margin:0">${t("İstifadəçi adınızı və ya e-poçtunuzu yazın: hesabın e-poçt ünvanına 30 dəqiqə etibarlı birdəfəlik link göndəriləcək.")}</p>
+      <div class="field"><label class="label" for="forgot-login">${t("İstifadəçi adı və ya e-poçt")}</label>
+        <input class="input" id="forgot-login" autocomplete="username" autocapitalize="none" spellcheck="false"></div></div>`,
+    actions: [{ label: t("Link göndər"), cls: "btn-primary", onClick: async (w) => {
+      try { toast((await api.post("/api/auth/forgot", { login: w.querySelector("#forgot-login").value })).message, "ok"); }
+      catch (err) { toast(err.message, "err"); return false; }
+    } }] });
+}
+// The link's page (#/reset/<token>): the token never reaches the server in a URL, only in this form's request body
+async function resetPage(root, token) {
+  history.replaceState(null, "", "#/reset");               // out of the address bar and the history at once
+  mount(root, html`<main class="login" id="content" tabindex="-1"><div class="login-side"><div class="login-card">
+    <h1>${t("Yeni parol")}</h1>
+    ${token ? html`<form class="stack" id="reset-form">
+      <div class="field"><label class="label" for="reset-pass">${t("Yeni parol (ən azı 15 simvol)")}</label><input class="input" id="reset-pass" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label class="label" for="reset-pass2">${t("Parolu təkrarlayın")}</label><input class="input" id="reset-pass2" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label class="label" for="reset-code">${t("İkinci addımın kodu (yalnız işçi hesabı üçün)")}</label>
+        <input class="input" id="reset-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div>
+      <button class="btn btn-primary btn-block" type="submit">${t("Parolu dəyiş")}</button></form>`
+      : html`<p class="muted">${t("Link etibarsızdır və ya vaxtı keçib: parolun bərpasını yenidən istəyin.")}</p>`}
+    <a class="btn btn-ghost btn-sm mt" href="#/login">${t("Girişə qayıt")}</a></div></div></main>`);
+  const page = root.firstElementChild;
+  on(page, "submit", "#reset-form", async (e, f) => {
+    e.preventDefault();
+    const pass = $("#reset-pass", f).value;
+    if (pass !== $("#reset-pass2", f).value) { toast(t("Parollar eyni deyil"), "err"); return; }
+    try {
+      await api.post("/api/auth/reset", { token, password: pass, code: $("#reset-code", f).value });
+      toast(t("Parol dəyişdi: yeni parolla daxil olun"), "ok");
+      go("/login");
+    } catch (err) { toast(err.message, "err"); }
+  });
 }
 function activateModal() {
   modal({ title: t("Hesabın aktivləşdirilməsi"), size: "sm", body: html`<div class="stack">
@@ -141,6 +179,7 @@ async function loginPage(root) {
   // report's "Bax") must not sign in again (acceptance walk D2).
   const page = root.firstElementChild;
   on(page, "click", "#activate-open", activateModal);
+  on(page, "click", "#forgot-open", forgotModal);
   on(page, "submit", "#login-form", async (e, f) => {
     e.preventDefault();
     const btn = $("button[type=submit]", f);
@@ -177,6 +216,7 @@ async function render() {
   const root = document.getElementById("root");
   const { path, query } = currentPath();
   if (!S.user) { try { const b = await api.get("/api/bootstrap"); S.user = b.user; S.app = b.app; } catch { S.user = null; } }
+  if (path === "/reset" || path.startsWith("/reset/")) { root.dataset.shell = ""; return resetPage(root, path.slice(7)); }
   if (!S.user) { root.dataset.shell = ""; return loginPage(root); }
   if (S.user.must_change) { root.dataset.shell = ""; mount(root, html`<div class="login"></div>`); return passwordModal(true); }
   if (S.user.scope === "mfa") { root.dataset.shell = ""; mount(root, html`<div class="login"></div>`); return mfaVerifyModal(); }
@@ -267,6 +307,7 @@ route("/profile", async (el) => {
     if (!box) return;
     const list = await api.get("/api/me/sessions");
     mount(box, html`${list.map((s) => html`<div class="set-row"><div><b>${agentLabel(s.agent)}</b>${s.current ? html` <span class="badge b-green">${t("Bu cihaz")}</span>` : ""}
+        ${s.anomaly_at ? html` <span class="badge b-amber" title="${fmtDateTime(s.anomaly_at)}">${t("Şəbəkə və ya brauzer dəyişib")}</span>` : ""}
         <div class="small muted">${t("Son fəaliyyət")}: ${fmtDateTime(s.last_seen)} · ${t("Daxil olub")}: ${fmtDateTime(s.created_at)}${s.ip ? ` · ${s.ip}` : ""}</div></div>
         <button class="btn btn-sm ${s.current ? "btn-ghost" : ""}" data-end-session="${s.id}">${s.current ? t("Çıxış") : t("Sonlandır")}</button></div>`)}
       ${list.length > 1 ? html`<button class="btn btn-sm btn-danger" id="end-others" style="align-self:flex-start">${t("Digər bütün sessiyaları sonlandır")}</button>` : ""}
