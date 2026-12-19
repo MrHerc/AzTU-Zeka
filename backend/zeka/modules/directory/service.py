@@ -118,7 +118,7 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
         repo.update(c, entity, rid, changed)
         audit(c, user["id"], "directory_update", entity, f"{rid} · " + ", ".join(f"{k}: {current[k]} → {v}" for k, v in changed.items()))
         if entity == "users" and changed.keys() & {"role", "email", "department_id"}:
-            roles = {current["role"], changed.get("role") or current["role"]}
+            roles = identity.held_roles(c, current) | {changed.get("role") or current["role"]}
             if roles & set(identity_rules.MFA_ROLES):
                 _staff_alert(c, user, rid, roles, "update · " + ", ".join(k for k in changed if k in identity_rules.TWO_ADMIN_FIELDS))
     return "ok", None
@@ -149,7 +149,7 @@ def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = Fa
     repo.set_active(c, entity, rid, active)
     audit(c, user["id"], "directory_activate" if active else "directory_deactivate", entity, str(rid))
     if entity == "users" and current["status"] != ("active" if active else "disabled") and identity.has_staff_role(c, current):
-        _staff_alert(c, user, rid, {current["role"]}, "activate" if active else "deactivate")
+        _staff_alert(c, user, rid, identity.held_roles(c, current), "activate" if active else "deactivate")
     return "ok"
 
 

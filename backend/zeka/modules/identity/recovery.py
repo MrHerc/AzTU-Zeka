@@ -94,6 +94,8 @@ def send_links(c, t: datetime | None = None) -> str:
             if not cfg or not u or u["status"] != "active" or not u["email"] or r["expires_at"] < iso(t) or \
                     (r["kind"] == "self" and not domain.settled(changed, t, domain.FORGOT_SETTLE)):
                 repo.set_reset(c, r["id"], "void")
+                if r["kind"] == "admin":                      # approved by two administrators and never sent: say so
+                    audit(c, None, "password_link_failed", "user", f"#{r['user_id']} · {'e-mail is off' if not cfg else 'undeliverable'}")
                 c.commit()
                 dropped += 1
                 continue

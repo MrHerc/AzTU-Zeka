@@ -150,6 +150,11 @@ def role_mix(c, uid: int, primary: str | None = None, grant: str | None = None) 
     return domain.mixes_admin(held)
 
 
+def held_roles(c, u) -> set[str]:
+    """The account's primary role and every role granted to it."""
+    return {u.get("primary_role") or u["role"]} | repo.granted_roles(c, u["id"])
+
+
 def grant_problems(c) -> dict[str, int]:
     return repo.grant_problems(c)
 
