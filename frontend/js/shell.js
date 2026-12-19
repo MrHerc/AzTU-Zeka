@@ -21,7 +21,7 @@ const UNI = [t("Universitet"), [["news", t("Xəbərlər və tədbirlər"), "/new
 const UNI_STAFF = [t("Universitet"), [["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
 export const NAV = {
   student: [[t("Əsas"), [["home", t("Əsas səhifə"), "/student"], ["calendar", t("Dərs cədvəli"), "/student/schedule"]]],
-            [t("Təhsil"), [["book", t("Fənlərim"), "/student/courses"], ["sparkles", t("AI tutor"), "/student/tutor"], ["quiz", t("Testlər"), "/student/quizzes"],
+            [t("Təhsil"), [["file", t("İşlərim"), "/student/work", "work"], ["book", t("Fənlərim"), "/student/courses"], ["sparkles", t("AI tutor"), "/student/tutor"], ["quiz", t("Testlər"), "/student/quizzes"],
                            ["calcheck", t("Davamiyyət"), "/student/attendance", "absences"], ["target", t("Qiymətlərim"), "/student/grades"],
                            ["heart", t("Dəstək planım"), "/student/plan", "plan"], ["message", t("Sual-cavab"), "/qa"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"]]],
             [t("Xidmətlər"), [["grid", t("E-xidmətlər"), "/student/services"], ["inbox", t("Müraciətlərim"), "/student/requests", "requests"], ["help", t("Kampus köməkçisi"), "/student/campus"]]],
@@ -45,7 +45,7 @@ export const NAV = {
 };
 // Mobile bottom bar: 4 primary destinations per role (+ menu)
 const BOTTOM = {
-  student: [["home", t("Əsas"), "/student"], ["calendar", t("Cədvəl"), "/student/schedule"], ["sparkles", t("Tutor"), "/student/tutor"], ["grid", t("Xidmətlər"), "/student/services"]],
+  student: [["home", t("Əsas"), "/student"], ["file", t("İşlərim"), "/student/work"], ["calendar", t("Cədvəl"), "/student/schedule"], ["sparkles", t("Tutor"), "/student/tutor"]],
   teacher: [["home", t("Əsas"), "/teacher"], ["activity", t("Radar"), "/radar"], ["book", t("Fənlər"), "/teacher/courses"], ["wand", t("Studiya"), "/teacher/studio"]],
   office: [["inbox", t("Müraciətlər"), "/office"], ["qr", t("Reyestr"), "/office/registry"], ["ticket", t("Dəstək"), "/staff/support"], ["news", t("Xəbərlər"), "/news"]],
   leader: [["chart", t("Panel"), "/leader"], ["activity", t("Radar"), "/radar"], ["smile", t("Rəylər"), "/staff/feedback"], ["inbox", t("Xidmətlər"), "/office"]],
@@ -331,7 +331,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Detail pages light up the menu section they were opened from, not the role's home page ("/student/course/1" -> "Fənlərim").
-const NAV_ALIAS = [[/^\/student\/course\//, "/student/courses"], [/^\/student\/apply\//, "/student/services"],
+const NAV_ALIAS = [[/^\/student\/course\//, "/student/courses"], [/^\/student\/apply\//, "/student/services"], [/^\/student\/work\//, "/student/work"],
   [/^\/student\/(quiz|attempt)\//, "/student/quizzes"], [/^\/teacher\/course\//, "/teacher/courses"]];
 export function setActiveNav(path) {
   const alias = NAV_ALIAS.find(([rx]) => rx.test(path));

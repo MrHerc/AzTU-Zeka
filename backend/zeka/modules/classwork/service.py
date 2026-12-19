@@ -396,6 +396,18 @@ def my_work(c, user, status: str, course_id: int | None, frm: str | None, to: st
             "exams": exam.dates_for(c, ids, frm, to)}
 
 
+def days_ahead(n: int) -> list[str]:
+    today = now().date()
+    return [today.isoformat(), (today + timedelta(days=n)).isoformat()]
+
+
+def to_do(c, uid: int) -> int:
+    """The menu's count of "My work": assignments still to hand in before their due time, or sent back for revision."""
+    t_now = iso(now())
+    return sum(1 for w in repo.work_of(c, uid, _today()) if TABS[domain.student_state(
+        _sub_of_work(w), domain.effective_due(w["due_at"], w["group_due"], w["student_due"], w["revision_due"]), t_now)] == "todo")
+
+
 # ---------------------------------------------------------------- files (CW-10)
 def file_for(c, user, fid: int) -> dict | None:
     """A classwork file to its owner, and a submission's file to the teachers who cover its student (SA-02, SA-08)."""

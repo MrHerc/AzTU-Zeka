@@ -95,6 +95,9 @@ def my_work(req):
     days = [req.query.get(k) or None for k in ("from", "to")]
     if any(d and not (len(d) == 10 and d[4] == d[7] == "-" and d.replace("-", "").isdigit()) for d in days):
         raise HTTPError(400, "Tarix İİİİ-AA-GG formatında olmalıdır")
+    ahead = req.qint("days", None, 0, 60)               # the next N days by the server's calendar (the home page's card)
+    if ahead is not None:
+        days = service.days_ahead(ahead)
     return service.my_work(req.db, req.user, status, req.qint("course"), days[0], days[1])
 
 

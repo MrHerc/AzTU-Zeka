@@ -1,6 +1,8 @@
-// Assignments (Task 22): a course's teacher sets them, its students submit a text or a file, the teacher grades and
-// the score goes to the grade journal's component (a draft there until published).
-import { api, html, mount, on, ic, toast, modal, fmtDateTime, empty, fileToB64, t } from "./core.js";
+// Assignments (Task 22): a course's teacher sets them, its students hand in a text and files (Task 50: on the assignment's
+// page, #/student/work/:id), the teacher grades and the score goes to the grade journal's component (a draft there until
+// published); the student sees it once the work is returned.
+import { api, html, mount, on, ic, toast, modal, fmtDateTime, fmtSize, empty, t } from "./core.js";
+import { stateBadge } from "./work.js";
 
 const RULE = () => ({ mark: t("Gecikmiş göndəriş qəbul olunur və «gecikib» kimi qeyd edilir"), refuse: t("Son tarixdən sonra qəbul olunmur") });
 
@@ -39,8 +41,12 @@ export async function teacherAssignments(tgt, c) {
     try { subs = await api.get(`/api/assignments/${a.id}/submissions`); } catch (err) { toast(err.message, "err"); return; }
     const m = modal({ title: a.title, size: "lg", body: subs.length ? html`<div class="stack">${subs.map((s) => html`<div class="card pad">
         <div class="row between wrap"><b>${s.student}</b><span class="small muted">${fmtDateTime(s.submitted_at)}${s.late ? html` <span class="badge b-amber">${t("gecikib")}</span>` : ""}</span></div>
-        ${s.text ? html`<p class="small" style="white-space:pre-wrap">${s.text}</p>` : ""}
-        ${s.file_id ? html`<a class="btn btn-sm" href="/api/files/${s.file_id}?download=1">${ic("download", 14)} ${s.filename || t("Fayl")}</a>` : ""}
+        ${s.versions[0] ? html`<div class="tiny muted">${t("Versiya {n}", { n: s.versions[0].version_no })}${s.versions[0].receipt_ok === false
+          ? html` <span class="badge b-red">${t("Qəbz uyğun gəlmir: təhvil sonradan dəyişdirilib")}</span>` : ""}</div>
+          ${s.versions[0].text ? html`<p class="small" style="white-space:pre-wrap">${s.versions[0].text}</p>` : ""}
+          ${s.versions[0].files.map((f) => html`<div class="mt-sm"><a class="btn btn-sm" href="/api/classwork/files/${f.id}" download>${ic("download", 14)} ${f.filename}
+            <span class="tiny muted">${fmtSize(f.size)}</span></a> <span class="badge b-gray">${t("yoxlanılmayıb")}</span>
+            <span class="tiny muted">${t("Açmazdan əvvəl antivirusla yoxlayın")}</span></div>`)}` : ""}
         <div class="row wrap mt"><input class="input input-sm" type="number" min="0" max="${a.max_score}" step="0.5" style="width:90px" data-score="${s.id}" value="${s.score ?? ""}" aria-label="${t("Bal")}">
           <input class="input input-sm grow" data-fb="${s.id}" value="${s.feedback || ""}" placeholder="${t("Rəy")}" aria-label="${t("Rəy")}">
           <button class="btn btn-sm btn-primary" data-grade="${s.id}">${t("Qiymətləndir")}</button></div></div>`)}</div>`
@@ -61,24 +67,9 @@ export async function studentAssignments(box, c) {
   try { list = await api.get(`/api/courses/${c.id}/assignments`); }
   catch (err) { mount(box, html`<div class="card pad small muted">${t("Tapşırıqlar yüklənmədi")}: ${err.message}</div>`); return; }
   mount(box, html`<div class="card"><div class="card-h"><h3>${ic("file", 17)} ${t("Tapşırıqlar")}</h3></div><div class="card-b list">
-    ${list.length ? list.map((a) => { const s = a.submission; return html`<div class="list-item"><div class="grow"><b class="small">${a.title}</b>
-        <div class="tiny muted">${t("Son tarix")}: ${a.due_at.replace("T", " ")} · ${t("maks. {n}", { n: a.max_score })}</div>
-        ${s ? html`<div class="tiny">${s.score != null ? html`<span class="badge b-green">${t("Bal: {n}", { n: s.score })}</span>${s.feedback ? html` <span class="muted">${s.feedback}</span>` : ""}`
-          : html`<span class="badge b-blue">${t("Göndərilib")}</span>${s.late ? html` <span class="badge b-amber">${t("gecikib")}</span>` : ""}`}</div>` : ""}</div>
-      ${!s || s.score == null ? html`<button class="btn btn-sm" data-submit="${a.id}">${s ? t("Yenidən göndər") : t("Göndər")}</button>` : ""}</div>`; })
+    ${list.length ? list.map((a) => { const s = a.submission; return html`<a class="list-item click" href="#/student/work/${a.id}"><div class="grow"><b class="small">${a.title}</b>
+        <div class="tiny muted">${t("Son tarix")}: ${fmtDateTime(a.due_at)} · ${t("maks. {n}", { n: a.max_score })}</div>
+        <div class="tiny mt-sm">${stateBadge(a.state, s && s.late)}${s && s.score != null ? html` <span class="badge b-green">${t("Bal: {n}", { n: s.score })}</span>` : ""}</div></div>
+      ${ic("chevron", 14)}</a>`; })
       : empty("file", t("Tapşırıq yoxdur"))}</div></div>`);
-  on(box, "click", "[data-submit]", (e, b) => {
-    const a = list.find((x) => x.id === Number(b.dataset.submit));
-    modal({ title: a.title, size: "lg", body: html`<div class="stack"><div class="small" style="white-space:pre-wrap">${a.body}</div>
-        <div class="field"><label class="label" for="sub-text">${t("Cavab")}</label><textarea class="input" id="sub-text" rows="5"></textarea></div>
-        <div class="field"><label class="label" for="sub-file">${t("Fayl (PDF, DOCX, JPG, PNG)")}</label><input class="input" id="sub-file" type="file" accept=".pdf,.docx,.jpg,.jpeg,.png"></div></div>`,
-      actions: [{ label: t("Göndər"), cls: "btn-primary", onClick: async (w) => {
-        try {
-          const f = w.querySelector("#sub-file").files[0];
-          const file_id = f ? (await api.post("/api/files", { filename: f.name, content_b64: await fileToB64(f) })).id : null;
-          await api.post(`/api/assignments/${a.id}/submit`, { text: w.querySelector("#sub-text").value, file_id });
-          toast(t("Göndərildi"), "ok"); studentAssignments(box, c);
-        } catch (err) { toast(err.message, "err"); return false; }
-      } }] });
-  });
 }

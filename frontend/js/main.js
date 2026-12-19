@@ -4,6 +4,7 @@ import { shell, setActiveNav, ROLES, HOME, ROLE_LABEL, refreshBadges, switchLang
 import { LANGS } from "./i18n.js";
 import { startTour, tourDone, startPageTour, maybeHint, clearHint, tourCatalog } from "./tour.js";
 import "./student.js";
+import "./work.js";
 import "./services.js";
 import "./news.js";
 import "./teacher.js";

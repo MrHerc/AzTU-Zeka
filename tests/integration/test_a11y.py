@@ -5,6 +5,7 @@ report, the timetable hours report, the builder's pages and the notification set
 the light and the dark theme; the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
+from datetime import timedelta
 import os
 import shutil
 import subprocess
@@ -21,7 +22,7 @@ PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
-           "notification-settings")
+           "notification-settings", "student-work", "student-assignment")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -101,6 +102,25 @@ def _draft(office) -> int:
     return vid
 
 
+def _work(teacher, app_db) -> int:
+    """Task 50: an assignment of the demo teacher's course with a version the demo student handed in (text and a file), so
+    "My work" lists it and its page shows the form, the version, its file and the comment thread."""
+    c = store.connect()
+    try:
+        cid = store.row(c, "SELECT id FROM courses WHERE code='ELM-2105'")["id"]
+    finally:
+        c.close()
+    a = teacher.post(f"/api/courses/{cid}/assignments", {"title": "Om qanunu üzrə hesabat", "body": "Üç məsələni həll edin.",
+                                                         "due_at": (store.now() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"),
+                                                         "max_score": 3, "component": "Sərbəst iş 2", "late_rule": "mark"}).json["id"]
+    s = app_db.client("student")
+    f = s.request("POST", "/api/classwork/files?name=hesabat.pdf", raw=store.demo_pdf(["Hesabat"]),
+                  headers={"Content-Type": "application/octet-stream"}).json["id"]
+    assert s.post(f"/api/assignments/{a}/submit", {"text": "R = U / I", "file_ids": [f]}).status == 200
+    assert s.post(f"/api/assignments/{a}/comments", {"body": "Üçüncü məsələdə şərt aydın deyil."}).status == 200
+    return a
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -113,7 +133,7 @@ def seen(app_db):
     editor, _ = _syllabus(teacher, "ELM-2105", submit=False)          # the teacher's next draft, open in the editor
     office = app_db.client("office")
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
-    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office)}
+    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "work": _work(teacher, app_db)}
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr
