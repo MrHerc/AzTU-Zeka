@@ -101,14 +101,25 @@ def _txt(v):
     return json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else (v or "")
 
 
-def notify(c, user_ids, kind, title, body="", link="", when=None, read=False):
+def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, email=True, push=True, push_until=None):
+    """An in-app notification, and its e-mail and push copies in the same transaction (Task 36; Task 50). ``email`` /
+    ``push`` False: that channel is not used for this one (the person's own choice per kind still applies when True).
+    ``push_until`` (the wall clock, like now()): a push not delivered by then is dropped. The link is a path inside the
+    portal, never another site (SA-33)."""
+    if link and security.safe_next(link, "") != link:
+        raise ValueError("a notification links to a path inside the portal")
     t = iso(office_hours(when, now()) if when else now())       # explicit times come from the demo seed only
-    for uid in ([user_ids] if isinstance(user_ids, int) else user_ids):
+    ids = [user_ids] if isinstance(user_ids, int) else list(user_ids)
+    for uid in ids:
         c.execute("INSERT INTO notifications(user_id,kind,title,body,link,created_at,read_at) VALUES(?,?,?,?,?,?,?)",
                   (uid, kind, _txt(title), _txt(body), link, t, t if read else None))
-    if not when:                                                # a seeded (demo) notification is never e-mailed
+    if not when:                                                # a seeded (demo) notification is never e-mailed or pushed
         from ..modules.comms import service as comms               # Task 36: the e-mail copy, in the same transaction
-        comms.notify_email(c, [user_ids] if isinstance(user_ids, int) else list(user_ids), kind, title, body, link)
+        if email:
+            comms.notify_email(c, ids, kind, title, body, link)
+        if push:
+            until = push_until.replace(tzinfo=clock.zone()) if push_until is not None and push_until.tzinfo is None else push_until
+            comms.notify_push(c, ids, kind, title, body, link, until)
 
 
 # ---------------------------------------------------------------- files
@@ -1009,6 +1020,8 @@ def init(reset: bool = False):
                 set_setting(c, "tenant", content)
         purge_expired(c)
         c.commit()
+        from ..modules.comms import service as comms   # Task 50: the VAPID key, made once here before the workers fork
+        comms.ensure_key(c)
         build_indexes(c)
     finally:
         c.close()

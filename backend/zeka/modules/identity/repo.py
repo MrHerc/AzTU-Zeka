@@ -289,6 +289,8 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("outbox", "user_id"): ("user_id = :uid", D),
     ("outcome_items", "mapped_by"): (None, K),
     ("privacy_requests", "user_id"): ("user_id = :uid", K),
+    ("push_outbox", "user_id"): ("user_id = :uid", D),
+    ("push_subscriptions", "user_id"): ("user_id = :uid", D),
     ("privacy_requests", "decided_by"): (None, K),
     ("qa_replies", "author_id"): ("author_id = :uid", D),
     ("qa_reports", "reporter_id"): ("reporter_id = :uid", D),

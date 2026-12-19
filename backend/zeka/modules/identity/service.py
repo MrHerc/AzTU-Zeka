@@ -81,14 +81,31 @@ def issue_temporary(c, admin, target) -> str:
     password = domain.temporary_password()
     repo.set_password(c, target["id"], domain.hash_password(password), must_change=True)
     repo.unlock(c, target)
-    repo.end_sessions(c, target["id"])                  # whoever was signed in with the old password is out
+    end_sessions(c, target["id"], "temp_password")      # whoever was signed in with the old password is out
     audit(c, admin["id"], "temp_password", "user", target["username"])
     return password
 
 
+def end_sessions(c, uid: int, why: str, keep: int | None = None) -> int:
+    """Every session of the account but ``keep`` ends, and every push subscription with them (Task 50, SA-30): a browser
+    someone subscribed with a stolen session gets nothing more. One that still has the permission subscribes again."""
+    from ..comms import service as comms               # here: comms reaches the legacy layer, which imports this module
+    comms.drop_subscriptions(c, uid, why)
+    return repo.end_sessions(c, uid, keep)
+
+
+def end_session(c, uid: int, session_id: int) -> bool:
+    """One of the account's own sessions ends (the profile's list), with the push subscriptions it made (SA-30)."""
+    from ..comms import service as comms
+    if not repo.end_session(c, uid, session_id):
+        return False
+    comms.drop_session(c, session_id)
+    return True
+
+
 def end_all_sessions(c, uid: int) -> int:
     """For other modules: the account signs in again (a changed role, a deactivated account)."""
-    return repo.end_sessions(c, uid)
+    return end_sessions(c, uid, "sessions_ended")
 
 
 # For other modules (activation codes, Task 16): the same throttling, policy and password store as a sign-in.
@@ -209,7 +226,7 @@ def disable_second_factor(c, u, code: str, ip: str, t: float | None = None) -> s
 def reset_second_factor(c, admin, target, reason: str):
     """A lost device: the account enrols again at its next sign-in; every session it has ends."""
     repo.reset_totp(c, target["id"])
-    repo.end_sessions(c, target["id"])
+    end_sessions(c, target["id"], "mfa_reset")
     audit(c, admin["id"], "mfa_reset", "user", f"{target['username']} · {reason}")
 
 

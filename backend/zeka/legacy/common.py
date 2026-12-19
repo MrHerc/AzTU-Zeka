@@ -60,6 +60,10 @@ def start_session(req, u, how: str, scope: str = "full") -> tuple[str, list]:
     c = req.db
     old = _sid(req)
     if old:                                   # no parallel sessions per browser; a sign-in always gets a fresh id
+        prev = row(c, "SELECT id, user_id FROM sessions WHERE id_hash=?", (identity.session_hash(old),))
+        if prev and prev["user_id"] != u["id"]:          # Task 50: another person's pushes stop on this browser
+            from ..modules.comms import service as comms
+            comms.drop_session(c, prev["id"])
         c.execute("DELETE FROM sessions WHERE id_hash=?", (identity.session_hash(old),))
     t = now()
     c.execute("DELETE FROM sessions WHERE last_seen<?", (iso(t - timedelta(seconds=identity.MAX_IDLE)),))

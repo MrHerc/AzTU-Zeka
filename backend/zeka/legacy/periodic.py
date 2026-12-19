@@ -15,9 +15,10 @@
 - ``timetable.health``, daily: the published version of each open term checked against the term as it is now; the
   timetable office is told once of each new problem (Task 48).
 - ``ops.check``, hourly: the server's warning signs (``core.ops``: backup age, free disk, a job failing in a row, the
-  runner's lease); the administrators are told of each problem once a day, in the portal and by e-mail.
+  runner's lease, the push channel); the administrators are told of each problem once a day, in the portal and by e-mail.
 
-Task 26 adds ``exam.autosubmit`` from the exam module.
+Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` and Task 50 ``push.send`` (every 30 seconds)
+from the comms module.
 """
 from __future__ import annotations
 
@@ -53,15 +54,17 @@ def retention_purge(c) -> str:
     from ..modules.community import service as community     # club messages past their retention period (Task 35)
     club = community.purge(c)
     hooks = purge(c, "webhook_deliveries", "status IN ('sent','failed') AND created_at<?", (iso(t - logs),))   # Checkpoint E (AR-E7)
+    pushes = purge(c, "push_outbox", "created_at<?", ((clock.now() - KEEP_PUSHES).isoformat(timespec="seconds"),))
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
-            f" · club messages {club} · webhook deliveries {hooks} · notifications {notes} · audit {logged} · events {events}")
+            f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · notifications {notes} · audit {logged} · events {events}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence
+KEEP_PUSHES = timedelta(days=30)        # Task 50 (CW-50): a push's row, without its text, for the delivery counts
 
 
 def _once(c, kind: str, obj_id: int, threshold: str) -> bool:
@@ -157,6 +160,9 @@ def ops_title(x: dict):
         return T3("Diskdə boş yer {pct}% qalıb (hədd {limit}%)", pct=num3(x["free_pct"]), limit=num3(x["limit"]))
     if x["key"] == "jobs":
         return T3("Dövri işlər ardıcıl uğursuz olur: {names}", names=Lit(", ".join(f"{j['name']} ({j['fails']})" for j in x["failing"])))
+    if x["key"] == "push":
+        return (T3("Push bildirişlərinin açarı oxunmur: push söndürülüb") if x["key_ok"] is False
+                else T3("Push xidmətləri son sutkada {n} bildirişi rədd edib", n=x["rejected"]))
     return (T3("Dövri işlərin icraçısı heç işləməyib") if x["expired_min"] is None
             else T3("Dövri işlərin icraçısı {n} dəqiqədir işləmir", n=x["expired_min"]))
 
@@ -169,6 +175,8 @@ def ops_marks(x: dict) -> list[str]:
         return ["backup:none" if x["newest"] is None else "backup:old"]
     if x["key"] == "runner":
         return ["runner:never" if x["expired_min"] is None else "runner:stopped"]
+    if x["key"] == "push":
+        return ["push:key" if x["key_ok"] is False else "push:rejected"]
     return [x["key"]]
 
 

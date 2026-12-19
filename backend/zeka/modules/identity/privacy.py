@@ -30,7 +30,9 @@ PURPOSES = {      # the Azerbaijani source is the legal text; its translations f
 FIELDS = {"ai": "ai", "external": "external_ai"}     # the body of POST /api/consent -> purpose
 SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_")      # never in an export, whatever the table
 OMIT = {"audit": ("detail",), "files": ("path",), "exam_events": ("actor_id",),      # details that name other people or the disk
-        "teacher_questions": ("ai_draft",)}    # the teacher's unsent AI draft is their work, not the student's data (SA-F7)
+        "teacher_questions": ("ai_draft",),    # the teacher's unsent AI draft is their work, not the student's data (SA-F7)
+        # a push subscription is exported as its service, device and dates: its address and keys are a live capability (SA-38)
+        "push_subscriptions": ("endpoint", "p256dh", "auth", "session_id"), "push_outbox": ("payload", "topic")}
 # tenant setting (in ``limits``, edited on the university settings screen) -> (default days, lowest, highest)
 RETENTION = {"chats_days": ("retention_days", 180, 30, 3650), "community_days": ("community_retention_days", 180, 1, 3650),
              "logs_days": ("log_retention_days", 90, 7, 3650), "notifications_days": ("notification_retention_days", 365, 30, 3650),

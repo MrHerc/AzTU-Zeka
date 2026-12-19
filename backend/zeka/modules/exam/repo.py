@@ -350,3 +350,11 @@ def released_exams_for_office(c, uid: int) -> list[dict]:
 
 def is_enrolled(c, cid: int, uid: int) -> bool:
     return row(c, "SELECT 1 FROM enrollments WHERE course_id=? AND user_id=? LIMIT 1", (cid, uid)) is not None
+
+
+def taking(c, uids: list[int]) -> set[int]:
+    """Who of these students has an exam attempt in progress (Task 50: their push notifications wait, SA-37)."""
+    if not uids:
+        return set()
+    return {r["student_id"] for r in rows(c, "SELECT DISTINCT student_id FROM exam_attempts WHERE status='in_progress' AND student_id IN "
+                                             f"({','.join('?' * len(uids))})", tuple(uids))}  # nosec B608 (placeholders only)

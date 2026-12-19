@@ -15,6 +15,7 @@ from ..core.i18n import norm_lang, tr
 from ..core.security import CFG, LIMITS, access_code_ok, safe_next
 from .store import J, audit, iso, now, row, rows, setting
 from ..core.web import HTTPError, Response, json_resp, redirect
+from ..modules.comms import service as comms
 from ..modules.identity import privacy, sso
 from ..modules.learning import service as learning
 
@@ -105,6 +106,7 @@ def demo_login_get(req):
 
 @R("POST", "/api/auth/logout")
 def logout(req):
+    comms.drop_session(req.db, req.user["session_id"])          # Task 50 (SA-30): this session's push subscriptions end with it
     req.db.execute("DELETE FROM sessions WHERE id=?", (req.user["session_id"],))
     return json_resp({"ok": True}, headers=[session_cookie(expire=True)])
 

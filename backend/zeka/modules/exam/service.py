@@ -41,6 +41,11 @@ def open_count(c) -> int:
     return repo.open_count(c)
 
 
+def taking(c, uids) -> set[int]:
+    """For other modules (Task 50, the push channel): the students with an exam attempt in progress."""
+    return repo.taking(c, sorted(set(uids)))
+
+
 def question_locked(c, q: dict) -> bool:
     """An exam question is not edited or deleted while an exam of its course is open (Checkpoint D, CR-3/TM-4): forms
     drawn from it would show or grade something else."""

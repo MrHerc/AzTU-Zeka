@@ -33,8 +33,9 @@ def test_core_does_not_import_legacy_or_modules():
 def test_domain_files_have_no_io():
     """Rules and the timetable solver (Task 48) are pure: no database, no network, no clock (the solver takes one)."""
     solver = ZEKA / "modules" / "timetable" / "solver.py"
+    # a whole module name or its children: zeka.core.webpush (pure, Task 50) is not zeka.core.web
     bad = {str(f.relative_to(ZEKA)): m for f in [*ZEKA.glob("modules/*/domain.py"), solver] for m in _imports(f)
-           if m == "sqlite3" or m.startswith(FORBIDDEN_IN_DOMAIN)}
+           if m == "sqlite3" or any(m == x or m.startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN)}
     clock = [m for m in _imports(solver) if m.split(".")[0] in ("time", "datetime", "os") or m.endswith((".repo", ".service"))]
     if clock:
         bad["solver"] = ", ".join(clock)
@@ -66,3 +67,17 @@ def test_no_module_imports_another_module_s_repo():
             if len(p) >= 4 and p[:2] == ["zeka", "modules"] and p[3] == "repo" and p[2] != own:
                 bad.setdefault(str(f.relative_to(ZEKA)), set()).add(m)
     assert not bad, bad
+
+
+def test_the_web_push_crypto_is_core_and_pure():
+    """Task 50 (CW-01): core/webpush.py imports the standard library only: no I/O, no clock, no legacy or modules."""
+    mods = _imports(ZEKA / "core" / "webpush.py")
+    assert not [m for m in mods if m.split(".")[0] in ("os", "socket", "http", "urllib", "sqlite3", "time", "datetime", "random", "zeka")], mods
+
+
+def test_a_domain_importing_core_web_is_still_caught():
+    # guards the boundary rule above: the web layer itself, or a name from it, is refused in a domain file
+    names = ["zeka.core.web", "zeka.core.web.HTTPError", "http.client", "urllib.parse"]
+    assert all(any(m == x or m.startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN) for m in names)
+    assert not any("zeka.core.webpush" == x or "zeka.core.webpush".startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN)
+

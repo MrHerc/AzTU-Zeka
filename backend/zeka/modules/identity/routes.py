@@ -52,7 +52,7 @@ def change_password(req):
         return json_resp({"error": S("Hazırkı parol yanlışdır", req.lang)}, 403)
     if status == "weak":
         raise HTTPError(400, value)
-    repo.end_sessions(req.db, req.user["id"], keep=req.user["session_id"])    # other devices sign in again
+    service.end_sessions(req.db, req.user["id"], "password_changed", keep=req.user["session_id"])   # other devices sign in again
     user = {**pub_user(repo.user(req.db, req.user["id"])), "scope": req.user.get("session_scope") or "full"}   # enrolment may follow
     return json_resp({"ok": True, "user": user}, headers=rotate_session(req))
 
@@ -64,7 +64,7 @@ def my_sessions(req):
 
 @R("DELETE", "/api/me/sessions/{id:int}")
 def end_session(req):
-    if not repo.end_session(req.db, req.user["id"], req.params["id"]):       # only one's own sessions
+    if not service.end_session(req.db, req.user["id"], req.params["id"]):    # only one's own sessions
         raise HTTPError(404, "Sessiya tapılmadı")
     audit(req.db, req.user["id"], "session_ended", "session", str(req.params["id"]))
     current = req.params["id"] == req.user.get("session_id")
@@ -73,7 +73,7 @@ def end_session(req):
 
 @R("POST", "/api/me/sessions/end-others")
 def end_other_sessions(req):
-    n = repo.end_sessions(req.db, req.user["id"], keep=req.user.get("session_id"))
+    n = service.end_sessions(req.db, req.user["id"], "sessions_ended", keep=req.user.get("session_id"))
     audit(req.db, req.user["id"], "sessions_ended", "session", str(n))
     return {"ended": n}
 

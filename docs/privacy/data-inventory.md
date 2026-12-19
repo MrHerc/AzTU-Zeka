@@ -137,6 +137,7 @@ hissələrlə silinir və hər hissədən sonra tranzaksiya təsdiqlənir: müdd
 | `community_days` (`limits.community_retention_days`) | 180 | 1–3650 | `club_messages` və onların şikayətləri |
 | `notifications_days` | 365 | 30–3650 | `notifications` |
 | `logs_days` | 90 | 7–3650 | `job_runs`, göndərilmiş `outbox`, bitmiş `webhook_deliveries` |
+| — (sabit) | 30 gün | — | `push_outbox` sətirləri (mətni göndəriləndə, vaxtı keçəndə və ya rədd olunanda dərhal boşaldılır; göndərilməmiş sətir 24 saatdan sonra atılır) |
 | `audit_days` | 1825 | 365–3650 | `audit` |
 
 Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blocks` (1 gün), `sessions` (boş qalma həddi),
@@ -211,6 +212,8 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `outcome_items.mapped_by` | Təlim nəticəsinə çərçivə bəndini əlavə edən | yox: iş məhsulu | saxla | fənn qədər | İ |
 | `privacy_requests.user_id` | Silmə sorğusu | bəli | saxla (sübut) | Q-müddət | S |
 | `privacy_requests.decided_by` | Qərarı verən | yox: icraçı | saxla | Q-müddət | İ |
+| `push_outbox.user_id` | Push bildirişlərinin növbəsi: növ, vəziyyət, vaxtlar; mətn yalnız göndərilənədək (Task 50) | bəli (mətn yox) | sil | 30 gün | T |
+| `push_subscriptions.user_id` | Brauzerin push abunəsi: xidmət (Google, Mozilla, Apple, Microsoft), cihaz, tarixlər; ünvan və açarlar | bəli (ünvan və açarlar yox) | sil; parol dəyişəndə, bütün sessiyalar bitəndə, çıxışda da silinir | hesab qədər | T |
 | `qa_replies.author_id` | Forumda öz cavabları | bəli | sil | fənn qədər | T |
 | `qa_reports.reporter_id` | Forumda öz şikayətləri | bəli | sil | fənn qədər | T |
 | `qa_reports.resolved_by` | Şikayətə baxan | yox: icraçı | saxla | fənn qədər | İ |

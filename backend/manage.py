@@ -1,6 +1,6 @@
 """Administration commands:  python backend/manage.py status | migrate | create-admin | backup | restore | import |
 reconcile | activation-codes | export | jobs | exam-verify | import-routes | forma3-check | import-framework |
-timetable-replay  (--help for each)"""
+timetable-replay | push-test | push-key  (--help for each)"""
 import argparse
 import os
 import re
@@ -86,7 +86,15 @@ def main(argv=None) -> int:
     tr = sub.add_parser("timetable-replay", help="solve a timetable version again from its run's stored input and seed and "
                                                  "confirm the same placements (audit; Task 48)")
     tr.add_argument("--version", type=int, required=True, help="the builder version's id")
+    pt = sub.add_parser("push-test", help="queue a fixed test push to each browser an account subscribed, and send it now "
+                                          "(docs/runbooks/push.md; audited; Task 50)")
+    pt.add_argument("--user", required=True, help="username")
+    pk = sub.add_parser("push-key", help="the push channel's VAPID key: its fingerprint, or --rotate to replace it (every "
+                                         "subscription is removed and the change audited; Task 50)")
+    pk.add_argument("--rotate", action="store_true")
     args = ap.parse_args(argv)
+    if args.cmd in ("push-test", "push-key"):
+        return push_command(args.cmd, getattr(args, "user", None), getattr(args, "rotate", False))
     if args.cmd == "timetable-replay":
         return timetable_replay(args.version)
     if args.cmd == "import-framework":
@@ -364,13 +372,54 @@ def _check_jobs(periodic) -> int:
     return 1 if bad else 0
 
 
-def run_backup(dest: Path, key_file: str, remote: str) -> int:
+def push_command(cmd: str, username: str | None, rotate: bool) -> int:
+    """push-test: one fixed push to each subscription of the account, sent at once by the job's own code. push-key: the
+    key's fingerprint and source (never the key), or a new key. Both read the database as it is after store.init()."""
+    from zeka.modules.comms import service as comms
+    store.init()
+    c = store.connect()
     try:
-        m = backup.create(store.DB_PATH, store.UPLOADS, dest, key_file)
+        if cmd == "push-key":
+            if rotate:
+                try:
+                    print(f"rotated: {comms.rotate_key(c)}")
+                except (ValueError, OSError) as ex:
+                    print(f"error: {ex}", file=sys.stderr)
+                    return 2
+                c.commit()
+            key = comms.push_key()
+            if key is None:
+                print("error: no readable VAPID key (data/vapid.json or ZEKA_VAPID_PRIVATE); push is off", file=sys.stderr)
+                return 2
+            print(f"source: {key['source']}  fingerprint: {key['fp'][:16]}  subscriptions: {comms.admin_status(c)['subscriptions']}")
+            return 0
+        u = store.row(c, "SELECT id, status FROM users WHERE username=?", (username,))
+        if not u or u["status"] != "active":
+            print(f"error: no active account {username!r}", file=sys.stderr)
+            return 2
+        if not comms.available(c):
+            print("error: push is off (no key, turned off by the administrator, or an open demo)", file=sys.stderr)
+            return 2
+        n = comms.send_test(c, u["id"], "manage.py")
+        c.commit()
+        if not n:
+            print(f"{username} has no subscribed browser: open the portal there and turn notifications on (Profile → Notifications)")
+            return 1
+        print(f"queued for {n} browser(s); push.send: {comms.send_push(c)}")
+        return 0
+    finally:
+        c.close()
+
+
+def run_backup(dest: Path, key_file: str, remote: str) -> int:
+    from zeka.modules.comms import service as comms
+    try:
+        m = backup.create(store.DB_PATH, store.UPLOADS, dest, key_file, files={comms.KEY_FILE: comms.key_file()})
     except (backup.BackupError, sqlite3.Error, OSError) as ex:
         print(f"error: backup failed: {ex}", file=sys.stderr)
         return 2
-    print(f"backup: {dest / m['db']}: {len(m['tables'])} tables, {sum(m['tables'].values())} rows, {len(m['uploads'])} uploads")
+    print(f"backup: {dest / m['db']}: {len(m['tables'])} tables, {sum(m['tables'].values())} rows, {len(m['uploads'])} uploads"
+          + (f", {', '.join(m['files'])}" if m.get("files") else ""))
     if not remote:
         if config.prod():
             print("error: BACKUP_REMOTE is empty: in prod every backup must also be on a second host", file=sys.stderr)
@@ -400,8 +449,8 @@ def run_restore(enc: Path, target: Path, key_file: str) -> int:
     except (backup.BackupError, sqlite3.Error, OSError) as ex:
         print(f"error: restore failed: {ex}", file=sys.stderr)
         return 2
-    print(f"restored into {target}: {r['tables']} tables, {r['rows']} rows, {r['uploads']} uploads; integrity_check ok, "
-          "row counts match the manifest")
+    print(f"restored into {target}: {r['tables']} tables, {r['rows']} rows, {r['uploads']} uploads"
+          + (f", {', '.join(r['files'])}" if r.get("files") else "") + "; integrity_check ok, row counts match the manifest")
     return 0
 
 
