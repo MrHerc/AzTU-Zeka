@@ -197,10 +197,16 @@ def legacy(c, cid: int):
 
 
 # ---------------------------------------------------------------- approval and publication (Task 25)
-def set_status(c, vid: int, was: str, status: str, note: str, by: int, at: str) -> bool:
-    """The step's new status, only from the status it was read in (K10): False when another step changed it first."""
-    return c.execute("UPDATE syllabus_versions SET status=?, note=?, decided_by=?, decided_at=? WHERE id=? AND status=?",
-                     (status, note or None, by, at, vid, was)).rowcount == 1
+SEALS = ("protocol_no", "protocol_date", "verify_code", "digest")      # what a step writes once with its status (0251, 0252)
+
+
+def set_status(c, vid: int, was: str, status: str, note: str, by: int, at: str, **seal) -> bool:
+    """The step's new status, only from the status it was read in (K10): False when another step changed it first.
+    ``seal``: what the step writes with it in the same statement (an approval its protocol, a publication its code and
+    digest), of ``SEALS`` only. A code taken by another version raises sqlite3.IntegrityError (the caller draws again)."""
+    cols = [k for k in SEALS if k in seal]
+    return c.execute(f"UPDATE syllabus_versions SET status=?, note=?, decided_by=?, decided_at=?{''.join(f', {k}=?' for k in cols)} "  # nosec B608 (SEALS)
+                     "WHERE id=? AND status=?", (status, note or None, by, at, *(seal[k] for k in cols), vid, was)).rowcount == 1
 
 
 def withdraw(c, cid: int, version: int) -> list[int]:
@@ -216,6 +222,83 @@ def add_step(c, vid: int, action: str, by: int, note: str, at: str):
 def steps(c, vid: int) -> list[dict]:
     return rows(c, "SELECT s.action, s.note, s.at, u.full_name who FROM syllabus_steps s LEFT JOIN users u ON u.id=s.user_id "
                    "WHERE s.version_id=? ORDER BY s.id", (vid,))
+
+
+def sealed_steps(c, vid: int) -> list[list]:
+    """[action, user id, time] of a version's submission and approval, in order: what its digest seals (SA-4)."""
+    return [[r["action"], r["user_id"], r["at"]] for r in rows(c, "SELECT action, user_id, at FROM syllabus_steps WHERE version_id=? "
+                                                                 "AND action IN ('submit','approve') ORDER BY id", (vid,))]
+
+
+def unsealed(c) -> list[dict]:
+    """Published versions without a digest: published before 0251, sealed once by store.init()."""
+    return rows(c, "SELECT * FROM syllabus_versions WHERE status='published' AND digest IS NULL ORDER BY id")
+
+
+def seal(c, vid: int, digest: str):
+    c.execute("UPDATE syllabus_versions SET digest=? WHERE id=? AND digest IS NULL", (digest, vid))
+
+
+def by_code(c, code: str):
+    """A published version by its verification code (the partial unique index), with its course's code, name and term."""
+    return row(c, "SELECT v.*, co.code, co.name, t.name term FROM syllabus_versions v JOIN courses co ON co.id=v.course_id "
+                  "LEFT JOIN academic_terms t ON t.id=co.term_id WHERE v.verify_code=? AND v.status='published'", (code,))
+
+
+def newer_published(c, cid: int, version: int):
+    """The latest published version of the course after ``version``: a printed or verified one it replaced."""
+    return row(c, "SELECT version FROM syllabus_versions WHERE course_id=? AND status='published' AND version>? "
+                  "ORDER BY version DESC LIMIT 1", (cid, version))
+
+
+def print_header(c, cid: int) -> dict:
+    """What the printed syllabus's header names from the database (C10): the faculty, the department, the term and the
+    specialties whose groups the course's active units teach (none: no line)."""
+    head = row(c, "SELECT f.name faculty, d.name department, t.name term FROM courses co LEFT JOIN departments d ON d.id=co.department_id "
+                  "LEFT JOIN faculties f ON f.id=d.faculty_id LEFT JOIN academic_terms t ON t.id=co.term_id WHERE co.id=?", (cid,)) or {}
+    return head | {"specialties": rows(c, "SELECT DISTINCT s.code, s.name FROM teaching_units u JOIN teaching_unit_groups ug ON ug.unit_id=u.id "
+                                          "JOIN study_groups g ON g.id=ug.group_id JOIN specialties s ON s.id=g.specialty_id "
+                                          "WHERE u.course_id=? AND u.active=1 ORDER BY s.code", (cid,))}
+
+
+def warn_once(c, vid: int, day: str) -> bool:
+    """True the first time today a version's failed integrity check is seen (one audit row a day, whoever reads it)."""
+    return c.execute("INSERT OR IGNORE INTO reminders_sent(kind,obj_id,threshold,sent_at) VALUES('syllabus_integrity',?,?,?)",
+                     (vid, day, day)).rowcount == 1
+
+
+# ---------------------------------------------------------------- section notes (S4, SA-9)
+NOTE = "n.id, n.version_id, v.version, n.section, n.item, n.text, n.author_role, n.created_at, n.resolved_at, u.full_name author, r.full_name resolver"
+
+
+def notes(c, cid: int) -> list[dict]:
+    """A course's notes, open ones first (the index on course and resolution), each with its version and people's names."""
+    return rows(c, f"SELECT {NOTE} FROM syllabus_notes n JOIN syllabus_versions v ON v.id=n.version_id LEFT JOIN users u ON u.id=n.author_id "  # nosec B608
+                   "LEFT JOIN users r ON r.id=n.resolved_by WHERE n.course_id=? ORDER BY n.resolved_at IS NOT NULL, n.id DESC", (cid,))
+
+
+def open_notes(c, cid: int) -> int:
+    return row(c, "SELECT COUNT(*) n FROM syllabus_notes WHERE course_id=? AND resolved_at IS NULL", (cid,))["n"]
+
+
+def add_note(c, cid: int, vid: int, section: str, item: str | None, by: int, role: str, text: str, at: str) -> int:
+    return c.execute("INSERT INTO syllabus_notes(course_id,version_id,section,item,author_id,author_role,text,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                     (cid, vid, section, item, by, role, text, at)).lastrowid
+
+
+def note(c, cid: int, nid: int):
+    return row(c, "SELECT * FROM syllabus_notes WHERE id=? AND course_id=?", (nid, cid))
+
+
+def resolve_note(c, cid: int, nid: int, by: int, at: str) -> bool:
+    """Once: False when it was resolved already."""
+    return c.execute("UPDATE syllabus_notes SET resolved_by=?, resolved_at=? WHERE id=? AND course_id=? AND resolved_at IS NULL",
+                     (by, at, nid, cid)).rowcount == 1
+
+
+def unread_note_notice(c, uid: int, link: str) -> bool:
+    """The head teacher has an unread note notification for this course already (SA-9: one, however many notes)."""
+    return row(c, "SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='syllabus' AND link=? LIMIT 1", (uid, link)) is not None
 
 
 def publish_course(c, cid: int, grading: str, limit: float, modes: str, locked: int):

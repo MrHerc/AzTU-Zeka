@@ -233,6 +233,8 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `support_tickets.user_id` | Dəstək sorğuları | bəli | sil | hesab qədər | T |
 | `support_tickets.assignee_id` | Sorğuya baxan işçi | yox: icraçı | saxla | sorğu qədər | İ |
 | `syllabi.user_id` | Sillabusun qaralamasını yazan | yox: iş məhsulu, fərdi deyil | saxla | fənn qədər | İ |
+| `syllabus_notes.author_id` | Sillabusun bölməsinə öz rəy şərhləri (mətni ilə) | bəli | saxla | Q-müddət | İ |
+| `syllabus_notes.resolved_by` | Şərhi həll edən baş müəllim | yox: icraçı | saxla | Q-müddət | İ |
 | `syllabus_steps.user_id` | Təsdiq addımını atan | yox: icraçı | saxla | Q-müddət | İ |
 | `syllabus_versions.author_id` | Sillabus versiyasının müəllifi | yox: iş məhsulu | saxla | Q-müddət | İ |
 | `syllabus_versions.decided_by` | Versiyanı təsdiqləyən | yox: icraçı | saxla | Q-müddət | İ |
@@ -265,6 +267,13 @@ xanalar və həftələr qalır (cədvəl onlara söykənir), qeyd mətni silinir
 saxlayır: ad və qeyd yoxdur. `login_blocks.account` və
 `rate_hits.key` girişin yazıldığı adı və ya açarı saxlayır, şəxs id-si deyil: 1 gündən sonra silinir. Qalan cədvəllər
 (fənn materialı, cədvəl, otaq, kataloq, ayar) şəxsə aid deyil.
+
+Sillabus (proqramın 2-ci mərhələsi, SA-17). `syllabus_notes.text` rəyçinin şərhidir: müəllifin ixracında sətri ilə
+birlikdə gedir, silmədə qalır (rəy təsdiq qeydinin hissəsidir, `syllabus_steps` kimi). Şərhlər, addımlar və versiyalar
+akkreditasiya sübutudur: `retention.purge` onlara toxunmur, müddəti "Q-müddət"dir. Şəxsi deyil: `syllabus_versions`-in
+`protocol_no`, `protocol_date` (kafedra iclasının protokolu), `verify_code` (çap olunan doğrulama kodu) və `digest`
+(dərcin SHA-256 möhürü). Çapdakı adlar vəzifə sahibləridir və yalnız daxil olmuş istifadəçiyə görünür; ictimai
+doğrulama səhifəsində (`/verify/syllabus/{code}`) heç bir şəxs yoxdur.
 
 ## Qərarlar
 

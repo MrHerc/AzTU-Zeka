@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import manage
-from tests.sylhelp import aligned
+from tests.sylhelp import aligned, tamper
 from zeka.legacy import store
 from zeka.modules.syllabus import frameworks
 
@@ -669,7 +669,7 @@ def test_the_coverage_report_costs_the_same_statements_whatever_the_programme_s_
         assert statements() == before
     finally:
         for cid, unit in added:
-            run("DELETE FROM syllabus_versions WHERE course_id=?", (cid,))
+            tamper("DELETE FROM syllabus_versions WHERE course_id=?", (cid,))       # a published version is never deleted (SA-4)
             run("DELETE FROM teaching_unit_groups WHERE unit_id=?", (unit,))
             run("DELETE FROM teaching_units WHERE id=?", (unit,))
             run("DELETE FROM courses WHERE id=?", (cid,))

@@ -187,6 +187,43 @@ def diff(req):
     return out
 
 
+# ---------------------------------------------------------------- section notes (S4, SA-9)
+@R("GET", "/api/syllabi/{id:int}/notes", roles=STAFF_ROLES)
+def notes(req):
+    req.raw_i18n = True                                 # a note is the reviewer's text: shown as written in every language
+    out = service.notes(req.db, req.user, req.params["id"])
+    if out is None:
+        raise HTTPError(404, "Fənn tapılmadı")
+    return out
+
+
+@R("POST", "/api/syllabi/{id:int}/notes", roles=service.SCOPED)
+def add_note(req):
+    """``{version, section, item?, text}``: a comment on a section of a version; the course's head teacher resolves it."""
+    req.raw_i18n = True
+    body = req.json()
+    if not LIMITS["syllabus_note"].hit(f"u{req.user['id']}"):
+        raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
+    status, value = service.add_note(req.db, req.user, req.params["id"], body)
+    if status == "missing":
+        raise HTTPError(404, "Fənn tapılmadı")
+    if status != "ok":
+        raise HTTPError({"invalid": 400, "full": 409}[status], value)
+    return value
+
+
+@R("POST", "/api/syllabi/{id:int}/notes/{nid:int}/resolve", roles=("teacher",))
+def resolve_note(req):
+    req.raw_i18n = True
+    req.json()
+    status, value = service.resolve_note(req.db, req.user, req.params["id"], req.params["nid"])
+    if status == "missing":
+        raise HTTPError(404, "Şərh tapılmadı")
+    if status != "ok":
+        raise HTTPError({"forbidden": 403, "stale": 409}[status], value)
+    return value
+
+
 @R("GET", "/api/courses/{id:int}/syllabus")
 def course_syllabus(req):
     """The course's published syllabus: its students see only this version (Task 25)."""

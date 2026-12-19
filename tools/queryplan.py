@@ -105,6 +105,7 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
         yield "syllabus", "GET", path, ao, None
     back, _ = yield "syllabus", "POST", "/api/auth/demo", "", {"role": "office"}
     yield "syllabus", "GET", f"/api/syllabi/overview?term={term}&q=QP", _sid(back, "syllabus: dean's office"), None
+    yield "syllabus", "GET", f"/verify/syllabus/{tt['verify']}", "", None        # the public check of a printed syllabus (SA-6)
     yield from _screens(tt)
 
 
@@ -126,6 +127,7 @@ def _screens(tt: dict):
               ("leader", f"/api/frameworks/coverage?programme={sid}&format=csv"), ("academic_office", "/api/frameworks/programmes"),
               ("teacher", f"/api/syllabi/{cid}/sources")]
     steps += [("teacher", f"/api/syllabi/{cid}/prerequisites?q=" + urllib.parse.quote(q)) for q in ("QS", "köhnə fənn 11", "elm", "yü")]
+    steps += [(role, f"/api/syllabi/{cid}/notes") for role in ("teacher", "academic_office")]      # the syllabus program, S4
     for role, path in steps:
         yield f"screens:{role}", "GET", path, cookies[role], None
 
@@ -254,6 +256,10 @@ def bulk_screens(data: Path, tt: dict) -> dict:
                                           "ORDER BY id", (fid,))]
         role = db.execute("SELECT code FROM framework_items WHERE framework_id=? AND kind='work_role' ORDER BY code LIMIT 1", (fid,)).fetchone()[0]
         qp = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'QP-%' ORDER BY id")]
+        # a published version is never changed (0251): the dataset lifts the guards to give these their text, then restores them
+        guards = db.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name='syllabus_versions'").fetchall()
+        for name, _ in guards:
+            db.execute(f'DROP TRIGGER "{name}"')
         for k, cid in enumerate(qp):
             outs = [{"id": f"N{n}", "text": f"Yük nəticəsi {n}"} for n in range(1, 7)]
             tags = {o["id"]: [items[(k * 30 + n * 5 + j) % len(items)] for j in range(5)] for n, o in enumerate(outs)}
@@ -261,6 +267,8 @@ def bulk_screens(data: Path, tt: dict) -> dict:
             db.execute("UPDATE syllabus_versions SET data=?, tags=? WHERE course_id=? AND status='published'", (body, json.dumps(tags), cid))
             db.execute("INSERT INTO syllabus_versions(course_id,version,status,data,created_at,tags) VALUES(?,4,'submitted',?,?,?)",
                        (cid, body, t, json.dumps(tags)))
+        for _, sql in guards:
+            db.execute(sql)
         db.execute("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) "
                    "SELECT id,'dept_head','department',?,? FROM users WHERE username='kafedra'", (dep, t))
         teacher, code = db.execute("SELECT u.id, co.code FROM users u JOIN courses co ON co.teacher_id=u.id WHERE u.username='rauf' "
@@ -269,10 +277,24 @@ def bulk_screens(data: Path, tt: dict) -> dict:
         qs = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'QS-%' ORDER BY id LIMIT 60")]
         db.executemany("UPDATE courses SET teacher_id=? WHERE id=?", [(teacher, x) for x in qs])
         db.executemany("UPDATE courses SET code=? WHERE id=?", [(code, x) for x in qs[:5]])
+        # the syllabus program's batch 2: review notes over the programme's courses (4 each) and the teacher's course, and
+        # every published version's verification code (0251 gives one to a version published before it)
+        db.executemany("INSERT INTO syllabus_notes(course_id,version_id,section,author_id,author_role,text,created_at,resolved_at) "
+                       "SELECT v.course_id, v.id, 'plan', 1, 'office', 'Yük şərhi', ?, CASE WHEN v.version % 2 THEN NULL ELSE ? END "
+                       "FROM syllabus_versions v WHERE v.course_id=?", [(t, t, x) for x in qp + [cid] for _ in range(2)])
+        db.execute("UPDATE syllabus_versions SET verify_code=upper(hex(randomblob(6))) WHERE status='published' AND verify_code IS NULL")
         db.commit()
-        return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid}
+        code = db.execute("SELECT verify_code FROM syllabus_versions WHERE course_id=? AND status='published'", (qp[0],)).fetchone()[0]
     finally:
         db.close()
+    from zeka.modules.syllabus import service as syllabus
+    c = store.connect()
+    try:
+        syllabus.seal_published(c)                       # what store.init does for versions published before 0251
+        c.commit()
+    finally:
+        c.close()
+    return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid, "verify": code}
 
 
 def _pct(ms: list[float], p: float) -> float:
@@ -355,7 +377,7 @@ def main(argv=None) -> int:
     print(json.dumps({"dataset": args.dataset, "statements": len(set(seen)), "scenarios": sorted({r["scenario"] for r in timing}),
                       "exam_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("exam")},
                       "tt_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("tt_")},
-                      "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions")}, "scans": bad, "slowest": timing[:8],
+                      "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions", "syllabus_notes")}, "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))
     return 1 if any(k != "leader" for k in bad) else 0

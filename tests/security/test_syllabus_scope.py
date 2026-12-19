@@ -76,7 +76,7 @@ def world(app_db):
 
 def reads(cid, v1, v2):
     return {"state": f"/api/syllabi/{cid}", "version": f"/api/syllabi/{cid}/versions/{v1}", "diff": f"/api/syllabi/{cid}/diff?a={v1}&b={v2 or v1}",
-            "frameworks": f"/api/syllabi/{cid}/frameworks", "mine": f"/api/timetable/courses/{cid}/mine"}
+            "frameworks": f"/api/syllabi/{cid}/frameworks", "mine": f"/api/timetable/courses/{cid}/mine", "notes": f"/api/syllabi/{cid}/notes"}
 
 
 SCOPED = ("dept_head", "office", "academic_office")
@@ -110,6 +110,18 @@ def test_a_step_out_of_scope_is_404_and_a_reader_s_step_403(world, role, action,
         a, _, approved_a = world["courses"]["A"]
         assert client.post(f"/api/syllabi/{a}/versions/{approved_a}/{action}", {"note": "Oxucu"}).status == code_in
     assert q("SELECT status FROM syllabus_versions WHERE id=?", (approved_b,))[0]["status"] == "approved"
+
+
+@pytest.mark.parametrize("role", (*SCOPED, "leader", "admin"))
+def test_a_note_follows_the_scope(world, role):
+    # batch 2 (S4, SA-9): the three reviewers write within their scope, 404 outside; leadership and the administrator never
+    client = world["clients"][role]
+    for where in ("A", "B"):
+        cid, v1, _ = world["courses"][where]
+        got = client.post(f"/api/syllabi/{cid}/notes", {"version": v1, "section": "plan", "text": "Əhatə yoxlaması"}).status
+        want = 403 if role in ("leader", "admin") else 404 if where == "B" else 200
+        assert got == want, (role, where, got)
+    assert not q("SELECT 1 FROM syllabus_notes WHERE course_id=?", (world["courses"]["B"][0],))
 
 
 def test_the_queue_holds_only_the_scope_s_versions(world):

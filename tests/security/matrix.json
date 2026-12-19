@@ -1293,6 +1293,21 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/syllabi/{id:int}/notes": {
+  "access": [
+   "academic_office",
+   "admin",
+   "dept_head",
+   "leader",
+   "office",
+   "proctor",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/syllabi/{id:int}/prerequisites": {
   "access": [
    "teacher"
@@ -1659,9 +1674,17 @@
    "admin",
    "dept_head",
    "leader",
+   "office",
    "student",
    "teacher"
   ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /verify/syllabus/{code}": {
+  "access": "public",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -2693,6 +2716,26 @@
   "slow": false
  },
  "POST /api/syllabi/{id:int}/draft": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/syllabi/{id:int}/notes": {
+  "access": [
+   "academic_office",
+   "dept_head",
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/syllabi/{id:int}/notes/{nid:int}/resolve": {
   "access": [
    "teacher"
   ],

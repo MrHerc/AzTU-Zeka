@@ -282,3 +282,33 @@ def test_0480_to_0483_keep_the_rows_already_there(tmp_path, mdir):
             c.execute(run, ("check",))
     finally:
         c.close()
+
+
+def test_0251_gives_each_published_syllabus_a_code_and_guards_every_version(tmp_path, mdir):
+    """The syllabus program, batch 2 (K12, SA-4): a version published before 0251 gets a 12-character code, the others
+    none; afterwards a version's text never changes, a published one is never deleted, and 0252's protocol is the
+    approval's only."""
+    for v, _, path in migrate.discover():
+        if v < 251:
+            put(mdir, path.name, path.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "syl.db")
+    try:
+        migrate.apply(c, mdir)
+        ids = [c.execute("INSERT INTO syllabus_versions(course_id,version,status,data,created_at) VALUES(1,?,?,'{}','2026-01-01')",
+                         (n, status)).lastrowid for n, status in enumerate(("published", "published", "approved", "draft"), 1)]
+        c.commit()
+        for v, _, path in migrate.discover():
+            if v in (251, 252):
+                put(mdir, path.name, path.read_text(encoding="utf-8"))
+        migrate.apply(c, mdir)
+        codes = [r[0] for r in c.execute("SELECT verify_code FROM syllabus_versions ORDER BY id")]
+        assert all(re.fullmatch(r"[0-9A-F]{12}", x) for x in codes[:2]) and codes[0] != codes[1] and codes[2:] == [None, None], codes
+        for sql, vid in (("UPDATE syllabus_versions SET data='{}' WHERE id=?", ids[2]), ("DELETE FROM syllabus_versions WHERE id=?", ids[0]),
+                         ("UPDATE syllabus_versions SET status='draft' WHERE id=?", ids[0]),
+                         ("UPDATE syllabus_versions SET verify_code='X' WHERE id=?", ids[0]),
+                         ("UPDATE syllabus_versions SET protocol_no='1' WHERE id=?", ids[2])):
+            with pytest.raises(sqlite3.IntegrityError):
+                c.execute(sql, (vid,))
+        c.execute("DELETE FROM syllabus_versions WHERE id=?", (ids[3],))      # a draft is deleted
+    finally:
+        c.close()

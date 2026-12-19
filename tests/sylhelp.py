@@ -21,3 +21,20 @@ def aligned(d: dict) -> dict:
     if exam is not None:
         exam["outcomes"] = list(dict.fromkeys([*exam.get("outcomes", []), *(i for i in ids if i not in assessed)]))
     return d
+
+
+def tamper(sql: str, args=()):
+    """What someone holding the database file can do (SA-4): lift the syllabus tables' guards (0251, 0252), change a row,
+    put the guards back. A test that needs a stored version changed under the application calls this."""
+    from zeka.legacy import store
+    c = store.connect()
+    try:
+        guards = store.rows(c, "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('syllabus_versions','syllabus_steps')")
+        for g in guards:
+            c.execute(f'DROP TRIGGER "{g["name"]}"')
+        c.execute(sql, args)
+        for g in guards:
+            c.execute(g["sql"])
+        c.commit()
+    finally:
+        c.close()

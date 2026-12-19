@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.sylhelp import aligned
+from tests.sylhelp import aligned, tamper
 from zeka.legacy import store
 from zeka.modules.syllabus import repo as syllabus_repo
 from zeka.modules.syllabus import service
@@ -186,7 +186,7 @@ def test_a_status_changed_under_the_step_writes_nothing_it_causes(app_db, actors
     vid = version(local, lambda d: d["rules"].update(attendance_limit=17))
     assert step(t, local, vid, "submit").status == 200 and step(head, local, vid, "approve").status == 200
     calls = []
-    monkeypatch.setattr(syllabus_repo, "set_status", lambda *a: False)
+    monkeypatch.setattr(syllabus_repo, "set_status", lambda *a, **k: False)
     monkeypatch.setattr(syllabus_repo, "publish_course", lambda *a: calls.append(a))
     c = store.connect()
     try:
@@ -198,8 +198,12 @@ def test_a_status_changed_under_the_step_writes_nothing_it_causes(app_db, actors
     assert out[0] == "stale" and calls == []
 
 
-# ---------------------------------------------------------------- SA-1: nobody decides on their own syllabus
+# ---------------------------------------------------------------- SA-1: nobody decides on their own syllabus alone
+SELF = "Öz sillabusunuzu yalnız kafedra iclasının protokolu ilə təsdiqləyə bilərsiniz: protokolun nömrəsini və tarixini yazın"
+
+
 def test_the_author_does_not_approve_or_publish_their_own_syllabus(app_db, actors):
+    # batch 2 (S14): a department head approves their own syllabus only with the department meeting's protocol
     t, cid, admin = actors["teacher"], actors["course"], actors["admin"]
     vid = version(actors)
     assert step(t, actors, vid, "submit").status == 200
@@ -207,9 +211,10 @@ def test_the_author_does_not_approve_or_publish_their_own_syllabus(app_db, actor
     own = app_db.client("teacher")
     try:
         assert own.post("/api/me/role", {"role": "dept_head"}).status == 200
-        assert "approve" not in own.get(f"/api/syllabi/{cid}").json["actions"]
+        assert "approve" in own.get(f"/api/syllabi/{cid}").json["actions"], "the button opens the protocol fields"
         r = step(own, actors, vid, "approve")
-        assert r.status == 403 and r.json["error"] == "Öz sillabusunuzu təsdiqləyə bilməzsiniz"
+        assert r.status == 400 and r.json["error"] == SELF and status(vid) == "submitted"
+        assert step(own, actors, vid, "approve", protocol_no="7").status == 400, "a number without its date"
         # another teacher's syllabus of a course the grant covers: the same person approves it
         other = q("SELECT id FROM users WHERE role='teacher' AND id<>? AND status='active' ORDER BY id LIMIT 1", (t.user["id"],))[0]["id"]
         ocid = admin.post("/api/directory/courses", {"code": "SW-102", "name": "Başqasının fənni", "credits": 4, "term_id": actors["term"]["id"],
@@ -219,10 +224,16 @@ def test_the_author_does_not_approve_or_publish_their_own_syllabus(app_db, actor
         ovid = run("INSERT INTO syllabus_versions(course_id,version,status,data,author_id,created_at,decided_at) VALUES(?,1,'submitted',?,?,?,?)",
                    (ocid, data, other, "2026-11-18T10:00:00", "2026-11-18T10:00:00"))
         assert own.post(f"/api/syllabi/{ocid}/versions/{ovid}/approve", {}).status == 200
+        assert not q("SELECT 1 FROM audit WHERE action='syllabus_self_approve' AND detail LIKE 'SW-102%'"), "another's: no self-approval"
+        r = step(own, actors, vid, "approve", protocol_no="Kafedra iclası 7", protocol_date="2026-11-18")
+        assert r.status == 200 and status(vid) == "approved"
+        assert q("SELECT detail FROM audit WHERE action='syllabus_self_approve' ORDER BY id DESC LIMIT 1")[0]["detail"] == \
+            f"SW-101 · v{r.json['latest']['version']} · protocol Kafedra iclası 7 (2026-11-18)"
+        assert q("SELECT protocol_no, protocol_date FROM syllabus_versions WHERE id=?", (vid,)) == [
+            {"protocol_no": "Kafedra iclası 7", "protocol_date": "2026-11-18"}]
     finally:
         for g in q("SELECT id FROM role_grants WHERE user_id=? AND role='dept_head'", (t.user["id"],)):
             admin.delete(f"/api/admin/users/{t.user['id']}/roles/{g['id']}")
-    assert step(actors["head"], actors, vid, "approve").status == 200
     admin.post(f"/api/admin/users/{t.user['id']}/roles", {"role": "academic_office"})
     pub = app_db.client("teacher")
     try:
@@ -381,7 +392,7 @@ def test_an_override_never_opens_a_block(app_db, actors):
     t, head, reg = actors["teacher"], actors["head"], actors["registrar"]
     vid = version(actors, lambda d: d["rules"].update(attendance_limit=16))
     assert step(t, actors, vid, "submit").status == 200 and step(head, actors, vid, "approve").status == 200
-    run("UPDATE syllabus_versions SET data=json_set(data, '$.assessment[2].outcomes', json('[]')) WHERE id=?", (vid,))   # the exam assesses nothing
+    tamper("UPDATE syllabus_versions SET data=json_set(data, '$.assessment[2].outcomes', json('[]')) WHERE id=?", (vid,))   # the exam assesses nothing
     r = step(reg, actors, vid, "publish", override=True, note="Kafedranın qərarı №9", checks={"blocked": False})
     assert r.status == 409 and [x["id"] for x in r.json["items"] if x["level"] == "block"] == ["unassessed"]
     assert step(reg, actors, vid, "return", note="Bağlanır").status == 200

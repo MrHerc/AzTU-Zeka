@@ -34,7 +34,12 @@ UNMEASURABLE = ("bilir", "başa düşür", "anlayır", "öyrənir", "tanış olu
 # what the checks find and whether it stops a submission and a publication (C2) or only warns the reviewer
 CHECK_LEVELS = {"untaught": "block", "unassessed": "block", "placeholder": "block", "rule": "block",
                 "hours_credit": "warn", "weeks_cover": "warn", "verb_unmeasurable": "warn", "verb_double": "warn", "verb_level": "warn",
-                "bloom_tag": "warn", "no_main_book": "warn", "forma3": "warn", "note": "warn"}
+                "bloom_tag": "warn", "no_main_book": "warn", "forma3": "warn", "note": "warn", "open_notes": "warn"}
+# a syllabus's sections, in the order the editor, the difference of two versions and a reviewer's note name them
+SECTIONS = ("aim", "description", "outcomes", "plan", "assessment", "rules", "prerequisites", "literature", "workload")
+SECTION_LABEL = {"aim": S_("Fənnin məqsədi"), "description": S_("Fənnin təsviri"), "outcomes": S_("Təlim nəticələri"),
+                 "plan": S_("Həftəlik plan"), "assessment": S_("Qiymətləndirmə"), "rules": S_("Qaydalar"),
+                 "prerequisites": S_("Prerekvizitlər"), "literature": S_("Ədəbiyyat"), "workload": S_("İş yükü, saat")}
 
 
 def _text(v, lo: int, hi: int) -> str | None:
@@ -501,7 +506,7 @@ def diff(a: dict, b: dict) -> list[dict]:
     for section in ("description", "rules", "prerequisites", "workload"):
         if a.get(section) != b.get(section):
             out.append({"section": section, "change": "changed", "key": section, "before": a.get(section), "after": b.get(section)})
-    order = {s: i for i, s in enumerate(("aim", "description", "outcomes", "plan", "assessment", "rules", "prerequisites", "literature", "workload"))}
+    order = {s: i for i, s in enumerate(SECTIONS)}
     # week 2 before 10; isdecimal, not isdigit: int() refuses superscript digits such as «²³⁴» (audit SYL-D1)
     return sorted(out, key=lambda x: (order[x["section"]], (0, int(x["key"]), "") if str(x["key"]).isdecimal() else (1, 0, str(x["key"]))))
 

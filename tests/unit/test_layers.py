@@ -66,3 +66,12 @@ def test_no_module_imports_another_module_s_repo():
             if len(p) >= 4 and p[:2] == ["zeka", "modules"] and p[3] == "repo" and p[2] != own:
                 bad.setdefault(str(f.relative_to(ZEKA)), set()).add(m)
     assert not bad, bad
+
+
+def test_the_syllabus_assistant_never_calls_an_external_ai():
+    """The syllabus program (SA-17): the batch drafts run with no person's consent, so the assistant stays offline; an
+    LLM added to it needs ``identity/privacy.allowed`` first and a job never has a consenting person."""
+    path = ZEKA / "legacy" / "syllabus_gen.py"
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Call)}
+    assert "llm_chat" not in called and not [m for m in _imports(path) if m.endswith(".llm_chat")]

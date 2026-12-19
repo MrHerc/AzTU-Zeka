@@ -7,6 +7,8 @@ import hashlib
 import io
 import json
 import re
+import secrets
+import sqlite3
 from datetime import date
 
 from ...core import tenant
@@ -81,8 +83,19 @@ def imported(c, cid: int) -> dict[str, float]:
 
 
 def _version(c, v) -> dict | None:
+    """A version as the API gives it: its verification code once published (printed on the page, never a secret, SA-6)
+    and the protocol of its approval (S14)."""
     return ({"id": v["id"], "version": v["version"], "status": v["status"], "created_at": v["created_at"], "data": named(c, J(v["data"], {})),
-             "source": J(v["source"], None)} if v else None)
+             "source": J(v["source"], None), "verify_code": v["verify_code"] if v["status"] == "published" else None,
+             "protocol_no": v["protocol_no"], "protocol_date": v["protocol_date"]} if v else None)
+
+
+def _noted(c, cid: int, checks: dict | None) -> dict | None:
+    """The checks with the course's open review notes as a warning (S4): never a block."""
+    if checks is not None and (n := repo.open_notes(c, cid)):
+        checks["items"].append({"id": "open_notes", "level": domain.CHECK_LEVELS["open_notes"], "where": "notes",
+                                "text": E("Açıq şərhlər: {n}", n=n)})
+    return checks
 
 
 def state(c, user, cid: int) -> dict | None:
@@ -92,7 +105,7 @@ def state(c, user, cid: int) -> dict | None:
     row, forma3, rules = repo.latest(c, cid), imported(c, cid), tenant.load(c)
     latest = _version(c, row)
     from . import frameworks                     # here: frameworks imports this module
-    return {"checks": domain.checks(latest["data"], frameworks.outcome_items(c, cid), co["credits"], rules, forma3) if latest else None,
+    return {"checks": _noted(c, cid, domain.checks(latest["data"], frameworks.outcome_items(c, cid), co["credits"], rules, forma3) if latest else None),
             "course": {k: co[k] for k in ("id", "code", "name", "credits")}, "latest": latest,
             "versions": [x | {"source": J(x["source"], None)} for x in repo.versions(c, cid, VERSIONS_SHOWN)],
             "versions_total": repo.version_count(c, cid),
@@ -162,24 +175,58 @@ def version(c, user, cid: int, vid: int) -> dict | None:
     from . import frameworks
     out, co = _version(c, v) or {}, repo.course(c, cid)
     tags = frameworks.outcome_items(c, cid, [o["id"] for o in out["data"].get("outcomes", [])], v["tags"])
-    return out | {"tags": tags, "checks": domain.checks(out["data"], tags, co["credits"], tenant.load(c), imported(c, cid))}
+    return out | {"tags": tags, "checks": _noted(c, cid, domain.checks(out["data"], tags, co["credits"], tenant.load(c), imported(c, cid)))}
 
 
-def printable(c, user, cid: int, vid: int | None) -> tuple[dict, dict, dict | None] | None:
-    """(course, syllabus data, version or None) for the printable page: the asked version, else the latest one, else an
-    unsaved first draft (marked as such on the page). A version's ``tags`` is its own outcome map once submitted."""
+def print_view(c, user, cid: int, vid: int | None) -> tuple[str, object]:
+    """('ok', what the printed syllabus shows) | ('missing', reason). Within the reader's scope: the asked version
+    (``?v=``), else the latest one; out of it, and for a student, the published version only (SA-3). A course with no
+    version prints the unsaved first draft for its head teacher only, never for a reader (SA-5: no generator run, no
+    invented text under the university's name). ``mark``: what the page says the version is (SA-7); ``verify``: the
+    code and the digest's start, only on a published version whose digest holds (SA-4)."""
     co = repo.course(c, cid)
     if not co:
-        return None
-    v = repo.version(c, cid, vid) if vid else repo.latest(c, cid)
-    if v:
-        return co, named(c, J(v["data"], {})), {**(_version(c, v) or {}), "tags": v["tags"]}
-    old = repo.legacy(c, cid)
-    gen = J(old["data"], None) if old else None
-    if not isinstance(gen, dict):
-        from ...legacy import r_academy
-        gen = r_academy.build_syllabus(c, co)
-    return co, named(c, domain.initial(gen, tenant.load(c), imported(c, cid), _prereq(c, co))), None
+        return "missing", E("Fənn tapılmadı")
+    if user["role"] == "student" or not may_read(c, user, cid):
+        pub = published_for(c, user, cid)
+        v = repo.version(c, cid, pub["id"]) if pub else None
+    elif vid:
+        if not (v := repo.version(c, cid, vid)):
+            return "missing", E("Versiya tapılmadı")
+    else:
+        v = repo.latest(c, cid)
+    teacher = repo.user(c, co["teacher_id"]) if co["teacher_id"] else None
+    view = {"course": co, "teacher": teacher["full_name"] if teacher else "", "header": repo.print_header(c, cid), "version": None,
+            "steps": {}, "verify": None, "replaced_by": None, "exam_min": tenant.load(c)["grading"]["exam"]["min"]}
+    if not v:
+        if user["role"] == "student" or not may_write(user, co):
+            return "missing", E("Sillabus hələ hazırlanmayıb")
+        old = repo.legacy(c, cid)
+        gen = J(old["data"], None) if old else None
+        if not isinstance(gen, dict):
+            from ...legacy import r_academy
+            gen = r_academy.build_syllabus(c, co)
+        data = named(c, domain.initial(gen, tenant.load(c), imported(c, cid), _prereq(c, co)))
+        from . import frameworks
+        return "ok", view | {"data": data, "mark": "unsaved", "tags": frameworks.outcome_items(c, cid, [o["id"] for o in data.get("outcomes", [])], None)}
+    data = named(c, J(v["data"], {}))
+    from . import frameworks                            # the outcomes' framework items: a submitted version's own map (Task 24)
+    view |= {"data": data, "version": v, "tags": frameworks.outcome_items(c, cid, [o["id"] for o in data.get("outcomes", [])], v["tags"])}
+    for s in repo.steps(c, v["id"]):
+        view["steps"].setdefault(s["action"], s)
+    if v["status"] == "withdrawn":
+        return "ok", view | {"mark": "withdrawn"}
+    if v["status"] != "published":
+        return "ok", view | {"mark": "draft"}
+    newer = repo.newer_published(c, cid, v["version"])
+    view["replaced_by"] = newer["version"] if newer else None
+    grading = J(co["grading"], None) if not newer else None
+    if isinstance(grading, dict) and isinstance(grading.get("exam"), dict):
+        view["exam_min"] = grading["exam"].get("min", view["exam_min"])      # what the publication configured
+    if not intact(c, co, v):
+        return "ok", view | {"mark": "integrity"}
+    return "ok", view | {"mark": "replaced" if newer else "current",
+                         "verify": {"code": v["verify_code"], "sha": v["digest"][:16]} if v["verify_code"] else None}
 
 
 # ---------------------------------------------------------------- approval and publication (Task 25)
@@ -193,8 +240,8 @@ def actions(c, user, co: dict, v: dict | None) -> list[str]:
 
 def _actions(user, co: dict, v: dict, current: bool, covered: bool) -> list[str]:
     """``current``: no later version of the course was submitted, approved or published (S1); ``covered``: the
-    caller's scope covers the course (S5). A withdrawn version has no step; nobody approves or publishes a syllabus they
-    wrote or head (SA-1)."""
+    caller's scope covers the course (S5). A withdrawn version has no step; nobody publishes a syllabus they wrote or
+    head, and approves one only with the department meeting's protocol (SA-1)."""
     if v["status"] == "withdrawn" or not covered:
         return []
     out = []
@@ -205,8 +252,8 @@ def _actions(user, co: dict, v: dict, current: bool, covered: bool) -> list[str]
             continue
         if action != "submit" and not current:
             continue                                     # Checkpoint D, CR-5: an older version never replaces a newer one
-        if action in ("approve", "publish") and user["id"] in (v.get("author_id"), co.get("teacher_id")):
-            continue
+        if action == "publish" and user["id"] in (v.get("author_id"), co.get("teacher_id")):
+            continue                                     # an approval of one's own needs the meeting's protocol (S14)
         out.append(action)
     return out
 
@@ -235,10 +282,103 @@ def _lit3(text: str) -> dict:
     return {"az": text, "en": text, "ru": text}
 
 
+# ---------------------------------------------------------------- the seal of a publication (SA-4, SA-6)
+CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"      # Crockford's base32: no I, L, O or U to misread on paper
+CODE = re.compile(r"^[0-9A-Z]{12}$")                     # a new code (60 bits) and one 0251 gave (12 hex digits, 48 bits)
+
+
+def _new_code() -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(12))
+
+
+def digest(c, v) -> str:
+    """The SHA-256 of what a publication puts in force, over canonical JSON: the course and the version, its text, its
+    frozen tags, the protocol of its approval and the submission's and approval's (action, person, time). Written once
+    at publication (0251), recomputed by every print and verification (SA-4). The course is its id: a later change of
+    the course's code in the directory is not a change of the syllabus."""
+    body = {"course_id": v["course_id"], "version": v["version"], "data": J(v["data"], {}), "tags": J(v["tags"], None),
+            "protocol_no": v["protocol_no"], "protocol_date": v["protocol_date"], "steps": repo.sealed_steps(c, v["id"])}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def intact(c, co: dict, v) -> bool:
+    """A published version's stored digest is what its rows give now. A failure is audited once a day per version
+    (``syllabus_integrity``, for the operators): the page then says so, prints no QR and confirms nothing."""
+    if v["digest"] and v["digest"] == digest(c, v):
+        return True
+    day = now().date().isoformat()
+    if repo.warn_once(c, v["id"], day):
+        audit(c, None, "syllabus_integrity", "course", f"{co['code']} · v{v['version']}")
+    return False
+
+
+def seal_published(c) -> int:
+    """store.init(): a version published before 0251 gets its digest once, from its rows as they are, audited."""
+    done = 0
+    for v in repo.unsealed(c):
+        d = digest(c, v)
+        repo.seal(c, v["id"], d)
+        audit(c, None, "syllabus_sealed", "course", f"#{v['course_id']} · v{v['version']} · sha256 {d}")
+        done += 1
+    return done
+
+
+def verified(c, code: str) -> dict | None:
+    """What the public verification page shows of a published version (C12, SA-6): the course's code and name, the term,
+    the version, the day of publication, the digest's start and whether it is in force or replaced; never its text, a
+    person or a department. None: no such code. A code of another shape never reaches the database."""
+    code = code.strip().upper()
+    if not CODE.match(code):
+        return None
+    v = repo.by_code(c, code)
+    if not v:
+        return None
+    ok = intact(c, {"code": v["code"]}, v)
+    newer = repo.newer_published(c, v["course_id"], v["version"])
+    return {"code": code, "course_code": v["code"], "course_name": v["name"], "term": v["term"], "version": v["version"],
+            "published_at": v["decided_at"], "intact": ok, "sha": v["digest"][:16] if ok else None,
+            "replaced_by": newer["version"] if newer else None}
+
+
+def _clean(v) -> str | None:
+    """A person's one-line text: control and direction characters become spaces, runs of spaces one; None: not text."""
+    if v is None:
+        return ""
+    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+        return None
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", str(v)).split())
+
+
+def _protocol(body) -> tuple[dict, dict | None]:
+    """({protocol_no, protocol_date} or {}, problem): the department meeting's protocol an approval may name (C9, S14),
+    both or neither; a date not in the future."""
+    no, day = _clean(body.get("protocol_no")), body.get("protocol_date")
+    if no is None or not isinstance(day, (str, type(None))):
+        return {}, E("Protokolun nömrəsi və tarixi mətn olmalıdır")
+    day = (day or "").strip()
+    if not no and not day:
+        return {}, None
+    if not no or not day:
+        return {}, E("Protokolun nömrəsini və tarixini birlikdə yazın")
+    if len(no) > 40:
+        return {}, E("Protokolun nömrəsi ən çox 40 simvoldur")
+    try:
+        when = date.fromisoformat(day[:10]) if len(day) == 10 else None
+    except ValueError:
+        when = None
+    if when is None:
+        return {}, E("Protokolun tarixi düzgün deyil")
+    if when > now().date():
+        return {}, E("Protokolun tarixi bu gündən sonra ola bilməz")
+    return {"protocol_no": no, "protocol_date": when.isoformat()}, None
+
+
 def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
     """('ok', state) | ('missing', None) | ('forbidden'|'invalid'|'blocked'|'stale', reason) | ('gate', checks).
     The write lock is taken first and the status is changed before anything it causes (SA-2): a step that lost a race
-    changes nothing."""
+    changes nothing. An approval may name the department meeting's protocol, and needs it when the approver wrote or
+    heads the syllabus (SA-1: the meeting is the second pair of eyes); a publication writes the version's verification
+    code and digest with its status (SA-4)."""
     repo.lock(c)
     co, v = repo.course(c, cid), repo.version(c, cid, vid)
     if not co or not v or not may_read(c, user, cid) or (user["role"] in SCOPED and not covers(c, user, cid)):
@@ -256,9 +396,15 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         return "invalid", E("Yalnız son versiya təqdim olunur")
     if action != "submit" and repo.newer_decided(c, cid, v["version"]):
         return "stale", E("Bu sillabusun yeni versiyası var")
-    if action == "approve" and user["id"] in (v["author_id"], co["teacher_id"]):
-        return "forbidden", E("Öz sillabusunuzu təsdiqləyə bilməzsiniz")
-    if action == "publish" and user["id"] in (v["author_id"], co["teacher_id"]):
+    seal: dict = {}
+    own = user["id"] in (v["author_id"], co["teacher_id"])
+    if action == "approve":
+        seal, problem = _protocol(body)
+        if problem:
+            return "invalid", problem
+        if own and not seal:
+            return "invalid", E("Öz sillabusunuzu yalnız kafedra iclasının protokolu ilə təsdiqləyə bilərsiniz: protokolun nömrəsini və tarixini yazın")
+    if action == "publish" and own:
         return "forbidden", E("Öz sillabusunuzu dərc edə bilməzsiniz")
     note = " ".join(str(body.get("note") or "").split())[:1000]
     if action == "return" and len(note) < 3:
@@ -278,7 +424,10 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         if graded and body.get("override") is not True:
             return "blocked", E("Bu fəndə artıq bal yazılıb: dərc etmək üçün tədris hissəsinin xüsusi icazəsi və səbəbin göstərilməsi lazımdır")
     kept = "" if action == "publish" else note           # a publication's note is its permission's reason: the audit's only
-    if not repo.set_status(c, vid, v["status"], new, kept, user["id"], at):
+    if action == "publish":
+        seal = {"digest": digest(c, v)}
+        kept = f"sha256:{seal['digest']}"                # the publish step keeps the digest beside the version and the audit
+    if not _set_status(c, v, new, kept, user["id"], at, seal):
         return "stale", E("Bu sillabusun vəziyyəti artıq dəyişib: səhifəni yeniləyin")
     if action == "submit":
         repo.freeze_tags(c, vid, cid)                    # what is approved and published is this map, not a later one
@@ -295,9 +444,27 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
                   f"{co['code']} · v{v['version']} · {note} · grading {_sha(J(co['grading'], None))} → {_sha(grading)} · "
                   f"limit {co['attendance_limit']} → {limit} · students {len(students)}")
     repo.add_step(c, vid, action, user["id"], kept, at)
-    audit(c, user["id"], f"syllabus_{action}", "course", f"{co['code']} · v{v['version']}" + (f" · {note}" if note else ""))
+    audit(c, user["id"], f"syllabus_{action}", "course", f"{co['code']} · v{v['version']}" + (f" · {note}" if note else "") +
+          (f" · protocol {seal['protocol_no']} ({seal['protocol_date']})" if seal.get("protocol_no") else "") +
+          (f" · sha256 {seal['digest']}" if seal.get("digest") else ""))
+    if action == "approve" and own:
+        audit(c, user["id"], "syllabus_self_approve", "course", f"{co['code']} · v{v['version']} · protocol {seal['protocol_no']} ({seal['protocol_date']})")
     _tell(c, user, co, v, action, note, before is not None)
     return "ok", state(c, user, cid)
+
+
+def _set_status(c, v, new: str, note: str, by: int, at: str, seal: dict) -> bool:
+    """``repo.set_status`` with what the step seals; a publication draws its verification code here, again on the
+    (60-bit, so practically never) chance that another version holds it (SA-6)."""
+    if "digest" not in seal:
+        return repo.set_status(c, v["id"], v["status"], new, note, by, at, **seal)
+    for draw in range(5):
+        try:
+            return repo.set_status(c, v["id"], v["status"], new, note, by, at, **seal, verify_code=_new_code())
+        except sqlite3.IntegrityError as ex:
+            if "verify_code" not in str(ex) or draw == 4:
+                raise
+    return False
 
 
 def _tell(c, user, co: dict, v: dict, action: str, note: str, replaces: bool):
@@ -385,6 +552,66 @@ def compare(c, user, cid: int, a: int, b: int) -> list[dict] | None:
     if not va or not vb or not may_read(c, user, cid):
         return None
     return domain.diff(J(va["data"], {}), J(vb["data"], {}))
+
+
+# ---------------------------------------------------------------- section notes (S4, C1, SA-9)
+NOTE_ITEM, NOTE_TEXT, OPEN_NOTES = 100, (2, 1000), 200
+
+
+def notes(c, user, cid: int) -> dict | None:
+    """A course's review notes, open ones first, for whoever reads its syllabus (SA-3); None out of the reader's scope.
+    ``can_write``: a department head, dean's office or academic office whose scope covers it; ``can_resolve``: its head
+    teacher. A note's text is the reviewer's, as written."""
+    co = repo.course(c, cid)
+    if not co or not may_read(c, user, cid):
+        return None
+    items = repo.notes(c, cid)
+    return {"items": items, "open": sum(x["resolved_at"] is None for x in items),
+            "can_write": user["role"] in SCOPED and covers(c, user, cid), "can_resolve": may_write(user, co)}
+
+
+def add_note(c, user, cid: int, body) -> tuple[str, object]:
+    """('ok', notes) | ('missing', None) | ('invalid'|'full', reason). A department head, dean's office or academic office
+    comments on a section of a version of a course its scope covers (C1: a comment, never an edit); the head teacher hears
+    of it once until it is read (SA-9), by the section's name, never the text; the audit row names the note, not its text."""
+    co = repo.course(c, cid)
+    if not co or user["role"] not in SCOPED or not covers(c, user, cid):
+        return "missing", None
+    vid = body.get("version")
+    v = repo.version(c, cid, vid) if isinstance(vid, int) and not isinstance(vid, bool) else None
+    if not v or v["status"] == "withdrawn":
+        return "invalid", E("Şərh bu fənnin geri götürülməmiş versiyasına yazılır")
+    section = body.get("section")
+    if not isinstance(section, str) or section not in domain.SECTIONS:
+        return "invalid", E("Sillabusun belə bölməsi yoxdur")
+    item, text = _clean(body.get("item")), _clean(body.get("text"))
+    if item is None or len(item) > NOTE_ITEM:
+        return "invalid", E("Bənd ən çox 100 simvoldur")
+    if text is None or not NOTE_TEXT[0] <= len(text) <= NOTE_TEXT[1]:
+        return "invalid", E("Şərh 2–1000 simvol olmalıdır")
+    if repo.open_notes(c, cid) >= OPEN_NOTES:
+        return "full", E("Bu fənnin açıq şərhləri çoxdur: əvvəlcə müəllim onlara baxmalıdır")
+    nid = repo.add_note(c, cid, v["id"], section, item or None, user["id"], user["role"], text, iso(now()))
+    audit(c, user["id"], "syllabus_note", "course", f"{co['code']} · v{v['version']} · {section} · #{nid}")
+    link = f"/teacher/syllabus?course={cid}&notes=1"
+    head = co["teacher_id"]
+    if head and head != user["id"] and not repo.unread_note_notice(c, head, link):
+        notify(c, [head], "syllabus", T3("Sillabusa şərh yazılıb: {course}", course=Lit(co["name"])),
+               T3("Bölmə: {section}", section=domain.SECTION_LABEL[section]), link)
+    return "ok", notes(c, user, cid)
+
+
+def resolve_note(c, user, cid: int, nid: int) -> tuple[str, object]:
+    """('ok', notes) | ('missing', None) | ('forbidden'|'stale', reason): the head teacher closes a note, once."""
+    co = repo.course(c, cid)
+    if not co or not may_read(c, user, cid) or not repo.note(c, cid, nid):
+        return "missing", None
+    if not may_write(user, co):
+        return "forbidden", E("Şərhi fənnin rəhbər müəllimi həll edir")
+    if not repo.resolve_note(c, cid, nid, user["id"], iso(now())):
+        return "stale", E("Bu şərh artıq həll olunub")
+    audit(c, user["id"], "syllabus_note_resolved", "course", f"{co['code']} · #{nid}")
+    return "ok", notes(c, user, cid)
 
 
 def published_for(c, user, cid: int) -> dict | None:
