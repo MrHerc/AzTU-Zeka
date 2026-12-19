@@ -194,6 +194,23 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `grade_events.actor_id` | Yazını edən | yox: icraçı | saxla | Q-müddət | İ |
 | `integrity_alerts.actor_id` | Bütövlük xəbərdarlığının aktoru | yox: icraçı | saxla | `audit_days` | S |
 | `integrity_alerts.ack_by` | Xəbərdarlığı qəbul edən | yox: icraçı | saxla | `audit_days` | S |
+| `grade_statements.created_by` | İmtahan-qiymət cədvəlini (vərəqi) açan (Task 49) | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statements.submitted_by` | Cədvəli təhvil verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statements.returned_by` | Cədvəli qaytaran dekanlıq | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statements.closed_by` | Cədvəli bağlayan dekanlıq | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statement_students.user_id` | Təkrar imtahan və ya əlavə vərəqə düşən tələbə | bəli | saxla | Q-müddət | Q |
+| `grade_statement_rows.user_id` | Bağlanmış cədvəldə tələbənin dondurulmuş sətri və düzəlişdən sonrakı versiyaları | bəli | saxla | Q-müddət | Q |
+| `grade_locks.user_id` | Bağlanmış cədvəlin tələbənin xanalarına qoyduğu kilid | bəli | saxla | Q-müddət | Q |
+| `grade_corrections.user_id` | Bağlanmış cədvəldə tələbənin balının düzəlişi (sorğu, təsdiqlər, əmr) | bəli | saxla | Q-müddət | Q |
+| `grade_corrections.requested_by` | Düzəlişi istəyən müəllim və ya kafedra müdiri | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_corrections.office_by` | Düzəlişi təsdiqləyən dekanlıq | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_corrections.applied_by` | Düzəlişi tətbiq edən tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_corrections.rejected_by` | Düzəlişi rədd edən | yox: icraçı | saxla | Q-müddət | İ |
+| `academic_orders.entered_by` | Əmri reyestrə daxil edən tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
+| `grading_snapshots.taken_by` | Semestrin və ya fənnin qiymətləndirmə sxemini donduran əməliyyatın icraçısı | yox: icraçı | saxla | Q-müddət | İ |
+| `scheme_proposals.proposed_by` | Qiymətləndirmə ayarının dəyişməsini təklif edən | yox: icraçı | saxla | Q-müddət | İ |
+| `scheme_proposals.decided_by` | Təklifi təsdiqləyən və ya rədd edən tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
+| `academic_terms.closed_by` | Semestri bağlayan tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
 | `grades.user_id` | Komponent balları | yalnız dərc olunmuş | saxla | Q-müddət | Q |
 | `grades.entered_by` | Balı yazan | yox: icraçı | saxla | Q-müddət | İ |
 | `ical_feeds.user_id` | Şəxsi təqvim lenti | bəli (hash yox) | sil | hesab qədər | T |

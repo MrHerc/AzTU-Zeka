@@ -219,8 +219,8 @@ WHEN EXISTS (SELECT 1 FROM grade_locks WHERE user_id = old.student_id AND course
 BEGIN SELECT RAISE(ABORT, 'statement_closed'); END;
 
 -- SA-19: a document a correction replaced says so on /verify (the new one's register number and date only)
-ALTER TABLE documents ADD COLUMN superseded_by INTEGER;
+ALTER TABLE documents ADD COLUMN superseded_doc INTEGER;
 ALTER TABLE documents ADD COLUMN superseded_at TEXT;
-CREATE TRIGGER IF NOT EXISTS documents_superseded_once BEFORE UPDATE OF superseded_by, superseded_at ON documents
-WHEN old.superseded_by IS NOT NULL AND (new.superseded_by IS NOT old.superseded_by OR new.superseded_at IS NOT old.superseded_at)
+CREATE TRIGGER IF NOT EXISTS documents_superseded_once BEFORE UPDATE OF superseded_doc, superseded_at ON documents
+WHEN old.superseded_doc IS NOT NULL AND (new.superseded_doc IS NOT old.superseded_doc OR new.superseded_at IS NOT old.superseded_at)
 BEGIN SELECT RAISE(ABORT, 'a superseded document stays superseded'); END;

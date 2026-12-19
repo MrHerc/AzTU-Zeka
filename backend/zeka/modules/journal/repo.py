@@ -676,6 +676,21 @@ def corrections(c, scope: str, scope_args: tuple, status: str | None, limit: int
     return items, n
 
 
+# who lists which corrections (SA-18: filtered in SQL before the page): the dean's office its faculties', the teachers
+# their requests and their courses', the academic office, leadership and the administrator every one
+CORRECTION_SCOPES = {
+    "all": "1=1", "none": "0=1",
+    "office": "COALESCE(g.faculty_id, d.faculty_id) IN (SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty')",
+    "teacher": "(k.requested_by=? OR co.teacher_id=? OR s.course_id IN (SELECT course_id FROM teaching_units WHERE teacher_id=? AND active=1))",
+}
+
+
+def order_party(c, oid: int, uid: int) -> bool:
+    """Whether the person requested, approved or applied a correction made on this order (SA-17)."""
+    return row(c, "SELECT 1 FROM grade_corrections WHERE order_id=? AND ? IN (requested_by, office_by, applied_by) LIMIT 1",
+               (oid, uid)) is not None
+
+
 def expired_corrections(c, at: str) -> list[dict]:
     return rows(c, "SELECT id, requested_by, user_id FROM grade_corrections WHERE status IN ('requested','office_ok') AND expires_at<?", (at,))
 
@@ -690,7 +705,7 @@ def appeal(c, rid: int, sid: int):
 
 
 def supersede(c, old_id: int, new_id: int, at: str):
-    c.execute("UPDATE documents SET superseded_by=?, superseded_at=? WHERE id=? AND superseded_by IS NULL", (new_id, at, old_id))
+    c.execute("UPDATE documents SET superseded_doc=?, superseded_at=? WHERE id=? AND superseded_doc IS NULL", (new_id, at, old_id))
 
 
 # ---------------------------------------------------------------- grading snapshots and proposals (Task 49, I-15)

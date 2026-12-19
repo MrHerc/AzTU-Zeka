@@ -235,6 +235,22 @@ function stepUp() {
   return stepping;
 }
 
+// Task 49 (SA-24): an act that cannot be undone (a correction applied, a scheme approved, a term closed) takes the second
+// factor's code in its own body in prod; the demo has no second factor, so nothing is asked there. Resolves to the code
+// ("" in the demo) or null when the dialog is closed.
+export function askCode(title) {
+  if (!S.app || S.app.mode !== "prod") return Promise.resolve("");
+  return new Promise((resolve) => {
+    let done = false;
+    modal({ title, size: "sm", onClose: () => { if (!done) resolve(null); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("Bu əməliyyat geri qaytarılmır: autentifikator tətbiqindəki 6 rəqəmli kodu yazın.")}</p>
+        <div class="field"><label class="label" for="act-code">${t("Kod")}</label>
+          <input class="input" id="act-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Təsdiqlə"), cls: "btn-primary", onClick: (w) => { done = true; resolve(w.querySelector("#act-code").value.trim()); } }] });
+  });
+}
+
 export const confirmBox = (title, text, okLabel = t("Təsdiqlə"), danger = false) => new Promise((res) => {
   let done = false;
   modal({ title, size: "sm", body: html`<p style="margin:0">${text}</p>`, onClose: () => { if (!done) res(false); },

@@ -262,7 +262,7 @@ def test_a_retake_sheet_reopens_only_the_exam_cell_and_the_final_of_its_students
     assert submit(world).status == 200
     r = office.post(f"/api/journal/statements/{r.json['statement']['id']}/close")
     assert r.status == 200 and r.json["statement"]["document_id"] != first_doc
-    assert q("SELECT superseded_by FROM documents WHERE id=?", (first_doc,))[0]["superseded_by"] is None, "attempt 1's document stays"
+    assert q("SELECT superseded_doc FROM documents WHERE id=?", (first_doc,))[0]["superseded_doc"] is None, "attempt 1's document stays"
     assert put(world, [("vd.b", "İmtahan", 40)], reason="Bağlanmadan sonra yazılır").status == 403
 
 
@@ -322,7 +322,7 @@ def test_a_correction_needs_the_dean_s_office_and_then_the_academic_office_with_
     kinds = [e["kind"] for e in q("SELECT kind FROM grade_events ORDER BY seq DESC LIMIT 8")]
     assert {"unlock", "correct", "final", "lock"} <= set(kinds)
     old = q("SELECT * FROM documents WHERE id=?", (old_doc,))[0]
-    new = q("SELECT * FROM documents WHERE id=?", (old["superseded_by"],))[0]
+    new = q("SELECT * FROM documents WHERE id=?", (old["superseded_doc"],))[0]
     page = app_db.client().get(f"/verify/{old['verify_code']}").text
     assert "Sənəd əvəz olunub" in page and new["reg_no"] in page and new["verify_code"] not in page, "SA-19"
     assert any(x["full_name"] == "Vedomost vd.a" and x["semester"] == before["score"] + 1 - 40 for x in json.loads(new["data"])["rows"])

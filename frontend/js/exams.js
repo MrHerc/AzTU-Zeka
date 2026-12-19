@@ -75,8 +75,25 @@ export async function teacherExams(tgt, c) {
   });
   on(tgt, "click", "[data-results]", async (e, b) => {
     let r;
-    try { r = await api.get(`/api/exams/${b.dataset.results}/results`); } catch (err) { toast(err.message, "err"); return; }
-    modal({ title: `${r.exam.title} · ${t("Nəticələr")}`, size: "lg", body: resultsTable(r) });
+    const eid = Number(b.dataset.results);
+    try { r = await api.get(`/api/exams/${eid}/results`); } catch (err) { toast(err.message, "err"); return; }
+    // Task 49 (I-13): before the group's statement is closed the teacher grades a released score again here, with a reason
+    const w = modal({ title: `${r.exam.title} · ${t("Nəticələr")}`, size: "lg", body: resultsTable(r, r.released
+      ? (x) => (x.raw == null ? "" : html`<button class="btn btn-ghost btn-sm" data-regrade="${x.student_id}">${t("Yenidən qiymətləndir")}</button>`) : null) });
+    on(w.el, "click", "[data-regrade]", (ev, d) => {
+      const x = r.rows.find((y) => y.student_id === Number(d.dataset.regrade));
+      modal({ title: `${t("Yenidən qiymətləndir")} · ${x.full_name}`, size: "sm", body: html`<div class="stack">
+          <div class="field"><label class="label" for="rg-score">${t("Yeni imtahan balı (0–{max})", { max: r.exam_max })}</label>
+            <input class="input" id="rg-score" type="number" min="0" max="${r.exam_max}" step="0.1" value="${x.points ?? ""}"></div>
+          <div class="field"><label class="label" for="rg-reason">${t("Səbəb (ən azı 10 simvol)")}</label><textarea class="input" id="rg-reason" rows="2" maxlength="300"></textarea></div></div>`,
+        actions: [{ label: t("Saxla"), cls: "btn-primary", onClick: async (m) => {
+          try {
+            await api.post(`/api/exams/${eid}/scores/${x.student_id}/regrade`, { score: Number(m.querySelector("#rg-score").value),
+              reason: m.querySelector("#rg-reason").value });
+            toast(t("Saxlanıldı: dəyişiklik imtahan və qiymət jurnallarındadır"), "ok"); w.close();
+          } catch (err) { toast(err.message, "err"); return false; }
+        } }] });
+    });
   });
   on(tgt, "click", "[data-analysis]", async (e, b) => {
     let a;
@@ -165,14 +182,14 @@ function resultsTable(r, act) {
       <td>${badge(RESULT, x.status)}</td>${act ? html`<td>${act(x)}</td>` : ""}</tr>`)}</tbody></table></div>`;
 }
 
-// The dean's office (Task 30): released exams; each group's statement is closed here (a QR document), and after that
-// an exam score changes only here, with a reason and a grade appeal or an order number.
+// The dean's office (Task 30): released exams; each group's statement the teacher submitted is closed here (a QR
+// document); after that a score changes only by a correction (Task 49: the dean's office and the academic office).
 route("/office/exams", async (el) => {
   mount(el, loading());
   let list;
   try { list = await api.get("/api/exam-statements"); } catch (err) { return mount(el, failed(err.message)); }
   const crumbs = [[t("Əsas"), HOME[S.user.role] || "/"], [t("İmtahan-qiymət cədvəlləri")]];
-  mount(el, html`${pageHead(t("İmtahan-qiymət cədvəlləri"), t("Nəticəsi açıqlanmış imtahanlar: hər qrupun cədvəlini bağlayın; bundan sonra balı yalnız dekanlıq apellyasiya qərarı və ya əmr əsasında dəyişə bilər."), "", crumbs)}
+  mount(el, html`${pageHead(t("İmtahan-qiymət cədvəlləri"), t("Nəticəsi açıqlanmış imtahanlar: müəllimin təhvil verdiyi qrup cədvəlini bağlayın; bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir."), "", crumbs)}
     <div class="card">${list.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("İmtahan")}</th><th>${t("Fənn")}</th>
       <th>${t("Bağlanmış cədvəl")}</th><th></th></tr></thead><tbody>${list.map((e) => html`<tr><td><b class="small">${e.title}</b></td>
       <td class="small">${e.course_code} · ${e.course_name}</td><td>${e.closed} / ${e.groups}</td>
@@ -181,35 +198,18 @@ route("/office/exams", async (el) => {
   const groups = async (eid) => {
     let st, res;
     try { [st, res] = await Promise.all([api.get(`/api/exams/${eid}/statements`), api.get(`/api/exams/${eid}/results`)]); } catch (err) { toast(err.message, "err"); return; }
-    const closed = new Set(st.groups.filter((g) => g.closed).map((g) => g.group_id));
-    const reader = S.user.role === "admin";            // the administrator reads statements, never closes or changes them (Task 49)
+    const reader = S.user.role !== "office";           // only the faculty's dean's office closes a statement (Task 49)
     const w = modal({ title: st.exam.title, size: "lg", body: html`<div class="stack">
       <div class="list">${st.groups.map((g) => html`<div class="list-item"><div class="grow"><b class="small">${g.group_name}</b>
         <div class="tiny muted">${t("{n} tələbə", { n: g.students })}${g.closed ? ` · ${g.reg_no}` : ""}</div></div>
         ${g.closed ? html`<button class="btn btn-sm" data-doc="${g.document_id}">${ic("qr", 14)} ${t("Cədvəl")}</button>`
           : reader ? "" : html`<button class="btn btn-sm btn-primary" data-close-group="${g.group_id}">${t("Cədvəli bağla")}</button>`}</div>`)}</div>
-      ${resultsTable(res, reader ? null : (x) => (closed.has(x.group_id) ? html`<button class="btn btn-sm" data-score="${x.student_id}">${t("Balı dəyiş")}</button>` : ""))}</div>` });
+      ${resultsTable(res)}</div>` });
     on(w.el, "click", "[data-doc]", (ev, d) => openDoc(d.dataset.doc));
     on(w.el, "click", "[data-close-group]", async (ev, b) => {
-      if (!confirm(t("Cədvəl bağlanacaq və QR kodlu sənəd kimi veriləcək. Bundan sonra balı yalnız dekanlıq dəyişə bilər. Davam edək?"))) return;
+      if (!confirm(t("Cədvəl bağlanacaq və QR kodlu sənəd kimi veriləcək. Bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir. Davam edək?"))) return;
       try { await api.post(`/api/exams/${eid}/statements/${b.dataset.closeGroup}/close`); toast(t("Cədvəl bağlandı"), "ok"); w.close(); groups(eid); }
       catch (err) { toast(err.message, "err"); }
-    });
-    on(w.el, "click", "[data-score]", (ev, b) => {
-      const x = res.rows.find((r) => r.student_id === Number(b.dataset.score));
-      modal({ title: `${t("Balı dəyiş")} · ${x.full_name}`, body: html`<div class="stack">
-          <div class="field"><label class="label" for="sc-score">${t("Yeni imtahan balı (0–{max})", { max: res.exam_max })}</label>
-            <input class="input" id="sc-score" type="number" min="0" max="${res.exam_max}" step="0.1" value="${x.points ?? ""}"></div>
-          <div class="field"><label class="label" for="sc-reason">${t("Səbəb")}</label><textarea class="input" id="sc-reason" rows="2" maxlength="300"></textarea></div>
-          <div class="row wrap"><div class="field"><label class="label" for="sc-appeal">${t("Apellyasiya müraciətinin №")}</label><input class="input" id="sc-appeal" type="number" min="1"></div>
-            <div class="field"><label class="label" for="sc-order">${t("və ya əmrin №")}</label><input class="input" id="sc-order" maxlength="40"></div></div></div>`,
-        actions: [{ label: t("Saxla"), cls: "btn-primary", onClick: async (m) => {
-          const appeal = m.querySelector("#sc-appeal").value;
-          const body = { score: Number(m.querySelector("#sc-score").value), reason: m.querySelector("#sc-reason").value, order_no: m.querySelector("#sc-order").value };
-          if (appeal) body.appeal_id = Number(appeal);
-          try { await api.put(`/api/exams/${eid}/scores/${x.student_id}`, body); toast(t("Saxlanıldı: dəyişiklik qiymət jurnalındadır"), "ok"); w.close(); groups(eid); }
-          catch (err) { toast(err.message, "err"); return false; }
-        } }] });
     });
   };
   on(el, "click", "[data-groups]", (e, b) => groups(Number(b.dataset.groups)));

@@ -73,8 +73,7 @@ def order_file(c, user, oid: int) -> dict | None:
         return None
     if user["role"] in ("leader", "admin") or (user["role"] == "academic_office" and repo.university_office(c, user["id"])):
         return repo.file_row(c, o["file_id"])
-    items, _ = repo.corrections(c, "k.order_id=? AND ? IN (k.requested_by, k.office_by, k.applied_by)", (oid, user["id"]), None, 1, 0)
-    return repo.file_row(c, o["file_id"]) if items else None
+    return repo.file_row(c, o["file_id"]) if repo.order_party(c, oid, user["id"]) else None
 
 
 # ---------------------------------------------------------------- requesting
@@ -309,16 +308,15 @@ def expire(c) -> str:
 
 # ---------------------------------------------------------------- reading
 def _scope(c, user) -> tuple[str, tuple]:
-    """The corrections a user lists, as SQL over the correction, its statement and its course (SA-18)."""
+    """The corrections a user lists, as a condition over the correction, its statement and its course (SA-18)."""
     uid, role = user["id"], user["role"]
-    if role == "office":
-        return "COALESCE(g.faculty_id, d.faculty_id) IN (SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty')", (uid,)
     if role in ("academic_office", "leader", "admin"):
-        return "1=1", ()
+        return repo.CORRECTION_SCOPES["all"], ()
+    if role == "office":
+        return repo.CORRECTION_SCOPES["office"], (uid,)
     if role in ("teacher", "dept_head"):
-        return ("(k.requested_by=? OR co.teacher_id=? OR s.course_id IN (SELECT course_id FROM teaching_units WHERE teacher_id=? AND active=1))",
-                (uid, uid, uid))
-    return "0=1", ()
+        return repo.CORRECTION_SCOPES["teacher"], (uid, uid, uid)
+    return repo.CORRECTION_SCOPES["none"], ()
 
 
 def view(c, user, kid: int) -> dict | None:

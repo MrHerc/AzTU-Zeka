@@ -26,6 +26,7 @@ import "./timetable-admin.js";
 import "./timetable-prep.js";
 import "./timetable-build.js";
 import "./journal.js";
+import "./records.js";
 import { privacyCard } from "./privacy.js";
 import { demoButton } from "./demo.js";
 

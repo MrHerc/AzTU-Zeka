@@ -105,6 +105,11 @@ route("/admin/settings", async (el) => {
     b.classList.add("loading");
     try {
       const s = await api.put(`/api/admin/settings/${section}`, { value: READ[section](b.closest("[data-section]")) });
+      if (s.proposal) {                    // Task 49 (I-15): grading and attendance change only by the academic office's approval
+        b.classList.remove("loading");
+        toast(t("Təklif tədris hissəsinə göndərildi: təsdiqdən sonra {term} semestrindən qüvvəyə minir", { term: s.proposal.term_name || "—" }), "ok");
+        return;
+      }
       if (section === "university") S.app.university = s.university;
       if (section === "grading") S.app.grading = { pass_mark: s.grading.pass_mark, scale: s.grading.scale };
       draw(s);
