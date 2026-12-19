@@ -131,10 +131,21 @@ def test_an_alert_about_the_academic_office_or_a_critical_one_also_reaches_leade
     _alert(rule="new_factor_action", severity="high", actor_id=actor, course_id=3)
     told = {r["user_id"] for r in q("SELECT user_id FROM notifications WHERE kind='integrity' AND id>?", (start,))}
     assert actor not in told and leaders <= told and not told & admins, "the actor is not the one who hears of it"
-    start = q("SELECT COALESCE(MAX(id), 0) n FROM notifications")[0]["n"]
-    _alert(rule="step_up_locked", severity="critical", actor_id=None, course_id=None)
-    told = {r["user_id"] for r in q("SELECT user_id FROM notifications WHERE kind='integrity' AND id>?", (start,))}
-    assert office_ids | leaders <= told and not told & admins
+    admin = sorted(admins)[0]                       # an administrator with leadership's role too (allowed) is still not told
+    c = store.connect()
+    c.execute("INSERT INTO role_grants(user_id, role, granted_at) VALUES(?, 'leader', 'x')", (admin,))
+    c.commit()
+    c.close()
+    try:
+        start = q("SELECT COALESCE(MAX(id), 0) n FROM notifications")[0]["n"]
+        _alert(rule="step_up_locked", severity="critical", actor_id=None, course_id=None)
+        told = {r["user_id"] for r in q("SELECT user_id FROM notifications WHERE kind='integrity' AND id>?", (start,))}
+        assert office_ids | leaders <= told and not told & admins
+    finally:
+        c = store.connect()
+        c.execute("DELETE FROM role_grants WHERE user_id=? AND role='leader'", (admin,))
+        c.commit()
+        c.close()
 
 
 def test_an_alert_is_never_deleted_nor_rewritten_and_is_acknowledged_once(app_db):

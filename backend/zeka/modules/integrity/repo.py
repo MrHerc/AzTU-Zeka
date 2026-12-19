@@ -20,12 +20,17 @@ def alert(c, aid: int):
     return row(c, "SELECT * FROM integrity_alerts WHERE id=?", (aid,))
 
 
+NOT_ADMIN = "id NOT IN (SELECT id FROM users WHERE role='admin' UNION SELECT user_id FROM role_grants WHERE role='admin')"
+
+
 def holders(c, role: str, unscoped: bool = True) -> list[int]:
     """Active accounts holding ``role`` as their primary role or by a grant (``unscoped``: a grant without a scope only,
-    which for the academic office means the whole university)."""
+    which for the academic office means the whole university), never one that also holds the administrator's role: the
+    one an alert may be about is not the one told of it."""
     scope = "AND g.scope_type IS NULL " if unscoped else ""
-    return [r["id"] for r in rows(c, "SELECT id FROM users WHERE role=? AND status='active' UNION SELECT u.id FROM role_grants g "  # nosec B608
-                                     f"JOIN users u ON u.id=g.user_id WHERE g.role=? {scope}AND u.status='active' ORDER BY 1", (role, role))]
+    return [r["id"] for r in rows(c, f"SELECT id FROM (SELECT id FROM users WHERE role=? AND status='active' UNION SELECT u.id FROM "  # nosec B608
+                                     f"role_grants g JOIN users u ON u.id=g.user_id WHERE g.role=? {scope}AND u.status='active') "
+                                     f"WHERE {NOT_ADMIN} ORDER BY 1", (role, role))]
 
 
 def add_root(c, day: str, kind: str, seq: int, mac: str, at: str) -> int:

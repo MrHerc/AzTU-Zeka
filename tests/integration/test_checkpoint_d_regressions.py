@@ -43,7 +43,7 @@ def released(app_db, world, name):
 
 
 # ---------------------------------------------------------------- A. statements (CR-10, AR-5)
-def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, world, monkeypatch):
+def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, world, monkeypatch, registrar):
     eid = released(app_db, world, "cd.a")
     meet, calls, real = threading.Barrier(2, timeout=1), [], exam_repo.statements
 
@@ -56,7 +56,7 @@ def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, w
                 pass                         # the other close never got here: it waits for the write lock (the fix)
         return real(c, exam_id)
     monkeypatch.setattr(exam_repo, "statements", statements)
-    clients = [app_db.client("office"), app_db.client("admin")]
+    clients = [app_db.client("office"), registrar]         # the academic office closes too; never the administrator (Task 49)
     codes: list = [None, None]
 
     def close(i):

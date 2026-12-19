@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 
+from ...core import reqctx
 from ...core.i18n import Lit, S_, T3
 from ...legacy.store import iso, notify, now
 from ..comms import service as comms
@@ -40,7 +41,6 @@ def alert(c, rule: str, severity: str, *, actor_id: int | None = None, course_id
     """Record the alert in the caller's transaction; the new row's id, or None when it only counted one more."""
     if rule not in RULES or severity not in SEVERITIES:
         raise ValueError("unknown integrity rule or severity: " + rule + " " + severity)
-    from ...core import reqctx                          # the request that raised it (its address is in the audit log)
     t = now()
     if repo.bump(c, rule, actor_id, course_id, t.strftime("%Y-%m-%dT%H"), iso(t)):
         return None
