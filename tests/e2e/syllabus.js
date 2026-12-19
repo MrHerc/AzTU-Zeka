@@ -90,6 +90,16 @@ async function run(id, fn, out) {
     return { demoPosts: x.S.demo - before, toasts, counts, card: await x.p.$eval("#cv-close", (b) => b.closest(".card").querySelector("h3").innerText), errors: x.S.errors };
   }, out);
 
+  // the walk of 2026-12 (S17): a course with no syllabus yet shows the head teacher's lessons to a reviewer, with no
+  // «add the weeks» warning (there is no plan to compare, and a reviewer adds nothing)
+  await run("unwritten", async () => {
+    const x = await page();
+    await api(x, "POST", "/api/auth/demo", { role: "dept_head" });
+    await api(x, "PUT", "/api/me/prefs", { tours: ["dept_head"] });
+    await open(x.p, `/syllabi/course/${course}`);
+    return { mine: await x.p.$eval("#syl-mine", (n) => n.innerText), warn: await x.p.$$eval("#syl-mine .notice", (xs) => xs.length), errors: x.S.errors };
+  }, out);
+
   const teacher = await page();
   await api(teacher, "POST", "/api/auth/demo", { role: "teacher" });
   await api(teacher, "PUT", "/api/me/prefs", { tours: ["teacher"] });

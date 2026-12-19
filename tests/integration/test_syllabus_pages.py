@@ -142,6 +142,13 @@ def test_the_picker_resets_its_search_and_lists_bloom_by_level(seen):
     assert s["q"] == "" and s["codes"] == ["remember", "understand", "apply", "analyze", "evaluate", "create"], s
 
 
+def test_a_course_with_no_syllabus_shows_a_reviewer_its_lessons_and_no_week_to_add(seen):
+    # the walk of 2026-12 (S17): all 15 weeks were listed as «no row in the weekly plan: add the weeks»
+    s = got(seen, "unwritten")
+    assert s["warn"] == 0 and "həftə əlavə edin" not in s["mine"] and "həftəlik planda" not in s["mine"], s
+    assert re.search(r"Semestrdə bu fənnin \d+ dərsi var\.", s["mine"]) and not s["errors"], s
+
+
 def test_the_reviewer_reads_everything_approved_and_the_toast_names_the_step(seen):
     # walk D4 and D7
     s = got(seen, "review")

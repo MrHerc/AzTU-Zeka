@@ -39,5 +39,11 @@
  "Ədəbiyyat mənbələrinin ən az sayı": "Наименьшее число источников литературы",
  "Saatların cəmi kredit × saatdan fərqlənəndə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.": "Если сумма часов отличается от «кредиты × часы», в силлабусе появляется предупреждение. Наименьшие числа проверяются при сохранении.",
  "Dərc olunub, yeni versiya hazırlanır": "Опубликован, готовится новая версия",
- "Sillabusu təsdiqlə": "Утвердить"
+ "Sillabusu təsdiqlə": "Утвердить",
+ "Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur.": "В эти недели есть занятия, но в недельном плане для них нет строки.",
+ "Semestrdə bu fənnin {n} dərsi var.": {
+  "one": "В семестре по этой дисциплине {n} занятие.",
+  "few": "В семестре по этой дисциплине {n} занятия.",
+  "many": "В семестре по этой дисциплине {n} занятий."
+ }
 }

@@ -283,7 +283,8 @@ function myTimetable(mine, plan, own = true) {
   const a = mine.availability, cells = new Map((a.cells || []).map((c) => [`${c.weekday}:${c.period}`, c]));
   const count = mine.weeks.reduce((n, w) => n + w.lessons.length, 0);
   const planned = new Set(plan.map((w) => +w.week));
-  const extra = plan.length < (mine.term.weeks_expected || 0) ? mine.weeks.filter((w) => !planned.has(w.week)) : [];
+  // a week missing from a plan shorter than the term (S12); no plan yet (no syllabus) has nothing to compare
+  const extra = plan.length && plan.length < (mine.term.weeks_expected || 0) ? mine.weeks.filter((w) => !planned.has(w.week)) : [];
   return html`<div class="card" id="syl-mine"><div class="card-h wrap"><h3>${ic("clock", 17)} ${own ? t("Cədvəlim") : t("Müəllimin cədvəli")}</h3>
       ${a.approved_at ? html`<span class="badge b-green">${t("Dekanlıq təsdiqləyib: {d}", { d: fmtDateTime(a.approved_at) })}</span>`
         : a.waiting ? html`<span class="badge b-blue">${t("Dekanlığın təsdiqini gözləyir")}</span>`
@@ -295,9 +296,11 @@ function myTimetable(mine, plan, own = true) {
         : own ? html`<p class="small muted" style="margin:0">${t("Əvvəlcə məşğulluq vaxtlarınızı qeyd edin: dekanlıq təsdiqlədikdən sonra cədvəl qurulur və sillabusun həftəlik planı dərs tarixlərinə bağlanır.")}
           <a href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`
           : html`<p class="small muted" style="margin:0">${t("Müəllimin məşğulluq vaxtları dekanlıq təsdiqlədikdən sonra burada görünür. Təsdiqsiz vaxtlar sillabusun təsdiqinə mane olmur.")}</p>`}
-      <p class="small" style="margin:0">${count ? t("Semestrdə bu fənnin {n} dərsi var: həftəlik planda hər həftənin dərs tarixləri göstərilir.", { n: count })
+      <p class="small" style="margin:0">${count && !plan.length ? t("Semestrdə bu fənnin {n} dərsi var.", { n: count })
+        : count ? t("Semestrdə bu fənnin {n} dərsi var: həftəlik planda hər həftənin dərs tarixləri göstərilir.", { n: count })
         : mine.published ? t("Semestrin cədvəli dərc olunub, amma bu fənnin dərsi yoxdur.") : t("Cədvəl dərc olunandan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p>
-      ${extra.length ? html`<div class="notice warn">${ic("info", 16)}<div><div class="small">${t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.")}</div>
+      ${extra.length ? html`<div class="notice warn">${ic("info", 16)}<div><div class="small">${own ? t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.")
+        : t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur.")}</div>
         ${extra.map((w) => weekLessons(mine, w.week, t("Həftə {n}", { n: w.week })))}</div></div>` : ""}</div></div>`;
 }
 
