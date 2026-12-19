@@ -385,7 +385,7 @@ def audit_page(c, where: dict, limit: int, offset: int) -> tuple[int, list[dict]
     cols = "SELECT a.id, a.ts, a.user_id, u.full_name, a.role, a.action, a.entity, a.detail, a.ip, a.session, a.request_id FROM audit a " \
            "LEFT JOIN users u ON u.id=a.user_id"
     if not clauses:
-        lo, hi = row(c, "SELECT MIN(id) lo, MAX(id) hi FROM audit").values()
+        lo, hi = row(c, "SELECT (SELECT MIN(id) FROM audit) lo, (SELECT MAX(id) FROM audit) hi").values()   # each one index step
         if hi is None:
             return 0, []
         top = hi - offset

@@ -126,6 +126,16 @@ def _screens(tt: dict):
               ("leader", f"/api/frameworks/coverage?programme={sid}&format=csv"), ("academic_office", "/api/frameworks/programmes"),
               ("teacher", f"/api/syllabi/{cid}/sources")]
     steps += [("teacher", f"/api/syllabi/{cid}/prerequisites?q=" + urllib.parse.quote(q)) for q in ("QS", "köhnə fənn 11", "elm", "yü")]
+    # Task 49 (I-23, I-26): the grade ledger, the alerts and the audit log, each filter on its own index (bulk_integrity)
+    i = tt["integrity"]
+    steps += [("academic_office", "/api/integrity/ledger" + f) for f in ("", "?page=3", f"?course={cid}", f"?student={i['student']}",
+                                                                          f"?actor={i['actor']}", "?kind=baseline", f"?from={i['day']}&to={i['day']}",
+                                                                          f"?course={cid}&kind=baseline&page=2")]
+    steps += [("teacher", f"/api/integrity/ledger?course={cid}"), ("leader", "/api/integrity/runs"), ("admin", "/api/integrity/roots")]
+    steps += [("academic_office", "/api/integrity/alerts" + f) for f in ("", "?state=done", "?severity=high", "?rule=bulk", "?page=2")]
+    steps += [("admin", "/api/admin/audit" + f) for f in ("", "?page=3", f"?user={i['actor']}", "?action=probe", "?object=probe",
+                                                         f"?from={i['day']}&to={i['day']}", "?ip=10.0.0.7", f"?request={i['request']}",
+                                                         "?action=probe&format=csv")]
     for role, path in steps:
         yield f"screens:{role}", "GET", path, cookies[role], None
 
@@ -270,9 +280,27 @@ def bulk_screens(data: Path, tt: dict) -> dict:
         db.executemany("UPDATE courses SET teacher_id=? WHERE id=?", [(teacher, x) for x in qs])
         db.executemany("UPDATE courses SET code=? WHERE id=?", [(code, x) for x in qs[:5]])
         db.commit()
-        return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid}
+        return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid, "integrity": bulk_integrity(db)}
     finally:
         db.close()
+
+
+def bulk_integrity(db) -> dict:
+    """Task 49: the integrity screens' tables above --min-rows: 3 000 audit rows of one action and object, from one address
+    and request, and 2 000 alerts, half acknowledged (the grade ledger is large already: the university's baseline)."""
+    t = "2026-09-01T09:00:00"
+    actor = db.execute("SELECT id FROM users WHERE username='tedris'").fetchone()[0]
+    request = "ab" * 16
+    db.executemany("INSERT INTO audit(ts,user_id,action,entity,detail,ip,session,role,request_id) VALUES(?,?,'probe','probe','x','10.0.0.7','s',"
+                   "'academic_office',?)", [(t, actor, request)] * 3000)
+    db.executemany("INSERT INTO integrity_alerts(rule,severity,actor_id,course_id,detail,hour,count,first_at,last_at,ack_by,ack_at,ack_note) "
+                   "VALUES(?,?,?,NULL,'x',?,1,?,?,?,?,?)",
+                   [("bulk" if k % 2 else "staff_account", "high" if k % 2 else "info", actor, f"2026-09-{1 + k // 24:02d}T{k % 24:02d}", t, t,
+                     actor if k % 2 else None, t if k % 2 else None, "yoxlanıldı" if k % 2 else None) for k in range(2000)])
+    db.commit()
+    student = db.execute("SELECT user_id FROM grade_events WHERE user_id IS NOT NULL ORDER BY seq LIMIT 1").fetchone()[0]
+    day = db.execute("SELECT substr(at, 1, 10) FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()[0]
+    return {"actor": actor, "request": request, "student": student, "day": day}
 
 
 def _pct(ms: list[float], p: float) -> float:
@@ -356,6 +384,7 @@ def main(argv=None) -> int:
                       "exam_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("exam")},
                       "tt_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("tt_")},
                       "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions")}, "scans": bad, "slowest": timing[:8],
+                      "integrity_rows": {t: sizes[t] for t in ("grade_events", "integrity_alerts", "audit")},
                       "screens": screens},
                      ensure_ascii=False, indent=1))
     return 1 if any(k != "leader" for k in bad) else 0

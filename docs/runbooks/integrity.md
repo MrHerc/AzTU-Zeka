@@ -1,11 +1,13 @@
 # Runbook: qiymət dəftəri və rolların ayrılması (Task 49)
 
 Kod: `backend/zeka/core/ledger.py` (açar, MAC), `backend/zeka/modules/journal/service.py` (`_events`, `ensure_baseline`),
-`backend/zeka/modules/integrity/` (xəbərdarlıqlar, köklər). Miqrasiyalar: `0490` (dəftər, köklər), `0493` (audit konteksti,
-xəbərdarlıqlar), `0495` (step-up), `0496` (qrantların əhatəsi, admin rolunun ayrılması). Testlər: `tests/unit/test_ledger.py`,
-`tests/integration/test_grade_ledger.py`, `tests/security/test_grade_integrity.py`.
+`backend/zeka/modules/integrity/` (xəbərdarlıqlar, köklər, gecə yoxlaması `check.py`, audit ixracı `export.py`). Miqrasiyalar:
+`0490` (dəftər, köklər), `0493` (audit konteksti, xəbərdarlıqlar), `0495` (step-up), `0496` (qrantların əhatəsi, admin rolunun
+ayrılması), `0497` (yoxlamaların nəticəsi, xəbərdarlığın yüksəldilməsi, e-poçt həddi). Testlər: `tests/unit/test_ledger.py`,
+`tests/unit/test_integrity_rules.py`, `tests/integration/test_grade_ledger.py`, `tests/integration/test_integrity_*.py`,
+`tests/security/test_grade_integrity.py`.
 
-Bu sənədi dəst B5 tamamlayır (gecə yoxlaması, kənar kökün göndərilməsi, müdaxilə məşqi). Burada B1-in hissəsidir.
+Müdaxilə məşqinin tam ssenarisini dəst B5 əlavə edir.
 
 ## Qiymət dəftəri nədir
 
@@ -54,3 +56,114 @@ yenidən başlatmır: qiymət, davamiyyət və açılış saatı yazıları 503 
 |---|---|---|
 | `unscoped grants: N` | Əhatəsiz kafedra müdiri və ya dekanlıq qrantı. Artıq heç nəyi örtmür | Qrantı silin, əhatəli yenisini verin |
 | `admin with academic role: N` | Administrator rolu akademik rolla bir hesabda. Hesab akademik rolda işləmir (403) | Rollardan birini götürün; akademik iş üçün ayrı hesab |
+
+## Mühit dəyişənləri və fayllar (prod)
+
+| Dəyişən | Nə | Tələb |
+|---|---|---|
+| `ZEKA_INTEGRITY_KEY_FILE` | Dəftərin açarı | 0400/0600, `ZEKA_DATA`-dan kənar, backupa girmir (`infra/backup.sh` yalnız bazanı və yükləmələri götürür) |
+| `ZEKA_INTEGRITY_SINK` | Köklərin kənar qovluğu: `roots.jsonl` | Başqa diskdə və ya hostda, simvolik keçid deyil, `ZEKA_DATA`-dan kənar, 0700 |
+| `ZEKA_AUDIT_SINK` | Audit ixracının qovluğu: `audit.jsonl` | Eyni qaydalar |
+| `ZEKA_AUDIT_SYSLOG` | İstəyə görə `host:port` (UDP syslog) | Xətası işi dayandırmır, saatda bir dəfə auditə yazılır |
+| `ZEKA_SECURITY_CONTACT` | Təhlükəsizlik əlaqəsinin e-poçtu | Kritik xəbərdarlıqlar və gündəlik kök ona gedir |
+| `ZEKA_SMTP_*` | E-poçt | Olmasa kök və xəbərdarlıq e-poçtla getmir: `status` və `ops.check` bunu yazır |
+| `BACKUP_DIR`, `BACKUP_KEY_FILE` | Gecə yoxlamasının 7-ci bəndi ən son backup dəstini açır | Açılış 0700 müvəqqəti qovluğa, işdən sonra silinir |
+
+Baza faylı (`campus.db`) 0600 və ya 0640 olmalıdır (backup qrupu oxuya bilər). Kənar qovluqları başqa host yazırsa yaxşıdır;
+eyni hostdadırsa fayla `chattr +a` qoyun (yalnız əlavə): kökləri silmək üçün root lazım olur.
+
+```bash
+install -d -m 700 -o 10001 /srv/zeka-roots /srv/zeka-audit        # app istifadəçisi 10001
+touch /srv/zeka-roots/roots.jsonl /srv/zeka-audit/audit.jsonl && chown 10001 /srv/zeka-*/*.jsonl && chmod 600 /srv/zeka-*/*.jsonl
+chattr +a /srv/zeka-roots/roots.jsonl /srv/zeka-audit/audit.jsonl  # yalnız əlavə: köhnə sətir dəyişmir, silinmir
+```
+
+## Dövri işlər
+
+| İş | Nə vaxt | Nə edir |
+|---|---|---|
+| `integrity.check` | Hər gecə 03:00 (Bakı). Açıq imtahan varsa 30 dəqiqədən bir yenidən | Açıq yekunları təqvimə görə yeniləyir (keçirilmiş dərslər), sonra 7 yoxlama; nəticə `integrity_checks`-də, hər uyğunsuzluq xəbərdarlıq |
+| `integrity.root` | Hər gün 00:10 | Dünənki kök: `integrity_roots`, `roots.jsonl`, tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçt. Dəyişiklik olmayan gün də. Əvvəl çatdırılmayan kökləri yenidən göndərir |
+| `integrity.alerts` | Saatda bir | 3 gün qəbul edilməyən yüksək xəbərdarlıq rəhbərliyə; saat ərzində həddən artıq olan xəbərdarlıq e-poçtlarının icmalı |
+| `audit.export` | 30 saniyədən bir | Yeni audit sətirləri və dəftərin başı `audit.jsonl`-ə (və syslog-a) |
+
+Cədvəlin bağlanması, düzəlişin tətbiqi, semestrin bağlanması, dəftərin başlanğıcı və bərpa ayrıca kök verir. Aşkarlanmayan
+pəncərə: ən çox 30 saniyə və işin gecikməsi (audit ixracındakı baş).
+
+## Gecə yoxlaması
+
+```bash
+python backend/manage.py integrity-check                  # 0 təmiz, 1 uyğunsuzluq, 2 baza və ya açar yoxdur
+python backend/manage.py integrity-check --json           # bütün nəticə
+python backend/manage.py integrity-check --root <64 simvol>   # e-poçtdakı kök zəncirdə varmı
+python backend/manage.py integrity-check --backup backups/zeka-YYYYMMDD-HHMMSS.enc
+```
+
+Əmr bazanı yalnız oxuma rejimində açır (`mode=ro`, `query_only`) və heç nə yazmır. Demo bazasının açarı yoxdursa yenisini
+yaratmır (çıxış 2). Gecə 00:00–03:00 arasında əl ilə işlədilərsə, açıq yekunlar həmin gün keçirilmiş dərslərə görə hələ
+yenilənməyib: «finals» bəndində fərq ola bilər; iş bunu 03:00-da özü yeniləyir.
+
+| Bənd | Nəyi yoxlayır | Tapıntı nə deməkdir |
+|---|---|---|
+| `chain` | Hər hadisə ardıcıl, əvvəlkinə bağlı, MAC-ı məlum açarla düzgün; qoruyucu triggerlərin və cədvəllərin mətni (SHA-256) | Hadisə dəyişdirilib, silinib, arasına yazılıb; trigger silinib və ya eyni adla boşaldılıb (`WHEN 0`); jurnal cədvəlinə yeni trigger |
+| `roots` | `integrity_roots`, `roots.jsonl`, `audit.jsonl`-dəki başlar və `--root` zəncirdə eyni MAC ilə var | `beyond_head`: zəncirin quyruğu kəsilib; `anchor_differs`: zəncir yenidən yazılıb; `sink_link`: kənar faylın sətri dəyişib |
+| `state` | Hadisələrin təkrarı = bal, yekun, davamiyyət, açılış cədvəlləri; bağlı cədvəlin hər kilidi yerindədir | `differs`, `no_event`, `row_missing`: hadisəsiz yazı (son qanuni yazan və vaxt sətirdədir); `lock_missing` |
+| `finals` | Açıq yekun = indi hesablanan; bağlı yekun = cədvəlin dondurulmuş sətri | Sxem və ya dondurulmuş sətir dəyişdirilib |
+| `exams` | Onlayn imtahanın jurnaldakı balı = imtahan zəncirinin dediyi (buraxılış, yenidən qiymətləndirmə, düzəliş) | Bal jurnalda əl ilə dəyişib (V1-in izi). `exam-verify` də bunu göstərir (`JOURNAL`) |
+| `documents` | QR cədvəli və transkript öz payload-ına; qüvvədə olan cədvəl indiki sətirlərə, transkript yekunlara uyğundur | Sənəd və ya qeyd dəyişib. Sonrakı düzəlişlə köhnəlmiş transkript tapıntı deyil, qeyd kimi göstərilir |
+| `backup` | Ən son backup dəstinin zənciri canlının prefiksidir, bağlı cədvəl sətirləri eynidir | `backup_ahead`: canlı zəncir backupdan qısadır; `statement_row_differs` |
+
+Uyğunsuzluq xəbərdarlıqdır (`check_*`). Zəncir, kök, vəziyyət və backup tapıntısı kritikdir: tədris hissəsinə, rəhbərliyə və
+təhlükəsizlik əlaqəsinə gedir, administratora yox. Cavab: `docs/runbooks/incident.md`; bazanı «düzəltməyə» çalışmayın, əvvəlcə
+nüsxəsini götürün.
+
+## Xəbərdarlıqlar
+
+Qaydaların siyahısı və ciddiliyi: `backend/zeka/modules/integrity/domain.py` (`RULES`). Yazı anında yoxlananlar: administrator
+aktor (kritik), fənni örtməyən yazan, bir sorğuda ≥ 20 və ya saatda ≥ 50 dərc olunmuş balın dəyişməsi, 23:00–06:00 arası
+dərc olunmuş balın dəyişməsi, yekunun «kəsr»dən keçidə dönməsi, semestr başlayandan sonra müəllimin dəyişməsi. Qalanları öz
+əməlindədir (bağlanmış cədvəl, idxal, parol, MFA, SSO, işçi hesabı, limit, sessiya, sxem).
+
+- Eyni qayda, aktor və fənn saat ərzində bir sətirdir, sayğacla.
+- E-poçt: bir şəxsə saatda ən çox 10; artığı növbəti saatda bir icmal. Kritik həmişə ayrıca gedir. Portalda siyahı tamdır.
+- Qəbul: `/academic/integrity`, tədris hissəsi, qeyd məcburidir (ən azı 10 simvol), öz əməlinin xəbərdarlığı yox.
+- 3 gün qəbul edilməyən yüksək xəbərdarlıq rəhbərliyə bir dəfə çatdırılır.
+- E-poçt mətnində yalnız qayda və fənn kodu var: bal, tələbənin adı, səbəb yoxdur.
+
+## Audit
+
+`/admin/audit` (admin, rəhbərlik): istifadəçi, əməliyyat, obyekt, tarix aralığı, IP, sorğu ID-si üzrə süzgəc, 100 sətirlik
+səhifə, CSV (hər xana cədvəl proqramı üçün təhlükəsiz). Bir şəxsin sətirlərinin oxunması özü auditə düşür. Qiymət dəftərinin
+sətrindəki sorğu ID-si audit sətrini (IP-ni) tapır. `audit.jsonl`-in hər sətri əvvəlkinin SHA-256-sını daşıyır; hər sətir
+çatdığı audit id-sini (`cursor`) yazır, iş oradan davam edir: iki dəfə işləsə fayl dəyişmir.
+
+## Bazadan bərpadan sonra
+
+Backupdan bərpa edilmiş bazanın zənciri kənar köklərdən qısadır: `integrity-check` çıxış 1 (`beyond_head`) verir. Bərpanı
+qeyd edin:
+
+```bash
+python backend/manage.py integrity-restore --by <istifadəçi> --reason "Disk xarab oldu: 19.12 03:00 nüsxəsindən bərpa"
+```
+
+Əmr `restore` hadisəsi yazır (kim, niyə, hansı hadisədən, itən son kök, hostdakı OS istifadəçisi), kök göndərir və tədris
+hissəsinə, rəhbərliyə, təhlükəsizlik əlaqəsinə xəbərdarlıq edir. Sonra yoxlama itən aralığı «bərpa» kimi ayrıca göstərir,
+təmiz saymır. Başın altındakı kənar kök zəncirlə uyğun gəlmirsə əmr imtina edir (çıxış 1): bu bərpa deyil, müdaxilədir.
+
+## Bazaya giriş
+
+Oxuyan əmrlər (`status`, `export`, `exam-verify`, `integrity-check`, `jobs status`) bazanı yalnız oxuma rejimində açır.
+`export` yalnız öz audit sətrini yazır. `manage.py status` sonunda «grade ledger» sətri `ops.check`-in tapdığını göstərir:
+
+| Kod | Mənası | Nə etməli |
+|---|---|---|
+| `key` | Açar yoxdur, başqaları oxuya bilir və ya `ZEKA_DATA`-dadır | `chmod 400`, qovluqdan kənara köçürün |
+| `db_mode` | Baza faylı 0640-dan genişdir | `chmod 600 campus.db` |
+| `sink_unset`, `audit_sink_unset` | Kənar qovluq təyin edilməyib | Yuxarıdakı addımlar |
+| `sink_symlink`, `sink_inside_data`, `sink_missing`, `sink_open` (və `audit_sink_*`) | Qovluq uyğun deyil | Real qovluq, `ZEKA_DATA`-dan kənar, 0700 |
+| `smtp` | E-poçt qurulmayıb | `ZEKA_SMTP_HOST` və s. |
+| `jobs_off` | Prod-da `ZEKA_JOBS=0` | İşləri açın |
+| `check_old`, `root_old` | 36 saatdır gecə yoxlaması və ya kök yoxdur | İşlərin icraçısına baxın (`manage.py jobs status`) |
+| `undelivered` | 2 saatdan köhnə kök e-poçtla getməyib və ya kənar fayla yazılmayıb | SMTP və qovluğu düzəldin; növbəti `integrity.root` yenidən göndərir |
+
+Hər problem administratorlara gündə bir dəfə bildirilir. Kök məktubu hər gün gəlir: gəlməyən gün alıcı üçün siqnaldır.

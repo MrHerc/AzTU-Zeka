@@ -21,6 +21,8 @@ services:
       - zeka-data:/var/lib/zeka/data
       - zeka-backups:/var/lib/zeka/backups
       - zeka-logs:/app/logs
+      - /srv/zeka-roots:/var/lib/zeka/roots     # Task 49: the ledger's roots and the audit copy outside the data volume;
+      - /srv/zeka-audit:/var/lib/zeka/audit     # the host makes them 0700, owner 10001, files chattr +a (runbooks/integrity.md)
     secrets:
       - integrity_key                # the grade ledger's key (Task 49): never in the data volume, never in a backup
     read_only: true
