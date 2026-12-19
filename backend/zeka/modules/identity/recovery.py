@@ -16,7 +16,6 @@ tells its owner; nobody is signed in by it.
 from __future__ import annotations
 
 import smtplib
-import time
 from datetime import datetime, timedelta
 
 from ...core import jobs, mail
@@ -131,10 +130,9 @@ def send_links(c, t: datetime | None = None) -> str:
     return f"sent {sent}, dropped {dropped}, failed {failed}" + ("" if cfg else " (e-mail is off: ZEKA_SMTP_HOST is not set)")
 
 
-def reset(c, token: str, password: str, code: str, t: float | None = None) -> tuple[str, object]:
+def reset(c, token: str, password: str, code: str) -> tuple[str, object]:
     """('ok', None) | ('invalid', None) | ('weak', reason) | ('no_factor', None) | ('wrong', tries left) | ('spent', None).
     The new password's hash is computed before the first write (scrypt holds no lock)."""
-    t = time.time() if t is None else t
     r = repo.reset_by_hash(c, domain.token_hash(token)) if token else None
     if not r or r["status"] != "sent" or r["expires_at"] < iso(now()):
         return "invalid", None
@@ -148,7 +146,7 @@ def reset(c, token: str, password: str, code: str, t: float | None = None) -> tu
     if r["kind"] == "self" and service.has_staff_role(c, u):
         if not u["totp_enabled_at"]:
             return "no_factor", None
-        ok, _ = service.second_factor_ok(c, u, code, t)
+        ok, _ = service.second_factor_ok(c, u, code)
         if not ok:
             n = repo.reset_failure(c, r["id"])
             if n < domain.RESET_TRIES:

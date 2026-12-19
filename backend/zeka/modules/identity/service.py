@@ -120,8 +120,9 @@ def student_guard(c, admin, target) -> str | None:
     return None
 
 
-def second_factor_ok(c, u, code: str, t: float) -> tuple[bool, str]:
+def second_factor_ok(c, u, code: str, t: float | None = None) -> tuple[bool, str]:
     """The account's TOTP code (a step newer than the last accepted) or one of its recovery codes (spent): (ok, how)."""
+    t = time.time() if t is None else t
     if domain.is_recovery_code(code):
         return repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
     step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
