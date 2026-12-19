@@ -49,6 +49,8 @@ def _answer(status, value=None):
         raise HTTPError(404, "Tapılmadı")
     if status == "self":
         raise HTTPError(409, "Öz hesabınızın rolunu dəyişə və ya onu deaktiv edə bilməzsiniz")
+    if status == "mixed":
+        raise HTTPError(409, "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur")
 
 
 @R("POST", "/api/directory/{entity}", perm="directory.manage")

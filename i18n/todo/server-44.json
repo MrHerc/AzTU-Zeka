@@ -1,0 +1,5 @@
+{
+ "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün": "common.py:185",
+ "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur": "routes.py:53",
+ "Kafedra müdiri və dekanlıq rolu əhatə ilə verilir: fakültəni, kafedranı və ya fənni seçin": "routes.py:206"
+}

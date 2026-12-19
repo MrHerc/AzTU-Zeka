@@ -114,14 +114,17 @@ def _own_commit(req):
 def _session_user(req, sid: str):
     u = row(req.db, "SELECT u.*, s.id AS session_id, s.created_at AS session_created, s.last_seen AS session_seen, "
                     "s.scope AS session_scope, s.mfa_at AS session_mfa, s.role AS session_role, s.ip AS session_ip, s.seb_ok AS session_seb_ok, "
-                    "s.seb_nonce AS session_seb_nonce FROM sessions s "
-                    "JOIN users u ON u.id=s.user_id WHERE s.id_hash=?", (identity.session_hash(sid),))
+                    "s.seb_nonce AS session_seb_nonce, EXISTS (SELECT 1 FROM role_grants g WHERE g.user_id=u.id AND g.role='admin') "
+                    "AS admin_grant FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=?", (identity.session_hash(sid),))
     if not u:
         return None
     u["primary_role"] = u["role"]
     if u["session_role"] and u["session_role"] != u["role"] and \
             row(req.db, "SELECT 1 FROM role_grants WHERE user_id=? AND role=? LIMIT 1", (u["id"], u["session_role"])):
         u["role"] = u["session_role"]            # the role this session acts in (Task 13); a revoked grant falls back
+    # Task 49 (SA-02): an account holding the administrator's role with an academic one (from before migration 0496) does
+    # not act in the academic role until one of them is taken away
+    u["role_conflict"] = u["role"] in identity.ACADEMIC_ROLES and (u["primary_role"] == "admin" or bool(u["admin_grant"]))
     t, seen = now(), datetime.fromisoformat(u["session_seen"])
     idle, absolute = session_limits(req.db, u["role"])
     if (t - seen).total_seconds() > idle or (t - datetime.fromisoformat(u["session_created"])).total_seconds() > absolute:
@@ -178,6 +181,8 @@ def before(req, roles, auth):
         reqctx.update(actor_id=req.user["id"], role=req.user["role"], session=identity.session_hash(sid)[:8] if sid else None)
     if auth and not req.user:
         raise HTTPError(401, "Daxil olmamısınız")
+    if req.user and req.user.get("role_conflict") and not req.path.startswith((*MUST_CHANGE_OPEN, "/api/me/role")):
+        raise HTTPError(403, "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün")
     if roles and req.user["role"] not in roles:
         raise HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
 

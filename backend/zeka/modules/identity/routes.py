@@ -202,11 +202,15 @@ def grant_role(req):
         raise HTTPError(400, "Naməlum rol")
     if scope_type is not None and scope_type not in perms.SCOPE_TYPES or (scope_type is None) != (scope_id is None):
         raise HTTPError(400, "Əhatənin növü və identifikatoru birlikdə verilməlidir")
+    if role in domain.SCOPED_ROLES and scope_type is None:          # Task 49 (V9): an unscoped one covered the whole university
+        raise HTTPError(400, "Kafedra müdiri və dekanlıq rolu əhatə ilə verilir: fakültəni, kafedranı və ya fənni seçin")
     u = _target(req)
     if u["id"] == req.user["id"]:                      # Checkpoint F (SA-F8): an administrator does not grant themselves a role
         raise HTTPError(403, "Özünüzə rol verə bilməzsiniz: bunu başqa administrator edir")
     if role == u["role"] and scope_type is None:
         raise HTTPError(409, "Bu, istifadəçinin əsas roludur")
+    if service.role_mix(req.db, u["id"], grant=role):          # Task 49 (SA-02): the administrator is a technical role
+        raise HTTPError(409, "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur")
     try:
         gid = repo.grant_role(req.db, u["id"], role, scope_type, scope_id, req.user["id"])
     except sqlite3.IntegrityError:

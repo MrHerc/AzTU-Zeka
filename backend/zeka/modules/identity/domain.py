@@ -146,6 +146,17 @@ def session_expired(role: str, created_at, last_seen, now, overrides: dict | Non
     return (now - last_seen).total_seconds() > idle or (now - created_at).total_seconds() > absolute
 
 
+# ---------------------------------------------------------------- separation of duties (Task 49)
+ACADEMIC_ROLES = ("teacher", "dept_head", "office", "academic_office")      # who writes or approves the academic record
+SCOPED_ROLES = ("dept_head", "office")                                       # a grant of these always names its scope (V9)
+
+
+def mixes_admin(roles) -> bool:
+    """Whether these roles of one account put the administrator's with an academic one (SA-02: never)."""
+    roles = set(roles)
+    return "admin" in roles and bool(roles & set(ACADEMIC_ROLES))
+
+
 # ---------------------------------------------------------------- second factor (Task 12)
 MFA_ROLES = STAFF_ROLES                                  # every role that writes grades or manages: a second factor is required
 STEP, DIGITS, DRIFT = 30, 6, 1                           # RFC 6238: 30-second steps, 6 digits, one step either side

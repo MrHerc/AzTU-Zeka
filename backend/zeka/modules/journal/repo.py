@@ -143,8 +143,9 @@ def dept_head_covers(c, uid: int, course_id: int, department_id: int | None) -> 
         own = row(c, "SELECT department_id FROM users WHERE id=?", (uid,))
         return bool(own and department_id and own["department_id"] == department_id)
     dep = row(c, "SELECT faculty_id FROM departments WHERE id=?", (department_id,)) if department_id else None
-    return any(g["scope_type"] is None or (g["scope_type"], g["scope_id"]) in
-               {("department", department_id), ("faculty", dep and dep["faculty_id"]), ("course", course_id)} for g in grants)
+    # an unscoped grant covers nothing (Task 49, V9: it covered the whole university; migration 0496 refuses new ones)
+    return any((g["scope_type"], g["scope_id"]) in {("department", department_id), ("faculty", dep and dep["faculty_id"]), ("course", course_id)}
+               for g in grants)
 
 
 def teaches(c, uid: int, course_id: int) -> bool:
@@ -209,7 +210,7 @@ def changes(c, course_id: int) -> list[dict]:
 
 def units_of(c, course_id: int, teacher_id: int | None = None) -> list[dict]:
     extra, args = ("AND COALESCE(u.teacher_id, co.teacher_id)=?", (course_id, teacher_id)) if teacher_id else ("", (course_id,))
-    return rows(c, "SELECT u.id, u.subgroup FROM teaching_units u JOIN courses co ON co.id=u.course_id "
+    return rows(c, "SELECT u.id, u.subgroup, u.kind FROM teaching_units u JOIN courses co ON co.id=u.course_id "
                    f"WHERE u.course_id=? AND u.active=1 {extra}", args)  # nosec B608 (constant SQL)
 
 

@@ -356,6 +356,31 @@ def course_grading(c, co: dict) -> dict:
     return {**grading, **own} if isinstance(own, dict) else grading
 
 
+def _on_units(c, units: list[dict], students: list[dict]) -> set[int]:
+    """The students on the lists of these units (their groups and subgroups)."""
+    aud = timetable.audience(c, [u["id"] for u in units])
+    return {s["id"] for s in students if any(timetable_rules.attends(s, *aud[u["id"]]) for u in units)}
+
+
+def scope_students(c, user, course_id: int) -> set[int] | None:
+    """The course's students whose records this user reads (Task 49, S1): None for every one of them (the course's own
+    teacher, a teacher of its lecture, a department head covering it, the offices and leadership: a dean's office is
+    limited to its faculty's students by its routes); else the students on the lists of the user's own units of the
+    course, a seminar's or a lab's group; an empty set for anyone else. The grade table, its log, the standing and the
+    assignments' submissions (learning, classroom) read through it."""
+    co = repo.course(c, course_id)
+    if not co:
+        return set()
+    if user["role"] in READERS or co["teacher_id"] == user["id"] or may_correct(c, user, co):
+        return None
+    if user["role"] not in ("teacher", "dept_head"):
+        return set()
+    mine = repo.units_of(c, course_id, user["id"])
+    if any(u["kind"] == "lecture" for u in mine):
+        return None
+    return _on_units(c, mine, repo.enrolments(c, course_id)) if mine else set()
+
+
 def _writable(c, user, co: dict, students: list[dict]) -> set[int]:
     """The students whose scores this user writes: the students on the lists of their own units of the course (all of them
     for the course's teacher when the course has no units). Nobody else writes a score: not a department head, whose
@@ -365,8 +390,7 @@ def _writable(c, user, co: dict, students: list[dict]) -> set[int]:
     mine = repo.units_of(c, co["id"], user["id"])
     if not mine:
         return {s["id"] for s in students} if co["teacher_id"] == user["id"] and not repo.units_of(c, co["id"]) else set()
-    aud = timetable.audience(c, [u["id"] for u in mine])
-    return {s["id"] for s in students if any(timetable_rules.attends(s, *aud[u["id"]]) for u in mine)}
+    return _on_units(c, mine, students)
 
 
 def _attendance_cell(c, co: dict, cols: list[dict], standing: dict | None, rules: dict | None = None) -> float | None:
@@ -393,8 +417,9 @@ def grade_table(c, user, course_id: int) -> dict | None:
     if not co or not can_read_course(c, user, course_id):
         return None
     cols = columns(c, co)
-    students = repo.enrolments(c, course_id)
-    rows_ = repo.grade_rows(c, course_id)
+    scope = scope_students(c, user, course_id)
+    students = [s for s in repo.enrolments(c, course_id) if scope is None or s["id"] in scope]      # S1: a seminar's own group
+    rows_ = {k: v for k, v in repo.grade_rows(c, course_id).items() if scope is None or k[0] in scope}
     stand = {x["student_id"]: x for x in course_standing(c, course_id)}
     writable = _writable(c, user, co, students)
     rules = tenant.load(c)

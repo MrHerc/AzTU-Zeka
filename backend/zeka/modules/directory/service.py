@@ -68,6 +68,8 @@ def update(c, user, entity: str, rid: int, body: dict):
     if entity == "users" and "role" in changed:
         if rid == user["id"]:
             return "self", None                 # nobody takes their own administrator role away by accident
+        if identity.role_mix(c, rid, primary=changed["role"]):
+            return "mixed", None                # Task 49 (SA-02): the administrator's role never with an academic one
         identity.end_all_sessions(c, rid)       # a new role starts from a new sign-in
     if changed:
         repo.update(c, entity, rid, changed)

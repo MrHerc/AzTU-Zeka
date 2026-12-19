@@ -376,11 +376,11 @@ def offices_of(c, faculty_id: int | None) -> list[int]:
 
 def heads_of(c, department_id: int | None, faculty_id: int | None) -> list[int]:
     """The active department heads whose scope covers a department: its own heads without a grant, and every grant of
-    the department, of its faculty or without a scope."""
+    the department or of its faculty (an unscoped grant covers nothing, Task 49)."""
     if not department_id:
         return []
     return [r["id"] for r in rows(c, "SELECT u.id FROM role_grants g JOIN users u ON u.id=g.user_id WHERE g.role='dept_head' "
-                                     "AND u.status='active' AND (g.scope_type IS NULL OR (g.scope_type='department' AND g.scope_id=?) "
+                                     "AND u.status='active' AND ((g.scope_type='department' AND g.scope_id=?) "
                                      "OR (g.scope_type='faculty' AND g.scope_id=?)) UNION SELECT u.id FROM users u WHERE u.role='dept_head' "
                                      "AND u.status='active' AND u.department_id=? AND NOT EXISTS (SELECT 1 FROM role_grants g "
                                      "WHERE g.user_id=u.id AND g.role='dept_head') ORDER BY 1", (department_id, faculty_id, department_id))]

@@ -294,7 +294,8 @@ def test_c2_only_the_student_and_the_registry_offices_read_a_request(app_db):
     admin, teacher = app_db.client("admin"), app_db.client("teacher")
     assert teacher.get(f"/api/requests/{rid}").status == 404
     for role in ("academic_office", "dept_head", "proctor"):
-        gid = admin.post(f"/api/admin/users/{teacher.user['id']}/roles", {"role": role}).json["id"]
+        scope = {"scope_type": "department", "scope_id": 1} if role == "dept_head" else {}          # Task 49 (V9): always scoped
+        gid = admin.post(f"/api/admin/users/{teacher.user['id']}/roles", {"role": role, **scope}).json["id"]
         try:
             acting = app_db.client("teacher")
             assert acting.post("/api/me/role", {"role": role}).status == 200, role
@@ -536,7 +537,8 @@ def test_t2_a_pending_second_factor_reaches_nothing_but_its_own_step(app_db):
 @pytest.mark.parametrize("role", ["teacher", "dept_head", "office", "academic_office", "proctor", "leader", "admin"])
 def test_t2_a_student_takes_no_staff_role_without_a_second_factor(app_db, role):
     admin, student = app_db.client("admin"), app_db.client("student")
-    gid = admin.post(f"/api/admin/users/{student.user['id']}/roles", {"role": role}).json["id"]
+    scope = {"scope_type": "faculty", "scope_id": 1} if role in ("dept_head", "office") else {}     # Task 49 (V9): always scoped
+    gid = admin.post(f"/api/admin/users/{student.user['id']}/roles", {"role": role, **scope}).json["id"]
     try:
         assert app_db.client("student").post("/api/me/role", {"role": role}).status == 403
     finally:

@@ -12,5 +12,8 @@
  "«Qalan hamı iştirak etdi» sayı siyahıya uyğun gəlmir: adı çəkilməyən {n} tələbədir": {
   "one": "The «everyone else was present» count does not match the list: {n} student is not named",
   "other": "The «everyone else was present» count does not match the list: {n} students are not named"
- }
+ },
+ "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün": "Your account holds the administrator role together with an academic role: work in the administrator role, or have one of the roles removed",
+ "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur": "The administrator role is never held on one account with an academic role (teacher, department, dean's office, academic office)",
+ "Kafedra müdiri və dekanlıq rolu əhatə ilə verilir: fakültəni, kafedranı və ya fənni seçin": "The head of department and dean's office roles are granted with a scope: choose the faculty, the department or the course"
 }

@@ -63,7 +63,8 @@ def standing(req):
     c, u = req.db, req.user
     if not service.can_read_course(c, u, req.params["id"]):
         raise HTTPError(404, "Fənn tapılmadı")
-    out = service.course_standing(c, req.params["id"])
+    scope = service.scope_students(c, u, req.params["id"])          # Task 49 (S1): a seminar teacher, its own group
+    out = [x for x in service.course_standing(c, req.params["id"]) if scope is None or x["student_id"] in scope]
     return [x for x in out if serves(c, u, x["student_id"])] if u["role"] == "office" else out
 
 
@@ -111,7 +112,8 @@ def publish_grades(req):
 def grade_log(req):
     if not service.can_read_course(req.db, req.user, req.params["id"]):
         raise HTTPError(404, "Fənn tapılmadı")
-    out = repo.changes(req.db, req.params["id"])
+    scope = service.scope_students(req.db, req.user, req.params["id"])          # Task 49 (S1)
+    out = [x for x in repo.changes(req.db, req.params["id"]) if scope is None or x["user_id"] in scope]
     return [x for x in out if serves(req.db, req.user, x["user_id"])] if req.user["role"] == "office" else out
 
 

@@ -196,6 +196,16 @@ def granted_roles(c, uid: int) -> set[str]:
     return {r["role"] for r in rows(c, "SELECT DISTINCT role FROM role_grants WHERE user_id=?", (uid,))}
 
 
+def grant_problems(c) -> dict[str, int]:
+    """Grants written before Task 49 that its rules refuse: a department head's or dean's office's without a scope (they
+    cover nothing now), and accounts holding the administrator's role with an academic one (they act in neither)."""
+    unscoped = row(c, "SELECT COUNT(*) n FROM role_grants WHERE role IN ('dept_head','office') AND (scope_type IS NULL OR scope_id IS NULL)")
+    mixed = row(c, "SELECT COUNT(*) n FROM users u WHERE (u.role='admin' OR EXISTS (SELECT 1 FROM role_grants g WHERE g.user_id=u.id "
+                   "AND g.role='admin')) AND (u.role IN ('teacher','dept_head','office','academic_office') OR EXISTS (SELECT 1 FROM "
+                   "role_grants g WHERE g.user_id=u.id AND g.role IN ('teacher','dept_head','office','academic_office')))")
+    return {"unscoped_grants": unscoped["n"], "admin_with_academic_role": mixed["n"]}
+
+
 def add_identity(c, uid: int, iss: str, sub: str, email: str | None, linked_by: str) -> bool:
     """False when this (iss, sub) is bound already, or the account already has a binding with this issuer."""
     return c.execute("INSERT OR IGNORE INTO sso_identities(user_id,iss,sub,email,linked_by,linked_at) VALUES(?,?,?,?,?,?)",

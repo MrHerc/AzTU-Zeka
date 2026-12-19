@@ -130,6 +130,10 @@ def _run(args) -> int:
             print(f"database: {store.DB_PATH}")
             print("applied: " + (", ".join(f"{v:04d}" for v in s["applied"]) or "-"))
             print("pending: " + (", ".join(f"{v:04d}" for v in s["pending"]) or "-"))
+            if not s["pending"]:                   # Task 49: grants its rules refuse, written before them
+                from zeka.modules.identity import service as identity_service
+                for k, n in identity_service.grant_problems(c).items():
+                    print(f"{k.replace('_', ' ')}: {n}" + ("  (fix them: docs/runbooks/integrity.md)" if n else ""))
         else:
             done = migrate.apply(c, backup_dir=store.DATA / "backups")
             print("applied: " + (", ".join(f"{v:04d}" for v in done) or "nothing to do"))

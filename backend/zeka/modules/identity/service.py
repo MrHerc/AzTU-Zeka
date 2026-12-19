@@ -86,6 +86,18 @@ def issue_temporary(c, admin, target) -> str:
     return password
 
 
+def role_mix(c, uid: int, primary: str | None = None, grant: str | None = None) -> bool:
+    """Whether the account would hold the administrator's role with an academic one (SA-02) after taking ``primary`` as
+    its primary role or the grant ``grant``."""
+    u = repo.user(c, uid)
+    held = repo.granted_roles(c, uid) | {primary or (u["role"] if u else "")} | ({grant} if grant else set())
+    return domain.mixes_admin(held)
+
+
+def grant_problems(c) -> dict[str, int]:
+    return repo.grant_problems(c)
+
+
 def end_all_sessions(c, uid: int) -> int:
     """For other modules: the account signs in again (a changed role, a deactivated account)."""
     return repo.end_sessions(c, uid)
