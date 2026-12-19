@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import manage
+from tests.sylhelp import aligned
 from zeka.legacy import store
 
 SCRIPT = Path(__file__).resolve().parents[1] / "e2e" / "a11y.js"
@@ -41,7 +42,9 @@ pytestmark = [pytest.mark.skipif(not _node_has("require('playwright')"), reason=
 
 def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     """A syllabus of the demo teacher's course with two outcomes, a week and a book, N1 tagged with Bloom and NICE (what
-    the picker and the reviewer show); submitted to the department head when ``submit``. Returns (course, version)."""
+    the picker and the reviewer show); submitted to the department head when ``submit``, then aligned first (N2 taught,
+    both assessed by the exam: the submission's blocks, C2), the components' empty outcomes stay a warning. Returns
+    (course, version)."""
     c = store.connect()
     try:
         cid = store.row(c, "SELECT id FROM courses WHERE code=?", (code,))["id"]
@@ -54,6 +57,8 @@ def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     d["literature"] = [{"title": "Elektrik dövrələrinin nəzəriyyəsi, dərslik", "kind": "main"}]
     for a in d["assessment"]:
         a["outcomes"] = []
+    if submit:
+        aligned(d)
     assert teacher.put(f"/api/syllabi/{cid}", {"data": d}).status == 200
     fws = teacher.get("/api/frameworks").json
     bloom = next(f for f in fws if f["key"] == "bloom")

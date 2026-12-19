@@ -378,10 +378,10 @@ def test_an_unchanged_scheme_is_published_without_a_permission_and_recomputes_no
 
 
 def test_an_override_never_opens_a_block(app_db, actors):
-    t, head, reg, cid = actors["teacher"], actors["head"], actors["registrar"], actors["course"]
+    t, head, reg = actors["teacher"], actors["head"], actors["registrar"]
     vid = version(actors, lambda d: d["rules"].update(attendance_limit=16))
     assert step(t, actors, vid, "submit").status == 200 and step(head, actors, vid, "approve").status == 200
-    run("UPDATE syllabus_versions SET data=json_set(data, '$.assessment[2].outcomes', json('[]')) WHERE id=?", (vid,))   # as if
+    run("UPDATE syllabus_versions SET data=json_set(data, '$.assessment[2].outcomes', json('[]')) WHERE id=?", (vid,))   # the exam assesses nothing
     r = step(reg, actors, vid, "publish", override=True, note="Kafedranın qərarı №9", checks={"blocked": False})
     assert r.status == 409 and [x["id"] for x in r.json["items"] if x["level"] == "block"] == ["unassessed"]
     assert step(reg, actors, vid, "return", note="Bağlanır").status == 200
