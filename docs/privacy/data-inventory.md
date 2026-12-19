@@ -43,7 +43,13 @@ ekran öyrənməyə kömək edir, ixrac isə şəxsin öz məlumatına çıxış
 Şəxsi sütunu olmayan, amma şəxsin öz işinə aid sətirlər (`VIA`): `exam_answers` (açıqlanmış cəhdin cavabları),
 `request_events` və `request_messages` (öz müraciətlərinin tarixçəsi), `support_messages` (öz dəstək sorğusuna
 cavablar; dəstək xidmətinin daxili qeydləri yox), `submission_versions` və `submission_files` (öz tapşırıq işinin
-təhvil verilmiş versiyaları, mətni, qəbzi və fayllarının siyahısı; Task 50).
+təhvil verilmiş versiyaları, mətni, qəbzi və fayllarının siyahısı; Task 50), `submission_revisions` (işi yenidən
+işləməyə qaytaranda əvvəlki balı, rəyi və müəllimin qeydi; bal və rəy yalnız iş o vaxt tələbəyə qaytarılmışdısa ixraca
+düşür).
+
+`notify_fanout` sütunla deyil, `recipients` JSON siyahısında şəxsləri saxlayır: yüzdən çox alıcıya gedən bildirişin
+niyyəti (Task 50, SA-40). Sətir job onu bitirən kimi (adətən 30 saniyə ərzində) silinir; ixraca düşmür, çünki bildirişin
+özü hər alıcının `notifications` sətrindədir.
 
 **Tapşırıq balı qaytarılana qədər ixraca düşmür** (Task 50, SA-06). Müəllim balı və rəyi yazır, tələbə onları işi
 qaytarılandan sonra görür (Classroom qaydası). İxrac eyni qaydanı tətbiq edir: `submissions.score`, `feedback` və
@@ -243,6 +249,9 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `assignment_extensions.student_id` | Tələbəyə verilmiş son tarix uzatması (Task 50) | bəli | sil | Q-müddət | Q |
 | `assignment_extensions.granted_by` | Uzatmanı verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
 | `classwork_reminders.student_id` | Son tarix xatırlatmasının pillələri: hansı xatırlatma nə vaxt getdi (Task 50) | bəli | sil | son tarixdən 60 gün | Q |
+| `submission_revisions.graded_by` | Yenidən işləməyə qaytarılan işi əvvəl qiymətləndirən müəllim (Task 50) | yox: icraçı | saxla | Q-müddət | İ |
+| `submission_revisions.revised_by` | İşi yenidən işləməyə qaytaran müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `class_posts.author_id` | Müəllimin sinif elanı (mətni, faylları, hədəf qrupları; Task 50) | bəli (öz elanları) | saxla; müəllif anonimləşdirilmiş hesaba bağlı qalır | fənn qədər | Q |
 | `support_messages.author_id` | Dəstək sorğusunda öz mesajları | bəli | sil | sorğu qədər | T |
 | `support_tickets.user_id` | Dəstək sorğuları | bəli | sil | hesab qədər | T |
 | `support_tickets.assignee_id` | Sorğuya baxan işçi | yox: icraçı | saxla | sorğu qədər | İ |

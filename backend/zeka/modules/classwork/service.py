@@ -12,13 +12,15 @@ from __future__ import annotations
 import os
 import shutil
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from ...core import jobs
-from ...core.i18n import E, Lit, T3
+from ...core.i18n import S_, E, Lit, T3, date3
+from ...core.web import HTTPError
 from ...legacy import store
 from ...legacy.store import audit, iso, notify, now
+from ..comms import service as comms
 from ..exam import service as exam
 from ..journal import service as journal
 from ..timetable import domain as rules
@@ -26,8 +28,9 @@ from ..timetable import service as timetable
 from . import domain, filecheck, repo
 
 TEACHERS = ("teacher", "dept_head")
-PURPOSES = ("submission",)                         # classwork files; the teacher's own come with Task 50's next batch
+PURPOSES = ("submission", "material")              # a student's work; a teacher's file of an assignment or a post
 ORPHAN_AFTER = timedelta(hours=24)
+MATERIAL_MAX = store.MAX_FILE                       # a teacher's file of an assignment or a post (decision 11)
 DISK_FREE = (5 * 2 ** 30, 0.05)                    # an upload needs 5 GB and 5% of the data disk free (SA-12)
 
 
@@ -66,9 +69,10 @@ def _teaching(c, user, course_id: int):
     return (co, sc) if sc else None
 
 
-def _mine(c, user, aid: int):
-    """(assignment, course, scope) of a teacher's course; None otherwise (a draft too: the teacher sees their drafts)."""
-    a = repo.assignment(c, aid)
+def _mine(c, user, aid: int, archived: bool = False):
+    """(assignment, course, scope) of a teacher's course; None otherwise (a draft too: the teacher sees their drafts;
+    an archived one with ``archived``)."""
+    a = repo.assignment(c, aid, archived)
     t = _teaching(c, user, a["course_id"]) if a else None
     return (a, *t) if t else None
 
@@ -128,7 +132,10 @@ def _sub_of_work(w: dict) -> dict | None:
     return {**{k: w[k] for k in domain.STUDENT_KEYS if k in w}, "id": w["sub_id"], **{k: w[k] for k in domain.RETURNED_ONLY if k in w}}
 
 
-def create(c, user, course_id: int, body) -> tuple[str, object]:
+def create(c, user, course_id: int, body, gate=None) -> tuple[str, object]:
+    """A new assignment for the teacher's own students (their groups by default, chosen ones within them with
+    ``targets``), with the teacher's files; its students are told. ``gate()``: the rate limit, counted only for a valid
+    assignment (SA-40)."""
     t = _teaching(c, user, course_id)
     if not t:
         return "missing", None
@@ -136,11 +143,60 @@ def create(c, user, course_id: int, body) -> tuple[str, object]:
     values, problem = domain.assignment_input(body, _components(c, co))
     if problem:
         return "invalid", problem
+    targets, problem = _targets(c, co, sc, body.get("targets"))
+    if problem:
+        return "invalid", problem
+    files, problem = _materials(c, user, body.get("file_ids"), 0)
+    if problem:
+        return "invalid", problem
+    if gate:
+        gate()
     at = iso(now())
     aid = repo.insert(c, course_id, values, user["id"], at)
-    repo.set_targets(c, aid, _own_groups(c, co, sc))
+    repo.set_targets(c, aid, _own_groups(c, co, sc) if targets is None else targets)
+    repo.attach(c, "assignment_files", "assignment_id", aid, files)
     audit(c, user["id"], "assignment_create", "course", f"#{course_id} · {values['title']}")
+    _tell_students(c, aid, [s["id"] for s in repo.audience(c, course_id, _today(), aid)], "assignment",
+                   T3("Yeni tapşırıq: {title}", title=Lit(values["title"])),
+                   T3("{course} · son tarix {due}", course=Lit(co["name"]), due=_when(values["due_at"])))
     return "ok", teacher_view(c, user, aid)
+
+
+def _when(due: str) -> dict:
+    return date3(datetime.strptime(due, "%Y-%m-%dT%H:%M"), time=True)
+
+
+def _tell_students(c, aid: int, ids: list[int], kind: str, title, body):
+    """A notification about an assignment to its students (by the fan-out when there are many, SA-40)."""
+    comms.notify_many(c, ids, kind, title, body, f"/student/work/{aid}")
+
+
+def _targets(c, co: dict, sc: list, raw) -> tuple[list | None, dict | None]:
+    """Targets a teacher chose: each within their own units (SA-22); the whole course ([]) only for one whose units reach
+    all of it. None: not given."""
+    targets, problem = domain.targets_input(raw)
+    if problem or targets is None:
+        return None, problem
+    groups = repo.course_groups(c, co["id"])
+    if not targets:
+        return ([], None) if domain.whole_course(sc, groups) else (None, E("Tapşırığı yalnız öz qruplarınıza verə bilərsiniz"))
+    if not all(domain.reaches(sc, groups, g, sub) for g, sub in targets):
+        return None, E("Tapşırığı yalnız öz qruplarınıza verə bilərsiniz")
+    return targets, None
+
+
+def _materials(c, user, raw, held: int) -> tuple[list[int], dict | None]:
+    """The teacher's own classwork files to attach (``held``: how many the object already has)."""
+    if raw is None:
+        return [], None
+    ids, problem = domain.ids_input(raw, "file_ids", domain.MAX_FILES)
+    if problem:
+        return [], problem
+    if held + len(ids) > domain.MAX_FILES:
+        return [], E("Ən çox {n} fayl əlavə etmək olar", n=domain.MAX_FILES)
+    if ids and len(repo.own_materials(c, user["id"], ids)) != len(ids):
+        return [], E("Fayl tapılmadı və ya bu işə aid deyil")
+    return ids, None
 
 
 def _own_groups(c, co: dict, sc: list) -> list[tuple[int, int | None]]:
@@ -157,7 +213,7 @@ def _own_groups(c, co: dict, sc: list) -> list[tuple[int, int | None]]:
 
 
 def teacher_view(c, user, aid: int) -> dict | None:
-    m = _mine(c, user, aid)
+    m = _mine(c, user, aid, archived=True)
     if not m:
         return None
     a, co, sc = m
@@ -168,7 +224,176 @@ def teacher_view(c, user, aid: int) -> dict | None:
     counts = dict.fromkeys(domain.STATES, 0)
     for s in students:
         counts[domain.state(subs.get(s["id"]), _due(a, s, subs.get(s["id"]), exts), t_now)] += 1
-    return {**a, "targets": repo.targets(c, aid), "files": repo.files_of_assignment(c, aid), "students": len(students), "counts": counts}
+    return {**a, "targets": repo.targets(c, aid), "files": repo.files_of_assignment(c, aid), "students": len(students), "counts": counts,
+            "archived": not a["active"], "can_edit": user["id"] in (a["created_by"], co["teacher_id"]), "groups": _groups_of(c, co, sc),
+            "ever_graded": repo.ever_graded(c, aid), "handed_in": repo.handed_in(c, aid)}
+
+
+def _groups_of(c, co: dict, sc: list) -> list[dict]:
+    """The targets a teacher may choose: the groups (and subgroups) their units reach, named."""
+    course = repo.course_groups(c, co["id"])
+    names = repo.group_names(c, sorted({g for groups, _ in sc for g in (groups or course)}))
+    out = {(g, sub) for groups, sub in sc for g in (groups or course)}
+    return [{"group_id": g, "subgroup": sub, "group": names.get(g)} for g, sub in sorted(out, key=lambda x: (x[0], x[1] or 0))
+            if sub is None or (g, None) not in out]
+
+
+# ---------------------------------------------------------------- editing (CW-20)
+def _editable(c, user, aid: int, archived: bool = False):
+    """(assignment, course, scope) for its author or the course's lead teacher while they teach it; 'forbidden' for
+    another teacher of the course (who reads it); None for anyone else."""
+    m = _mine(c, user, aid, archived)
+    if not m:
+        return None
+    a, co, _ = m
+    return m if user["id"] in (a["created_by"], co["teacher_id"]) else "forbidden"
+
+
+NOT_YOURS = S_("Tapşırığı yalnız onun müəllifi və fənnin rəhbər müəllimi dəyişir")
+
+
+def edit(c, user, aid: int, body) -> tuple[str, object]:
+    """Decision 16: the title, the text, the targets and a later due time at any time; an earlier one only before anyone
+    hands in and with a day's notice; the maximum and the component until the first score; 'refuse late work' only
+    before the first submission. The students whose due time moved are told; every change is audited (SA-22)."""
+    repo.lock(c)
+    m = _editable(c, user, aid)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E(NOT_YOURS)
+    a, co, sc = m
+    merged = {k: (body[k] if k in body else a[k]) for k in ("title", "body", "due_at", "max_score", "component", "late_rule")}
+    values, problem = domain.assignment_input(merged, _components(c, co))
+    if problem:
+        return "invalid", problem
+    targets, problem = _targets(c, co, sc, body.get("targets"))
+    if problem:
+        return "invalid", problem
+    t_now = iso(now())
+    problem = domain.edit_problem(a, values, repo.handed_in(c, aid), repo.ever_graded(c, aid), t_now)
+    if problem:
+        return "conflict", problem
+    day = _today()
+    before = {s["id"]: s for s in repo.audience(c, co["id"], day, aid)}
+    if targets is not None:
+        old_targets = repo.targets(c, aid)
+        repo.set_targets(c, aid, targets)
+        after = {s["id"] for s in repo.audience(c, co["id"], day, aid)}
+        dropped = [s for sid, s in before.items() if sid not in after]
+        held = {x["student_id"] for x in repo.submissions_of(c, aid)}
+        if any(s["id"] in held for s in dropped):
+            repo.set_targets(c, aid, [(t["group_id"], t["subgroup"]) for t in old_targets])
+            return "conflict", E("Bu qrupdan iş təhvil verən və ya qiymət alan var: onu hədəfdən çıxarmaq olmaz")
+    repo.update(c, aid, values, t_now)
+    changed = [f"{k}: {a[k]} → {values[k]}" for k in ("due_at", "late_rule", "max_score", "component") if a[k] != values[k]]
+    if targets is not None:
+        changed.append(f"targets: {len(targets)}")
+    audit(c, user["id"], "assignment_edit", "assignment", f"#{aid} · " + (" · ".join(changed) or "text"))
+    if values["due_at"] != a["due_at"]:
+        exts = repo.extensions(c, aid)
+        moved = [s["id"] for s in repo.audience(c, co["id"], day, aid)
+                 if _due({**a, "due_at": values["due_at"]}, s, None, exts) != _due(a, s, None, exts)]
+        _tell_students(c, aid, moved, "assignment", T3("Son tarix dəyişdi: {title}", title=Lit(values["title"])),
+                       T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(values["due_at"])))
+    return "ok", teacher_view(c, user, aid)
+
+
+def remove(c, user, aid: int) -> tuple[str, object]:
+    """Delete an assignment nobody has worked on; archive one with work or comments (its students no longer see it, its
+    teachers still read the work, and the scores stay in the journal)."""
+    repo.lock(c)
+    m = _editable(c, user, aid)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E(NOT_YOURS)
+    a = m[0]
+    if repo.has_work(c, aid):
+        repo.set_active(c, aid, False, iso(now()))
+        audit(c, user["id"], "assignment_archive", "assignment", f"#{aid} · {a['title']}")
+        return "ok", {"archived": True}
+    repo.delete(c, aid)
+    audit(c, user["id"], "assignment_delete", "assignment", f"#{aid} · {a['title']}")
+    return "ok", {"deleted": True}
+
+
+def restore(c, user, aid: int) -> tuple[str, object]:
+    repo.lock(c)
+    m = _editable(c, user, aid, archived=True)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E(NOT_YOURS)
+    repo.set_active(c, aid, True, iso(now()))
+    audit(c, user["id"], "assignment_restore", "assignment", f"#{aid} · {m[0]['title']}")
+    return "ok", teacher_view(c, user, aid)
+
+
+def add_files(c, user, aid: int, body) -> tuple[str, object]:
+    repo.lock(c)
+    m = _editable(c, user, aid)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E(NOT_YOURS)
+    ids, problem = _materials(c, user, body.get("file_ids"), len(repo.files_of_assignment(c, aid)))
+    if problem or not ids:
+        return "invalid", problem or E("Fayl seçin")
+    repo.attach(c, "assignment_files", "assignment_id", aid, ids)
+    audit(c, user["id"], "assignment_files", "assignment", f"#{aid} · +{len(ids)}")
+    return "ok", teacher_view(c, user, aid)
+
+
+def drop_file(c, user, aid: int, fid: int) -> tuple[str, object]:
+    m = _editable(c, user, aid)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E(NOT_YOURS)
+    if not repo.detach(c, "assignment_files", "assignment_id", aid, fid):
+        return "missing", None
+    audit(c, user["id"], "assignment_files", "assignment", f"#{aid} · -#{fid}")
+    return "ok", teacher_view(c, user, aid)
+
+
+def extend(c, user, aid: int, body) -> tuple[str, object]:
+    """A later due time for one student or one group the teacher covers whole (SA-22): never earlier than the one in
+    force for them; the students it reaches are told. Any teacher of those students may grant it."""
+    repo.lock(c)
+    m = _mine(c, user, aid)
+    if not m:
+        return "missing", None
+    a, co, sc = m
+    due = domain.due_input(body.get("due_at"))
+    sid, gid = body.get("student_id"), body.get("group_id")
+    if not due:
+        return "invalid", E("Son tarix İİİİ-AA-GGTSS:DD formatında olmalıdır")
+    if (sid is None) == (gid is None) or not domain.ids_input([sid if sid is not None else gid], "student_id", 1)[0]:
+        return "invalid", E("Uzatma bir tələbəyə və ya bir qrupa verilir")
+    day = _today()
+    students = [s for s in repo.audience(c, co["id"], day, aid) if covers(sc, s)]
+    if sid is not None:
+        reached = [s for s in students if s["id"] == sid]
+        if not reached:
+            return "missing", None
+    else:
+        reached = [s for s in students if s["group_id"] == gid]
+        if not reached or not domain.reaches(sc, repo.course_groups(c, co["id"]), gid, None):
+            return "missing", None
+    cur = repo.extension(c, aid, sid, gid)
+    floor = max(a["due_at"], cur["due_at"]) if cur else a["due_at"]
+    if due <= floor:
+        return "invalid", E("Uzadılmış son tarix indikindən ({due}) gec olmalıdır", due=_when(floor))
+    at = iso(now())
+    repo.put_extension(c, aid, sid, gid, due, user["id"], at)
+    audit(c, user["id"], "assignment_extend", "assignment",
+          f"#{aid} · {'student' if sid else 'group'} #{sid or gid} · {cur['due_at'] if cur else a['due_at']} → {due}")
+    exts = repo.extensions(c, aid)
+    _tell_students(c, aid, [s["id"] for s in reached if _due(a, s, None, exts) == due], "assignment",
+                   T3("Son tarix uzadıldı: {title}", title=Lit(a["title"])),
+                   T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)))
+    return "ok", teacher_view(c, user, aid)
 
 
 def view(c, user, aid: int) -> dict | None:
@@ -273,10 +498,10 @@ def _reads_work(c, user, course_id: int, student_id: int) -> bool:
 
 def submission(c, user, sid: int) -> dict | None:
     """Its student (in the student's form) and the teachers who cover the student read a submission."""
-    s = repo.submission(c, sid)
+    s = repo.submission(c, sid, archived=user["role"] in TEACHERS)
     if not s:
         return None
-    a = repo.assignment(c, s["assignment_id"])
+    a = repo.assignment(c, s["assignment_id"], archived=True)
     if user["role"] == "student":
         if s["student_id"] != user["id"] or not a["published_at"]:
             return None
@@ -286,34 +511,231 @@ def submission(c, user, sid: int) -> dict | None:
     if not _reads_work(c, user, s["course_id"], s["student_id"]):
         return None
     me = repo.enrolment(c, a["course_id"], s["student_id"])
-    st = domain.state(s, _due(a, me, s, repo.extensions(c, a["id"], s["student_id"])), iso(now()))
-    return {**s, "state": st, "versions": _versions(c, s, a, check=True)}
+    due = _due(a, me, s, repo.extensions(c, a["id"], s["student_id"]))
+    return {**s, "state": domain.state(s, due, iso(now())), "due_at": due, "versions": _versions(c, s, a, check=True),
+            "revisions": repo.revisions(c, s["id"])}
+
+
+# ---------------------------------------------------------------- grading, returning, revision (CW-21)
+def _grade_target(c, user, aid: int, student_id, archived: bool = False):
+    """(assignment, course, scope, student, work) a teacher grades: the work of a student they cover, or, when there is
+    none yet, a student of the assignment's audience today they cover (a paper or oral work, a zero for nothing; SA-21)."""
+    m = _mine(c, user, aid, archived)
+    if not m or not domain.ids_input([student_id], "student_id", 1)[0]:
+        return None
+    a, co, sc = m
+    sub = repo.submission_of(c, aid, student_id)
+    if sub:
+        me = repo.enrolment(c, co["id"], student_id)
+    else:
+        aud = repo.audience(c, co["id"], _today(), aid, student_id)
+        me = aud[0] if aud else None
+    return (a, co, sc, me, sub) if covers(sc, me) else None
+
+
+def _version(sub: dict | None, body) -> tuple[str, object] | None:
+    """SA-21: the score is for the version the teacher looked at; a newer one (or a return for revision) meanwhile is 409."""
+    seen, current = body.get("version_no"), sub["version_no"] if sub else 0
+    if isinstance(seen, bool) or not isinstance(seen, int):
+        return "invalid", E("Yanlış dəyər: {field}", field="version_no")
+    if seen != current:
+        return "conflict", E("İşin yeni versiyası təhvil verilib: əvvəlcə ona baxın")
+    if sub and sub["revision_at"]:
+        return "conflict", E("İş yenidən işləməyə qaytarılıb: tələbənin yeni versiyasını gözləyin")
+    return None
+
+
+def _to_journal(c, user, co: dict, a: dict, uids: list[int], comps: dict[str, float], reason: str):
+    """The students' totals of the assignment's component into the grade journal through journal.service only: one
+    write_cell for one student, one save_grades call for many (decision 18, §1.7). Any refusal of the journal is raised,
+    so nothing of the request stays (SA-21)."""
+    scores = repo.component_scores(c, co["id"], a["component"], uids)
+    totals = {u: domain.component_total(scores[u], comps[a["component"]]) for u in uids}
+    if len(uids) == 1:
+        status, value = journal.write_cell(c, user, co["id"], uids[0], a["component"], totals[uids[0]], reason)
+    else:
+        status, value = journal.save_grades(c, user, co["id"], {"cells": [{"student_id": u, "component": a["component"], "score": v}
+                                                                          for u, v in totals.items()], "reason": reason}, answer=False)
+        if status == "cells":
+            status, value = "invalid", value[0]["reason"]                # type: ignore[index]
+    if status != "ok":
+        raise HTTPError({"forbidden": 403, "invalid": 400}.get(status, 403),
+                        value if isinstance(value, (str, dict)) else E("Qiymət jurnalı bu yazını qəbul etmədi"))
+
+
+# The reason a score changed in the grade journal's change log: stored text, like a reason a teacher types (shown as
+# written in every language), so it is the university's language.
+REASONS = {"grade": "Tapşırıq", "revision": "Yenidən işləmə"}
+
+
+def _reason(kind: str, a: dict) -> str:
+    return f"{REASONS[kind]}: {a['title']}"
+
+
+def _component(c, co: dict, a: dict) -> dict[str, float]:
+    comps = _components(c, co)
+    if a["component"] not in comps:                     # the grading scheme changed after the assignment was set
+        raise HTTPError(400, E("Komponent fənnin sxemində yoxdur: {x}", x=a["component"]))
+    return comps
 
 
 def grade(c, user, sid: int, body) -> tuple[str, object]:
-    """Score and feedback; the student's total of the component's graded assignments goes to the grade journal. The
-    student sees them once the work is returned."""
+    """POST /api/submissions/{id}/grade: the work's score and feedback for its version ``version_no``."""
     s = repo.submission(c, sid)
-    if not s or not _reads_work(c, user, s["course_id"], s["student_id"]):
+    if not s:
         return "missing", None
-    v = body.get("score")
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= s["max_score"]:
-        return "invalid", E("Bal 0 ilə {max} arasında olmalıdır", max=s["max_score"])
-    fb = body.get("feedback")
-    if fb is not None and not isinstance(fb, str):
-        return "invalid", E("Yanlış dəyər: {field}", field="feedback")
-    feedback = (fb or "").strip()[:5000] or None
-    co = repo.course(c, s["course_id"])
-    comps = _components(c, co)
-    if s["component"] not in comps:                     # the grading scheme changed after the assignment was set
-        return "invalid", E("Komponent fənnin sxemində yoxdur: {x}", x=s["component"])
+    return grade_student(c, user, s["assignment_id"], s["student_id"], body)
+
+
+def grade_student(c, user, aid: int, student_id, body) -> tuple[str, object]:
+    """A score and feedback for one student's work (with or without a submission), into the journal as a draft. The
+    student sees them once the work is returned; a returned score that changes is told to them at once."""
+    repo.lock(c)
+    t = _grade_target(c, user, aid, student_id)
+    if not t:
+        return "missing", None
+    a, co, _, _, sub = t
+    refused, score, feedback = _graded(a, sub, body)
+    if refused:
+        return refused
+    comps = _component(c, co, a)
     at = iso(now())
-    repo.grade(c, sid, round(float(v), 2), feedback, user["id"], at)
-    total = domain.component_total(repo.graded_scores(c, s["course_id"], s["student_id"], s["component"]), comps[s["component"]])
-    status, problem = journal.write_cell(c, user, s["course_id"], s["student_id"], s["component"], total, f"Tapşırıq: {s['title']}")
-    if status != "ok":
-        return status, problem
-    audit(c, user["id"], "assignment_graded", "submission", f"#{sid} · {v}")
+    sid = sub["id"] if sub else repo.open_work(c, aid, student_id)
+    repo.grade(c, sid, score, feedback, user["id"], at)
+    _to_journal(c, user, co, a, [student_id], comps, _reason("grade", a))
+    audit(c, user["id"], "assignment_graded", "submission", f"#{sid} · {sub['score'] if sub else None} → {score}")
+    if sub and sub["returned_at"] and sub["score"] != score:
+        notify(c, student_id, "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]), f"/student/work/{aid}")
+    return "ok", submission(c, user, sid)
+
+
+def _graded(a: dict, sub: dict | None, body) -> tuple[tuple[str, object] | None, float, str | None]:
+    """(None, score, feedback) of one grade item, or (its refusal, 0, None)."""
+    stale = _version(sub, body)
+    if stale:
+        return stale, 0, None
+    score, problem = domain.score_input(body.get("score"), a["max_score"])
+    if problem or score is None:
+        return ("invalid", problem), 0, None
+    feedback, problem = domain.text_input(body.get("feedback"), "feedback", domain.FEEDBACK_MAX)
+    if problem:
+        return ("invalid", problem), 0, None
+    return None, score, feedback
+
+
+def grade_many(c, user, aid: int, body) -> tuple[str, object]:
+    """Several students' scores at once: all of them or none (SA-21); the journal hears them in one save_grades call."""
+    repo.lock(c)
+    m = _mine(c, user, aid)
+    items = body.get("grades")
+    if not m:
+        return "missing", None
+    if not isinstance(items, list) or not 1 <= len(items) <= domain.MAX_STUDENTS or not all(isinstance(x, dict) for x in items):
+        return "invalid", E("Yanlış dəyər: {field}", field="grades")
+    a, co, sc = m
+    uids = [x.get("student_id") for x in items]
+    if not domain.ids_input(uids, "student_id", domain.MAX_STUDENTS)[0]:
+        return "invalid", E("Yanlış dəyər: {field}", field="student_id")
+    subs = {s["student_id"]: s for s in repo.submissions_of(c, aid)}
+    aud = {s["id"]: s for s in repo.audience(c, co["id"], _today(), aid)}
+    enrol = {s["id"]: s for s in repo.students_ever(c, co["id"], [u for u in uids if u in subs])}
+    todo: dict[int, tuple] = {}
+    for x in items:
+        uid = x["student_id"]
+        sub = subs.get(uid)
+        me = enrol.get(uid) if sub else aud.get(uid)
+        if not covers(sc, me):
+            return "missing", None
+        refused, score, feedback = _graded(a, sub, x)
+        if refused:
+            return refused
+        todo[uid] = (sub, score, feedback)
+    comps = _component(c, co, a)
+    at = iso(now())
+    changed = []
+    for uid, (sub, score, feedback) in todo.items():
+        repo.grade(c, sub["id"] if sub else repo.open_work(c, aid, uid), score, feedback, user["id"], at)
+        if sub and sub["returned_at"] and sub["score"] != score:
+            changed.append(uid)
+    _to_journal(c, user, co, a, list(todo), comps, _reason("grade", a))
+    audit(c, user["id"], "assignment_graded", "assignment", f"#{aid} · {len(todo)}")
+    if changed:
+        comms.notify_many(c, changed, "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]), f"/student/work/{aid}")
+    return "ok", {"graded": len(todo)}
+
+
+def return_one(c, user, sid: int) -> tuple[str, object]:
+    """Give one graded work back: its student now sees the score and the feedback, and is told (never the score itself)."""
+    repo.lock(c)
+    s = repo.submission(c, sid)
+    t = _grade_target(c, user, s["assignment_id"], s["student_id"]) if s else None
+    if not t:
+        return "missing", None
+    if s["score"] is None or s["revision_at"]:
+        return "conflict", E("Əvvəlcə işi qiymətləndirin")
+    _give_back(c, user, t[0], t[1], [s["id"]])
+    return "ok", submission(c, user, sid)
+
+
+def return_many(c, user, aid: int, body) -> tuple[str, object]:
+    """«Hamısını qaytar»: every graded, unreturned work of the teacher's own students (of ``student_ids`` when given)."""
+    repo.lock(c)
+    m = _mine(c, user, aid)
+    if not m:
+        return "missing", None
+    a, co, sc = m
+    only = None
+    if body.get("student_ids") is not None:
+        only, problem = domain.ids_input(body.get("student_ids"), "student_ids", domain.MAX_STUDENTS)
+        if problem:
+            return "invalid", problem
+    ready = [s for s in repo.submissions_of(c, aid) if s["score"] is not None and not s["returned_at"] and not s["revision_at"]
+             and (only is None or s["student_id"] in only)]
+    enrol = {s["id"]: s for s in repo.students_ever(c, co["id"], [s["student_id"] for s in ready])}
+    ready = [s for s in ready if covers(sc, enrol.get(s["student_id"]))]
+    return "ok", {"returned": _give_back(c, user, a, co, [s["id"] for s in ready])}
+
+
+def _give_back(c, user, a: dict, co: dict, sids: list[int]) -> int:
+    done = repo.give_back(c, sids, user["id"], iso(now()))
+    if done:
+        audit(c, user["id"], "work_returned", "assignment", f"#{a['id']} · {len(done)}")
+        comms.notify_many(c, [d["student_id"] for d in done], "grade", T3("Qiymət qaytarıldı: {title}", title=Lit(a["title"])),
+                          Lit(co["name"]), f"/student/work/{a['id']}")
+    return len(done)
+
+
+def revision(c, user, sid: int, body) -> tuple[str, object]:
+    """Send a work back for another version (decision 15): a note is required, a new due time optional. Its score leaves
+    the work and the journal's component total is written again; the old score stays in the revision row."""
+    repo.lock(c)
+    s = repo.submission(c, sid)
+    t = _grade_target(c, user, s["assignment_id"], s["student_id"]) if s else None
+    if not t:
+        return "missing", None
+    a, co, _, _, sub = t
+    stale = _version(sub, body)
+    if stale:
+        return stale
+    if not sub["submitted_at"] and sub["score"] is None:
+        return "conflict", E("Tələbə hələ heç nə təhvil verməyib")
+    note, problem = domain.text_input(body.get("note"), "note", domain.NOTE_MAX)
+    if problem or not note:
+        return "invalid", problem or E("Tələbəyə nəyi düzəltməli olduğunu yazın")
+    due = body.get("due_at")
+    if due is not None:
+        due = domain.due_input(due)
+        if not due or due <= iso(now())[:16]:
+            return "invalid", E("Yeni son tarix gələcəkdə olmalıdır")
+    comps = _component(c, co, a) if sub["score"] is not None else None
+    at = iso(now())
+    if not repo.revise(c, sub, note, due, user["id"], at):
+        return "conflict", E("İşin yeni versiyası təhvil verilib: əvvəlcə ona baxın")
+    if comps:
+        _to_journal(c, user, co, a, [sub["student_id"]], comps, _reason("revision", a))
+    audit(c, user["id"], "work_revision", "submission", f"#{sid} · v{sub['version_no']} · {sub['score']} → – · {due or ''}")
+    notify(c, sub["student_id"], "grade", T3("Yenidən işləməyə qaytarıldı: {title}", title=Lit(a["title"])),
+           T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)) if due else Lit(co["name"]), f"/student/work/{a['id']}")
     return "ok", submission(c, user, sid)
 
 
@@ -409,16 +831,331 @@ def to_do(c, uid: int) -> int:
         _sub_of_work(w), domain.effective_due(w["due_at"], w["group_due"], w["student_due"], w["revision_due"]), t_now)] == "todo")
 
 
+# ---------------------------------------------------------------- «Siniflərim» (CW-22)
+REVIEW_PAGE = 50
+
+
+def scopes(c, user) -> dict[int, list[tuple[list[int], int | None]]]:
+    """``scope`` of every course the teacher teaches, in a fixed number of queries."""
+    if user["role"] not in TEACHERS:
+        return {}
+    units = repo.teacher_units(c, user["id"])
+    aud = timetable.audience(c, [u["id"] for u in units]) if units else {}
+    out: dict[int, list] = {}
+    for u in units:
+        out.setdefault(u["course_id"], []).append(aud[u["id"]])
+    for cid in repo.lead_without_units(c, user["id"]):
+        out[cid] = [([], None)]
+    return out
+
+
+def _load(c, user) -> dict | None:
+    """Everything the cards and the review queue read, for all the teacher's courses at once: the scopes, the students
+    in force today, the published assignments with their targets, extensions and work."""
+    sc_by = scopes(c, user)
+    if not sc_by:
+        return None
+    cids = sorted(sc_by)
+    students = [s for s in repo.students_of(c, cids, _today()) if covers(sc_by[s["course_id"]], s)]
+    assignments = [a for a in repo.assignments_of(c, cids) if a["published_at"]]
+    aids = [a["id"] for a in assignments]
+    return {"scopes": sc_by, "courses": {co["id"]: co for co in repo.courses(c, cids)}, "students": students,
+            "assignments": assignments, "targets": repo.targets_of(c, aids), "exts": repo.extensions_of(c, aids),
+            "work": repo.work_of_assignments(c, aids), "units": repo.teacher_units(c, user["id"])}
+
+
+def _states(d: dict, t_now: str):
+    """(assignment, student, work, effective due, state) of every published assignment and each of its students the
+    teacher covers."""
+    by_course: dict[int, list[dict]] = {}
+    for s in d["students"]:
+        by_course.setdefault(s["course_id"], []).append(s)
+    for a in d["assignments"]:
+        for s in by_course.get(a["course_id"], []):
+            if domain.in_targets(s, d["targets"][a["id"]]):
+                w = d["work"].get((a["id"], s["id"]))
+                due = _due(a, s, w, d["exts"][a["id"]])
+                yield a, s, w, due, domain.state(w, due, t_now)
+
+
+def classes(c, user) -> dict:
+    """The teacher's classes: one card per course and group (a subgroup when only it is theirs) with today's students,
+    its unit kinds and the counts of its published work: to check, missing, handed in late, graded and not returned;
+    the nearest due time. A fixed number of queries however many cards (CW-22)."""
+    d = _load(c, user)
+    if not d:
+        return {"cards": [], "to_review": 0}
+    t_now = iso(now())
+    aud = timetable.audience(c, [u["id"] for u in d["units"]]) if d["units"] else {}
+    cover: dict[tuple[int, int], set] = {}
+    kinds: dict[tuple[int, int], set] = {}
+    groups_of = {cid: sorted({s["group_id"] for s in d["students"] if s["course_id"] == cid and s["group_id"]}) for cid in d["scopes"]}
+    for u in d["units"]:
+        groups, sub = aud[u["id"]]
+        for g in groups or groups_of[u["course_id"]]:
+            cover.setdefault((u["course_id"], g), set()).add(sub)
+            kinds.setdefault((u["course_id"], g), set()).add(u["kind"])
+    for cid, sc in d["scopes"].items():
+        if sc == [([], None)]:
+            for g in groups_of[cid]:
+                cover.setdefault((cid, g), set()).add(None)
+    cards: dict[tuple, dict] = {}
+    for (cid, g), subs in cover.items():
+        for sub in ([None] if None in subs else sorted(subs)):
+            mine = [s for s in d["students"] if s["course_id"] == cid and s["group_id"] == g and (sub is None or s["subgroup"] == sub)]
+            if mine:
+                co = d["courses"][cid]
+                cards[(cid, g, sub)] = {"course_id": cid, "course": co["name"], "code": co["code"], "group_id": g, "group": mine[0]["grp"],
+                                        "subgroup": sub, "kinds": sorted(kinds.get((cid, g), [])), "students": len(mine),
+                                        "assignments": set(), "ungraded": 0, "missing": 0, "late": 0, "unreturned": 0, "next_due": None}
+    review = 0
+    for a, s, w, _, st in _states(d, t_now):
+        card = cards.get((a["course_id"], s["group_id"], None)) or cards.get((a["course_id"], s["group_id"], s["subgroup"]))
+        if not card:
+            continue
+        card["assignments"].add(a["id"])
+        card["ungraded"] += st == "submitted"
+        card["missing"] += st == "missing"
+        card["unreturned"] += st == "graded"
+        card["late"] += bool(w and w["submitted_at"] and w["late"] and st != "revision")
+        review += st == "submitted"
+        if a["due_at"] > t_now[:16] and (not card["next_due"] or a["due_at"] < card["next_due"]):
+            card["next_due"] = a["due_at"]
+    out = sorted(cards.values(), key=lambda x: (x["course"], x["group"] or "", x["subgroup"] or 0))
+    for x in out:
+        x["assignments"] = len(x["assignments"])
+    return {"cards": out, "to_review": review}
+
+
+def review_queue(c, user, page: int) -> dict:
+    """«Yoxlama növbəsi»: the work handed in and not graded yet in all the teacher's classes, the oldest first."""
+    d = _load(c, user)
+    items = []
+    if d:
+        for a, s, w, due, st in _states(d, iso(now())):
+            if st == "submitted":
+                items.append({"submission_id": w["id"], "assignment_id": a["id"], "title": a["title"], "course_id": a["course_id"],
+                              "course": d["courses"][a["course_id"]]["name"], "student_id": s["id"], "student": s["full_name"],
+                              "group": s["grp"], "subgroup": s["subgroup"], "submitted_at": w["submitted_at"], "late": w["late"],
+                              "version_no": w["version_no"], "due_at": due})
+    items.sort(key=lambda x: (x["submitted_at"], x["submission_id"]))
+    pages = max(1, -(-len(items) // REVIEW_PAGE))
+    page = min(max(page, 1), pages)
+    return {"items": items[(page - 1) * REVIEW_PAGE:page * REVIEW_PAGE], "total": len(items), "page": page, "pages": pages}
+
+
+def class_page(c, user, course_id: int, group_id: int, subgroup: int | None) -> dict | None:
+    """One class (a course's group, or a subgroup of it) of the teacher: its students today, its assignments (drafts too)
+    with each student's state, and the archived ones. 404 for a class the teacher's units do not reach whole."""
+    t = _teaching(c, user, course_id)
+    if not t:
+        return None
+    co, sc = t
+    if not domain.reaches(sc, repo.course_groups(c, course_id), group_id, subgroup):
+        return None
+    day, t_now = _today(), iso(now())
+    students = [s for s in repo.audience(c, course_id, day) if s["group_id"] == group_id and (subgroup is None or s["subgroup"] == subgroup)]
+    if not students:
+        return None
+    all_a = repo.assignments_of(c, [course_id])
+    tg = repo.targets_of(c, [a["id"] for a in all_a])
+    shown = [a for a in all_a if not tg[a["id"]] or any(x["group_id"] == group_id and (subgroup is None or x["subgroup"] in (None, subgroup))
+                                                           for x in tg[a["id"]])]
+    aids = [a["id"] for a in shown]
+    work, exts = repo.work_of_assignments(c, aids), repo.extensions_of(c, aids)
+    out = []
+    for a in shown:
+        cells, states = {}, []
+        for s in students:
+            if not domain.in_targets(s, tg[a["id"]]):
+                continue
+            w = work.get((a["id"], s["id"]))
+            st = domain.state(w, _due(a, s, w, exts[a["id"]]), t_now) if a["published_at"] else "assigned"
+            states.append(st)
+            cells[s["id"]] = {"state": st, "score": w["score"] if w else None, "late": bool(w and w["late"] and w["submitted_at"]),
+                              "submission_id": w["id"] if w else None}
+        out.append({**a, "targets": tg[a["id"]], "counts": domain.counts(states), "cells": cells,
+                    "can_edit": user["id"] in (a["created_by"], co["teacher_id"])})
+    return {"course": {k: co[k] for k in ("id", "name", "code", "teacher_id")}, "group_id": group_id, "group": students[0]["grp"],
+            "subgroup": subgroup, "students": [{k: s[k] for k in ("id", "full_name", "student_no", "subgroup")} for s in students],
+            "assignments": out, "archived": repo.archived_of(c, course_id), "groups": _groups_of(c, co, sc),
+            "components": [{"key": k, "max": v} for k, v in _components(c, co).items()]}
+
+
+def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dict | None:
+    """The assignment's status page: each of the teacher's students in its audience today (of one class when given), with
+    their state, work, effective due time and extension; a work of a student who has left since is listed too."""
+    view = teacher_view(c, user, aid)
+    if not view:
+        return None
+    a = repo.assignment(c, aid, archived=True)
+    co = repo.course(c, a["course_id"])
+    sc = scope(c, user, co)
+    day, t_now = _today(), iso(now())
+    students = [s for s in repo.audience(c, co["id"], day, aid) if covers(sc, s)]
+    work = {w["student_id"]: w for w in repo.submissions_of(c, aid)}
+    here = {s["id"] for s in students}
+    left = [s for s in repo.students_ever(c, co["id"], [u for u in work if u not in here]) if covers(sc, s)]
+    exts = repo.extensions(c, aid)
+    rows_ = []
+    for s in students + left:
+        if group_id is not None and (s["group_id"] != group_id or (subgroup is not None and s["subgroup"] != subgroup)):
+            continue
+        w = work.get(s["id"])
+        due = _due(a, s, w, exts)
+        rows_.append({"student_id": s["id"], "full_name": s["full_name"], "student_no": s["student_no"], "group_id": s["group_id"],
+                      "group": s["grp"], "subgroup": s["subgroup"], "left": s["id"] not in here, "due_at": due,
+                      "extended": next((x["due_at"] for x in exts if x["student_id"] == s["id"]), None),
+                      "state": domain.state(w, due, t_now) if a["published_at"] else "assigned",
+                      **({k: w[k] for k in ("submitted_at", "late", "version_no", "score", "feedback", "returned_at", "revision_at")}
+                         | {"submission_id": w["id"]} if w else {"submission_id": None, "version_no": 0, "score": None})})
+    return {**view, "rows": rows_, "group_extensions": [x for x in exts if x["group_id"]], "counts": domain.counts([r["state"] for r in rows_]),
+            "components": [{"key": k, "max": v} for k, v in _components(c, co).items()]}
+
+
+# ---------------------------------------------------------------- class posts (CW-24)
+def _post_reader(c, user, course_id: int):
+    """('teacher', course, scope) for a teacher of the course, ('student', course, None) for a student of it today."""
+    t = _teaching(c, user, course_id)
+    if t:
+        return "teacher", t[0], t[1]
+    if user["role"] == "student" and repo.audience(c, course_id, _today(), None, user["id"]):
+        return "student", repo.course(c, course_id), None
+    return None
+
+
+def posts(c, user, course_id: int, before: int | None) -> dict | None:
+    """The class feed: a teacher reads every post of the course, a student the posts that are for them today."""
+    r = _post_reader(c, user, course_id)
+    if not r:
+        return None
+    who, co, sc = r
+    items = repo.posts_of(c, course_id, before) if who == "teacher" else repo.student_posts(c, course_id, user["id"], _today(), before)
+    pids = [p["id"] for p in items]
+    files = repo.post_files(c, pids)
+    tg = repo.targets_of(c, pids, "class_post_targets", "post_id") if who == "teacher" else {}
+    out = []
+    for p in items:
+        x = {**p, "files": files[p["id"]]}
+        if who == "teacher":
+            x.update(targets=tg[p["id"]], can_edit=user["id"] in (p["author_id"], co["teacher_id"]))
+        out.append(x)
+    return {"items": out, "more": len(items) == repo.FEED, "can_post": who == "teacher",
+            "groups": _groups_of(c, co, sc) if who == "teacher" else []}
+
+
+def post_create(c, user, course_id: int, body, gate=None) -> tuple[str, object]:
+    """A teacher's announcement to their own groups by default (chosen ones within them with ``targets``), with their
+    files; its students are told with its first 140 characters (SA-33)."""
+    t = _teaching(c, user, course_id)
+    if not t:
+        return "missing", None
+    co, sc = t
+    text, problem = domain.text_input(body.get("body"), "body", domain.POST_MAX)
+    if problem or not text:
+        return "invalid", problem or E("Elanın mətnini yazın")
+    targets, problem = _targets(c, co, sc, body.get("targets"))
+    if problem:
+        return "invalid", problem
+    files, problem = _materials(c, user, body.get("file_ids"), 0)
+    if problem:
+        return "invalid", problem
+    if gate:
+        gate()
+    pid = repo.insert_post(c, course_id, user["id"], text, iso(now()))
+    repo.set_targets(c, pid, _own_groups(c, co, sc) if targets is None else targets, "class_post_targets", "post_id")
+    repo.attach(c, "class_post_files", "post_id", pid, files)
+    audit(c, user["id"], "post_create", "course", f"#{course_id} · post #{pid}")
+    short = text if len(text) <= 140 else text[:139].rstrip() + "…"
+    comms.notify_many(c, [s["id"] for s in repo.post_readers(c, course_id, pid, _today())], "announcement",
+                      T3("Yeni elan: {course}", course=Lit(co["name"])), Lit(short), f"/student/course/{course_id}")
+    return "ok", _one_post(c, user, pid)
+
+
+def _one_post(c, user, pid: int) -> dict:
+    p = repo.post(c, pid)
+    return {**p, "files": repo.post_files(c, [pid])[pid], "targets": repo.targets_of(c, [pid], "class_post_targets", "post_id")[pid],
+            "can_edit": True}
+
+
+def _post_mine(c, user, pid: int):
+    """(post, course, scope) for its author or the course's lead teacher; 'forbidden' for another teacher of the course."""
+    p = repo.post(c, pid)
+    t = _teaching(c, user, p["course_id"]) if p else None
+    if not t:
+        return None
+    return (p, *t) if user["id"] in (p["author_id"], t[0]["teacher_id"]) else "forbidden"
+
+
+def post_edit(c, user, pid: int, body) -> tuple[str, object]:
+    """The text, the targets and the files of a post (its readers are not told again)."""
+    m = _post_mine(c, user, pid)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E("Elanı yalnız onun müəllifi və fənnin rəhbər müəllimi dəyişir")
+    p, co, sc = m
+    text, problem = domain.text_input(body.get("body", p["body"]), "body", domain.POST_MAX)
+    if problem or not text:
+        return "invalid", problem or E("Elanın mətnini yazın")
+    targets, problem = _targets(c, co, sc, body.get("targets"))
+    if problem:
+        return "invalid", problem
+    files, kept = None, {f["id"] for f in repo.post_files(c, [pid])[pid]}
+    if body.get("file_ids") is not None:                  # the whole list: the post's own files stay, new ones are the editor's
+        files, problem = domain.ids_input(body.get("file_ids"), "file_ids", domain.MAX_FILES)
+        new = [f for f in files if f not in kept]
+        if not problem and new and len(repo.own_materials(c, user["id"], new)) != len(new):
+            problem = E("Fayl tapılmadı və ya bu işə aid deyil")
+        if problem:
+            return "invalid", problem
+    repo.update_post(c, pid, text, iso(now()))
+    if targets is not None:
+        repo.set_targets(c, pid, targets, "class_post_targets", "post_id")
+    if files is not None:
+        for fid in kept - set(files):
+            repo.detach(c, "class_post_files", "post_id", pid, fid)
+        repo.attach(c, "class_post_files", "post_id", pid, [f for f in files if f not in kept])
+    audit(c, user["id"], "post_edit", "course", f"#{p['course_id']} · post #{pid}")
+    return "ok", _one_post(c, user, pid)
+
+
+def post_delete(c, user, pid: int) -> tuple[str, object]:
+    m = _post_mine(c, user, pid)
+    if m is None:
+        return "missing", None
+    if m == "forbidden":
+        return "forbidden", E("Elanı yalnız onun müəllifi və fənnin rəhbər müəllimi dəyişir")
+    repo.delete_post(c, pid)
+    audit(c, user["id"], "post_delete", "course", f"#{m[0]['course_id']} · post #{pid}")
+    return "ok", {"deleted": True}
+
+
 # ---------------------------------------------------------------- files (CW-10)
 def file_for(c, user, fid: int) -> dict | None:
-    """A classwork file to its owner, and a submission's file to the teachers who cover its student (SA-02, SA-08)."""
+    """A classwork file to its owner; a submission's file to the teachers who cover its student (SA-02); a teacher's file
+    of an assignment or a post to the course's teachers and to the students it is for today, checked at every download
+    (SA-08: an ended enrolment or another group reads nothing)."""
     f = repo.file(c, fid)
     if not f:
         return None
     if f["owner_id"] == user["id"]:
         return f
-    if user["role"] in TEACHERS and any(_reads_work(c, user, s["course_id"], s["student_id"]) for s in repo.file_submissions(c, fid)):
-        return f
+    teacher = user["role"] in TEACHERS
+    if f["purpose"] == "submission":
+        ok = teacher and any(_reads_work(c, user, s["course_id"], s["student_id"]) for s in repo.file_submissions(c, fid))
+        return f if ok else None
+    day = _today()
+    for a in repo.file_assignments(c, fid):
+        if teacher and _teaching(c, user, a["course_id"]):
+            return f
+        if user["role"] == "student" and a["published_at"] and repo.audience(c, a["course_id"], day, a["id"], user["id"]):
+            return f
+    for p in repo.file_posts(c, fid):
+        if teacher and _teaching(c, user, p["course_id"]):
+            return f
+        if user["role"] == "student" and repo.post_readers(c, p["course_id"], p["id"], day, user["id"]):
+            return f
     return None
 
 
@@ -445,7 +1182,8 @@ def keep_upload(c, user, up: dict) -> dict:
         os.utime(dest)
     if os.name == "posix":
         os.chmod(dest, 0o600)
-    fid = repo.add_file(c, user["id"], up["name"], filecheck.MIME[up["kind"]], up["size"], up["sha256"], dest.name, "submission",
+    purpose = "material" if user["role"] in TEACHERS else "submission"
+    fid = repo.add_file(c, user["id"], up["name"], filecheck.MIME[up["kind"]], up["size"], up["sha256"], dest.name, purpose,
                         "basic", iso(now()))
     return {"id": fid, "filename": up["name"], "size": up["size"], "scan": "basic"}
 

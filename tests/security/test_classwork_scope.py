@@ -4,6 +4,7 @@ units its whole class; a teacher of another course, or a department head without
 someone else's read the same bytes. The offices, the leadership and the administrator are refused by role before any
 object is read. One audience (repo.audience) decides who an assignment is for everywhere."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from zeka.legacy import store
 from zeka.modules.classwork import repo, service
 
 MATRIX = json.loads((Path(__file__).parent / "matrix.json").read_text(encoding="utf-8"))
-CLASSWORK = [k for k in MATRIX if any(p in k for p in ("/assignments", "/submissions", "/classwork/", "/api/me/work"))]
+CLASSWORK = [k for k in MATRIX if any(p in k for p in ("/assignments", "/submissions", "/classwork/", "/api/me/work", "/api/classes", "/posts"))]
 
 
 @pytest.fixture(scope="module")
@@ -34,7 +35,7 @@ def reach(t, k, sub, f, who) -> dict:
     return {"read": t.get(f"/api/submissions/{sub}").status, "file": t.get(f"/api/classwork/files/{f}").status if f else None,
             "thread": t.get(f"/api/assignments/{a}/comments?student={who}").status,
             "comment": t.post(f"/api/assignments/{a}/comments?student={who}", {"body": "Baxdım"}).status,
-            "grade": t.post(f"/api/submissions/{sub}/grade", {"score": 1}).status,
+            "grade": t.post(f"/api/submissions/{sub}/grade", {"version_no": 1, "score": 1}).status,
             "listed": who in {s["student_id"] for s in t.get(f"/api/assignments/{a}/submissions").json}}
 
 
@@ -89,7 +90,7 @@ def test_the_offices_the_leadership_and_the_administrator_are_refused_by_role(ap
     for key in CLASSWORK:
         method, path = key.split(" ", 1)
         for oid in (k["a"], 987654):
-            p = path.replace("{id:int}", str(oid if "/courses/" not in path else k["course"]))
+            p = re.sub(r"\{\w+:int\}", str(oid if "/courses/" not in path and "/classes/" not in path else k["course"]), path)
             r = s.request(method, p, {} if method in ("POST", "PUT") else None)
             assert r.status == 403, (role, key, r.status)
 

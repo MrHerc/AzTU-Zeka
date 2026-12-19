@@ -69,7 +69,7 @@ def test_an_unreturned_score_reaches_the_student_in_no_answer(app_db, course, te
     s = student(app_db, "aysel")
     a = assignment(teacher, course, title="Gizli bal", max_score=3)["id"]
     sid = s.post(f"/api/assignments/{a}/submit", {"text": "cavab"}).json["id"]
-    assert teacher.post(f"/api/submissions/{sid}/grade", {"score": 2.75, "feedback": "Gizli rəy mətni"}).status == 200
+    assert teacher.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2.75, "feedback": "Gizli rəy mətni"}).status == 200
     week = store.now().date().isoformat()
     answers = {"list": s.get(f"/api/courses/{course}/assignments"), "page": s.get(f"/api/assignments/{a}"),
                "submission": s.get(f"/api/submissions/{sid}"), "work": s.get("/api/me/work"),

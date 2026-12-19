@@ -133,3 +133,21 @@ def push_counts(c, since: str) -> dict:
     got = {r["status"]: r["n"] for r in rows(c, "SELECT status, COUNT(*) n FROM push_outbox WHERE created_at>=? GROUP BY status", (since,))}
     return {"pending": got.get("pending", 0), "sent": got.get("sent", 0), "failed": got.get("failed", 0), "expired": got.get("expired", 0),
             "dropped": got.get("dropped", 0)}
+
+
+# ---------------------------------------------------------------- the notification fan-out (Task 50, SA-40)
+def fanout_add(c, kind: str, title: str, body: str, link: str, recipients: list[int], email: bool, push: bool, at: str) -> int:
+    return c.execute("INSERT INTO notify_fanout(kind,title,body,link,recipients,email,push,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                     (kind, title, body, link, json.dumps(recipients), int(email), int(push), at)).lastrowid
+
+
+def fanout_next(c):
+    return row(c, "SELECT * FROM notify_fanout ORDER BY id LIMIT 1")
+
+
+def fanout_sent(c, fid: int, sent: int):
+    c.execute("UPDATE notify_fanout SET sent=? WHERE id=?", (sent, fid))
+
+
+def fanout_done(c, fid: int):
+    c.execute("DELETE FROM notify_fanout WHERE id=?", (fid,))

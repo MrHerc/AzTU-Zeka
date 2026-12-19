@@ -92,9 +92,9 @@ def test_a_graded_score_goes_to_the_journal_component(app_db, course):
     a2 = make(teacher, course, title="İkinci", max_score=3).json
     s1 = student.post(f"/api/assignments/{a1['id']}/submit", {"text": "1"}).json["id"]
     s2 = student.post(f"/api/assignments/{a2['id']}/submit", {"text": "2"}).json["id"]
-    assert teacher.post(f"/api/submissions/{s1}/grade", {"score": 4}).status == 400, "above the assignment's maximum"
-    assert teacher.post(f"/api/submissions/{s1}/grade", {"score": 3, "feedback": "Əla"}).status == 200
-    assert teacher.post(f"/api/submissions/{s2}/grade", {"score": 2.5}).status == 200
+    assert teacher.post(f"/api/submissions/{s1}/grade", {"version_no": 1, "score": 4}).status == 400, "above the assignment's maximum"
+    assert teacher.post(f"/api/submissions/{s1}/grade", {"version_no": 1, "score": 3, "feedback": "Əla"}).status == 200
+    assert teacher.post(f"/api/submissions/{s2}/grade", {"version_no": 1, "score": 2.5}).status == 200
     cell = q("SELECT score, status FROM grades WHERE user_id=? AND course_id=? AND component='Sərbəst iş 2'", (student.user["id"], course))[0]
     assert cell == {"score": 5.0, "status": "draft"}, "3 + 2.5 capped at the component's 5, a draft until published"
     r = student.post(f"/api/assignments/{a1['id']}/submit", {"text": "yenisi"})

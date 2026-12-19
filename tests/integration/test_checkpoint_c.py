@@ -290,7 +290,7 @@ def test_l4_grading_after_the_component_left_the_scheme_is_a_400(app_db, own_cou
                                                                 "component": "Sərbəst iş 1", "late_rule": "mark"}).json
     sid = student.post(f"/api/assignments/{a['id']}/submit", {"text": "cavab"}).json["id"]
     run("UPDATE assignments SET component='Silinmiş komponent' WHERE id=?", (a["id"],))
-    r = teacher.post(f"/api/submissions/{sid}/grade", {"score": 2})
+    r = teacher.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2})
     assert r.status == 400 and "Silinmiş komponent" in r.json["error"]
 
 
@@ -309,7 +309,7 @@ def test_l7_a_graded_submission_is_not_replaced_by_a_late_write(app_db, own_cour
     a = teacher.post(f"/api/courses/{own_course}/assignments", {"title": "Yarış", "body": "Həll edin.", "due_at": due, "max_score": 3,
                                                                 "component": "Sərbəst iş 1", "late_rule": "mark"}).json
     sid = student.post(f"/api/assignments/{a['id']}/submit", {"text": "qiymətlənən"}).json["id"]
-    assert teacher.post(f"/api/submissions/{sid}/grade", {"score": 2}).status == 200
+    assert teacher.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2}).status == 200
     c = db()
     try:
         assert repo.save_submission(c, a["id"], student.user["id"], "2026-01-01T00:00:00", False) is None
@@ -561,7 +561,7 @@ def test_l5_a_unit_teacher_grades_a_submission_before_any_lesson(app_db, cc):
     a = teacher.post(f"/api/courses/{cid}/assignments", {"title": "Vahid tapşırığı", "body": "Həll edin.", "due_at": due, "max_score": 3,
                                                          "component": "Sərbəst iş 1", "late_rule": "mark"}).json
     sub = student.post(f"/api/assignments/{a['id']}/submit", {"text": "cavab"}).json["id"]
-    assert teacher.post(f"/api/submissions/{sub}/grade", {"score": 2}).status == 200
+    assert teacher.post(f"/api/submissions/{sub}/grade", {"version_no": 1, "score": 2}).status == 200
 
 
 # ---------------------------------------------------------------- P. performance and reach

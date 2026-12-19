@@ -16,7 +16,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime
+import unicodedata
+from datetime import datetime, timedelta
 
 from ...core.i18n import E
 
@@ -27,6 +28,12 @@ TEXT_MAX = 20000
 MAX_FILES = 10                                   # files of one version (decision 11)
 MAX_TOTAL = 50 * 1024 * 1024                     # their sum
 COMMENT_MAX = 2000
+FEEDBACK_MAX = 5000
+NOTE_MAX = 2000
+POST_MAX = 10000
+MAX_TARGETS = 50
+MAX_STUDENTS = 500                               # ids of one bulk request (SA-42)
+NOTICE = timedelta(hours=24)                     # a shortened due time leaves at least this much (decision 16)
 RETURNED_ONLY = ("score", "feedback", "graded_at", "graded_by", "rubric_marks", "score_reason")   # SA-06
 STUDENT_KEYS = ("id", "assignment_id", "submitted_at", "late", "version_no", "returned_at", "revision_at", "revision_note",
                 "revision_due")
@@ -34,7 +41,7 @@ STUDENT_KEYS = ("id", "assignment_id", "submitted_at", "late", "version_no", "re
 
 def assignment_input(body, components: dict[str, float]) -> tuple[dict, dict | None]:
     """title, body, due_at, max_score, component, late_rule; ``components``: {name: maximum} the score may count toward."""
-    title = " ".join(str(body.get("title") or "").split())
+    title = plain(" ".join(str(body.get("title") or "").split()))
     text = str(body.get("body") or "").strip()
     if not 2 <= len(title) <= 200:
         return {}, E("«{field}» sahəsi 2–200 simvol olmalıdır", field="title")
@@ -55,6 +62,15 @@ def assignment_input(body, components: dict[str, float]) -> tuple[dict, dict | N
     return {"title": title, "body": text, "due_at": due, "max_score": float(mx), "component": comp, "late_rule": rule}, None
 
 
+def plain(text: str) -> str:
+    """A one-line name without control and direction characters (SA-42: U+202E cannot turn a title around)."""
+    return "".join(ch for ch in text if unicodedata.category(ch)[0] != "C")
+
+
+def due_input(due) -> str | None:
+    return due if isinstance(due, str) and DUE.fullmatch(due) and _real_date(due) else None
+
+
 def _real_date(due: str) -> bool:
     try:
         datetime.strptime(due, "%Y-%m-%dT%H:%M")
@@ -73,8 +89,9 @@ def component_total(scores: list[float], maximum: float) -> float | None:
 
 
 def effective_due(due_at: str, group_due: str | None = None, student_due: str | None = None, revision_due: str | None = None) -> str:
-    """The due time that counts for one student: a revision's own, else the student's extension, else the group's."""
-    return revision_due or student_due or group_due or due_at
+    """The due time that counts for one student: a revision's own, else the latest of the assignment's, the group's
+    extension and the student's own (an extension never takes time away when the assignment's due time moves later)."""
+    return revision_due or max(x for x in (due_at, group_due, student_due) if x)
 
 
 def state(sub: dict | None, due: str, now: str) -> str:
@@ -142,3 +159,90 @@ def comment_input(body) -> tuple[str, dict | None]:
     if len(text) > COMMENT_MAX:
         return "", E("Şərh ən çox {n} simvol ola bilər", n=COMMENT_MAX)
     return text, None
+
+
+# ---------------------------------------------------------------- the teacher's side (CW-20, CW-21)
+def targets_input(raw) -> tuple[list[tuple[int, int | None]] | None, dict | None]:
+    """An assignment's or a post's targets: [{group_id, subgroup?}], at most ``MAX_TARGETS``; [] is the whole course,
+    None (not given) leaves them as they are. A subgroup of a group also named whole is the whole group."""
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list) or len(raw) > MAX_TARGETS:
+        return None, E("Yanlış dəyər: {field}", field="targets")
+    out: set[tuple[int, int | None]] = set()
+    for t in raw:
+        g = t.get("group_id") if isinstance(t, dict) else None
+        s = t.get("subgroup") if isinstance(t, dict) else None
+        if not isinstance(g, int) or not _id(g) or (s is not None and (isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 9)):
+            return None, E("Yanlış dəyər: {field}", field="targets")
+        out.add((g, s))
+    return sorted(((g, s) for g, s in out if s is None or (g, None) not in out), key=lambda x: (x[0], x[1] or 0)), None
+
+
+def ids_input(raw, field: str, most: int) -> tuple[list[int], dict | None]:
+    """A list of row ids (distinct, in order), at most ``most``."""
+    if not isinstance(raw, list) or len(raw) > most or not all(_id(x) for x in raw):
+        return [], E("Yanlış dəyər: {field}", field=field)
+    return list(dict.fromkeys(raw)), None
+
+
+def _id(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 63
+
+
+def reaches(scope: list[tuple[list[int], int | None]], course_groups: list[int], group: int, subgroup: int | None) -> bool:
+    """Whether a teacher's units reach all of a target: the group (any of the course's for a unit naming none) and, for a
+    unit of one subgroup, that subgroup only."""
+    return any((group in groups if groups else group in course_groups) and (sub is None or sub == subgroup) for groups, sub in scope)
+
+
+def whole_course(scope: list[tuple[list[int], int | None]], course_groups: list[int]) -> bool:
+    """Whether a teacher's units reach every student of the course (a lecturer): only they may aim at the whole course."""
+    return any(not groups and sub is None for groups, sub in scope) or (
+        bool(course_groups) and all(reaches(scope, course_groups, g, None) for g in course_groups))
+
+
+def edit_problem(old: dict, new: dict, handed_in: bool, ever_graded: bool, now: str) -> dict | None:
+    """Decision 16 and SA-22: a due time moves later at any time, earlier only while nobody has handed anything in and
+    with at least a day's notice; the maximum and the component stay once a score is given; a late submission stops
+    being accepted only before the first one."""
+    if new["due_at"] < old["due_at"]:
+        if handed_in:
+            return E("Təhvil verən var: son tarixi yalnız uzatmaq olar")
+        if datetime.strptime(new["due_at"], "%Y-%m-%dT%H:%M") < datetime.fromisoformat(now[:19]) + NOTICE:
+            return E("Son tarixi qısaltmaq olar yalnız yeni tarixə ən azı 24 saat qalırsa")
+    if ever_graded and (new["max_score"] != old["max_score"] or new["component"] != old["component"]):
+        return E("Qiymət verildikdən sonra maksimum bal və komponent dəyişmir")
+    if handed_in and old["late_rule"] == "mark" and new["late_rule"] == "refuse":
+        return E("Təhvil verən var: gecikmiş göndərişi qəbul etməmək qaydası indi qoyula bilməz")
+    return None
+
+
+def score_input(v, maximum: float) -> tuple[float | None, dict | None]:
+    """A score between 0 and the assignment's maximum (SA-21: never a bool, NaN or infinity)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not 0 <= v <= maximum:
+        return None, E("Bal 0 ilə {max} arasında olmalıdır", max=maximum)
+    return round(float(v), 2), None
+
+
+def text_input(raw, field: str, most: int) -> tuple[str | None, dict | None]:
+    """A free text of at most ``most`` characters; empty is None."""
+    if raw is not None and not isinstance(raw, str):
+        return None, E("Yanlış dəyər: {field}", field=field)
+    text = (raw or "").strip() or None
+    if text and len(text) > most:
+        return None, E("Mətn ən çox {n} simvol ola bilər", n=most)
+    return text, None
+
+
+def counts(states: list[str]) -> dict[str, int]:
+    out = dict.fromkeys(STATES, 0)
+    for s in states:
+        out[s] += 1
+    return out
+
+
+def in_targets(student: dict, targets: list[dict]) -> bool:
+    """``repo._audience``'s target rule for one student (``group_id``: the effective group): no target is the whole course."""
+    return not targets or any(t["group_id"] == student["group_id"] and (t["subgroup"] is None or t["subgroup"] == student["subgroup"])
+                              for t in targets)

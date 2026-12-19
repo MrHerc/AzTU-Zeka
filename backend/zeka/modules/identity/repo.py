@@ -318,6 +318,9 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("assignment_extensions", "student_id"): ("student_id = :uid", D),
     ("assignment_extensions", "granted_by"): (None, K),
     ("classwork_reminders", "student_id"): ("student_id = :uid", D),
+    ("submission_revisions", "graded_by"): (None, K),
+    ("submission_revisions", "revised_by"): (None, K),
+    ("class_posts", "author_id"): ("author_id = :uid", K),
     ("support_messages", "author_id"): ("author_id = :uid", D),
     ("support_tickets", "user_id"): ("user_id = :uid", D),
     ("support_tickets", "assignee_id"): (None, K),
@@ -362,6 +365,7 @@ VIA = {
     "submission_versions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
     "submission_files": "version_id IN (SELECT v.id FROM submission_versions v JOIN submissions s ON s.id = v.submission_id "
                         "WHERE s.student_id = :uid)",
+    "submission_revisions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
 }
 # An attempt's score is in the export only once its exam is released.
 SELECTS = {
@@ -370,6 +374,10 @@ SELECTS = {
                    "revision_due, CASE WHEN returned_at IS NOT NULL THEN score END AS score, CASE WHEN returned_at IS NOT NULL "
                    "THEN feedback END AS feedback, CASE WHEN returned_at IS NOT NULL THEN graded_at END AS graded_at "
                    "FROM submissions WHERE student_id = :uid ORDER BY id",
+    # Task 50: a work sent back for revision keeps its earlier score; the student's only if it had been returned to them
+    "submission_revisions": "SELECT id, submission_id, version_no, CASE WHEN returned_at IS NOT NULL THEN score END AS score, "
+                            "CASE WHEN returned_at IS NOT NULL THEN feedback END AS feedback, returned_at, note, due_at, revised_at "
+                            "FROM submission_revisions WHERE submission_id IN (SELECT id FROM submissions WHERE student_id = :uid) ORDER BY id",
     "exam_attempts": "SELECT a.id, a.exam_id, a.student_id, a.started_at, a.deadline_at, a.submitted_at, a.auto, a.status, a.paused_at, "
                      "CASE WHEN e.status = 'released' THEN a.score END AS score, CASE WHEN e.status = 'released' THEN a.max_score END "
                      "AS max_score FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE a.student_id = :uid ORDER BY a.id",

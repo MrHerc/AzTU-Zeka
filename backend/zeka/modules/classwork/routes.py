@@ -21,11 +21,16 @@ GONE, GONE_WORK, GONE_FILE = "Tapşırıq tapılmadı", "Göndəriş tapılmadı
 def _answer(status, value, missing=GONE):
     if status == "missing":
         raise HTTPError(404, missing)
-    if status in ("invalid", "late"):
+    if status in ("invalid", "late", "conflict"):
         raise HTTPError(400 if status == "invalid" else 409, value)
     if status == "forbidden":
         raise HTTPError(403, value)
     return value
+
+
+def _limit(name: str, key: str):
+    if not LIMITS[name].hit(key):
+        raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
 
 
 def _found(value, missing=GONE):
@@ -41,7 +46,8 @@ def assignments(req):
 
 @R("POST", "/api/courses/{id:int}/assignments", roles=TEACHERS)
 def create(req):
-    return _answer(*service.create(req.db, req.user, req.params["id"], req.json()), missing="Fənn tapılmadı")
+    return _answer(*service.create(req.db, req.user, req.params["id"], req.json(), gate=lambda: _limit("cw_assign", f"u{req.user['id']}")),
+                   missing="Fənn tapılmadı")
 
 
 @R("GET", "/api/assignments/{id:int}", roles=BOTH)
@@ -54,9 +60,17 @@ def submit(req):
     return _answer(*service.submit(req.db, req.user, req.params["id"], req.json()))
 
 
-@R("GET", "/api/assignments/{id:int}/submissions", roles=TEACHERS)
+@R("GET", "/api/assignments/{id:int}/submissions", roles=TEACHERS, audit_read="class_list")
 def submissions(req):
-    return _found(service.submissions(req.db, req.user, req.params["id"]))
+    out = _found(service.submissions(req.db, req.user, req.params["id"]))
+    _list_read(req, f"A{req.params['id']}")
+    return out
+
+
+def _list_read(req, what: str):
+    """SA-04: a teacher's list of students' work is one audit row per request, the object being the assignment (A…), the
+    class (C…/G…) or the review queue."""
+    req.read_owner, req.read_object = "class", what
 
 
 @R("GET", "/api/submissions/{id:int}", roles=BOTH, audit_read="submission")
@@ -69,6 +83,112 @@ def submission(req):
 @R("POST", "/api/submissions/{id:int}/grade", roles=TEACHERS)
 def grade(req):
     return _answer(*service.grade(req.db, req.user, req.params["id"], req.json()), missing=GONE_WORK)
+
+
+# ---------------------------------------------------------------- the teacher's side (CW-20, CW-21)
+@R("PUT", "/api/assignments/{id:int}", roles=TEACHERS)
+def edit(req):
+    return _answer(*service.edit(req.db, req.user, req.params["id"], req.json()))
+
+
+@R("DELETE", "/api/assignments/{id:int}", roles=TEACHERS)
+def remove(req):
+    return _answer(*service.remove(req.db, req.user, req.params["id"]))
+
+
+@R("POST", "/api/assignments/{id:int}/restore", roles=TEACHERS)
+def restore(req):
+    return _answer(*service.restore(req.db, req.user, req.params["id"]))
+
+
+@R("POST", "/api/assignments/{id:int}/files", roles=TEACHERS)
+def add_files(req):
+    return _answer(*service.add_files(req.db, req.user, req.params["id"], req.json()))
+
+
+@R("DELETE", "/api/assignments/{id:int}/files/{fid:int}", roles=TEACHERS)
+def drop_file(req):
+    return _answer(*service.drop_file(req.db, req.user, req.params["id"], req.params["fid"]))
+
+
+@R("POST", "/api/assignments/{id:int}/extend", roles=TEACHERS)
+def extend(req):
+    return _answer(*service.extend(req.db, req.user, req.params["id"], req.json()))
+
+
+@R("POST", "/api/assignments/{id:int}/students/{uid:int}/grade", roles=TEACHERS)
+def grade_student(req):
+    return _answer(*service.grade_student(req.db, req.user, req.params["id"], req.params["uid"], req.json()))
+
+
+@R("POST", "/api/assignments/{id:int}/grades", roles=TEACHERS)
+def grade_many(req):
+    return _answer(*service.grade_many(req.db, req.user, req.params["id"], req.json()))
+
+
+@R("POST", "/api/submissions/{id:int}/return", roles=TEACHERS)
+def return_one(req):
+    return _answer(*service.return_one(req.db, req.user, req.params["id"]), missing=GONE_WORK)
+
+
+@R("POST", "/api/assignments/{id:int}/return", roles=TEACHERS)
+def return_many(req):
+    return _answer(*service.return_many(req.db, req.user, req.params["id"], req.json()))
+
+
+@R("POST", "/api/submissions/{id:int}/revision", roles=TEACHERS)
+def revision(req):
+    return _answer(*service.revision(req.db, req.user, req.params["id"], req.json()), missing=GONE_WORK)
+
+
+# ---------------------------------------------------------------- «Siniflərim» (CW-22)
+@R("GET", "/api/classes", roles=TEACHERS)
+def classes(req):
+    return service.classes(req.db, req.user)
+
+
+@R("GET", "/api/classes/review", roles=TEACHERS, audit_read="class_list")
+def review(req):
+    out = service.review_queue(req.db, req.user, req.qint("page", 1, 1, 10 ** 6))
+    _list_read(req, "review")
+    return out
+
+
+@R("GET", "/api/classes/{course:int}/{group:int}", roles=TEACHERS, audit_read="class_list")
+def class_page(req):
+    out = _found(service.class_page(req.db, req.user, req.params["course"], req.params["group"], req.qint("subgroup", None, 1, 9)),
+                 "Sinif tapılmadı")
+    _list_read(req, f"C{req.params['course']}/G{req.params['group']}")
+    return out
+
+
+@R("GET", "/api/assignments/{id:int}/status", roles=TEACHERS, audit_read="class_list")
+def assignment_status(req):
+    out = _found(service.status(req.db, req.user, req.params["id"], req.qint("group", None, 1, 2 ** 62), req.qint("subgroup", None, 1, 9)))
+    _list_read(req, f"A{req.params['id']}")
+    return out
+
+
+# ---------------------------------------------------------------- class posts (CW-24)
+@R("GET", "/api/courses/{id:int}/posts", roles=BOTH)
+def posts(req):
+    return _found(service.posts(req.db, req.user, req.params["id"], req.qint("before", None, 1, 2 ** 62)), "Fənn tapılmadı")
+
+
+@R("POST", "/api/courses/{id:int}/posts", roles=TEACHERS)
+def post_create(req):
+    return _answer(*service.post_create(req.db, req.user, req.params["id"], req.json(),
+                                        gate=lambda: _limit("cw_post", f"u{req.user['id']}c{req.params['id']}")), missing="Fənn tapılmadı")
+
+
+@R("PUT", "/api/posts/{id:int}", roles=TEACHERS)
+def post_edit(req):
+    return _answer(*service.post_edit(req.db, req.user, req.params["id"], req.json()), missing="Elan tapılmadı")
+
+
+@R("DELETE", "/api/posts/{id:int}", roles=TEACHERS)
+def post_delete(req):
+    return _answer(*service.post_delete(req.db, req.user, req.params["id"]), missing="Elan tapılmadı")
 
 
 # ---------------------------------------------------------------- private comments (CW-12)
@@ -110,10 +230,13 @@ def _admit(req):
         raise HTTPError(400, problem)
     if not req.length:
         raise HTTPError(400, "Fayl boşdur")
+    staff = req.user["role"] in TEACHERS
+    if staff and req.length > service.MATERIAL_MAX:        # decision 11: a teacher's file stays at the material limit
+        raise HTTPError(413, E("Fayl çox böyükdür (maks. {n} MB)", n=service.MATERIAL_MAX // 2 ** 20))
     uid = req.user["id"]
     if not LIMITS["upload"].hit(f"u{uid}"):
         raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
-    if not LIMITS["cw_upload_mb"].hit(f"u{uid}", cost=math.ceil(req.length / 2 ** 20)):
+    if not LIMITS["cw_upload_mb_staff" if staff else "cw_upload_mb"].hit(f"u{uid}", cost=math.ceil(req.length / 2 ** 20)):
         raise HTTPError(429, "Bu gün üçün fayl yükləmə həddinə çatdınız. Sabah yenidən cəhd edin.")
     if not service.disk_ok():
         raise HTTPError(503, "Serverdə yer azdır: fayl qəbul olunmur. Bir az sonra yenidən cəhd edin.")
@@ -129,9 +252,10 @@ def _inspect(path, req) -> dict:
     return {"kind": kind}
 
 
-@R("POST", "/api/classwork/files", roles=STUDENT, upload=Upload(filecheck.MAX_FILE, service.upload_tmp, _admit, _inspect))
+@R("POST", "/api/classwork/files", roles=BOTH, upload=Upload(filecheck.MAX_FILE, service.upload_tmp, _admit, _inspect))
 def upload(req):
-    """The raw body of one file (application/octet-stream, ?name=), checked; a student's work file until handed in."""
+    """The raw body of one file (application/octet-stream, ?name=), checked: a student's work file until handed in, a
+    teacher's file until attached to an assignment or a post."""
     return service.keep_upload(req.db, req.user, req.upload)
 
 

@@ -688,4 +688,47 @@ def send_test(c, uid: int, by: str) -> int:
     return n
 
 
+# ---------------------------------------------------------------- the fan-out of a large notification (Task 50, SA-40)
+FANOUT_NOW = 100                     # at most this many recipients are written inside the request that notifies them
+FANOUT_PART = 200                    # one transaction of the job
+FANOUT_PARTS = 5                     # per run
+
+
+def notify_many(c, uids, kind: str, title, body, link: str, email: bool = True, push: bool = True) -> int:
+    """``store.notify`` for a crowd: up to FANOUT_NOW recipients at once, more by the job ``notify.fanout`` (the request
+    only writes its intent, so a post to a lecture stream of 300 never holds the write lock for all of them). Returns
+    how many are told."""
+    ids = list(dict.fromkeys(uids))
+    if len(ids) <= FANOUT_NOW:
+        if ids:
+            store.notify(c, ids, kind, title, body, link, email=email, push=push)
+        return len(ids)
+    repo.fanout_add(c, kind, json.dumps(title, ensure_ascii=False), json.dumps(body, ensure_ascii=False), link, ids, email, push,
+                    store.iso(store.now()))
+    return len(ids)
+
+
+def fanout(c) -> str:
+    """Every 30 s: the oldest intents, FANOUT_PART recipients per transaction, each recipient once (the count sent is
+    committed with their rows)."""
+    told = 0
+    for _ in range(FANOUT_PARTS):
+        f = repo.fanout_next(c)
+        if not f:
+            break
+        ids = json.loads(f["recipients"])
+        part = ids[f["sent"]:f["sent"] + FANOUT_PART]
+        if part:
+            store.notify(c, part, f["kind"], json.loads(f["title"]), json.loads(f["body"]), f["link"], email=bool(f["email"]),
+                         push=bool(f["push"]))
+            told += len(part)
+        if f["sent"] + len(part) >= len(ids):
+            repo.fanout_done(c, f["id"])
+        else:
+            repo.fanout_sent(c, f["id"], f["sent"] + len(part))
+        c.commit()
+    return f"told {told}"
+
+
 jobs.periodic("push.send", timedelta(seconds=30), send_push)
+jobs.periodic("notify.fanout", timedelta(seconds=30), fanout)

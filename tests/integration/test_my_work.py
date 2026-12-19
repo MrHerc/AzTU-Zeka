@@ -19,7 +19,7 @@ def k(app_db):
         made[name] = assignment(lead, cid, title=f"İş: {name}", **extra)["id"]
     subs = {n: s1.post(f"/api/assignments/{made[n]}/submit", {"text": n}).json["id"] for n in ("submitted", "graded", "returned", "revision", "late")}
     for n in ("graded", "returned"):
-        assert lead.post(f"/api/submissions/{subs[n]}/grade", {"score": 2}).status == 200
+        assert lead.post(f"/api/submissions/{subs[n]}/grade", {"version_no": 1, "score": 2}).status == 200
     run("UPDATE submissions SET returned_at=graded_at, returned_by=graded_by WHERE id=?", (subs["returned"],))
     run("UPDATE submissions SET revision_at=?, revision_note='Yenidən' WHERE id=?", (store.iso(store.now()), subs["revision"]))
     return {**k, "made": made}
