@@ -7,6 +7,8 @@ and only after its check passes.
 """
 from __future__ import annotations
 
+import json
+
 from ...core import tenant
 from ...core.i18n import E
 from ...legacy.store import audit, setting, set_setting
@@ -75,9 +77,13 @@ def problem(section: str, v) -> dict | None:
 
 def save(c, user, section: str, v: dict):
     """Write a checked section and audit which one changed (values may hold no secret: the client secret is env-only)."""
+    detail = section
     if section in tenant.SECTIONS:
         stored = setting(c, "tenant", {}) or {}
-        set_setting(c, "tenant", {**stored, section: {**tenant.DEFAULTS[section], **v}})
+        new = {**tenant.DEFAULTS[section], **v}
+        if section == "syllabus":                            # a rule the syllabus gate applies: who changed what (SA-12)
+            detail = f"{section} · {json.dumps(tenant.load(c)[section], sort_keys=True)} → {json.dumps(new, sort_keys=True)}"
+        set_setting(c, "tenant", {**stored, section: new})
     elif section == "university":
         set_setting(c, "university", {**(setting(c, "university", {}) or {}), **{k: x.strip() for k, x in v.items()}})
     elif section == "sessions":
@@ -88,4 +94,4 @@ def save(c, user, section: str, v: dict):
         privacy.save_retention(c, v)
     else:
         set_setting(c, "activation_days", v["days"])
-    audit(c, user["id"], "settings_change", "settings", section)
+    audit(c, user["id"], "settings_change", "settings", detail)

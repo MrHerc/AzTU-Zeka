@@ -1,0 +1,41 @@
+{
+ "Bir kreditin saatı 1–60, nəticələrin ən az sayı 1–20, mənbələrin ən az sayı 0–50 tam ədəd olmalıdır": "Hours per credit must be a whole number from 1 to 60, the fewest outcomes from 1 to 20 and the fewest sources from 0 to 50",
+ "geri götürülüb": "withdrawn",
+ "Sillabusun AI siyasəti bu tutor rejiminə icazə vermir": "The syllabus's AI policy does not allow this tutor mode",
+ "Sillabusun AI siyasəti süni intellekti qadağan edir: tutor bağlı qalır": "The syllabus's AI policy forbids AI: the tutor stays locked",
+ "Fənnin məqsədi ən çox 1000 simvoldur": "The course aim is at most 1000 characters",
+ "Sillabusda ən azı {n} təlim nəticəsi olmalıdır": {
+  "one": "The syllabus must have at least {n} learning outcome",
+  "other": "The syllabus must have at least {n} learning outcomes"
+ },
+ "Ədəbiyyat siyahısında ən azı {n} mənbə olmalıdır": {
+  "one": "The reading list must have at least {n} source",
+  "other": "The reading list must have at least {n} sources"
+ },
+ "{id}: Bloom səviyyəsi ilə Bloom bəndi fərqlidir": "{id}: the Bloom level differs from its Bloom item",
+ "{kind}: sillabusda {syllabus} saat, Forma №3-də {imported} saat": "{kind}: {syllabus} hours in the syllabus, {imported} hours in Form No. 3",
+ "{id}: həftəlik planın heç bir həftəsində tədris olunmur": "{id}: not taught in any week of the weekly plan",
+ "{id}: heç bir qiymətləndirmə komponentində yoxlanmır": "{id}: not assessed by any assessment component",
+ "{id}: «{verb}» feli ölçülə bilən nəticə vermir": "{id}: the verb «{verb}» does not state a measurable outcome",
+ "{id}: nəticədə bir neçə fel var ({verbs}): bir nəticə bir bacarığı ölçür": "{id}: the outcome has several verbs ({verbs}): one outcome measures one skill",
+ "{id}: «{verb}» feli nəticənin Bloom səviyyəsinə uyğun deyil": "{id}: the verb «{verb}» does not match the outcome's Bloom level",
+ "Həftə {n}: mövzu yazılmayıb": "Week {n}: no topic is written",
+ "İş yükü {total} saatdır: {credits} kredit üçün {expected} saat gözlənilir": "The workload is {total} hours: {expected} hours are expected for {credits} credits",
+ "Həftəlik planda bu həftələr yoxdur: {weeks} (semestr {n} həftədir)": "The weekly plan lacks these weeks: {weeks} (the term has {n} weeks)",
+ "Həftəlik planda semestrin {n} həftəsindən sonrakı həftələr var: {weeks}": "The weekly plan has weeks after the term's {n} weeks: {weeks}",
+ "Sillabusda düzəldilməli problemlər var": "The syllabus has problems to fix",
+ "Bu sillabusun yeni versiyası var": "This syllabus has a newer version",
+ "Bu sillabusun vəziyyəti artıq dəyişib: səhifəni yeniləyin": "This syllabus's status has already changed: reload the page",
+ "Öz sillabusunuzu təsdiqləyə bilməzsiniz": "You cannot approve your own syllabus",
+ "Öz sillabusunuzu dərc edə bilməzsiniz": "You cannot publish your own syllabus",
+ "Sillabus təsdiq gözləyir: {course}": "Syllabus awaits approval: {course}",
+ "Sillabus dərc gözləyir: {course}": "Syllabus awaits publication: {course}",
+ "Sillabus kafedrada təsdiqləndi: {course}": "Syllabus approved by the department: {course}",
+ "{course}: əvvəlki semestrin dərc olunmuş sillabusundan köçürüldü. Yoxlayın və yeniləyin.": "{course}: copied from the published syllabus of the previous term. Review and update it.",
+ "Fənnin sillabusu yeniləndi: {course}": "The course syllabus was updated: {course}",
+ "Bir kreditin saatı": "Hours per credit",
+ "Təlim nəticələrinin ən az sayı": "Fewest learning outcomes",
+ "Ədəbiyyat mənbələrinin ən az sayı": "Fewest reading list sources",
+ "Saatların cəmi kredit × saatdan fərqlənəndə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.": "When the total hours differ from credits × hours, the syllabus shows a warning. The fewest counts are checked on saving.",
+ "Dərc olunub, yeni versiya hazırlanır": "Published, a new version in progress"
+}

@@ -168,6 +168,16 @@ def can_read_course(c, user, course_id: int) -> bool:
     return bool(co) and (user["role"] in READERS or repo.teaches(c, user["id"], course_id) or may_correct(c, user, co))
 
 
+def has_scores(c, course_id: int) -> bool:
+    """A score is entered in the course (a published syllabus that changes its scheme then needs a permission, Task 25)."""
+    return bool(repo.graded(c, [course_id]))
+
+
+def graded_of(c, course_ids: list[int]) -> set[int]:
+    """Of these courses, those with a score entered: one read for a page of the syllabus queue."""
+    return repo.graded(c, sorted(set(course_ids)))
+
+
 def planned_until(c, student_id: int, course_id: int, as_of: str) -> int | None:
     """The hours Zəka planned for a student in a course up to ``as_of`` (an import compares the held hours with it)."""
     co = repo.course(c, course_id)

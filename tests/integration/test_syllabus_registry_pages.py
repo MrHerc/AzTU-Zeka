@@ -90,7 +90,8 @@ def test_a_prerequisite_is_picked_from_the_registry_and_kept_by_its_name(seen):
 
 def test_the_overview_filters_by_state_and_offers_a_csv(seen):
     s = got(seen, "overview")
-    assert s["counts"]["approved"] >= 55 and s["counts"]["none"] > 0 and s["counts"]["draft"] >= 1, s
+    # ELM-2105: published, then copied and saved again: still in force, a new version in progress (S9)
+    assert s["counts"]["approved"] >= 55 and s["counts"]["none"] > 0 and s["counts"]["revising"] >= 1, s
     assert "format=csv" in s["csv"], s
     assert s["states"] == ["Sillabus yoxdur"] and s["rows"] == s["counts"]["none"], s
     assert s["narrow"] <= 0, s

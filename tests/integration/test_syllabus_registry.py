@@ -61,9 +61,8 @@ def world(app_db):
     dep = q("SELECT d.id, d.faculty_id FROM departments d JOIN study_groups g ON g.faculty_id=d.faculty_id "
             "JOIN users u ON u.group_id=g.id WHERE u.id=? LIMIT 1", (app_db.client("student").user["id"],))[0]
     cid = course("SR-101", "Reyestr sınağı", term["id"], teacher.user["id"], dep["id"])
-    admin.post(f"/api/admin/users/{teacher.user['id']}/roles", {"role": "dept_head", "scope_type": "department", "scope_id": dep["id"]})
-    head = app_db.client("teacher")
-    assert head.post("/api/me/role", {"role": "dept_head"}).status == 200
+    head = app_db.client("dept_head")                    # SA-1: the author is never its own approver
+    admin.post(f"/api/admin/users/{head.user['id']}/roles", {"role": "dept_head", "scope_type": "department", "scope_id": dep["id"]})
     registrar = app_db.client("office")
     assert registrar.post("/api/me/role", {"role": "academic_office"}).status == 200
     return {"course": cid, "term": term, "dep": dep, "admin": admin, "teacher": teacher, "head": head, "registrar": registrar,
@@ -392,7 +391,7 @@ def codes(r):
 def test_the_overview_counts_a_term_s_courses_by_the_state_of_their_syllabus(world, overview):
     reg = world["registrar"]
     r = reg.get(f"/api/syllabi/overview?term={overview['term']}&q=OV-")
-    assert r.status == 200 and r.json["counts"] == {"none": 3, "draft": 2, "submitted": 1, "approved": 1, "published": 1}, r.json["counts"]
+    assert r.status == 200 and r.json["counts"] == {"none": 3, "draft": 2, "submitted": 1, "approved": 1, "published": 1, "revising": 0}, r.json["counts"]
     assert codes(reg.get(f"/api/syllabi/overview?term={overview['term']}&q=ov-&state=none")) == ["OV-1", "OV-7", "OV-X"]
     assert codes(reg.get(f"/api/syllabi/overview?term={overview['term']}&q=OV-&department={overview['far']}")) == ["OV-X"]
     six = next(x for x in r.json["items"] if x["code"] == "OV-6")
@@ -404,7 +403,9 @@ def test_the_dean_s_office_sees_its_faculty_and_leadership_every_course_read_onl
     office = world["office"].get(f"/api/syllabi/overview?term={overview['term']}&q=OV-")
     assert office.status == 200 and "OV-X" not in codes(office) and "OV-1" in codes(office), codes(office)
     assert "OV-X" in codes(world["leader"].get(f"/api/syllabi/overview?term={overview['term']}&q=OV-"))
-    for who in ("teacher", "head", "student"):
+    head = world["head"].get(f"/api/syllabi/overview?term={overview['term']}&q=OV-")   # S5: a department head, its scope's
+    assert head.status == 200 and "OV-X" not in codes(head) and "OV-1" in codes(head), codes(head)
+    for who in ("teacher", "student"):
         assert world[who].get("/api/syllabi/overview").status == 403, who
 
 

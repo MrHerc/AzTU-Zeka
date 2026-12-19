@@ -132,7 +132,11 @@ async function run(id, fn, out) {
     return r;
   }, out);
 
-  const v1 = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.id;
+  // the submission's blocks (C2): every outcome taught in a week and assessed by a component; the Bloom warning stays
+  const d1 = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.data, ids = d1.outcomes.map((o) => o.id);
+  d1.plan[0].outcomes = ids;
+  d1.assessment.forEach((a) => { if (a.kind === "exam") a.outcomes = ids; });
+  const v1 = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: d1 })).latest.id;
   await api(teacher, "POST", `/api/syllabi/${course}/versions/${v1}/submit`, {});
   const head = await viaCard("dept_head");
 

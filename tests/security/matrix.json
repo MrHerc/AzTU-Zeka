@@ -1228,6 +1228,7 @@
  "GET /api/syllabi/overview": {
   "access": [
    "academic_office",
+   "dept_head",
    "leader",
    "office"
   ],
@@ -1461,6 +1462,9 @@
  },
  "GET /api/timetable/courses/{id:int}/mine": {
   "access": [
+   "academic_office",
+   "dept_head",
+   "office",
    "teacher"
   ],
   "audit_read": null,

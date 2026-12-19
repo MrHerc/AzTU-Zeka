@@ -6,7 +6,8 @@ import json
 import re
 
 from . import refs, store
-from .syllabus_gen import NOT_TOPICS, VERBS, build_syllabus  # noqa: F401  (the assistant's draft is syllabus content, not UI text)
+from .syllabus_gen import NOT_TOPICS, build_syllabus  # noqa: F401  (the assistant's draft is syllabus content, not UI text)
+from ..modules.syllabus.domain import VERBS  # noqa: F401  (the outcomes' verbs: the syllabus module's list)
 from .common import R, course_access, ctx, make_key
 from ..core import tenant
 from ..core.i18n import S_, T3
@@ -184,7 +185,7 @@ BLOOM_AZ = {"remember": "Xatırlama", "understand": "Anlama", "apply": "Tətbiq"
 AI_AZ = {"allowed": "İcazə verilir", "limited": "Məhdud: izah və məşq üçün", "forbidden": "Qadağandır"}
 KIND_AZ = {"attendance": "Davamiyyət", "component": "Cari qiymətləndirmə", "exam": "İmtahan"}
 STATUS_AZ = {"draft": "qaralama", "submitted": "təqdim olunub", "approved": "kafedra təsdiqləyib", "published": "dərc olunub",
-             "returned": "geri qaytarılıb"}
+             "returned": "geri qaytarılıb", "withdrawn": "geri götürülüb"}
 
 
 @R("GET", "/syllabus/{cid:int}", roles=("student", "teacher", "dept_head", "academic_office", "admin", "leader"))
@@ -199,8 +200,9 @@ def syllabus_page(req):
         found = syllabus.printable(c, req.user, req.params["cid"], pub["id"]) if pub else None
     elif syllabus.may_read(c, req.user, req.params["cid"]):
         found = syllabus.printable(c, req.user, req.params["cid"], req.qint("v", None, lo=1))
-    else:
-        found = None
+    else:                                       # SA-3: out of scope, only the published version, as a student reads it
+        pub = syllabus.published_for(c, req.user, req.params["cid"])
+        found = syllabus.printable(c, req.user, req.params["cid"], pub["id"]) if pub else None
     if not found:
         raise HTTPError(404, "Fənn tapılmadı")
     co, d, v = found

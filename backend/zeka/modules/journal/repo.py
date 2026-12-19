@@ -226,6 +226,16 @@ def upsert_final(c, v: dict):
               "passed=excluded.passed, credits=excluded.credits, published_at=excluded.published_at", v)
 
 
+def graded(c, cids: list[int]) -> set[int]:
+    """Of these courses, those with a score entered (a draft one too)."""
+    out: set[int] = set()
+    for k in range(0, len(cids), 500):
+        part = cids[k:k + 500]
+        out |= {r["course_id"] for r in rows(c, f"SELECT DISTINCT course_id FROM grades WHERE course_id IN ({','.join('?' * len(part))}) "  # nosec B608
+                                                f"AND score IS NOT NULL", tuple(part))}
+    return out
+
+
 def courses_with_published(c) -> list[int]:
     return [r["course_id"] for r in rows(c, "SELECT DISTINCT course_id FROM grades WHERE status='published' AND course_id IS NOT NULL")]
 

@@ -5,6 +5,7 @@ not break the queue, and a ticked permission without a reason says so. Each test
 helpers below (audit SYL-T8: three tests failed alone or in reverse order), all on ELM-2105."""
 import pytest
 
+from tests.sylhelp import aligned
 from zeka.legacy import store
 
 
@@ -23,7 +24,8 @@ def walk(app_db):
     return {"teacher": teacher, "head": head, "office": office, "course": cid}
 
 
-def save(w, change=None):
+def save(w, change=None, align=True):
+    """A new version; aligned (every outcome taught and assessed: the submission's blocks, C2) unless ``align`` is False."""
     t, cid = w["teacher"], w["course"]
     st = t.get(f"/api/syllabi/{cid}").json
     d = st["latest"]["data"] if st["latest"] else t.post(f"/api/syllabi/{cid}/draft").json["data"]
@@ -34,6 +36,8 @@ def save(w, change=None):
         a["outcomes"] = []
     if change:
         change(d)
+    if align:
+        aligned(d)
     r = t.put(f"/api/syllabi/{cid}", {"data": d})
     assert r.status == 200, r.text
     return r.json["latest"]["id"]
@@ -133,7 +137,7 @@ def test_a_return_answered_by_an_approval_or_a_publication_is_not_compared_again
 def test_the_reviewer_reads_the_frozen_tags_and_the_warnings(walk):
     # walk D4: the reviewer's window had no framework tags; plus the Bloom and alignment warnings (no block)
     t, cid = walk["teacher"], walk["course"]
-    vid = save(walk)
+    save(walk, align=False)
     bloom = t.get("/api/frameworks").json
     fid = next(f["id"] for f in bloom if f["key"] == "bloom")
     items = t.get(f"/api/frameworks/{fid}/items?size=10").json["items"]
@@ -141,7 +145,9 @@ def test_the_reviewer_reads_the_frozen_tags_and_the_warnings(walk):
     evaluate = next(x["id"] for x in items if x["code"] == "evaluate")
     assert t.put(f"/api/syllabi/{cid}/outcomes/N1/items", {"items": [evaluate]}).status == 200
     st = t.get(f"/api/syllabi/{cid}").json
-    assert {k: v for k, v in st["checks"].items() if k != "notes"} == {"untaught": ["N2"], "unassessed": ["N1", "N2"], "bloom": [{"outcome": "N1", "level": "analyze", "tags": ["evaluate"]}]}
+    assert {k: st["checks"][k] for k in ("untaught", "unassessed", "bloom")} == {"untaught": ["N2"], "unassessed": ["N1", "N2"], "bloom": [{"outcome": "N1", "level": "analyze", "tags": ["evaluate"]}]}
+    assert st["checks"]["blocked"] is True and "submit" in st["actions"], "a block stops the submission, not the button's step"
+    vid = save(walk)                                   # aligned: the blocks go, the Bloom warning stays
     assert step(t, walk, vid, "submit").status == 200
     assert t.put(f"/api/syllabi/{cid}/outcomes/N1/items", {"items": []}).status == 200       # a later map change is not the version's
     v = walk["head"].get(f"/api/syllabi/{cid}/versions/{vid}", lang="en").json
@@ -153,7 +159,9 @@ def test_the_reviewer_reads_the_frozen_tags_and_the_warnings(walk):
 
 def test_a_ticked_permission_without_a_reason_says_what_is_missing(walk):
     # walk D7: the same long message came back whether the box was ticked or not
-    vid = approved(walk)
+    # SA-13: the permission is asked only when the scheme changes: the independent works' weights do
+    vid = approved(walk, lambda d: [a.update(weight={"Sərbəst iş 1": 4, "Sərbəst iş 2": 6}[a["name"]]) for a in d["assessment"]
+                                    if a["name"] in ("Sərbəst iş 1", "Sərbəst iş 2")])
     r = step(walk["office"], walk, vid, "publish", override=True, note=" ")
     assert r.status == 409 and r.json["error"] == "Xüsusi icazənin səbəbini şərhdə yazın"
     assert "xüsusi icazəsi" in step(walk["office"], walk, vid, "publish").json["error"]

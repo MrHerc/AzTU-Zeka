@@ -6,6 +6,7 @@ import re
 
 from . import engine
 from ..core import tenant
+from ..modules.syllabus.domain import VERBS
 from .store import iso, now, row, rows, setting
 
 
@@ -25,12 +26,7 @@ NOT_TOPICS = ("giriş", "əsas anlayışlar", "key vocabulary", "xülasə", "sum
               "özünüyoxlama", "tipik səhvlər", "nümunə", "məsələ nümunəsi", "misal", "məsələlər", "tapşırıqlar", "exercises", "example",
               "ədəbiyyat", "mündəricat", "təkrar", "tətbiq sahələri", "tətbiqlər", "ümumi məlumat", "təriflər", "terminlər", "təsvir")
 
-# Bloom level -> verbs (3rd person, present); remember never makes an outcome of its own
-VERBS = {"understand": ("izah edir", "şərh edir", "təsnif edir", "müqayisə edir", "xülasə edir", "əlaqələndirir"),
-         "apply": ("tətbiq edir", "həll edir", "hesablayır", "istifadə edir", "ölçür", "modelləşdirir", "proqramlaşdırır"),
-         "analyze": ("təhlil edir", "ayırd edir", "araşdırır", "diaqnostika edir", "strukturlaşdırır"),
-         "evaluate": ("yoxlayır", "qiymətləndirir", "əsaslandırır", "seçir"),
-         "create": ("layihələndirir", "tərtib edir", "işləyib hazırlayır", "qurur", "yaradır")}
+# Bloom level -> verbs: the syllabus module's list, which its checks read too (C15)
 LEVELS = ("understand", "apply", "analyze", "evaluate", "create")
 # a verb's sentence from the lecture's own data only: {t} its title, {g} its terms ("A və B"), {g2} two terms ("A ilə B"),
 # {f} its next unused formula, {c} (empty) needs program code; a frame whose datum the lecture lacks is skipped for the next verb of the level
@@ -245,7 +241,7 @@ def build_syllabus(c, co, weeks=None):
     grading = rules["grading"]
     tt = rules.get("timetable") or {}
     weeks = int(weeks or tt.get("weeks_expected") or 15)
-    per_credit = float(rules.get("hours_per_credit") or 30)
+    per_credit = float(rules["syllabus"]["hours_per_credit"])
     teacher = row(c, "SELECT full_name, title FROM users WHERE id=?", (co["teacher_id"],))
     weekly = rows(c, "SELECT kind, COUNT(*) n FROM timetable WHERE course_id=? GROUP BY kind", (co["id"],))
     hours = syllabus.imported(c, co["id"])

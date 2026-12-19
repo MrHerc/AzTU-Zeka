@@ -131,6 +131,7 @@ def test_the_checks_name_outcomes_never_taught_or_assessed_and_a_bloom_tag_of_an
     tags = {"N1": [{"key": "bloom", "code": "evaluate"}, {"key": "nice", "code": "K0001"}], "N3": [{"key": "bloom", "code": "create"}]}
     got = domain.checks(clean, tags)
     assert [n["az"] for n in got.pop("notes")] == ["«Kollokvium»: həftəni müəllim seçir"]       # its week is in no topic
+    assert got.pop("blocked") is True and {x["id"] for x in got.pop("items")} >= {"untaught", "unassessed", "bloom_tag", "note"}
     assert got == {"untaught": ["N2", "N3"], "unassessed": ["N2", "N3"],
                                           "bloom": [{"outcome": "N1", "level": "apply", "tags": ["evaluate"]}]}
 
@@ -150,7 +151,9 @@ def test_the_first_draft_links_every_outcome_to_a_week_and_to_the_exam():
     assert [(p["week"], p["outcomes"]) for p in d["plan"]] == [(1, ["N1", "N2"]), (2, ["N3", "N4"]), (3, ["N5"])]
     assert d["assessment"][-1]["outcomes"] == ["N1", "N2", "N3", "N4", "N5"] and d["assessment"][0].get("outcomes", []) == []
     clean, problem = domain.validate(d, RULES)
-    assert problem is None and {k: v for k, v in domain.checks(clean, {}).items() if k != "notes"} == {"untaught": [], "unassessed": [], "bloom": []}
+    got = domain.checks(clean, {})
+    assert problem is None and {k: got[k] for k in ("untaught", "unassessed", "bloom")} == {"untaught": [], "unassessed": [], "bloom": []}
+    assert got["blocked"] is False
 
 
 def test_initial_keeps_a_dict_outcome_with_its_bloom_and_lecture():

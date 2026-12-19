@@ -523,7 +523,8 @@ route("/syllabi", async (el, p, qs) => {
 // A term's courses by the state of their syllabus (the audit of 2026-11-23): the academic office and the dean's office
 // within their scope, leadership read only. Counts, filters and a CSV of the filtered courses.
 const OV_STATE = () => ({ none: [t("Sillabus yoxdur"), "b-red"], draft: [t("Qaralama"), "b-gray"], submitted: [t("Təqdim olunub"), "b-blue"],
-  approved: [t("Kafedra təsdiqləyib"), "b-amber"], published: [t("Dərc olunub"), "b-green"] });
+  approved: [t("Kafedra təsdiqləyib"), "b-amber"], published: [t("Dərc olunub"), "b-green"],
+  revising: [t("Dərc olunub, yeni versiya hazırlanır"), "b-green"] });
 route("/syllabi/overview", async (el, p, qs) => {
   mount(el, loading());
   const query = (patch = {}) => new URLSearchParams(Object.entries({ term: qs.term || "", state: qs.state || "", department: qs.department || "",
