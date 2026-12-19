@@ -18,9 +18,14 @@ from zeka.modules.comms import service as comms
 STRONG = "Yasil-Xezer-Sahil-2026!"
 
 
+@pytest.fixture(autouse=True)
+def _no_subscriptions(app_db):
+    run("DELETE FROM push_outbox")
+    run("DELETE FROM push_subscriptions")
+
+
 @pytest.fixture
 def student(app_db):
-    run("DELETE FROM push_subscriptions")
     return app_db.client("student")
 
 
@@ -209,7 +214,7 @@ def test_another_person_signing_in_on_the_browser_stops_the_first_person_s_pushe
     s.post("/api/push/subscribe", Browser().json())
     assert subs(s.user["id"])
     assert s.post("/api/auth/demo", {"role": "teacher"}).status == 200          # same browser (cookie), another person
-    assert not subs(q("SELECT id FROM users WHERE username=?", (store.setting(store.connect(), "demo_logins")["student"],))[0]["id"])
+    assert not subs(s.user["id"])
 
 
 def test_the_administrator_turns_the_channel_off_and_it_is_audited(app_db):

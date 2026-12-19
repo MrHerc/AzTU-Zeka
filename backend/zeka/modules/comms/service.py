@@ -200,7 +200,7 @@ def set_prefs(c, user, body) -> tuple[str, object]:
     if "quiet" in changes:
         p["quiet"] = changes["quiet"]
     repo.set_prefs(c, user["id"], p)
-    return "ok", prefs(c, {**user, "prefs": p})
+    return "ok", prefs(c, {**user, "prefs": json.dumps(p)})
 
 
 jobs.periodic("outbox.send", timedelta(minutes=1), send_due)
@@ -376,6 +376,11 @@ def subscribe(c, user, body, agent: str) -> tuple[str, object]:
         return "ok", {"id": old["id"], "new": False}
     if not LIMITS["push_sub"].hit(uid):
         return "limited", S_("Bir saatda çox sayda yeni cihaz qoşulub. Bir az sonra yenidən cəhd edin.")
+    label = domain.device_label(agent)
+    # before the new row exists: the owner's other devices are told, never the new one itself
+    store.notify(c, uid, "security", T3("Yeni cihaz bildirişlərə qoşuldu"),
+                 T3("{device} · {service}", device=label if label == domain.UNKNOWN_DEVICE else Lit(label), service=Lit(domain.service_name(host))),
+                 "/profile/notifications")
     at = store.iso(store.now())
     if old:
         repo.move_subscription(c, old["id"], uid, session_id, p256dh, auth, agent, at)
@@ -384,10 +389,6 @@ def subscribe(c, user, body, agent: str) -> tuple[str, object]:
         sid = repo.add_subscription(c, uid, session_id, endpoint, host, p256dh, auth, agent, at)
     repo.delete_subscriptions(c, [s["id"] for s in repo.subscriptions_of(c, uid)[domain.MAX_DEVICES:]])
     store.audit(c, uid, "push_subscribe", "push_subscription", f"#{sid} · {host}" + (" · moved" if old else ""))
-    label = domain.device_label(agent)
-    store.notify(c, uid, "security", T3("Yeni cihaz bildirişlərə qoşuldu"),
-                 T3("{device} · {service}", device=label if label == domain.UNKNOWN_DEVICE else Lit(label), service=Lit(domain.service_name(host))),
-                 "/profile/notifications")
     return "ok", {"id": sid, "new": True}
 
 
@@ -494,7 +495,7 @@ def _message(r: dict, lang: str) -> bytes:
     p = J(r["payload"], {}) or {}
     title = domain.clip(str(localize(p.get("t") or "", lang)), 120) or "Zəka"
     body = domain.clip(str(localize(p.get("b") or "", lang)), 300) if r["kind"] in domain.PUSH_BODY else ""
-    link = p.get("l") if isinstance(p.get("l"), str) and p["l"].startswith("/") and not p["l"].startswith("//") else "/"
+    link = p["l"] if store.internal_link(p.get("l")) else "/"
     msg = {"title": title, "body": body, "link": link, "tag": r["topic"] or r["kind"], "kind": r["kind"]}
     data = json.dumps(msg, ensure_ascii=False).encode()
     while len(data) > domain.MAX_PAYLOAD:

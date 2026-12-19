@@ -101,13 +101,19 @@ def _txt(v):
     return json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else (v or "")
 
 
+def internal_link(link: str) -> bool:
+    """A path inside the portal: «/…», never «//host», «/\\host» or a control character (SA-33)."""
+    return isinstance(link, str) and link.startswith("/") and not link.startswith(("//", "/\\")) \
+        and len(link) <= 512 and not any(ord(ch) < 32 or ch == "\x7f" for ch in link)
+
+
 def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, email=True, push=True, push_until=None):
     """An in-app notification, and its e-mail and push copies in the same transaction (Task 36; Task 50). ``email`` /
     ``push`` False: that channel is not used for this one (the person's own choice per kind still applies when True).
     ``push_until`` (the wall clock, like now()): a push not delivered by then is dropped. The link is a path inside the
-    portal, never another site (SA-33)."""
-    if link and security.safe_next(link, "") != link:
-        raise ValueError("a notification links to a path inside the portal")
+    portal: one to another site is left out (SA-33)."""
+    if link and not internal_link(link):
+        link = ""
     t = iso(office_hours(when, now()) if when else now())       # explicit times come from the demo seed only
     ids = [user_ids] if isinstance(user_ids, int) else list(user_ids)
     for uid in ids:

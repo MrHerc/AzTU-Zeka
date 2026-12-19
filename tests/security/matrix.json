@@ -50,6 +50,13 @@
   "perm": null,
   "slow": false
  },
+ "DELETE /api/push/subscriptions/{id:int}": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "DELETE /api/questions/{id:int}": {
   "access": [
    "teacher"
@@ -95,6 +102,15 @@
   "access": [
    "admin",
    "leader"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/admin/push": {
+  "access": [
+   "admin"
   ],
   "audit_read": null,
   "demo": false,
@@ -886,6 +902,13 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/me/push": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/me/roles": {
   "access": "any",
   "audit_read": null,
@@ -1022,6 +1045,13 @@
    "proctor",
    "teacher"
   ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/push/key": {
+  "access": "any",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -1643,6 +1673,13 @@
   "slow": false
  },
  "GET /r/{code}": {
+  "access": "public",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /sw.js": {
   "access": "public",
   "audit_read": null,
   "demo": false,
@@ -2467,6 +2504,13 @@
   "perm": "privacy.decide",
   "slow": false
  },
+ "POST /api/push/subscribe": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/qa/replies/{id:int}/accept": {
   "access": [
    "dept_head",
@@ -2903,6 +2947,15 @@
  "PUT /api/academy/assessment": {
   "access": [
    "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/admin/push": {
+  "access": [
+   "admin"
   ],
   "audit_read": null,
   "demo": false,
