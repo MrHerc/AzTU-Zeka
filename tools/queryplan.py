@@ -11,8 +11,9 @@ the Radar page (/api/radar, the live campus-wide analysis); and as the academic 
 routes and one move (Task 48) over a term whose builder tables all hold more than --min-rows rows (``bulk_timetable``), then
 the syllabus approval queue and the term overview over large syllabus and course tables (``bulk_syllabus``, AR-11); then
 the screens of 2026-11-23/24 as each of their callers (``_screens``, scenario ``screens:<role>``, over ``bulk_screens``'s
-programme, NICE map and copy sources), each GET sent --repeat times: their p50/p95 are the report's ``screens``.
-Records each SQL statement the handlers run and prints, as
+programme, NICE map and copy sources), each GET sent --repeat times: their p50/p95 are the report's ``screens``; and
+the classroom's screens (Task 50, scenario ``classwork``: the teacher's classes, review queue, class, an assignment's
+status and the feed; the student's «İşlərim» and feed) over ``bulk_classwork``'s tables. Records each SQL statement the handlers run and prints, as
 JSON, every statement whose EXPLAIN QUERY PLAN scans a table that has more than --min-rows rows, by scenario, and the
 slowest routes. Exit 1 when a read, mixed or exam route scans one; the leader's routes are reported, not failed: the
 dashboard counts every course's rows and the Radar page reads every student's records by design (docs/perf/task42.md).
@@ -68,7 +69,7 @@ def _sid(set_cookie: str, step: str) -> str:
     return m.group(0)
 
 
-def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt: dict):
+def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt: dict, other: str = ""):
     """(scenario, method, path, cookie, body) in order. The caller sends each step and passes its answer back with
     ``send((set_cookie, body))``: the exam's steps need the session and the questions of the earlier ones. Every request
     is a step, so each one is timed and its statements carry its scenario (Checkpoint F, PY-F5)."""
@@ -105,7 +106,22 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
         yield "syllabus", "GET", path, ao, None
     back, _ = yield "syllabus", "POST", "/api/auth/demo", "", {"role": "office"}
     yield "syllabus", "GET", f"/api/syllabi/overview?term={term}&q=QP", _sid(back, "syllabus: dean's office"), None
+    yield from _classwork(other, tt["classwork"])
     yield from _screens(tt)
+
+
+def _classwork(student: str, cw: dict):
+    """Task 50: the teacher's «Siniflərim» (cards, review queue, a class, an assignment's status, the feed) and the
+    student's «İşlərim» and feed, over bulk_classwork's tables."""
+    back, _ = yield "classwork", "POST", "/api/auth/demo", "", {"role": "teacher"}
+    teacher, cid, aid, g = _sid(back, "classwork: demo login"), cw["course"], cw["assignment"], cw["group"]
+    for path in ("/api/classes", "/api/classes/review", "/api/classes/review?page=2", f"/api/classes/{cid}/{g}",
+                 f"/api/assignments/{aid}/status", f"/api/assignments/{aid}/status?group={g}", f"/api/assignments/{aid}",
+                 f"/api/courses/{cid}/assignments", f"/api/courses/{cid}/posts", f"/api/courses/{cid}/posts?before={cw['post']}"):
+        yield "classwork", "GET", path, teacher, None
+    for path in ("/api/me/work", "/api/me/work?days=7", "/api/me/work?status=returned", f"/api/courses/{cid}/posts",
+                 f"/api/courses/{cid}/assignments", f"/api/assignments/{aid}", f"/api/assignments/{aid}/comments"):
+        yield "classwork", "GET", path, student, None
 
 
 def _screens(tt: dict):
@@ -275,6 +291,55 @@ def bulk_screens(data: Path, tt: dict) -> dict:
         db.close()
 
 
+def bulk_classwork(data: Path, n: int = 1500) -> dict:
+    """Task 50 at university scale: three published assignments of the demo teacher's first course (every one of its
+    students has handed in, graded, returned or not), the rest of ``n`` assignments, posts, extensions and comments
+    spread over the load courses, so every classwork table is large."""
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        t = "2026-11-18T09:00:00"
+        teacher = db.execute("SELECT id FROM users WHERE username='rauf'").fetchone()[0]
+        # the second load session's student: the first one sits the exam scenario, which closes their other sessions
+        me = db.execute("SELECT id FROM users WHERE role='student' ORDER BY id LIMIT 1 OFFSET 1").fetchone()[0]
+        cid = db.execute("SELECT co.id FROM courses co JOIN enrollments e ON e.course_id=co.id WHERE co.teacher_id=? AND e.user_id=? "
+                         "ORDER BY co.id LIMIT 1", (teacher, me)).fetchone()[0]
+        others = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'LT-%' ORDER BY id")]
+        group = db.execute("SELECT group_id FROM users WHERE id=?", (me,)).fetchone()[0]
+        people = [r[0] for r in db.execute("SELECT user_id FROM enrollments WHERE course_id=? ORDER BY user_id", (cid,))]
+        own = []
+        for k, (due, comp) in enumerate((("2026-11-15T23:59", "Sərbəst iş 1"), ("2026-11-21T23:59", "Sərbəst iş 2"), ("2026-12-01T23:59", "Sərbəst iş 2"))):
+            own.append(db.execute("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,"
+                                  "updated_at,published_at) VALUES(?,?,'Yük',?,3,?,'mark',?,?,?,?)",
+                                  (cid, f"Yük tapşırığı {k}", due, comp, teacher, t, t, t)).lastrowid)
+        db.execute("INSERT INTO assignment_targets(assignment_id,group_id) VALUES(?,?)", (own[2], group))
+        for k, aid in enumerate(own):
+            for i, uid in enumerate(people):
+                if (i + k) % 4 == 0:
+                    continue                                       # missing
+                graded, back = (i + k) % 4 >= 2, (i + k) % 4 == 3
+                sid = db.execute("INSERT INTO submissions(assignment_id,student_id,submitted_at,late,version_no,score,graded_by,graded_at,"
+                                 "returned_at,returned_by) VALUES(?,?,?,?,1,?,?,?,?,?)",
+                                 (aid, uid, t, i % 7 == 0, 2 if graded else None, teacher if graded else None, t if graded else None,
+                                  t if back else None, teacher if back else None)).lastrowid
+                db.execute("INSERT INTO submission_versions(submission_id,version_no,text,submitted_at,late) VALUES(?,1,'cavab',?,0)", (sid, t))
+        rest = [db.execute("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,updated_at,"
+                           "published_at) VALUES(?,?,'Yük','2026-12-10T23:59',3,'Sərbəst iş 2','mark',?,?,?,?)",
+                           (others[i % len(others)], f"Yük {i}", teacher, t, t, t)).lastrowid for i in range(n)]
+        db.executemany("INSERT INTO assignment_targets(assignment_id,group_id) VALUES(?,?)", [(a, group) for a in rest])
+        db.executemany("INSERT INTO assignment_extensions(assignment_id,student_id,due_at,granted_by,granted_at) VALUES(?,?,?,?,?)",
+                       [(rest[i], people[i % len(people)], "2026-12-20T23:59", teacher, t) for i in range(n)])
+        db.executemany("INSERT INTO work_comments(assignment_id,student_id,author_id,body,created_at) VALUES(?,?,?,'Sual',?)",
+                       [(rest[i], people[i % len(people)], people[i % len(people)], t) for i in range(n)])
+        posts = [db.execute("INSERT INTO class_posts(course_id,author_id,body,created_at) VALUES(?,?,'Elan',?)",
+                            (cid if i % 10 == 0 else others[i % len(others)], teacher, t)).lastrowid for i in range(n)]
+        db.executemany("INSERT INTO class_post_targets(post_id,group_id) VALUES(?,?)", [(p, group) for p in posts[::2]])
+        db.commit()
+        mine = [p for i, p in enumerate(posts) if i % 10 == 0]
+        return {"course": cid, "assignment": own[1], "group": group, "post": mine[len(mine) // 2]}
+    finally:
+        db.close()
+
+
 def _pct(ms: list[float], p: float) -> float:
     s = sorted(ms)
     return round(s[min(len(s) - 1, int(p * len(s)))], 1)
@@ -297,6 +362,7 @@ def main(argv=None) -> int:
         from zeka.core import security, web
         from zeka.legacy import api, store
         tt = bulk_screens(data, tt)
+        tt["classwork"] = bulk_classwork(data)
         security.LIMITS["login"] = security.RateLimiter(1000, 60)    # one client signs in as every role here
         seen: list[str] = []
         origin: dict[str, str] = {}                      # statement -> the scenario that first ran it
@@ -315,7 +381,7 @@ def main(argv=None) -> int:
         port = srv.server_address[1]
         try:
             tokens, news = loadtest.sessions(port, data)
-            steps, answer = _routes(tokens[0], news, exam, tt), None
+            steps, answer = _routes(tokens[0], news, exam, tt, tokens[1]), None
             while True:
                 try:
                     name, method, path, cookie, body = steps.send(answer)
@@ -355,7 +421,11 @@ def main(argv=None) -> int:
     print(json.dumps({"dataset": args.dataset, "statements": len(set(seen)), "scenarios": sorted({r["scenario"] for r in timing}),
                       "exam_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("exam")},
                       "tt_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("tt_")},
-                      "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions")}, "scans": bad, "slowest": timing[:8],
+                      "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions")},
+                      "classwork_rows": {t: sizes[t] for t in ("assignments", "submissions", "submission_versions", "assignment_targets",
+                                                                 "assignment_extensions", "work_comments", "class_posts", "class_post_targets",
+                                                                 "enrollments")},
+                      "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))
     return 1 if any(k != "leader" for k in bad) else 0

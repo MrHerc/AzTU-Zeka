@@ -837,8 +837,13 @@ REVIEW_PAGE = 50
 
 def scopes(c, user) -> dict[int, list[tuple[list[int], int | None]]]:
     """``scope`` of every course the teacher teaches, in a fixed number of queries."""
+    return _unit_scopes(c, user)[2]
+
+
+def _unit_scopes(c, user) -> tuple[list[dict], dict, dict[int, list]]:
+    """(the teacher's units, each unit's groups and subgroup, the scope by course)."""
     if user["role"] not in TEACHERS:
-        return {}
+        return [], {}, {}
     units = repo.teacher_units(c, user["id"])
     aud = timetable.audience(c, [u["id"] for u in units]) if units else {}
     out: dict[int, list] = {}
@@ -846,13 +851,13 @@ def scopes(c, user) -> dict[int, list[tuple[list[int], int | None]]]:
         out.setdefault(u["course_id"], []).append(aud[u["id"]])
     for cid in repo.lead_without_units(c, user["id"]):
         out[cid] = [([], None)]
-    return out
+    return units, aud, out
 
 
 def _load(c, user) -> dict | None:
     """Everything the cards and the review queue read, for all the teacher's courses at once: the scopes, the students
     in force today, the published assignments with their targets, extensions and work."""
-    sc_by = scopes(c, user)
+    units, aud, sc_by = _unit_scopes(c, user)
     if not sc_by:
         return None
     cids = sorted(sc_by)
@@ -861,7 +866,7 @@ def _load(c, user) -> dict | None:
     aids = [a["id"] for a in assignments]
     return {"scopes": sc_by, "courses": {co["id"]: co for co in repo.courses(c, cids)}, "students": students,
             "assignments": assignments, "targets": repo.targets_of(c, aids), "exts": repo.extensions_of(c, aids),
-            "work": repo.work_of_assignments(c, aids), "units": repo.teacher_units(c, user["id"])}
+            "work": repo.work_of_assignments(c, aids), "units": units, "aud": aud}
 
 
 def _states(d: dict, t_now: str):
@@ -885,8 +890,7 @@ def classes(c, user) -> dict:
     d = _load(c, user)
     if not d:
         return {"cards": [], "to_review": 0}
-    t_now = iso(now())
-    aud = timetable.audience(c, [u["id"] for u in d["units"]]) if d["units"] else {}
+    t_now, aud = iso(now()), d["aud"]
     cover: dict[tuple[int, int], set] = {}
     kinds: dict[tuple[int, int], set] = {}
     groups_of = {cid: sorted({s["group_id"] for s in d["students"] if s["course_id"] == cid and s["group_id"]}) for cid in d["scopes"]}

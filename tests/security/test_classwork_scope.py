@@ -53,6 +53,29 @@ def test_a_seminar_teacher_reaches_only_their_own_group_on_every_route(k):
     assert {s["student_id"] for s in lead.get(f"/api/assignments/{k['a']}/submissions").json} == {k["u1"], k["u2"]}
 
 
+def test_the_teacher_routes_of_batch_c_reach_only_the_teacher_s_own_group(k):
+    """SA-02 on «Siniflərim»: the status page and who has not handed in, the review queue, the class page, the cards, an
+    extension, a score with and without a submission, a return and a revision of another group's student are 404 or
+    leave the student out."""
+    ta, a, g2 = k["ta"], k["a"], k["groups"][1]
+    journal = q("SELECT component, score, status FROM grades WHERE user_id=? AND course_id=?", (k["u2"], k["course"]))
+    work = q("SELECT score, returned_at, revision_at FROM submissions WHERE id=?", (k["sub2"],))
+    assert k["u2"] not in {r["student_id"] for r in ta.get(f"/api/assignments/{a}/status").json["rows"]}
+    assert ta.get(f"/api/assignments/{a}/status?group={g2}").json["rows"] == []
+    assert k["u2"] not in {x["student_id"] for x in ta.get("/api/classes/review").json["items"]}
+    assert ta.get(f"/api/classes/{k['course']}/{g2}").status == 404
+    assert [c["group_id"] for c in ta.get("/api/classes").json["cards"] if c["course_id"] == k["course"]] == [k["groups"][0]]
+    assert ta.post(f"/api/assignments/{a}/extend", {"student_id": k["u2"], "due_at": "2099-01-01T10:00"}).status == 404
+    assert ta.post(f"/api/assignments/{a}/extend", {"group_id": g2, "due_at": "2099-01-01T10:00"}).status == 404
+    assert ta.post(f"/api/assignments/{a}/students/{k['u2']}/grade", {"version_no": 1, "score": 1}).status == 404
+    assert ta.post(f"/api/assignments/{a}/grades", {"grades": [{"student_id": k["u2"], "score": 1, "version_no": 1}]}).status == 404
+    assert ta.post(f"/api/submissions/{k['sub2']}/return").status == 404
+    assert ta.post(f"/api/submissions/{k['sub2']}/revision", {"version_no": 1, "note": "Yenidən"}).status == 404
+    assert ta.post(f"/api/assignments/{a}/return", {"student_ids": [k["u2"]]}).json == {"returned": 0}
+    assert q("SELECT component, score, status FROM grades WHERE user_id=? AND course_id=?", (k["u2"], k["course"])) == journal
+    assert q("SELECT score, returned_at, revision_at FROM submissions WHERE id=?", (k["sub2"],)) == work
+
+
 def test_a_seminar_teacher_s_assignment_goes_to_their_own_group(k):
     a = assignment(k["ta"], k["course"], title="Seminar tapşırığı")
     assert [(t["group_id"], t["subgroup"]) for t in a["targets"]] == [(k["groups"][0], None)] and a["students"] == 1
@@ -80,6 +103,23 @@ def test_a_missing_id_and_someone_else_s_read_the_same(k):
     for path in (f"/api/assignments/{own_group}/submit", "/api/assignments/987654/submit"):
         r = s3.post(path, {"text": "x"})
         assert (r.status, r.json) == (404, {"error": "Tapşırıq tapılmadı"}), path
+
+
+def test_a_missing_id_and_someone_else_s_answer_the_same_on_the_teacher_routes(k):
+    """SA-03 on batch C's routes: another group's work, class or course answers like no such id."""
+    ta, s3 = k["ta"], k["s3"]
+    g2 = k["groups"][1]
+    other = q("SELECT id FROM courses WHERE id NOT IN (SELECT course_id FROM enrollments WHERE user_id=?) ORDER BY id LIMIT 1",
+              (uid("s003"),))[0]["id"]
+    pairs = [(ta, "POST", f"/api/submissions/{k['sub2']}/return", "/api/submissions/987654/return", {}),
+             (ta, "POST", f"/api/submissions/{k['sub2']}/revision", "/api/submissions/987654/revision", {"version_no": 1, "note": "x"}),
+             (ta, "POST", f"/api/assignments/{k['a']}/students/{k['u2']}/grade", f"/api/assignments/{k['a']}/students/987654/grade",
+              {"version_no": 1, "score": 1}),
+             (ta, "GET", f"/api/classes/{k['course']}/{g2}", f"/api/classes/{k['course']}/987654", None),
+             (s3, "GET", f"/api/courses/{other}/posts", "/api/courses/987654/posts", None)]
+    for who, method, theirs, missing, body in pairs:
+        a, b = who.request(method, theirs, body), who.request(method, missing, body)
+        assert (a.status, a.body) == (b.status, b.body) and a.status == 404, theirs
 
 
 @pytest.mark.parametrize("role", ["office", "leader", "admin"])
