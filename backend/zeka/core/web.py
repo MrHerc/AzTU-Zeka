@@ -427,7 +427,10 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                 Path(req.upload["path"]).unlink(missing_ok=True)
             # An unread request body would be parsed as the next request on this keep-alive connection.
             close = bool(req.length and not req.body_read) or resp.status in (400, 413, 501) and not req.body_read
-            self._send(resp, close or _STOPPING[0])
+            try:
+                self._send(resp, close or _STOPPING[0])
+            except (BrokenPipeError, ConnectionResetError):    # the client went away (a dropped upload): nothing to answer
+                self.close_connection = True
             if CFG.access_log:      # one JSON object per line, written at once: a path cannot forge or split an entry
                 sys.stdout.write(json.dumps({"time": clock.now().isoformat(timespec="milliseconds"), "ip": req.ip,
                                              "method": method, "path": shown,
