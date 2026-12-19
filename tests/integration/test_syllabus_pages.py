@@ -90,6 +90,8 @@ def test_the_editors_outcome_and_week_fields_are_readable_and_warn(seen):
         assert s["seen"][width]["pageScroll"] <= 0, s["seen"]
         # F4: rows=2 cut the text of 5 fields of 6 at 390 px; the check skipped every textarea
         assert not s["seen"][width]["cut"] and s["seen"][width]["outcome"]["fits"], (width, s["seen"][width])
+    # S12: the tour's hint covered the field being typed into on a phone; on a desktop it stays
+    assert s["seen"]["390"]["hint"] == "flex/none" and s["seen"]["1280"]["hint"] == "flex/flex", s["seen"]
     lines = s["first"]
     assert "N2: həftəlik planın heç bir həftəsində tədris olunmur" in lines, lines          # SYL-T1 (mutant M13: untaught: [])
     assert "N1: həftəlik planın heç bir həftəsində tədris olunmur" not in lines, lines

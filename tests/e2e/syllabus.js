@@ -128,7 +128,18 @@ async function run(id, fn, out) {
       const box = (sel) => teacher.p.$eval(sel, (n) => ({ tag: n.tagName, width: Math.round(n.getBoundingClientRect().width), fits: n.scrollHeight <= n.clientHeight + 2 }));
       // F4: every outcome, topic and activity field shows its whole text (rows=2 cut 5 of 6 at 390 px)
       const cut = await teacher.p.$$eval(".syl-text", (xs) => xs.filter((n) => n.scrollHeight > n.clientHeight + 2).map((n) => `${n.scrollHeight}/${n.clientHeight}`));
-      seen[w] = { cut, outcome: await box("[data-o-text]"), topic: await box("[data-p-topic]"), activity: await box("[data-p-act]"),
+      // S12: on a phone the page tour's hint (shown 1.2 s after the page) steps aside while a field is typed into
+      await teacher.p.waitForSelector(".tour-hint", { timeout: 4000 }).catch(() => null);
+      const hint = await teacher.p.evaluate(() => {
+        const h = document.querySelector(".tour-hint");
+        if (!h) return "absent";
+        const before = getComputedStyle(h).display;
+        document.querySelector("[data-o-text]").focus();
+        const during = getComputedStyle(h).display;
+        document.activeElement.blur();
+        return `${before}/${during}`;
+      });
+      seen[w] = { cut, outcome: await box("[data-o-text]"), topic: await box("[data-p-topic]"), activity: await box("[data-p-act]"), hint,
         pageScroll: await teacher.p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) };
     }
     await teacher.p.setViewportSize({ width: 1280, height: 900 });
