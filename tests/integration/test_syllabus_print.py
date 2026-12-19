@@ -271,6 +271,15 @@ def test_only_a_published_version_has_a_code(actors, published):
     assert st["published"]["verify_code"] and st["latest"]["verify_code"] in (None, st["published"]["verify_code"])
 
 
+def test_a_code_another_version_holds_is_drawn_again(actors, published, monkeypatch):
+    from zeka.modules.syllabus import service
+    taken = published["v1"]["verify_code"]
+    draws = iter([taken, "ZZZZZZZZZZZZ"])
+    monkeypatch.setattr(service, "_new_code", lambda: next(draws))
+    cid = course(actors, "PR-109")
+    assert publish(actors, cid, save(actors, cid))["verify_code"] == "ZZZZZZZZZZZZ"
+
+
 def test_the_61st_check_in_a_minute_is_refused(published, anon, rate_limits):
     code = published["v1"]["verify_code"]
     got = [anon.get(f"/verify/syllabus/{code}").status for _ in range(61)]
