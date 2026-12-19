@@ -6,7 +6,7 @@ import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, faile
   copyText } from "./core.js";
 
 const STATE = () => ({ assigned: [t("Gözləyir"), "b-blue"], missing: [t("Çatışmır"), "b-red"], submitted: [t("Göndərilib"), "b-green"],
-  returned: [t("Qaytarılıb"), "b-navy"], revision: [t("Yenidən işləməyə qaytarılıb"), "b-amber"] });
+  graded: [t("Qiymətləndirilib"), "b-violet"], returned: [t("Qaytarılıb"), "b-navy"], revision: [t("Yenidən işləməyə qaytarılıb"), "b-amber"] });
 const TABS = () => [["todo", t("Görüləcək")], ["missing", t("Çatışmır")], ["submitted", t("Göndərilib")], ["returned", t("Qaytarılıb")]];
 const EMPTY = () => ({ todo: [t("Görüləcək iş yoxdur"), t("Yeni tapşırıq veriləndə burada görünəcək.")],
   missing: [t("Çatışmayan iş yoxdur"), t("Son tarixi keçmiş və təhvil verilməmiş işlər burada görünür.")],
@@ -20,9 +20,9 @@ export const stateBadge = (s, late) => {
 };
 const due = (x) => html`${fmtDateTime(x.due_at)}${x.assigned_due_at && x.assigned_due_at !== x.due_at
   ? html` <span class="badge b-gray" title="${t("Tapşırığın öz son tarixi: {d}", { d: fmtDateTime(x.assigned_due_at) })}">${t("uzadılıb")}</span>` : ""}`;
-const unscanned = (name) => html`<span class="badge b-gray" title="${t("Fayl yalnız növünə görə yoxlanılıb, antivirusla yoxlanılmayıb")}">${t("yoxlanılmayıb")}</span>${
+export const unscanned = (name) => html`<span class="badge b-gray" title="${t("Fayl yalnız növünə görə yoxlanılıb, antivirusla yoxlanılmayıb")}">${t("yoxlanılmayıb")}</span>${
   CHECK_FIRST.test(name || "") ? html` <span class="tiny muted">${t("Açmazdan əvvəl antivirusla yoxlayın")}</span>` : ""}`;
-const fileLink = (f) => html`<a class="file-chip" href="/api/classwork/files/${f.id}" download>${ic("download", 13)} <span class="ellipsis">${f.filename}</span>
+export const fileLink = (f) => html`<a class="file-chip" href="/api/classwork/files/${f.id}" download>${ic("download", 13)} <span class="ellipsis">${f.filename}</span>
   <span class="tiny muted">${fmtSize(f.size)}</span></a> ${unscanned(f.filename)}`;
 const workRow = (x) => html`<a class="list-item click work-row" href="#/student/work/${x.id}">
   <span class="stat-ic ${x.tab === "missing" ? "ic-coral" : x.tab === "returned" ? "ic-navy" : "ic-blue"}" style="width:36px;height:36px">${ic("file", 17)}</span>
@@ -85,7 +85,7 @@ route("/student/work/:id", async (el, p) => {
           <div class="card-b"><div class="work-score"><b>${num(sub.score, 2)}</b> / ${num(a.max_score, 2)}</div>
           ${sub.feedback ? html`<p class="small pre-wrap mt-sm">${sub.feedback}</p>` : ""}
           <p class="tiny muted mt-sm">${t("Rəsmi bal jurnalda dərc olunandan sonra sayılır.")}</p></div></section>` : ""}
-        ${a.state === "revision" ? html`<div class="notice amber" role="status">${ic("alert", 18)}<div><b>${t("Müəllim işi yenidən işləməyə qaytarıb")}</b>
+        ${a.state === "revision" ? html`<div class="notice warn" role="status">${ic("alert", 18)}<div><b>${t("Müəllim işi yenidən işləməyə qaytarıb")}</b>
           ${sub.revision_note ? html`<p class="small pre-wrap" style="margin:4px 0 0">${sub.revision_note}</p>` : ""}
           ${sub.revision_due ? html`<div class="tiny mt-sm">${t("Yeni son tarix: {d}", { d: fmtDateTime(sub.revision_due) })}</div>` : ""}</div></div>` : ""}
         <section class="card" aria-labelledby="work-h"><div class="card-h"><h3 id="work-h">${ic("upload", 17)} ${t("İşim")}</h3></div><div class="card-b" id="work-form"></div></section>
@@ -109,7 +109,7 @@ route("/student/work/:id", async (el, p) => {
 });
 
 // ---------------------------------------------------------------- the work form: text and files, uploaded one at a time
-function sendFile(file, onProgress) {
+export function sendFile(file, onProgress) {
   const xhr = new XMLHttpRequest();
   const promise = new Promise((res, rej) => {
     xhr.open("POST", `/api/classwork/files?name=${encodeURIComponent(file.name)}`);

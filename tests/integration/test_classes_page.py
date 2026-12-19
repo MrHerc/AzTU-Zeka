@@ -1,0 +1,92 @@
+"""Task 50 (CW-23; SA-19, SA-42): «Siniflərim» in a browser (tests/e2e/classes.js). The teacher opens a class from its card
+and sets an assignment in the form (a file, the class as its target, a title with markup that stays text); the dialog
+gives the focus back to its button; two students hand in; the teacher scores both with J/K and Ctrl+Enter only and
+returns them with «Hamısını qaytar»; the student sees the score. Every screen at 1280 and 390 px, light and dark: no
+horizontal scroll, the 120-student status page included, and every scrolling table a named, focusable region. The static
+rules of classes.js are checked without a browser."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.integration.classfix import assignment, due, q
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "tests" / "e2e" / "classes.js"
+SOURCE = ROOT / "frontend" / "js" / "classes.js"
+VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
+
+
+def test_classes_js_puts_no_user_text_into_raw_markup():
+    """SA-42: no raw() or Markdown for user text; files go up by the raw route; every table region is named and focusable."""
+    src = SOURCE.read_text(encoding="utf-8")
+    assert not re.search(r"\b(raw|md)\(", src) and "innerHTML" not in src
+    assert "sendFile(" in src and "/api/files" not in src.replace("/api/classwork/files", "")
+    assert 'class="table-wrap cls-wrap" tabindex="0" role="region" aria-label="${label}"' in src
+
+
+def _playwright() -> bool:
+    node = shutil.which("node")
+    return bool(node) and subprocess.run([node, "-e", "require('playwright')"], capture_output=True, timeout=30, cwd=SCRIPT.parent).returncode == 0
+
+
+browser = pytest.mark.skipif(not _playwright(), reason="node with Playwright is not installed")
+
+
+@pytest.fixture(scope="module")
+def seen(app_db):
+    teacher = app_db.client("teacher")
+    course = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    group = q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"]
+    other = q("SELECT u.username FROM users u JOIN enrollments e ON e.user_id=u.id WHERE e.course_id=? AND u.group_id=? "
+              "AND u.role='student' AND u.username<>'aysel' AND e.group_id IS NULL ORDER BY u.id LIMIT 1", (course, group))[0]["username"]
+    big = assignment(teacher, course, title="Bütün axın üçün hesabat", due_at=due(4))
+    assert big["targets"] == [] and big["students"] >= 100, big["students"]
+    n0 = len(app_db.errors)
+    out = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, json.dumps({"course": course, "group": group, "students": ["aysel", other],
+                                                                                      "big": big["id"], "component": "Sərbəst iş 2"})],
+                         capture_output=True, text=True, timeout=900)
+    assert not app_db.errors[n0:], "the server logged an exception during the browser run:\n" + "\n".join(app_db.errors[n0:])
+    assert out.stdout.strip(), out.stderr
+    res = json.loads(out.stdout.strip().splitlines()[-1])
+    assert "fatal" not in res, res["fatal"]
+    return {**res, "students": big["students"]}
+
+
+def got(seen, key):
+    assert "error" not in seen[key], seen[key]["error"]
+    return seen[key]
+
+
+@browser
+def test_a_teacher_sets_grades_and_returns_work_by_keyboard(seen):
+    f = got(seen, "flow")
+    assert f["card"] is True and f["focusBack"] == "cl-new", "the closed dialog gives the focus back to its button"
+    assert f["targetChecked"] == 1 and f["uploaded"] and f["fileOnPage"] == 1
+    assert f["titleText"] == "<b>Om</b> qanunu & <img src=x onerror=window.__pwned=1>" and not f["pwned"], "SA-42: markup stays text"
+    assert f["handed"] == [200, 200] and f["submittedRows"] == 2 and f["startsAtFirstSubmitted"]
+    assert f["graded"] == [True, True], "J/K and Ctrl+Enter scored both"
+    assert f["returned"] and f["studentSees"] == "2,50" and f["studentTitle"] == f["titleText"]
+    assert f["warning"] == {"label": True, "antivirus": True}, "SA-19: a student's code file is labelled and warned about"
+    a = q("SELECT COUNT(*) n FROM submissions WHERE assignment_id=? AND score=2.5 AND returned_at IS NOT NULL", (f["aid"],))[0]["n"]
+    assert a == 2
+
+
+@browser
+@pytest.mark.parametrize("view", VIEWS)
+def test_every_screen_fits_a_phone_and_names_its_scrolling_tables(seen, view):
+    v = got(seen, view)
+    for name, page in v.items():
+        assert not page["wide"], (name, "a horizontal scroll")
+        assert all(r["tab"] == "0" and r["role"] == "region" and r["name"] for r in page["regions"]), (name, page["regions"])
+    assert v["status"]["rows"] == seen["students"] >= 100, "the whole stream's list"
+    if view.startswith("390"):
+        assert v["status"]["regions"], "the 120-student table scrolls inside its region on a phone"
+
+
+@browser
+def test_no_page_error(seen):
+    assert seen["errors"] == [], seen["errors"]

@@ -22,7 +22,8 @@ PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
-           "notification-settings", "student-work", "student-assignment")
+           "notification-settings", "student-work", "student-assignment", "teacher-classes", "teacher-class", "assignment-status",
+           "teacher-grading", "class-stream", "student-stream")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -121,6 +122,20 @@ def _work(teacher, app_db) -> int:
     return a
 
 
+def _class(teacher) -> dict:
+    """Task 50 (CW-23, CW-24): the demo teacher's class of the demo student's group in ELM-2105, with a post that has a file."""
+    c = store.connect()
+    try:
+        cid = store.row(c, "SELECT id FROM courses WHERE code='ELM-2105'")["id"]
+        group = store.row(c, "SELECT group_id FROM users WHERE username='aysel'")["group_id"]
+    finally:
+        c.close()
+    f = teacher.request("POST", "/api/classwork/files?name=plan.pdf", raw=store.demo_pdf(["Plan"]),
+                        headers={"Content-Type": "application/octet-stream"}).json["id"]
+    assert teacher.post(f"/api/courses/{cid}/posts", {"body": "Sabahkı laboratoriya 304-cü otaqdadır.", "file_ids": [f]}).status == 200
+    return {"cw_course": cid, "cw_group": group}
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -133,7 +148,7 @@ def seen(app_db):
     editor, _ = _syllabus(teacher, "ELM-2105", submit=False)          # the teacher's next draft, open in the editor
     office = app_db.client("office")
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
-    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "work": _work(teacher, app_db)}
+    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "work": _work(teacher, app_db), **_class(teacher)}
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr

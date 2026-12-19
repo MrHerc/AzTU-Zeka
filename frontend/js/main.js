@@ -5,6 +5,7 @@ import { LANGS } from "./i18n.js";
 import { startTour, tourDone, startPageTour, maybeHint, clearHint, tourCatalog } from "./tour.js";
 import "./student.js";
 import "./work.js";
+import "./classes.js";
 import "./services.js";
 import "./news.js";
 import "./teacher.js";

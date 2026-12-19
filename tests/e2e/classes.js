@@ -1,0 +1,180 @@
+// «Siniflərim» in a real browser (Task 50, CW-23; SA-19, SA-42), driven by tests/integration/test_classes_page.py:
+//   node tests/e2e/classes.js <base url> '{"course": <id>, "group": <id>, "students": [<username>, <username>], "big": <assignment of the whole course>,
+//                                          "component": "<a component of the course>"}'
+// The flow, at 1280 px: the teacher opens the class from its card and sets an assignment in the form (a title with markup,
+// a file, the class as its target); the dialog closed with Escape gives the focus back to its button; two students hand in
+// (through the API); on the grading page the teacher scores both with J/K and Ctrl+Enter only; «Hamısını qaytar» returns
+// them; a student sees the score. Then each screen at 1280 and 390 px in the light and the dark theme: no horizontal scroll
+// (the 120-student status page too), every scrolling table a named, focusable region, no page error. SHOTS=<folder>
+// keeps a screenshot of each. Prints one JSON line: { <check>: {...} | {error} }.
+const path = require("path");
+const { chromium } = require("playwright");
+
+const [base, more] = process.argv.slice(2);
+const X = JSON.parse(more);
+const SHOTS = process.env.SHOTS || "";
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+const VIEWS = { "1280/light": { viewport: { width: 1280, height: 900 } }, "1280/dark": { viewport: { width: 1280, height: 900 }, colorScheme: "dark" },
+  "390/light": phone, "390/dark": { ...phone, colorScheme: "dark" } };
+const TITLE = "<b>Om</b> qanunu & <img src=x onerror=window.__pwned=1>";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 10000) { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(100); } }
+
+let browser;
+const errors = [];
+async function signIn(view, role, user) {
+  const ctx = await browser.newContext({ ...VIEWS[view] });
+  await ctx.addInitScript((dark) => {
+    try { localStorage.setItem("zeka-lang", "az"); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
+  }, view.endsWith("dark"));
+  for (let i = 0; i < 30; i++) {                             // the demo login allows 30 a minute per client
+    const r = await ctx.request.post(base + "/api/auth/demo", { data: { role, ...(user ? { user } : {}) } });
+    if (r.ok()) break;
+    if (r.status() !== 429) throw new Error("login " + r.status());
+    await sleep(2500);
+  }
+  await ctx.request.put(base + "/api/me/prefs", { data: { tours: [role] } });
+  if (role === "student") await ctx.request.post(base + "/api/consent", { data: { ai: true } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errors.push(`${view} pageerror ${e.message}`));
+  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/i.test(m.text())) errors.push(`${view} console ${m.text()}`); });
+  p.on("response", (q) => { if (q.url().includes("/api/") && q.status() >= 500) errors.push(`${view} http ${q.status()} ${q.url().replace(base, "")}`); });
+  return { ctx, p };
+}
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name.replace(/\//g, "-") + ".png"), fullPage: true }); };
+const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+const settled = (p) => p.waitForSelector("#page:not(:has([aria-busy='true']))");
+const regions = (p) => p.$$eval(".table-wrap", (ws) => ws.filter((w) => w.scrollWidth > w.clientWidth + 1)
+  .map((w) => ({ tab: w.getAttribute("tabindex"), role: w.getAttribute("role"), name: w.getAttribute("aria-label") || "" })));
+
+async function flow() {
+  const out = {};
+  const { ctx, p } = await signIn("1280/light", "teacher");
+  try {
+    await p.goto(base + "/#/teacher/classes");
+    await settled(p);
+    out.card = await until(async () => !!(await p.$(`a.cls-card[href^="#/teacher/class/${X.course}/${X.group}"]`)));
+    await p.click(`a.cls-card[href^="#/teacher/class/${X.course}/${X.group}"]`);
+    await p.waitForSelector("#cl-new");
+    await p.focus("#cl-new");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector(".modal #af-title");
+    await p.keyboard.press("Escape");
+    await until(async () => !(await p.$(".modal-back")));
+    await sleep(300);
+    out.focusBack = await p.evaluate(() => document.activeElement && document.activeElement.id);
+    await p.click("#cl-new");
+    await p.waitForSelector(".modal #af-title");
+    await p.fill("#af-title", TITLE);
+    await p.fill("#af-body", "Üç məsələni həll edin.\n<script>window.__pwned=1</script>");
+    const due = new Date(Date.now() + 3 * 86400000);
+    const iso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}T18:00`;
+    await p.fill("#af-due", iso);
+    await p.selectOption("#af-comp", X.component);
+    await p.fill("#af-max", "3");
+    out.targetChecked = await p.$$eval('input[name="af-tg"]:checked', (xs) => xs.length);
+    const f = { name: "şərt.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n") };
+    const answered = [];
+    p.on("response", async (q) => { if (q.url().includes("/api/classwork/files?")) answered.push(`${q.status()} ${(await q.text()).slice(0, 120)}`); });
+    await p.setInputFiles("#af-pick", f);
+    out.uploaded = await until(() => p.$$eval("#af-files .up-item.done", (xs) => xs.length === 1), 15000);
+    out.uploads = answered;
+    await p.click(".modal [data-act='1']");
+    await p.waitForURL(/#\/teacher\/assignment\/\d+/);
+    const aid = Number(p.url().match(/assignment\/(\d+)/)[1]);
+    out.aid = aid;
+    await p.waitForSelector(".cls-columns");                   // the status page itself, not the class page it came from
+    out.titleText = await p.$eval(".page-head h1", (h) => h.textContent);
+    out.pwned = await p.evaluate(() => !!window.__pwned);
+    out.fileOnPage = await p.$$eval(".file-chip", (xs) => xs.length);
+    // two students hand in through the API
+    out.handed = [];
+    for (const [i, u] of X.students.entries()) {
+      const s = await signIn("1280/light", "student", u);
+      let files = [];
+      if (i === 0) {                                           // the first one hands a code file in too: SA-19's warning
+        const up = await s.ctx.request.post(`${base}/api/classwork/files?name=kod.py`, { headers: { "Content-Type": "application/octet-stream" },
+          data: Buffer.from("print('salam')\n") });
+        files = [(await up.json()).id];
+      }
+      const r = await s.ctx.request.post(`${base}/api/assignments/${aid}/submit`, { data: { text: `${u}: cavab`, file_ids: files } });
+      out.handed.push(r.status());
+      await s.ctx.close();
+    }
+    // the grading page: J/K to move, Ctrl+Enter to save and move on, nothing else
+    await p.goto(`${base}/#/teacher/grade/${aid}?group=${X.group}`);
+    await p.waitForSelector("#gr-score");
+    const names = await p.$$eval(".cls-who", (xs) => xs.map((x) => ({ name: x.querySelector("b").textContent, state: x.querySelector(".badge").textContent })));
+    const submitted = names.map((x, i) => [x, i]).filter(([x]) => x.state === "Göndərilib").map(([, i]) => i);
+    out.submittedRows = submitted.length;
+    let at = await p.$$eval(".cls-who", (xs) => xs.findIndex((x) => x.classList.contains("active")));
+    out.startsAtFirstSubmitted = at === submitted[0];
+    const graded = [];
+    for (const target of submitted) {
+      await p.click("#gr-name");                              // out of the inputs: J and K are the page's keys
+      while (at !== target) {
+        await p.keyboard.press(at < target ? "j" : "k");
+        at += at < target ? 1 : -1;
+        await until(() => p.$$eval(".cls-who", (xs, i) => xs[i] && xs[i].classList.contains("active"), at));
+      }
+      await until(() => p.$("#gr-score"));
+      await sleep(300);
+      const panel = await p.$eval("#gr-work", (w) => w.textContent);
+      if (panel.includes("kod.py")) out.warning = { label: panel.includes("yoxlanılmayıb"), antivirus: panel.includes("antivirus") };
+      await p.fill("#gr-score", "2.5");
+      await p.fill("#gr-fb", "Yaxşı iş");
+      await p.keyboard.press("Control+Enter");
+      graded.push(await until(() => p.$$eval(".cls-who", (xs, i) => !!xs[i] && /2[,.]5/.test(xs[i].textContent), target)));
+      at = Math.min(target + 1, names.length - 1);
+    }
+    out.graded = graded;
+    await shot(p, "grading-flow");
+    // «Hamısını qaytar» on the status page
+    await p.goto(`${base}/#/teacher/assignment/${aid}?group=${X.group}`);
+    await p.waitForSelector("#as-return");
+    await p.click("#as-return");
+    await p.waitForSelector(".modal [data-act='1']");
+    await p.click(".modal [data-act='1']");
+    out.returned = await until(async () => (await p.$$eval(".cls-col b", (xs) => xs.map((x) => x.textContent)))[3] === "2", 10000);
+    const s = await signIn("390/light", "student", X.students[0]);
+    await s.p.goto(`${base}/#/student/work/${aid}`);
+    await s.p.waitForSelector(".page-head h1");
+    out.studentSees = await until(() => s.p.$$eval(".work-score b", (xs) => xs.map((x) => x.textContent)[0]));
+    out.studentTitle = await s.p.$eval(".page-head h1", (h) => h.textContent);
+    await s.ctx.close();
+  } finally { await ctx.close(); }
+  return out;
+}
+
+async function screens(view) {
+  const { ctx, p } = await signIn(view, "teacher");
+  const out = {};
+  try {
+    for (const [name, url] of [["classes", "/#/teacher/classes"], ["class", `/#/teacher/class/${X.course}/${X.group}`],
+      ["students", `/#/teacher/class/${X.course}/${X.group}?tab=students`], ["stream", `/#/teacher/class/${X.course}/${X.group}?tab=stream`],
+      ["status", `/#/teacher/assignment/${X.big}`], ["grading", `/#/teacher/grade/${X.big}`], ["review", "/#/teacher/review"]]) {
+      await p.goto(base + url);
+      await settled(p);
+      await sleep(400);
+      out[name] = { wide: await wide(p), regions: await regions(p) };
+      if (name === "status") out[name].rows = await p.$$eval(".cls-table tbody tr", (xs) => xs.length);
+      await shot(p, `${name}-${view}`);
+    }
+  } finally { await ctx.close(); }
+  return out;
+}
+
+(async () => {
+  browser = await chromium.launch();
+  const out = {};
+  try { out.flow = await flow(); } catch (e) { out.flow = { error: String((e && e.stack) || e) }; }
+  for (const name of Object.keys(VIEWS)) {
+    try { out[name] = await screens(name); } catch (e) { out[name] = { error: String((e && e.stack) || e) }; }
+  }
+  out.errors = errors;
+  await browser.close();
+  process.stdout.write(JSON.stringify(out) + "\n");
+})().catch(async (e) => {
+  process.stdout.write(JSON.stringify({ fatal: String((e && e.stack) || e) }) + "\n");
+  if (browser) await browser.close();
+});
