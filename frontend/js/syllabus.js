@@ -19,7 +19,7 @@ const STATUS = () => ({ draft: [t("Qaralama"), "b-gray"], submitted: [t("Təqdim
 const SECTION = () => ({ aim: t("Fənnin məqsədi"), description: t("Fənnin təsviri"), outcomes: t("Təlim nəticələri"), plan: t("Həftəlik plan"),
   assessment: t("Qiymətləndirmə"), rules: t("Qaydalar"), prerequisites: t("Prerekvizitlər"), literature: t("Ədəbiyyat"), workload: t("İş yükü, saat") });
 const CHANGE = () => ({ added: [t("əlavə olunub"), "b-green"], removed: [t("çıxarılıb"), "b-red"], changed: [t("dəyişib"), "b-amber"] });
-const STEP = () => ({ submit: t("Təsdiqə göndər"), approve: t("Təsdiqlə"), publish: t("Dərc et"), return: t("Geri qaytar") });
+const STEP = () => ({ submit: t("Təsdiqə göndər"), approve: t("Sillabusu təsdiqlə"), publish: t("Dərc et"), return: t("Geri qaytar") });
 // a version's history as the read screen lists it (syllabus_steps)
 const DONE_STEP = () => ({ submit: t("Təsdiqə göndərildi"), approve: t("Kafedra təsdiqlədi"), publish: t("Dərc olundu"), return: t("Geri qaytarıldı"),
   withdraw: t("Geri götürüldü: yeni versiya göndərildi") });
@@ -146,9 +146,9 @@ function readOnly(d, tags = {}) {
     ${d.description ? html`<div><b class="small">${t("Fənnin təsviri")}</b><p class="small syl-pre" style="margin:4px 0 0">${d.description}</p></div>` : ""}
     <div><b class="small">${t("Təlim nəticələri")}</b><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Təlim nəticələri")}"><table class="table"><tbody>${d.outcomes.map((o) => html`<tr><td><b>${o.id}</b></td>
       <td>${o.text}${tagChips(tags[o.id] || [])}</td><td class="nowrap">${label(BLOOM, o.bloom)}</td></tr>`)}</tbody></table></div></div>
-    <div><b class="small">${t("Həftəlik plan")}</b><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Həftəlik plan")}"><table class="table"><thead><tr><th>${t("Həftə")}</th><th>${t("Mövzu")}</th><th>${t("Nəticələr")}</th><th>${t("Fəaliyyət")}</th></tr></thead>
+    <div><b class="small">${t("Həftəlik plan")}</b><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Həftəlik plan")}"><table class="table"><thead><tr><th>${t("Həftə")}</th><th>${t("Mövzu")}</th><th>${t("Təlim nəticələri")}</th><th>${t("Fəaliyyət")}</th></tr></thead>
       <tbody>${d.plan.map((p) => html`<tr><td>${p.week}</td><td>${p.topic}</td><td class="nowrap">${p.outcomes.join(", ")}</td><td>${p.activity}</td></tr>`)}</tbody></table></div></div>
-    <div><b class="small">${t("Qiymətləndirmə")}</b><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətləndirmə")}"><table class="table"><thead><tr><th>${t("Komponent")}</th><th>${t("Növ")}</th><th>${t("Çəki")}</th><th>${t("Nəticələr")}</th></tr></thead>
+    <div><b class="small">${t("Qiymətləndirmə")}</b><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətləndirmə")}"><table class="table"><thead><tr><th>${t("Komponent")}</th><th>${t("Növ")}</th><th>${t("Çəki")}</th><th>${t("Təlim nəticələri")}</th></tr></thead>
       <tbody>${d.assessment.map((a) => html`<tr><td>${a.name}</td><td>${label(KIND, a.kind)}</td><td>${a.weight}</td><td>${(a.outcomes || []).join(", ") || "—"}</td></tr>`)}</tbody></table></div></div>
     <div class="small">${t("Buraxılmış dərslərin həddi, %")}: <b>${rules.attendance_limit}</b> · ${t("Süni intellektdən istifadə")}: <b>${label(AI, rules.ai_policy)}</b></div>
     <div class="small"><b>${t("AI siyasətinin izahı")}</b>: <span class="syl-pre">${rules.ai_note || "—"}</span></div>
@@ -375,13 +375,13 @@ route("/teacher/syllabus", async (el, p, q) => {
         <div class="card" data-where="plan"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Həftəlik plan")}</h3><span class="row">${nb("plan")}<button class="btn btn-sm" id="add-w">${ic("plus", 13)} ${t("Həftə əlavə et")}</button></span></div>
           <div class="card-b syl-rows">${s.plan.map((w, i) => html`<div class="syl-row" data-where="plan.${i}">
             <div class="syl-row-h"><label class="small" for="pw-${i}">${t("Həftə")}</label><input class="input" id="pw-${i}" type="number" min="1" max="30" style="width:70px" data-p-week="${i}" data-where="plan.${i}.week" value="${w.week}">
-              <span class="row wrap grow" role="group" aria-label="${t("Nəticələr")}" data-where="plan.${i}.outcomes">${s.outcomes.map((o) => html`<label class="small nowrap"><input type="checkbox" data-p-out="${i}" value="${o.id}" ${w.outcomes.includes(o.id) ? "checked" : ""}> ${o.id}</label>`)}</span>
+              <span class="row wrap grow" role="group" aria-label="${t("Təlim nəticələri")}" data-where="plan.${i}.outcomes">${s.outcomes.map((o) => html`<label class="small nowrap"><input type="checkbox" data-p-out="${i}" value="${o.id}" ${w.outcomes.includes(o.id) ? "checked" : ""}> ${o.id}</label>`)}</span>
               <button class="btn btn-ghost btn-icon" data-p-del="${i}" aria-label="${t("Sil")}: ${t("Həftə")} ${w.week}">${ic("x", 14)}</button></div>
             ${weekLessons(mine, w.week)}
             <textarea class="textarea syl-text" rows="2" data-p-topic="${i}" data-where="plan.${i}.topic" data-focus aria-label="${t("Mövzu")}: ${t("Həftə")} ${w.week}" placeholder="${t("Mövzu")}">${w.topic}</textarea>
             <textarea class="textarea syl-text" rows="2" data-p-act="${i}" data-where="plan.${i}.activity" aria-label="${t("Fəaliyyət")}: ${t("Həftə")} ${w.week}" placeholder="${t("Fəaliyyət")}">${w.activity}</textarea></div>`)}</div></div>
         <div class="card" data-where="assessment"><div class="card-h"><h3>${ic("chart", 17)} ${t("Qiymətləndirmə")}</h3><span class="row">${nb("assessment")}<span class="badge ${total === 100 ? "b-green" : "b-red"}" id="asum">${t("Cəmi: {n}", { n: total })}</span></span></div>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətləndirmə")}"><table class="table"><thead><tr><th>${t("Komponent")}</th><th>${t("Növ")}</th><th>${t("Çəki")}</th><th>${t("Nəticələr")}</th><th></th></tr></thead><tbody>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətləndirmə")}"><table class="table"><thead><tr><th>${t("Komponent")}</th><th>${t("Növ")}</th><th>${t("Çəki")}</th><th>${t("Təlim nəticələri")}</th><th></th></tr></thead><tbody>
           ${s.assessment.map((a, i) => html`<tr data-where="assessment.${i}"><td><input class="input" data-a-name="${i}" data-where="assessment.${i}.name" data-focus value="${a.name}" aria-label="${t("Komponent")}"></td>
             <td><select class="select" data-a-kind="${i}" data-where="assessment.${i}.kind" aria-label="${t("Növ")}">${opts(KIND(), a.kind)}</select></td>
             <td><input class="input" type="number" min="0.5" max="100" step="0.5" style="width:76px" data-a-weight="${i}" data-where="assessment.${i}.weight" value="${a.weight}" aria-label="${t("Çəki")}"></td>
@@ -838,7 +838,7 @@ route("/syllabi/overview", async (el, p, qs) => {
       <select class="select" id="ov-term" style="width:auto" aria-label="${t("Semestr")}">${r.terms.map((x) => html`<option value="${x.id}" ${x.id === r.term.id ? "selected" : ""}>${x.name}</option>`)}</select>
       <select class="select" id="ov-dep" style="width:auto" aria-label="${t("Kafedra")}"><option value="">${t("Bütün kafedralar")}</option>
         ${r.departments.map((x) => html`<option value="${x.id}" ${x.id === +qs.department ? "selected" : ""}>${x.name}</option>`)}</select>
-      <input class="input grow" id="ov-q" type="search" maxlength="100" value="${qs.q || ""}" placeholder="${t("Fənnin kodu və ya adı")}" aria-label="${t("Axtar")}"></div>
+      <input class="input grow" id="ov-q" style="min-width:min(100%,14rem)" type="search" maxlength="100" value="${qs.q || ""}" placeholder="${t("Fənnin kodu və ya adı")}" aria-label="${t("Axtar")}"></div>
     <div class="row wrap mb" role="group" aria-label="${t("Vəziyyət")}">
       <button class="btn btn-sm ${qs.state ? "" : "btn-primary"}" data-ov-state="" aria-pressed="${!qs.state}">${t("Hamısı")} <span class="badge b-gray">${all}</span></button>
       ${Object.entries(OV_STATE()).map(([k, [l, c]]) => html`<button class="btn btn-sm ${qs.state === k ? "btn-primary" : ""}" data-ov-state="${k}" aria-pressed="${qs.state === k}">${l} <span class="badge ${c}" data-count="${k}">${r.counts[k]}</span></button>`)}</div>

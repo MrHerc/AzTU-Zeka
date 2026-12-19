@@ -66,7 +66,7 @@ h1 { text-align: center; font-size: 21px; letter-spacing: .14em; margin: 10px 0 
 .v-card.bad .v-icon { background: #d64045; }
 .v-card h1 { text-align: left; letter-spacing: 0; font: 750 24px Inter, sans-serif; margin: 0 0 6px; } .v-card p { color: #55607e; margin: 0 0 18px; }
 .v-card table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
-.v-card th { text-align: left; color: #667089; font-weight: 500; padding: 9px 0; width: 42%; border-top: 1px solid #eef1f6; }
+.v-card th { text-align: left; color: #667089; font-weight: 500; padding: 9px 12px 9px 0; width: 42%; border-top: 1px solid #eef1f6; }
 .v-card td { padding: 9px 0; border-top: 1px solid #eef1f6; font-weight: 600; }
 .v-note { font-size: 12.5px; color: #5c6680; text-align: center; margin-top: 16px; }   /* on the page background (#e9edf4): 4.9:1 */
 @media print { body { background: #fff; } .no-print { display: none !important; } .paper, .cert { box-shadow: none; margin: 0 auto; } }
