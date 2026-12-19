@@ -248,6 +248,8 @@ def require_stepup(c, user, what: str) -> None:
         return
     clean = not c.in_transaction            # with another module's write pending the refusal is not committed: all rolls back
     _stepup_check(c, user, what, c.commit if clean else (lambda: None))
+    if clean and c.in_transaction:          # an alert of the act after a network change is kept, whatever comes next
+        c.commit()
 
 
 def second_admin_response(req, requests: list[dict]):
@@ -271,7 +273,7 @@ def _body_code(req) -> None:
     _own_commit(req)                        # the wrong count, or the confirmation, holds whatever the handler does next
     if status == "ok":
         req.code_confirmed = u["code_confirmed"] = True
-        u["session_stepup"], u["session_anomaly"] = clock.local().isoformat(timespec="microseconds"), None
+        u["session_stepup"] = clock.local().isoformat(timespec="microseconds")       # the act still alerts after a change (I-21)
         return
     if status == "enroll":
         raise HTTPError(403, "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun", code="step_up_enroll")
