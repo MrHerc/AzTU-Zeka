@@ -128,6 +128,9 @@ def test_a_job_that_stood_still_for_30_hours_sends_one_reminder_each(k, at):
 
 
 def test_a_tier_moved_out_of_the_quiet_hours_goes_before_they_begin(k, at):
+    """Each student's own quiet hours: the default 22:00-08:00 moves the 07:00 tier to the evening before; s003 turned
+    theirs off and hears it at 07:00."""
+    assert k["s3"].put("/api/me/notifications", {"quiet": None}).status == 200
     d0 = day(18, 9)
     a = assignment(k["lead"], k["course"], title="Səhər son tarixi", due_at=due_of(d0))
     evening = (d0 - timedelta(days=1)).replace(hour=21, minute=55)
@@ -138,10 +141,12 @@ def test_a_tier_moved_out_of_the_quiet_hours_goes_before_they_begin(k, at):
     assert job() == "reminders 0 · passed 0", "not before LEAD"
     at(evening)
     job()
-    assert [len(told(a["id"])[u]) for u in ("aysel", "s002", "s003")] == [3, 3, 3]
+    assert [len(told(a["id"]).get(u, [])) for u in ("aysel", "s002", "s003")] == [3, 3, 2]
     assert tiers(a["id"], "aysel")["2h"] == store.iso(evening), "the 07:00 tier went at 21:55 the evening before"
     at(d0 - timedelta(hours=2))
-    assert job() == "reminders 0 · passed 0", "and not again at 07:00"
+    assert job() == "reminders 1 · passed 0", "not again at 07:00 but to the one without quiet hours"
+    assert tiers(a["id"], "s003")["2h"] == store.iso(d0 - timedelta(hours=2))
+    run("UPDATE users SET prefs='{}' WHERE id=?", (uid("s003"),))
 
 
 def test_an_extension_plans_the_tiers_again_for_its_student_only(k, at):
@@ -279,3 +284,17 @@ def test_one_run_for_300_students_keeps_each_transaction_short(app_db, at):
     assert c.spans and max(cpu for cpu, _ in c.spans) < 0.2 and max(wall for _, wall in c.spans) < 1.0, c.spans
     got = q("SELECT user_id, COUNT(*) n FROM notifications WHERE link=? AND kind='deadline' GROUP BY user_id", (f"/student/work/{a['id']}",))
     assert len(got) == 300 and {r["n"] for r in got} == {1}
+
+
+def test_a_tier_before_the_publication_is_not_sent(k, at):
+    """An assignment set 30 hours before its due time: the 48-hour tier fell before it was published (its students were
+    just told of it), the 24-hour one goes in its turn."""
+    now = store.now().replace(second=0, microsecond=0)
+    d0 = now + timedelta(hours=30)
+    a = assignment(k["lead"], k["course"], title="Tələsik iş", due_at=due_of(d0))
+    at(now + timedelta(minutes=1))
+    job()
+    assert told(a["id"]) == {} and tiers(a["id"], "aysel") == {"48h": None}
+    at(d0 - timedelta(hours=24))
+    job()
+    assert {u: len(v) for u, v in told(a["id"]).items()} == {"aysel": 1, "s002": 1, "s003": 1}

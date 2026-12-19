@@ -13,7 +13,7 @@ FIELDS = {"create": ("title", "body", "due_at", "max_score", "component", "late_
           "submit": ("text", "file_ids"), "grade": ("score", "feedback", "version_no"), "comment": ("body",),
           "edit": ("title", "body", "due_at", "max_score", "component", "late_rule", "targets"), "files": ("file_ids",),
           "extend": ("due_at", "student_id", "group_id"), "grade_student": ("score", "feedback", "version_no"), "grades": ("grades",),
-          "return": ("student_ids",), "revision": ("note", "due_at", "version_no"), "post": ("body", "targets", "file_ids"),
+          "return": ("student_ids",), "remind": ("student_ids",), "revision": ("note", "due_at", "version_no"), "post": ("body", "targets", "file_ids"),
           "post_edit": ("body", "targets", "file_ids")}
 LIMITED = ("title", "body", "text", "due_at", "component", "late_rule", "note", "feedback")
 
@@ -39,6 +39,7 @@ def test_wrong_types_and_oversized_values_are_400_never_500(app_db, k, route):
                          "extend": (t, "POST", f"/api/assignments/{a}/extend"),
                          "grade_student": (t, "POST", f"/api/assignments/{a}/students/{uid('aysel')}/grade"),
                          "grades": (t, "POST", f"/api/assignments/{a}/grades"), "return": (t, "POST", f"/api/assignments/{a}/return"),
+                         "remind": (t, "POST", f"/api/assignments/{a}/remind"),
                          "revision": (t, "POST", f"/api/submissions/{sub}/revision"), "post": (t, "POST", f"/api/courses/{k['course']}/posts"),
                          "post_edit": (t, "PUT", f"/api/posts/{k['post']}")}[route]
     crashes = []
