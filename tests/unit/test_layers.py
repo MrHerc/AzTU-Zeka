@@ -81,3 +81,10 @@ def test_a_domain_importing_core_web_is_still_caught():
     assert all(any(m == x or m.startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN) for m in names)
     assert not any("zeka.core.webpush" == x or "zeka.core.webpush".startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN)
 
+
+
+def test_the_classwork_file_checks_are_pure():
+    """Task 50 (CW-09): filecheck reads only the open file it is given: no database, network, clock, OS or unpacking library."""
+    mods = _imports(ZEKA / "modules" / "classwork" / "filecheck.py")
+    assert not [m for m in mods if m.split(".")[0] in ("os", "socket", "http", "urllib", "sqlite3", "time", "datetime", "zipfile", "shutil")
+                or (m.startswith("zeka.") and not m.startswith("zeka.core.i18n"))], mods
