@@ -219,8 +219,15 @@ def test_the_old_file_routes_never_serve_a_classwork_file(app_db, s1):
         assert who.get(f"/api/files/{f}").status == 404
         assert who.get(f"/api/files/{f}/preview").status == 404
         assert who.post(f"/api/files/{f}/link").status == 404
+    tickets = q("SELECT COUNT(*) n FROM support_tickets")[0]["n"]
     r = s1.post("/api/support/tickets", {"category": "other", "subject": "Faylım açılmır", "body": "Tapşırıq faylım açılmır, baxın.", "file_id": f})
-    assert r.status == 200 and not q("SELECT 1 FROM support_messages WHERE file_id=?", (f,))
+    assert r.status == 400 and not q("SELECT 1 FROM support_messages WHERE file_id=?", (f,))
+    assert q("SELECT COUNT(*) n FROM support_tickets")[0]["n"] == tickets, "nothing half made"
+    days = sorted({r["day"] for r in s1.get("/api/attendance").json["records"] if r["status"] == "absent"})
+    absent = s1.get(f"/api/me/absences?from={days[0]}&to={days[-1]}").json
+    data = {"reason": "Xəstəlik", "period": {"from": days[0], "to": days[-1]}, "absences": [x["lesson_id"] for x in absent]}
+    r = s1.post("/api/requests", {"type_code": "absence_excuse", "files": [f], "data": data})
+    assert r.status == 400 and not q("SELECT 1 FROM files WHERE id=? AND request_id IS NOT NULL", (f,)), "never a request's attachment"
     old = s1.post("/api/files", {"filename": "arayis.pdf", "content_b64": base64.b64encode(pdf(500)).decode()}).json["id"]
     a = assignment(app_db.client("teacher"), q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"], title="Köhnə fayl")
     assert s1.post(f"/api/assignments/{a['id']}/submit", {"file_ids": [old]}).status == 400, "an ordinary file is not a submission's"

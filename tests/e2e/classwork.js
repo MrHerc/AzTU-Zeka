@@ -98,8 +98,9 @@ async function safety() {
     out.xssText = await until(() => p.$$eval(".work-row b", (xs) => xs.some((x) => x.textContent.includes("<img src=x onerror="))));
     await p.goto(base + `/#/student/work/${X.xss}`);
     await p.waitForSelector("#wf-pick");
+    await p.waitForSelector("#thread .comment");
     out.xssPage = await p.evaluate(() => ({ title: document.querySelector(".page-head h1").textContent, imgs: document.querySelectorAll("#page img[src='x']").length,
-      ran: !!window.__pwned }));
+      ran: !!window.__pwned, comment: document.querySelector("#thread .comment p").textContent }));
     out.worker = await p.evaluate(async (id) => {
       try { await navigator.serviceWorker.register(`/api/classwork/files/${id}`); return "registered"; } catch (e) { return "refused"; }
     }, X.file);

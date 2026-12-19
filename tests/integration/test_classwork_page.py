@@ -43,6 +43,7 @@ def seen(app_db):
     assignment(teacher, course, title=TITLE, due_at=due(1)[:11] + "18:00")             # stays open: the home card and the schedule
     work = assignment(teacher, course, title="Kirxhof qanunları: hesabat", due_at=due(2))["id"]      # handed in by the browser
     xss = assignment(teacher, course, title="<img src=x onerror=window.__pwned=1>", body="[x](javascript:window.__pwned=1)")["id"]
+    assert s.post(f"/api/assignments/{xss}/comments", {"body": "<img src=x onerror=window.__pwned=1>"}).status == 200
     f = upload(s, "sinaq.txt", b"<html><body><script>window.top.__pwned=1</script>salam</body></html>").json["id"]
     n0 = len(app_db.errors)
     out = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, json.dumps({"work": work, "xss": xss, "file": f, "title": TITLE})],
@@ -81,7 +82,8 @@ def test_two_files_are_uploaded_labelled_and_handed_in(seen, view):
 @browser
 def test_markup_stays_text_and_a_file_never_runs_in_the_portal(seen):
     s = got(seen, "safety")
-    assert s["xssText"] and s["xssPage"] == {"title": "<img src=x onerror=window.__pwned=1>", "imgs": 0, "ran": False}
+    markup = "<img src=x onerror=window.__pwned=1>"
+    assert s["xssText"] and s["xssPage"] == {"title": markup, "imgs": 0, "ran": False, "comment": markup}
     assert s["worker"] == "refused", "SA-15: an octet-stream answer is never a service worker"
     assert s["frame"]["ran"] is False and s["frame"]["doc"] in (None, "", "blocked"), s["frame"]
 
