@@ -249,7 +249,7 @@ function userMenu(host) {
     try { const r = await api.post("/api/me/role", { role: b.dataset.roleTo }); S.user.role = r.role; document.getElementById("root").dataset.shell = ""; go(r.home); }
     catch (err) { toast(err.message, "err"); }
   });
-  on(dd, "click", "#logout", async () => { closeDropdowns(); await api.post("/api/auth/logout"); S.user = null; go("/login"); });
+  on(dd, "click", "#logout", async () => { closeDropdowns(); window.dispatchEvent(new Event("zeka:logout")); await api.post("/api/auth/logout"); S.user = null; go("/login"); });
 }
 
 export async function switchRole(role) {
@@ -380,7 +380,7 @@ export function mfaVerifyModal() {
       <div class="field"><label class="label" for="mfa-code">${t("Kod")}</label>
         <input class="input" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div></div>`,
     actions: [
-      { label: t("Çıxış"), onClick: async () => { await api.post("/api/auth/logout").catch(() => {}); S.user = null; go("/login"); } },
+      { label: t("Çıxış"), onClick: async () => { window.dispatchEvent(new Event("zeka:logout")); await api.post("/api/auth/logout").catch(() => {}); S.user = null; go("/login"); } },
       { label: t("Təsdiqlə"), cls: "btn-primary", onClick: async (w) => {
         try {
           const r = await api.post("/api/auth/mfa/verify", { code: w.querySelector("#mfa-code").value });

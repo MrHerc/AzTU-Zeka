@@ -1,0 +1,9 @@
+/* Notification settings (Task 50, CW-06): frontend/js/push.js, #/profile/notifications */
+.push-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.push-times { gap: 12px; }
+.push-times .field { min-width: 132px; }
+.push-kinds tbody th { text-transform: none; letter-spacing: 0; font-size: 13.5px; color: var(--text); font-weight: 500; background: none; padding: 12px; }
+.push-kinds td { text-align: center; width: 84px; }
+.push-kinds thead th:not(:first-child) { text-align: center; }
+.push-kinds input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); }
+.push-kinds tbody tr:last-child th { border-bottom: 0; }

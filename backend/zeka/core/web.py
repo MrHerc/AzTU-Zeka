@@ -30,6 +30,7 @@ mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("application/manifest+json", ".webmanifest")      # Task 50: the installable portal (Python 3.10 lacks it)
 
 
 class HTTPError(Exception):

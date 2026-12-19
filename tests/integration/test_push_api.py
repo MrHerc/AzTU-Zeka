@@ -250,3 +250,23 @@ def test_no_response_ever_carries_the_private_key(app_db):
         assert not any(x in student.get(path).text for x in secret), path
     assert not q("SELECT 1 FROM settings WHERE value LIKE ?", (f"%{secret[0]}%",))
     assert not any(secret[0] in json.dumps(r) for r in q("SELECT detail FROM audit"))
+
+
+def test_one_s_own_export_names_the_device_and_dates_never_the_address_or_keys(student):
+    """SA-38: a subscription's address and keys are a live capability; the queue's text is not exported either."""
+    b = Browser()
+    student.post("/api/push/subscribe", b.json(), headers={"User-Agent": "Firefox/133.0 (Windows NT 10.0)"})
+    c = store.connect()
+    try:
+        store.notify(c, student.user["id"], "deadline", "Son tarix sabah 09:00: Laboratoriya işi 3", "Fizika", "/student/work/7")
+        c.commit()
+    finally:
+        c.close()
+    r = student.get("/api/me/export")
+    assert r.status == 200
+    t = r.json["tables"]
+    [s] = t["push_subscriptions"]
+    assert s["host"] == "fcm.googleapis.com" and "Firefox" in s["agent"] and s["created_at"]
+    assert not {"endpoint", "p256dh", "auth", "session_id"} & set(s)
+    assert t["push_outbox"] and not any({"payload", "topic"} & set(x) for x in t["push_outbox"])
+    assert b.endpoint not in r.text and webpush.b64u(b.auth) not in r.text and "Laboratoriya işi 3" not in json.dumps(t["push_outbox"])

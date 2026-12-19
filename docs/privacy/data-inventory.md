@@ -147,7 +147,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 
 | Sütun | Məqsəd | İxrac | Silmə | Saxlama | Əsas |
 |---|---|---|---|---|---|
-| `users.id` | Hesab: ad, rol, qrup, tələbə bileti, e-poçt, parol, MFA, seçimlər | bəli (sirlər yox) | anonimləşdir | Q-müddət | T, Q |
+| `users.id` | Hesab: ad, rol, qrup, tələbə bileti, e-poçt, parol, MFA, seçimlər (dil, bildiriş kanalları növ üzrə, sakit saatlar: Task 50) | bəli (sirlər yox) | anonimləşdir | Q-müddət | T, Q |
 | `study_groups.monitor_user_id` | Qrupun starostası (cədvəl dəyişikliyi müraciətini qrup adından verən tələbə) | bəli | boşaldılır | qrup qədər | T |
 | `academy_progress.user_id` | Müəllimin AI Akademiya irəliləyişi | bəli | sil | hesab qədər | T |
 | `activation_codes.user_id` | Birdəfəlik aktivləşdirmə kodu | bəli (hash yox) | sil | kodun müddəti | S |

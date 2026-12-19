@@ -42,6 +42,7 @@ const SCREENS = X ? [
   ["dept-timetable", "teacher", "/#/dept/timetable?tab=teachers", "dept_head"],
   ["teacher-availability", "teacher", "/#/teacher/availability"],
   ["faculty-timetable", "office", "/#/office/timetable"],
+  ["notification-settings", "student", "/#/profile/notifications"],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
