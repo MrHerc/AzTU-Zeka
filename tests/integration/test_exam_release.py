@@ -106,11 +106,26 @@ def test_only_the_teacher_sees_the_similar_answers(app_db, world):
         assert app_db.client(role).get(f"/api/exams/{eid}/analysis").status == 403, role
 
 
+def retake_sheet(app_db, world, name):
+    """Task 49 (I-12): a retake sits the students the dean's office names on a retake sheet of the group's closed
+    statement; the teacher submits it first (a student without an exam score is absent), the dean's office closes it."""
+    t, office, cid = world["teacher"], app_db.client("office"), world["course"]
+    gid = q("SELECT group_id FROM users WHERE id=?", (world["ids"][name],))[0]["group_id"]
+    absent = [i for i in world["ids"].values() if not q("SELECT 1 FROM grades WHERE user_id=? AND course_id=? AND exam_id IS NOT NULL "
+                                                       "AND score IS NOT NULL", (i, cid))]
+    r = t.post(f"/api/journal/courses/{cid}/groups/{gid}/submit", {"absent": absent})
+    assert r.status == 200, r.text
+    sid = r.json["statement"]["id"]
+    assert office.post(f"/api/journal/statements/{sid}/close").status == 200
+    assert office.post(f"/api/journal/statements/{sid}/retake", {"student_ids": [world["ids"][name]]}).status == 200
+
+
 def test_a_retake_keeps_the_first_result_and_both_are_shown(app_db, world):
     first = exam(app_db, world, {"rl.c": "wrong"})
     t = world["teacher"]
     assert t.post(f"/api/exams/{first}/release").status == 200
     assert cell(world, "rl.c")["score"] == 0.0
+    retake_sheet(app_db, world, "rl.c")
     retake = exam(app_db, world, {"rl.c": "right"}, kind="retake")
     assert t.post(f"/api/exams/{retake}/release").status == 200
     c = cell(world, "rl.c")

@@ -1,7 +1,8 @@
-"""The closing protocol and the group statement (tasks/todo.md, Task 30): closing issues a QR protocol whose verification
-page shows the same root as the chain and as the e-mail to the teacher and the dean's office; after release the office
-closes a group's statement (a QR document); from then on only the office changes an exam score, with a reason and a
-grade appeal or an order number, in the grade journal, while the attempt itself stays as graded."""
+"""The closing protocol and the group statement (tasks/todo.md, Task 30; Task 49): closing issues a QR protocol whose
+verification page shows the same root as the chain and as the e-mail to the teacher and the dean's office; after release
+the teacher grades a score again on the exam's page only (never in the journal), submits the group's statement, and the
+dean's office closes it (a QR document); from then on the score changes only by a correction (test_statements.py),
+while the attempt itself stays as graded."""
 import json
 import sqlite3
 

@@ -230,6 +230,14 @@ def full_admin(app_db, ip="10.2.0.1"):
     return client, name, secret, codes
 
 
+def _demo_login(role: str) -> str:
+    c = store.connect()
+    try:
+        return store.setting(c, "demo_logins")[role]
+    finally:
+        c.close()
+
+
 @pytest.fixture
 def prod(monkeypatch):
     from zeka.core import config
@@ -238,7 +246,7 @@ def prod(monkeypatch):
 
 def test_a_step_up_route_in_prod_waits_for_the_code_and_then_holds_five_minutes(app_db, prod):
     client, name, secret, codes = full_admin(app_db)
-    teacher = _uid(store.setting(store.connect(), "demo_logins")["teacher"])
+    teacher = _uid(_demo_login("teacher"))
     grant = {"role": "proctor"}
     r = client.post(f"/api/admin/users/{teacher}/roles", grant)
     assert r.status == 403 and r.json["code"] == "step_up_required"
@@ -345,7 +353,7 @@ def test_a_full_session_adds_a_second_factor_only_with_its_password(app_db):
     secret = client.post("/api/auth/mfa/enroll", {"password": GOOD}).json["secret"]
     assert client.post("/api/auth/mfa/confirm", {"code": code(secret)}).status == 200
     assert _q("SELECT 1 FROM notifications WHERE user_id=? AND kind='security' AND id>?", (_uid(name), seq)), "the owner hears of it"
-    sso_only = store.setting(store.connect(), "demo_logins")["leader"]
+    sso_only = _demo_login("leader")
     leader = app_db.client("leader")                       # a demo session: no password, as an account of the provider only
     assert leader.post("/api/auth/mfa/enroll", {"password": GOOD}).status == 403
     assert secret_of(sso_only) is None

@@ -507,14 +507,23 @@ def test_t5_the_excused_flag_changes_the_counted_absences(app_db):
     run("UPDATE attendance SET status='excused' WHERE lesson_id=? AND user_id=?", (lesson, sid))
     admin, student = app_db.client("admin"), app_db.client("student")
     att = admin.get("/api/admin/settings").json["attendance"]
+    assert put(admin, "attendance", {**att, "excused_counts_toward_limit": False}).status == 202, "Task 49: a proposal, not in force"
+
+    def rule(value):                 # the rules as an approved proposal leaves them (this term froze none: no score published here)
+        c = store.connect()
+        try:
+            store.set_setting(c, "tenant", {**(store.setting(c, "tenant", {}) or {}), "attendance": value})
+            c.commit()
+        finally:
+            c.close()
     try:
         for counted in (True, False):
-            assert put(admin, "attendance", {**att, "excused_counts_toward_limit": counted}).status == 200
+            rule({**att, "excused_counts_toward_limit": counted})
             rows = student.get("/api/attendance").json["courses"]
             assert any(x["excused"] for x in rows)
             assert all(x["counted"] == x["absent"] + (x["excused"] if counted else 0) for x in rows), rows
     finally:
-        put(admin, "attendance", att)
+        rule(att)
         run("UPDATE attendance SET status='present' WHERE lesson_id=? AND user_id=?", (lesson, sid))
 
 

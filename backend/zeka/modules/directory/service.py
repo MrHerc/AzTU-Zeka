@@ -65,6 +65,8 @@ def update(c, user, entity: str, rid: int, body: dict):
     if _taken(c, entity, values, exclude=rid):
         return "taken", None
     changed = {k: v for k, v in values.items() if current[k] != v}
+    if entity == "terms" and current.get("closed_at") and changed.keys() & {"teaching_start", "teaching_end", "exam_start", "exam_end"}:
+        return "invalid", E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir")      # Task 49 (I-15): its dates too
     if entity == "users" and "role" in changed:
         if rid == user["id"]:
             return "self", None                 # nobody takes their own administrator role away by accident

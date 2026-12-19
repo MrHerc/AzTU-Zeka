@@ -459,16 +459,26 @@ def test_j4_a_transcript_is_not_issued_when_the_history_is_not_reconciled_at_iss
         run("UPDATE users SET history_reconciled_at=?, admission_year=? WHERE id=?", (keep["history_reconciled_at"], keep["admission_year"], sid))
 
 
-def _grades_import(admin, rows, prefer=False):
-    import base64
+def _import(kind: str, filename: str, header: list, rows, dry_run=False, **kw):
+    """Scores and opening balances come in through manage.py import with --by only (Task 49, V7): the importer as that
+    command runs it, entered by the demo's academic office."""
     import csv
     import io
+    from zeka.modules.integration import importer
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["courseSourcedId", "userSourcedId", "component", "score", "max", "asOf"])
+    w.writerow(header)
     w.writerows(rows)
-    return admin.post("/api/admin/import", {"kind": "grades", "source": "cc-sis", "filename": "cc.csv", "dry_run": False,
-                                            "prefer_source": prefer, "content_b64": base64.b64encode(out.getvalue().encode()).decode()}).json
+    c = db()
+    try:
+        by = store.row(c, "SELECT id FROM users WHERE username=?", (store.setting(c, "demo_logins")["office"],))["id"]
+        return importer.run(c, kind, "cc-sis", filename, out.getvalue().encode(), dry_run=dry_run, user_id=by, **kw)
+    finally:
+        c.close()
+
+
+def _grades_import(admin, rows, prefer=False, **kw):
+    return _import("grades", "cc.csv", ["courseSourcedId", "userSourcedId", "component", "score", "max", "asOf"], rows, prefer_source=prefer, **kw)
 
 
 def test_j5_a_grade_import_refuses_a_course_not_taken_and_logs_a_changed_published_score(app_db, cc):
@@ -482,7 +492,10 @@ def test_j5_a_grade_import_refuses_a_course_not_taken_and_logs_a_changed_publish
     assert first["written"] and not first["conflicts"]
     again = _grades_import(admin, [["CC", "CB", "Kollokvium 1", "6", "10", ""]])
     assert again["unchanged"] == 1 and not again["conflicts"], "the same file changes nothing"
-    changed = _grades_import(admin, [["CC", "CB", "Kollokvium 1", "4", "10", ""]], prefer=True)
+    refused = _grades_import(admin, [["CC", "CB", "Kollokvium 1", "4", "10", ""]], prefer=True)
+    assert refused["conflicts"] and not refused["updated"], "a published score: only with --allow-overwrite (Task 49)"
+    changed = _grades_import(admin, [["CC", "CB", "Kollokvium 1", "4", "10", ""]], prefer=True, allow_overwrite=True,
+                             reason="Köhnə sistemdəki düzəlişə görə")
     assert changed["written"]
     log = q("SELECT old_score, new_score, reason FROM grade_changes WHERE user_id=? AND course_id=? AND component='Kollokvium 1'",
             (cc["students"]["cc.b"], cc["course"]))
@@ -519,17 +532,10 @@ def test_j7_a_lesson_before_the_cut_over_takes_no_new_row(app_db, cc, department
 
 
 def test_j8_an_opening_dated_in_the_future_is_refused(app_db, cc):
-    import base64
-    import csv
-    import io
-    admin = app_db.client("admin")
     run("INSERT INTO import_links(kind,source_system,source_id,row_id,source_hash,imported_at) VALUES('terms','cc-sis','T',?,'-','x')", (cc["term"]["id"],))
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(["termSourcedId", "courseSourcedId", "userSourcedId", "heldHours", "unexcusedHours", "excusedHours", "asOf"])
-    w.writerow(["T", "CC", "CB", "10", "0", "0", (store.now().date() + timedelta(days=200)).isoformat()])
-    rep = admin.post("/api/admin/import", {"kind": "attendance-opening", "source": "cc-sis", "filename": "q.csv", "dry_run": True,
-                                           "prefer_source": False, "content_b64": base64.b64encode(out.getvalue().encode()).decode()}).json
+    rep = _import("attendance-opening", "q.csv", ["termSourcedId", "courseSourcedId", "userSourcedId", "heldHours", "unexcusedHours",
+                                                  "excusedHours", "asOf"],
+                  [["T", "CC", "CB", "10", "0", "0", (store.now().date() + timedelta(days=200)).isoformat()]], dry_run=True)
     assert [e["row"] for e in rep["errors"]] == [2]
 
 

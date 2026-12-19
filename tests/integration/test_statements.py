@@ -269,7 +269,9 @@ def test_a_retake_sheet_reopens_only_the_exam_cell_and_the_final_of_its_students
 # ---------------------------------------------------------------- I-14: the registry of orders and the corrections
 def order(world, no="77/K", day="2026-11-10", client=None):
     client = client or world["ao"]
-    f = client.post("/api/files", {"filename": "emr.pdf", "content_b64": base64.b64encode(store.demo_pdf(["EMR " + no])).decode()}).json["id"]
+    up = client.post("/api/files", {"filename": "emr.pdf", "content_b64": base64.b64encode(store.demo_pdf(["EMR " + no])).decode()})
+    assert up.status == 200, up.text
+    f = up.json["id"]
     return client.post("/api/academic/orders", {"order_no": no, "order_date": day, "kind": "grade_correction",
                                                 "subject": "Bal düzəlişi", "file_id": f})
 
@@ -444,6 +446,7 @@ def test_the_term_closes_once_every_statement_is_and_nothing_of_it_changes_after
     assert ao.post(f"/api/academic/terms/{nxt['id']}/close").status == 409
     r = world["admin"].post(f"/api/lessons/{lid}/cancel", {"reason": "Bağlı semestr"})
     assert r.status == 403 and r.json["code"] == "term_closed"
+    assert world["admin"].put(f"/api/directory/terms/{nxt['id']}", {"exam_end": "2099-01-01"}).status == 400, "nor its dates"
     run("INSERT INTO enrollments(user_id,course_id) VALUES(?,?)", (world["ids"]["vd.d"], course))
     c = store.connect()
     try:
@@ -524,3 +527,178 @@ def test_closing_a_term_in_prod_takes_the_code_even_within_the_step_up_window(ap
     assert r.status == 403 and r.json["code"] == "code_required"
     r = ao.post(f"/api/academic/terms/{world['term']['id']}/close", {"code": "123456"})
     assert r.status == 409, "past the code: the term still has open statements"
+
+
+# ---------------------------------------------------------------- SA-14, SA-15, SA-09, SA-16: more of the same rules
+@pytest.fixture(scope="module")
+def solo(app_db, world):
+    """SO-101 (no teaching units: the course's teacher writes every student): so.a and so.b of group SO-1 in the demo
+    dean's office's faculty, so.n with no group at all (SA-14); one held lesson, everyone present."""
+    admin, teacher = world["admin"], world["teacher"]
+    fac = q("SELECT faculty_id FROM study_groups WHERE id=?", (world["ga"],))[0]["faculty_id"]
+    dep = q("SELECT department_id FROM courses WHERE id=?", (world["course"],))[0]["department_id"]
+    grp = admin.post("/api/directory/groups", {"name": "SO-1", "year": 2025, "faculty_id": fac}).json["id"]
+    course = admin.post("/api/directory/courses", {"code": "SO-101", "name": "Fərdi vərəq sınağı", "credits": 5, "term_id": world["term"]["id"],
+                                                   "teacher_id": teacher.user["id"], "department_id": dep}).json["id"]
+    ids = {}
+    for name, g in (("so.a", grp), ("so.b", grp), ("so.n", None)):
+        ids[name] = admin.post("/api/directory/users", {"username": name, "full_name": f"Fərdi {name}", "role": "student", "student_no": name.upper(),
+                                                        **({"group_id": g} if g else {})}).json["id"]
+        admin.post(f"/api/directory/courses/{course}/enrollments", {"user_id": ids[name]})
+    day = (store.now().date() - timedelta(days=1)).isoformat()
+    lid = run("INSERT INTO lessons(course_id,day,start,end,kind,teacher_id,academic_hours) VALUES(?,?,'00:00','00:30','Mühazirə',?,2)",
+              (course, day, teacher.user["id"]))
+    for uid in ids.values():
+        run("INSERT INTO attendance(lesson_id,user_id,status) VALUES(?,?,'present')", (lid, uid))
+    return {"course": course, "ids": ids, "group": grp}
+
+
+def sput(world, solo, cells, reason=None, client=None):
+    body = {"cells": [{"student_id": solo["ids"][s], "component": k, "score": v} for s, k, v in cells], **({"reason": reason} if reason else {})}
+    return (client or world["teacher"]).put(f"/api/journal/courses/{solo['course']}/grades", body)
+
+
+def test_a_student_with_no_group_is_on_the_course_s_group_0_statement(app_db, world, solo):
+    t = world["teacher"]
+    assert sput(world, solo, [("so.a", "İmtahan", 30), ("so.b", "İmtahan", 35), ("so.n", "İmtahan", 40)]).status == 200
+    assert t.post(f"/api/journal/courses/{solo['course']}/grades/publish").status == 200
+    r = t.post(f"/api/journal/courses/{solo['course']}/groups/0/submit", {})
+    assert r.status == 200 and [x["user_id"] for x in r.json["rows"]] == [solo["ids"]["so.n"]], r.text
+    sid = r.json["statement"]["id"]
+    assert world["office2"].post(f"/api/journal/statements/{sid}/close").status == 404, "another faculty's dean's office"
+    assert world["office"].post(f"/api/journal/statements/{sid}/close").status == 200, "the course's faculty's dean's office"
+    r = sput(world, solo, [("so.n", "İmtahan", 41)], reason="Bağlanmadan sonra yazılır")
+    assert r.status == 403 and r.json["code"] == "statement_closed"
+    solo["group0"] = sid
+
+
+def test_after_the_term_ends_plus_fourteen_days_a_published_score_waits_for_a_correction(app_db, world, solo, monkeypatch):
+    """SA-15; and the reminders: the dean's office after 14 days, the academic office after 30, each once."""
+    from zeka.legacy import periodic
+    end = q("SELECT exam_end FROM academic_terms WHERE id=?", (world["term"]["id"],))[0]["exam_end"]
+    real, base = clock.now, clock.now()
+    late = base.replace(year=int(end[:4]), month=int(end[5:7]), day=int(end[8:10])) + timedelta(days=15)
+    monkeypatch.setattr(clock, "now", lambda: late + (real() - base))
+    sessions(store.iso(store.now()))                   # the module's sessions live on that day (a new sign-in would end them)
+    t = world["teacher"]
+    r = sput(world, solo, [("so.a", "İmtahan", 31)], reason="Yazılı işdə səhv tapıldı", client=t)
+    assert r.status == 403 and r.json["code"] == "statement_overdue"
+    told = lambda: q("SELECT COALESCE(SUM(count), 0) n FROM integrity_alerts WHERE rule='after_close' AND course_id=?",   # noqa: E731
+                     (solo["course"],))[0]["n"]
+    seen = told()
+    assert sput(world, solo, [("so.a", "Kollokvium 2", 5)], client=t).status == 200, "an empty cell's first score"
+    assert t.post(f"/api/journal/courses/{solo['course']}/grades/publish").status == 200
+    assert told() > seen, "allowed, and told"
+    c = store.connect()
+    try:
+        notes = lambda: q("SELECT COUNT(*) n FROM notifications WHERE kind='statement' AND link='/office/statements'")[0]["n"]   # noqa: E731
+        before = notes()
+        assert periodic.statements_remind(c).startswith("reminders ")
+        c.commit()
+        offices = notes() - before
+        assert offices >= 1, "the dean's office hears of its open statements"
+        periodic.statements_remind(c)
+        c.commit()
+        assert notes() - before == offices, "once"
+        later = late + timedelta(days=16)
+        monkeypatch.setattr(clock, "now", lambda: later)
+        periodic.statements_remind(c)
+        c.commit()
+        assert notes() - before > offices, "then the academic office"
+    finally:
+        c.close()
+    monkeypatch.setattr(clock, "now", lambda: late + (real() - base))
+    sessions(store.iso(store.now()))
+    assert t.post(f"/api/journal/courses/{solo['course']}/groups/{solo['group']}/submit", {}).status == 200, "a submission is never late"
+    monkeypatch.undo()
+    sessions(store.iso(store.now()))
+
+
+def sessions(at: str):
+    run("UPDATE sessions SET created_at=?, last_seen=?", (at, at))
+
+
+def test_a_failed_application_changes_nothing(app_db, world, solo, monkeypatch):
+    from zeka.modules.journal import corrections, statements
+    no = "88/F"
+    assert order(world, no=no).status == 200
+    r = world["teacher"].post("/api/journal/corrections", {"statement_id": solo["group0"], "student_id": solo["ids"]["so.n"], "component": "İmtahan",
+                                                           "new": 45, "reason": "Yazılı işin yenidən yoxlanması", "order_no": no, "order_date": "2026-11-10"})
+    assert r.status == 200, r.text
+    kid = r.json["id"]
+    assert world["office"].post(f"/api/journal/corrections/{kid}/approve").status == 200
+    sid, cid = solo["ids"]["so.n"], solo["course"]
+    before = (q("SELECT score FROM grades WHERE user_id=? AND course_id=? AND component='İmtahan'", (sid, cid)),
+              q("SELECT component FROM grade_locks WHERE user_id=? AND course_id=? ORDER BY component", (sid, cid)),
+              q("SELECT COUNT(*) n FROM grade_events")[0]["n"], q("SELECT score FROM final_grades WHERE user_id=? AND course_id=?", (sid, cid)))
+
+    def boom(*a, **k):
+        raise RuntimeError("the printer caught fire")
+    monkeypatch.setattr(statements, "issue", boom)
+    c = store.connect()
+    try:
+        ao = store.row(c, "SELECT * FROM users WHERE id=?", (world["ao_id"],))
+        with pytest.raises(RuntimeError):
+            corrections.approve(c, ao, kid)
+        c.rollback()
+    finally:
+        c.close()
+    after = (q("SELECT score FROM grades WHERE user_id=? AND course_id=? AND component='İmtahan'", (sid, cid)),
+             q("SELECT component FROM grade_locks WHERE user_id=? AND course_id=? ORDER BY component", (sid, cid)),
+             q("SELECT COUNT(*) n FROM grade_events")[0]["n"], q("SELECT score FROM final_grades WHERE user_id=? AND course_id=?", (sid, cid)))
+    assert after == before and q("SELECT status FROM grade_corrections WHERE id=?", (kid,))[0]["status"] == "office_ok"
+
+
+def test_a_syllabus_published_again_over_scores_moves_the_finals_with_events_and_alerts(app_db, world, solo):
+    """N1 before any statement is closed: the course's frozen scheme is replaced, each final that moved is an event and an
+    alert (SO-101's own group SO-1 is submitted, not closed; its group 0 is closed, so a course of its own here)."""
+    admin, t = world["admin"], world["teacher"]
+    course = admin.post("/api/directory/courses", {"code": "RS-101", "name": "Sxem sınağı", "credits": 5, "term_id": world["term"]["id"],
+                                                   "teacher_id": t.user["id"]}).json["id"]
+    uid = solo["ids"]["so.b"]
+    admin.post(f"/api/directory/courses/{course}/enrollments", {"user_id": uid})
+    lid = run("INSERT INTO lessons(course_id,day,start,end,kind,teacher_id,academic_hours) VALUES(?,?,'00:00','00:30','Mühazirə',?,2)",
+              (course, (store.now().date() - timedelta(days=1)).isoformat(), t.user["id"]))
+    run("INSERT INTO attendance(lesson_id,user_id,status) VALUES(?,?,'present')", (lid, uid))
+    t.put(f"/api/journal/courses/{course}/grades", {"cells": [{"student_id": uid, "component": "İmtahan", "score": 45}]})
+    assert t.post(f"/api/journal/courses/{course}/grades/publish").status == 200
+    old = q("SELECT score FROM final_grades WHERE user_id=? AND course_id=?", (uid, course))[0]["score"]
+    seq = q("SELECT MAX(seq) n FROM grade_events")[0]["n"]
+    c = store.connect()
+    try:
+        co = store.row(c, "SELECT * FROM courses WHERE id=?", (course,))
+        g = journal.course_grading(c, co)
+        c.execute("UPDATE courses SET grading=? WHERE id=?", (json.dumps({"components": g["components"], "exam": {**g["exam"], "max": 40}}), course))
+        journal.rescheme(c, course)
+        c.commit()
+    finally:
+        c.close()
+    assert q("SELECT score FROM final_grades WHERE user_id=? AND course_id=?", (uid, course))[0]["score"] == old - 5
+    kinds = [e["kind"] for e in q("SELECT kind FROM grade_events WHERE seq>? AND course_id=?", (seq, course))]
+    assert "scheme" in kinds and "final" in kinds
+    assert q("SELECT 1 FROM integrity_alerts WHERE rule='scheme_change' AND course_id=?", (course,))
+
+
+@pytest.mark.parametrize("sql", [
+    "DELETE FROM academic_orders",
+    "UPDATE academic_orders SET subject='başqa' WHERE id IN (SELECT order_id FROM grade_corrections)",
+    "DELETE FROM grade_corrections",
+    "UPDATE grade_corrections SET status='requested' WHERE status='applied'",
+    "DELETE FROM grading_snapshots",
+    "UPDATE grading_snapshots SET scheme='{}' WHERE course_id=0",
+    "DELETE FROM scheme_proposals",
+    "UPDATE scheme_proposals SET status='pending' WHERE status='approved'",
+    "UPDATE academic_terms SET closed_at=NULL WHERE closed_at IS NOT NULL",
+    "DELETE FROM grade_statements",
+    "DELETE FROM grade_statement_students",
+    "UPDATE documents SET superseded_doc=NULL WHERE superseded_doc IS NOT NULL",
+])
+def test_the_record_s_tables_refuse_a_direct_rewrite(app_db, world, sql):
+    """SA-09: what the flows above wrote cannot be removed or rewritten behind them."""
+    c = store.connect()
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            c.execute(sql)
+    finally:
+        c.rollback()
+        c.close()

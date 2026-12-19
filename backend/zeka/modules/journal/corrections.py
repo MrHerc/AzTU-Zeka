@@ -111,7 +111,7 @@ def request(c, user, body) -> tuple[str, object]:
     if o["order_date"] > now().date().isoformat():
         return "invalid", E("Əmrin tarixi gələcəkdədir")
     if o["entered_by"] == user["id"]:
-        return "forbidden", E("Əmri reyestrə daxil edən şəxs onunla düzəliş istəyə bilməz")
+        return "invalid", E("Əmri reyestrə daxil edən şəxs onunla düzəliş istəyə bilməz")
     appeal = body.get("appeal_id")
     if appeal is not None:
         a = repo.appeal(c, appeal, uid) if isinstance(appeal, int) and not isinstance(appeal, bool) else None

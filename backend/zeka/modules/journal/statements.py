@@ -167,9 +167,13 @@ def issue(c, user, sheet: dict, co: dict, items: list[dict], exams: list[dict]) 
 
 # ---------------------------------------------------------------- the teacher submits
 def _sheet_for(c, course_id: int, group_id: int) -> dict | None:
-    """The group's newest statement (None: no first one yet)."""
-    mine = [s for s in repo.statements_of(c, course_id) if s["group_id"] == group_id]
-    return mine[-1] if mine else None
+    """The group's statement a submission is for: its oldest one not closed, else its newest (None: no first one yet)."""
+    return current(repo.statements_of(c, course_id), group_id)
+
+
+def current(sheets: list[dict], group_id: int) -> dict | None:
+    mine = [s for s in sheets if s["group_id"] == group_id]           # by attempt
+    return next((s for s in mine if s["status"] != "closed"), mine[-1] if mine else None)
 
 
 def may_submit(c, user, co: dict, students: list[dict]) -> bool:
@@ -406,9 +410,8 @@ def listing(c, user, term_id: int | None, status: str | None, page: int) -> dict
 
 def groups_view(c, co: dict, students: list[dict]) -> list[dict]:
     """The grade table's statement badges: each group of these students with its newest statement's state."""
-    sheets: dict[int, dict] = {}
-    for s in repo.statements_of(c, co["id"]):
-        sheets[s["group_id"]] = s                                  # by attempt: the newest stays
+    every = repo.statements_of(c, co["id"])
+    sheets = {g: current(every, g) for g in {s["group_id"] for s in every}}
     out: dict[int, dict] = {}
     for s in students:
         g = group_of(s)

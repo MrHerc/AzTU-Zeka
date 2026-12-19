@@ -32,6 +32,19 @@ def put(admin, section, value):
     return admin.put(f"/api/admin/settings/{section}", {"value": value})
 
 
+def approved(admin, section, value):
+    """Task 49 (I-15): the settings screen proposes a grading or attendance change (202) and a second academic office
+    approves it for a term without frozen rules; here the approved value is written as the approval writes it (the demo
+    term froze none: no score of it was published through the journal)."""
+    assert put(admin, section, value).status == 202
+    c = db()
+    try:
+        store.set_setting(c, "tenant", {**(store.setting(c, "tenant", {}) or {}), section: value})
+        c.commit()
+    finally:
+        c.close()
+
+
 @pytest.fixture(scope="module")
 def marks(app_db):
     """Aysel's points in her first course under the new scheme's component names."""
@@ -56,12 +69,12 @@ def test_changing_the_scheme_changes_the_result_without_a_code_change(app_db, ma
     admin, student = app_db.client("admin"), app_db.client("student")
     before = result(student, marks)
     assert [i["name"] for i in before["items"]][:2] == ["Davamiyyət", "Sərbəst iş 1"], "the university's own scheme"
-    assert put(admin, "grading", SCHEME).status == 200
+    approved(admin, "grading", SCHEME)
     now = result(student, marks)
     assert [i["name"] for i in now["items"]] == ["Kollokvium", "Sərbəst iş", "Davamiyyət"]
     assert now["result"]["exam"] == 16 and now["result"]["letter"] == "F" and now["result"]["reason"] == "exam_min"
     assert now["result"] != before["result"]
-    assert put(admin, "grading", {**SCHEME, "exam": {**SCHEME["exam"], "min": 15}}).status == 200
+    approved(admin, "grading", {**SCHEME, "exam": {**SCHEME["exam"], "min": 15}})
     passed = result(student, marks)["result"]
     assert passed["passed"] is (passed["total"] >= 51) and passed["reason"] in (None, "pass_mark")
     assert app_db.client().get("/api/bootstrap").json["app"]["grading"]["pass_mark"] == 51
@@ -83,9 +96,8 @@ def test_a_scheme_that_does_not_add_up_is_refused(app_db):
 
 def test_the_attendance_rule_gives_the_points(app_db, marks):
     admin, student = app_db.client("admin"), app_db.client("student")
-    assert put(admin, "grading", SCHEME).status == 200
-    assert put(admin, "attendance", {"limit_percent": 30, "excused_counts_toward_limit": False,
-                                     "points_rule": [[0, 10], [10, 8], [25, 5]]}).status == 200
+    approved(admin, "grading", SCHEME)
+    approved(admin, "attendance", {"limit_percent": 30, "excused_counts_toward_limit": False, "points_rule": [[0, 10], [10, 8], [25, 5]]})
     att = next(i for i in result(student, marks)["items"] if i["name"] == "Davamiyyət")
     assert att["score"] in (10, 8, 5, 0)
     a = student.get("/api/attendance").json
