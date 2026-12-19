@@ -268,14 +268,24 @@ def _anchors(c, part: dict, root: str | None) -> list[dict]:
     return out
 
 
-def _roots(c, part: dict, head: dict | None, root: str | None) -> list[dict]:
-    restores = []
+def _restores(c) -> list[dict]:
+    out = []
     for r in repo.restores(c):
         try:
             data = json.loads(r["new"] or "{}")
         except ValueError:
             data = {}
-        restores.append({"seq": r["seq"], "at": r["at"], "by": r["actor_id"], "from_seq": int(data.get("from_seq") or 0), "lost": 0})
+        out.append({"seq": r["seq"], "at": r["at"], "by": r["actor_id"], "from_seq": int(data.get("from_seq") or 0), "lost": 0})
+    return out
+
+
+def _covered(a: dict, restores: list[dict]) -> dict | None:
+    """The recorded restore whose lost range holds this anchor: written before the restore, beyond the event it went back to."""
+    return next((r for r in restores if a["at"] and a["at"] <= r["at"] and a["seq"] > r["from_seq"]), None)
+
+
+def _roots(c, part: dict, head: dict | None, root: str | None) -> list[dict]:
+    restores = _restores(c)
     for a in _anchors(c, part, root):
         if a["seq"] is None:                                 # --root: any event of the chain
             if not repo.event_by_mac(c, a["mac"]):
@@ -284,7 +294,7 @@ def _roots(c, part: dict, head: dict | None, root: str | None) -> list[dict]:
         ev = repo.event_at(c, a["seq"]) if isinstance(a["seq"], int) else None
         if ev and ev["mac"] == a["mac"]:
             continue
-        lost = next((r for r in restores if a["at"] and a["at"] <= r["at"] and a["seq"] > r["from_seq"]), None)
+        lost = _covered(a, restores)
         if lost:                                             # SA-12: the range a recorded restore lost, shown apart
             lost["lost"] += 1
             continue
@@ -299,8 +309,11 @@ def lost_anchors(c) -> tuple[int, list[dict], list[dict]]:
     h = repo.head(c)
     head = h["seq"] if h else 0
     beyond, differ = [], []
+    recorded = _restores(c)
     for a in _anchors(c, _part(), None):
         if not a["source"].startswith(("roots.jsonl", "audit.jsonl")) or not isinstance(a["seq"], int):
+            continue
+        if _covered(a, recorded):                           # a range lost to a restore recorded already
             continue
         if a["seq"] > head:
             beyond.append(a)
