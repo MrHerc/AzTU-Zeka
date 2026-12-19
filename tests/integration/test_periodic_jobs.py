@@ -9,9 +9,10 @@ import pytest
 from zeka.core import clock, jobs
 from zeka.legacy import periodic, store  # noqa: F401  periodic registers the jobs
 
-EXPECTED = ["admin_requests.expire", "attendance.barred", "corrections.expire", "exam.autosubmit", "lessons.generate", "ops.check",
-            "outbox.send", "password.links", "radar.snapshot", "radar.summary", "reminders.sla", "retention.purge", "statements.remind",
-            "syllabus.drafts", "timetable.health", "timetable.work", "webhooks.send"]
+EXPECTED = ["admin_requests.expire", "attendance.barred", "audit.export", "corrections.expire", "exam.autosubmit", "integrity.alerts",
+            "integrity.check", "integrity.root", "lessons.generate", "ops.check", "outbox.send", "password.links", "radar.snapshot",
+            "radar.summary", "reminders.sla", "retention.purge", "statements.remind", "syllabus.drafts", "timetable.health",
+            "timetable.work", "webhooks.send"]
 
 
 @pytest.fixture

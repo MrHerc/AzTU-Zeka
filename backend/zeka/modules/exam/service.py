@@ -455,7 +455,46 @@ def verify(c, eid: int, root: str | None = None) -> dict | None:
             problems.append({"what": "anchor", "document": name, "seq": data.get("seq"), "problem": "root_differs"})
     if root is not None and root.strip().lower() not in by_seq.values():
         problems.append({"what": "root", "problem": "not_in_chain", "head": head})
+    problems += journal_problems(c, eid, events)
     return {"exam_id": eid, "events": len(events), "head": head, "problems": problems}
+
+
+def journal_scores(events: list[dict]) -> dict[int, float] | None:
+    """The score each student's journal cell holds from this exam by the exam's own chain (Task 49, I-24): the graded
+    attempts as the release scaled them (``exam.released`` names the component's maximum and the students it skipped),
+    then each later ``score.changed`` (a regrade, a correction). None before the release: the journal has none yet."""
+    graded: dict[int, tuple[float, float]] = {}
+    out: dict[int, float] | None = None
+    for ev in events:
+        data = json.loads(ev["data"] or "{}")
+        if ev["kind"] == "attempt.graded" and ev["student_id"] is not None:
+            graded[ev["student_id"]] = (data.get("score"), data.get("max_score"))
+        elif ev["kind"] == "exam.released":
+            skipped = {x.get("student_id") for x in data.get("skipped") or []}
+            out = {sid: domain.scale(min(sc, mx), mx, data["max"]) for sid, (sc, mx) in graded.items()
+                   if sc is not None and mx and sid not in skipped and data.get("max") is not None}
+        elif ev["kind"] == "score.changed" and out is not None and ev["student_id"] is not None:
+            out[ev["student_id"]] = float(data["score"])
+    return out
+
+
+def journal_problems(c, eid: int, events: list[dict] | None = None) -> list[dict]:
+    """Each journal exam cell that names this exam and differs from what the exam's chain says (V1's trace: a score
+    changed in the journal by hand), and each student the chain released whose cell names no exam at all."""
+    from ..journal import service as journal                  # here: the journal reads the exam module
+    e = repo.exam(c, eid)
+    expect = journal_scores(events if events is not None else repo.events(c, eid)) if e else None
+    if expect is None:
+        return []
+    cells = journal.exam_cells(c, e["course_id"])
+    out = []
+    for sid, cell in sorted(cells.items()):
+        if cell["exam_id"] == eid and (sid not in expect or round(float(cell["score"]), 2) != round(expect[sid], 2)):
+            out.append({"what": "journal", "student_id": sid, "problem": "journal_differs", "journal": cell["score"],
+                        "exam": expect.get(sid)})
+    for sid in sorted(set(expect) - set(cells)):
+        out.append({"what": "journal", "student_id": sid, "problem": "journal_missing", "journal": None, "exam": expect[sid]})
+    return out
 
 
 def _anchors(c, eid: int) -> list[tuple[str, dict | None]]:

@@ -1,6 +1,9 @@
 """Administration commands:  python backend/manage.py status | migrate | create-admin | backup | restore | import |
 reconcile | activation-codes | export | jobs | exam-verify | import-routes | forma3-check | import-framework |
-timetable-replay  (--help for each)"""
+timetable-replay | integrity-check | integrity-restore  (--help for each)
+
+The commands that only read (status, export, exam-verify, integrity-check, jobs status) open the database read-only
+(Task 49, I-27): a mistake in them cannot change a record. An export writes nothing but its own audit row."""
 import argparse
 import os
 import re
@@ -89,6 +92,16 @@ def main(argv=None) -> int:
     tr = sub.add_parser("timetable-replay", help="solve a timetable version again from its run's stored input and seed and "
                                                  "confirm the same placements (audit; Task 48)")
     tr.add_argument("--version", type=int, required=True, help="the builder version's id")
+    ic = sub.add_parser("integrity-check", help="the grade ledger's seven checks on a read-only connection: exit 0 clean, 1 a "
+                                                "finding, 2 no database or key (Task 49)")
+    ic.add_argument("--json", action="store_true", help="the whole result as JSON")
+    ic.add_argument("--root", help="a 64-character root from the daily e-mail: it must be an event of the chain")
+    ic.add_argument("--backup", help="a backup set (zeka-YYYYMMDD-HHMMSS.enc) to compare; default: the newest in BACKUP_DIR "
+                                     "(with BACKUP_KEY_FILE)")
+    ir = sub.add_parser("integrity-restore", help="after a restore from a backup: record in the grade ledger the range the "
+                                                  "outside roots show was lost (Task 49, SA-12)")
+    ir.add_argument("--by", required=True, help="the staff account (username) that ordered the restore")
+    ir.add_argument("--reason", required=True, help="why the database was restored (at least 10 characters)")
     args = ap.parse_args(argv)
     token = reqctx.start(role="system", request_id=f"cli:{args.cmd}")     # Task 49: the audit log and the ledger name the command
     try:
@@ -101,6 +114,10 @@ def main(argv=None) -> int:
 
 
 def _run(args) -> int:
+    if args.cmd == "integrity-check":
+        return integrity_check(args.json, args.root, args.backup)
+    if args.cmd == "integrity-restore":
+        return integrity_restore(args.by, args.reason)
     if args.cmd == "timetable-replay":
         return timetable_replay(args.version)
     if args.cmd == "import-framework":
@@ -128,37 +145,126 @@ def _run(args) -> int:
         return run_backup(Path(args.dest), args.key_file, args.remote)
     if args.cmd == "restore":
         return run_restore(Path(args.set), Path(args.to), args.key_file)
-    c = store.connect()
+    if args.cmd == "status":
+        return status()
+    c = store.connect()                          # migrate
     try:
-        if args.cmd == "status":
-            s = migrate.status(c)
-            print(f"database: {store.DB_PATH}")
-            print("applied: " + (", ".join(f"{v:04d}" for v in s["applied"]) or "-"))
-            print("pending: " + (", ".join(f"{v:04d}" for v in s["pending"]) or "-"))
-            if not s["pending"]:                   # Task 49: grants its rules refuse, written before them
-                from zeka.modules.identity import service as identity_service
-                for k, n in identity_service.grant_problems(c).items():
-                    print(f"{k.replace('_', ' ')}: {n}" + ("  (fix them: docs/runbooks/integrity.md)" if n else ""))
-                from zeka.modules.identity import requests as admin_requests     # Task 49 (I-17, I-18)
-                admins = admin_requests.problems(c)["active_admins"]
-                print(f"active admins: {admins}" + ("  (WARNING: a staff account's password, second factor, role or address "
-                                                    "changes only with a second administrator's approval: create one)" if admins < 2 else ""))
-                from zeka.core import mail
-                try:
-                    relay = mail.settings()
-                except mail.MailConfigError as ex:
-                    relay, problem = None, str(ex)
-                else:
-                    problem = "ZEKA_SMTP_HOST is not set"
-                print("e-mail: " + ("on" if relay else f"off  (WARNING: {problem}: no password link, alert or notice is e-mailed)"))
-        else:
-            done = migrate.apply(c, backup_dir=store.DATA / "backups")
-            print("applied: " + (", ".join(f"{v:04d}" for v in done) or "nothing to do"))
+        done = migrate.apply(c, backup_dir=store.DATA / "backups")
+        print("applied: " + (", ".join(f"{v:04d}" for v in done) or "nothing to do"))
     except migrate.MigrationError as ex:
         print(f"error: {ex}", file=sys.stderr)
         return 2
     finally:
         c.close()
+    return 0
+
+
+def status() -> int:
+    """Migrations, and in Task 49 the rules' leftovers, the administrators, e-mail and what guards the grade ledger, on a
+    read-only connection (I-27). Exit 2 when the database cannot be read."""
+    print(f"database: {store.DB_PATH}")
+    if not store.DB_PATH.is_file():
+        print("applied: -")
+        print("pending: " + (", ".join(f"{v:04d}" for v, _, _ in migrate.discover()) or "-"))
+        return 0
+    c = store.connect_ro()
+    try:
+        s = migrate.status(c)
+        print("applied: " + (", ".join(f"{v:04d}" for v in s["applied"]) or "-"))
+        print("pending: " + (", ".join(f"{v:04d}" for v in s["pending"]) or "-"))
+        if s["pending"]:
+            return 0
+        from zeka.modules.identity import service as identity_service
+        for k, n in identity_service.grant_problems(c).items():           # Task 49: grants its rules refuse, written before them
+            print(f"{k.replace('_', ' ')}: {n}" + ("  (fix them: docs/runbooks/integrity.md)" if n else ""))
+        from zeka.modules.identity import requests as admin_requests     # Task 49 (I-17, I-18)
+        admins = admin_requests.problems(c)["active_admins"]
+        print(f"active admins: {admins}" + ("  (WARNING: a staff account's password, second factor, role or address "
+                                            "changes only with a second administrator's approval: create one)" if admins < 2 else ""))
+        from zeka.core import mail, ops
+        try:
+            relay = mail.settings()
+        except mail.MailConfigError as ex:
+            relay, problem = None, str(ex)
+        else:
+            problem = "ZEKA_SMTP_HOST is not set"
+        print("e-mail: " + ("on" if relay else f"off  (WARNING: {problem}: no password link, alert, notice or ledger root is e-mailed)"))
+        guard = next(x for x in ops.checks(c, store.DATA) if x["key"] == "integrity")      # SA-13, SA-34
+        print("grade ledger: " + ("ok" if guard["ok"] else "WARNING: " + ", ".join(guard["problems"]) + "  (docs/runbooks/integrity.md)"))
+    except (migrate.MigrationError, sqlite3.Error) as ex:
+        print(f"error: {ex}", file=sys.stderr)
+        return 2
+    finally:
+        c.close()
+    return 0
+
+
+def integrity_check(as_json: bool, root: str | None, backup_set: str | None) -> int:
+    """Task 49 (I-24): 0 clean, 1 a finding (each named), 2 no database or no key. Read-only: nothing is recorded."""
+    import json
+    from zeka.modules.integrity import check
+    if not store.DB_PATH.is_file():
+        print(f"error: no database at {store.DB_PATH}", file=sys.stderr)
+        return 2
+    ledger.load(store.DATA, config.prod(), make=False)         # a missing key is exit 2, never a new one
+    c = store.connect_ro()
+    try:
+        r = check.run(c, root=root, backup_set=Path(backup_set) if backup_set else None)
+    except sqlite3.Error as ex:
+        print(f"error: {ex}", file=sys.stderr)
+        return 2
+    finally:
+        c.close()
+    if as_json:
+        print(json.dumps(r, ensure_ascii=False, indent=1))
+    else:
+        print(f"grade ledger: head {r['head_seq']} · {r['status'].upper()}")
+        for name, part in r["checks"].items():
+            print(f"  {name:<10} {part['status']:<9} {part['findings_total']:>6}" + (f"  ({part['note']})" if part.get("note") else ""))
+            for f in part["findings"][:20]:
+                print("      " + " ".join(f"{k}={v}" for k, v in f.items()))
+        for x in r["restore"]:
+            print(f"  RESTORE recorded at seq {x['seq']} ({x['at']}, by #{x['by']}): {x['lost']} outside root(s) of the lost range")
+    return 0 if r["status"] == "clean" else 1
+
+
+def integrity_restore(by: str, reason: str) -> int:
+    """Task 49 (SA-12): after the database was restored from a backup, the outside roots name events the chain no longer
+    has. This records the cut as a ``restore`` event (who, why, from which event, the last root lost), its root, and an
+    alert to the academic office, leadership and the security contact; the check then lists the range apart. Exit 0
+    recorded or nothing lost, 1 refused (an outside root below the head differs: not a restore), 2 a wrong argument."""
+    from zeka.modules.integrity import check, service as integrity
+    from zeka.modules.journal import service as journal
+    reason = " ".join((reason or "").split())
+    if len(reason) < 10:
+        print("error: --reason: at least 10 characters", file=sys.stderr)
+        return 2
+    if not store.DB_PATH.is_file():
+        print(f"error: no database at {store.DB_PATH}", file=sys.stderr)
+        return 2
+    ledger.load(store.DATA, config.prod(), make=False)
+    c = store.connect()
+    try:
+        uid = staff_id(c, by)
+        if uid is None:
+            print(f"error: --by {by}: no active staff account with this username", file=sys.stderr)
+            return 2
+        head, beyond, differ = check.lost_anchors(c)
+        if differ:
+            print(f"refused: {len(differ)} outside root(s) at or below the head (seq {head}) differ from the chain: this is not a "
+                  "restore of a backup of this database; follow docs/runbooks/incident.md", file=sys.stderr)
+            return 1
+        if not beyond:
+            print(f"nothing to record: every outside root is an event of the chain (head {head})")
+            return 0
+        last = max(beyond, key=lambda a: a["seq"])
+        journal.record_restore(c, uid, reason, head, {"seq": last["seq"], "mac": last["mac"], "at": last["at"], "roots": len(beyond)},
+                               os_user())
+        integrity.alert(c, "restore", actor_id=uid, detail=f"from seq {head} · lost to seq {last['seq']} · {len(beyond)} root(s)")
+        c.commit()
+    finally:
+        c.close()
+    print(f"recorded: the chain continues from seq {head}; {len(beyond)} outside root(s) up to seq {last['seq']} belong to the lost range")
     return 0
 
 
@@ -235,7 +341,10 @@ def exam_verify(eid: int, root: str | None) -> int:
     """0 when the chain, the answers, the scores and (given) the root all hold; 1 with the first broken link and every
     changed attempt; 2 when there is no such exam. Reads only."""
     from zeka.modules.exam import service as exam
-    c = store.connect()
+    if not store.DB_PATH.is_file():
+        print(f"error: no database at {store.DB_PATH}", file=sys.stderr)
+        return 2
+    c = store.connect_ro()                       # Task 49 (I-27): a reading command cannot change the database
     try:
         r = exam.verify(c, eid, root)
     finally:
@@ -253,6 +362,8 @@ def exam_verify(eid: int, root: str | None) -> int:
             print(f"  FOREIGN event at seq {p['seq']}: {p['problem']}")
         elif p["what"] == "anchor":
             print(f"  ANCHOR {p['document']} (seq {p['seq']}): {p['problem']}")
+        elif p["what"] == "journal":
+            print(f"  JOURNAL student {p['student_id']}: {p['problem']} (journal {p['journal']}, exam {p['exam']})")
         else:
             print(f"  ROOT not in the chain (the head is {p['head']})")
     print("FAILED" if r["problems"] else "OK" + (" (root matches)" if root else ""))
@@ -353,8 +464,12 @@ def run_jobs(action: str) -> int:
     from zeka.legacy import periodic  # noqa: F401  registers the jobs
     if action == "check":                        # host cron: still reports when the runner (and so the outbox) is down
         return _check_jobs(periodic)
-    store.init()
-    c = store.connect()
+    if action == "status" and not store.DB_PATH.is_file():
+        print(f"error: no database at {store.DB_PATH}", file=sys.stderr)
+        return 2
+    if action == "run":
+        store.init()
+    c = store.connect() if action == "run" else store.connect_ro()     # Task 49 (I-27): status only reads
     try:
         if action == "run":
             for name, result in jobs.run_due(c, f"manage:{os.getpid()}"):
@@ -623,11 +738,12 @@ def run_export(kind: str, since: str | None, registry: str, columns: str, out: s
         except OSError as ex:
             print(f"error: {out}: {ex.strerror}", file=sys.stderr)
             return 2
-    c = store.connect()
+    c, w = store.connect_ro(), store.connect()        # Task 49 (I-27): it reads read-only; only its audit row is written
     try:
         name, _, body = export.run(c, kind, since=moment, registry=registry,
-                                   columns=[x.strip() for x in columns.split(",") if x.strip()] or None, term_id=term, version_id=version)
-        c.commit()                                     # the audit row of the export
+                                   columns=[x.strip() for x in columns.split(",") if x.strip()] or None, term_id=term, version_id=version,
+                                   audit_to=w)
+        w.commit()                                     # the audit row of the export
     except (ValueError, sqlite3.Error) as ex:
         print(f"error: {_az(ex.args[0]) if isinstance(ex, ValueError) else ex}", file=sys.stderr)
         if fd is not None:
@@ -635,6 +751,7 @@ def run_export(kind: str, since: str | None, registry: str, columns: str, out: s
         return 2
     finally:
         c.close()
+        w.close()
     if fd is not None:
         with os.fdopen(fd, "wb") as fh:
             fh.write(body)

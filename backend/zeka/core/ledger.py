@@ -91,11 +91,14 @@ def _demo_file(data_dir: Path) -> Path:
     return path
 
 
-def load(data_dir: Path, prod: bool) -> None:
-    """Read the key (before any worker is forked). Raises KeyProblem when it cannot be used."""
+def load(data_dir: Path, prod: bool, make: bool = True) -> None:
+    """Read the key (before any worker is forked). Raises KeyProblem when it cannot be used. ``make=False`` (a command
+    that only checks): a demo database without its key file is a problem, never a new key."""
     name = os.environ.get(ENV, "").strip()
     if not name and prod:
         raise KeyProblem(f"{ENV} is not set: prod mode needs the grade ledger's key outside the database (docs/runbooks/integrity.md)")
+    if not name and not make and not (data_dir / DEMO_NAME).exists():
+        raise KeyProblem(f"{ENV} is not set and the data directory holds no demo key: nothing to verify the ledger with")
     path = Path(name) if name else _demo_file(data_dir)
     if prod:
         found = problems(path, data_dir)

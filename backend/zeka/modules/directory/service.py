@@ -8,6 +8,7 @@ from ...legacy.store import audit, iso, notify, now
 from ..comms import service as comms
 from ..identity import domain as identity_rules
 from ..identity import service as identity
+from ..integrity import domain as integrity_rules
 from ..integrity import service as integrity
 from . import domain, repo
 
@@ -52,6 +53,15 @@ def _staff_alert(c, user, rid: int, roles: set, what: str):
                     subject_id=rid, detail=what)
 
 
+def _teacher_alert(c, user, course_id: int, old, new, what: str):
+    """Task 49 (I-23, N6): a course's or a unit's teacher changed once the term's teaching began: another account then
+    writes its scores, so the academic office hears of it."""
+    co = repo.get(c, "courses", course_id)
+    term = repo.get(c, "terms", co["term_id"]) if co and co.get("term_id") else None
+    if integrity_rules.teacher_reassigned(bool(term and term["teaching_start"] and term["teaching_start"] <= today()), old, new):
+        integrity.alert(c, "teacher_reassigned", actor_id=user["id"], course_id=course_id, subject_id=new, detail=f"{what} · {old} → {new}")
+
+
 def create(c, user, entity: str, body: dict):
     """('ok', id) | ('invalid', reason) | ('taken', None). A new account has no password: its first way in is an
     activation code (a student) or, for staff in prod, a temporary password two administrators approve (Task 49)."""
@@ -65,6 +75,8 @@ def create(c, user, entity: str, body: dict):
         values = {**values, "email_changed_at": iso(now()), "email_changed_by": user["id"]}      # SA-03: a new address settles first
     rid = repo.insert(c, entity, values)
     audit(c, user["id"], "directory_create", entity, f"{rid} · {_label(entity, values)}")
+    if entity == "units" and values.get("teacher_id"):
+        _teacher_alert(c, user, values["course_id"], None, values["teacher_id"], f"unit {rid}")
     if entity == "users" and values.get("role") in identity_rules.MFA_ROLES:
         _staff_alert(c, user, rid, {values["role"]}, f"create · {values['role']}")
     return "ok", rid
@@ -117,6 +129,9 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
     if changed:
         repo.update(c, entity, rid, changed)
         audit(c, user["id"], "directory_update", entity, f"{rid} · " + ", ".join(f"{k}: {current[k]} → {v}" for k, v in changed.items()))
+        if entity in ("courses", "units") and "teacher_id" in changed:
+            _teacher_alert(c, user, rid if entity == "courses" else current["course_id"], current["teacher_id"], changed["teacher_id"],
+                           f"{entity[:-1]} {rid}")
         if entity == "users" and changed.keys() & {"role", "email", "department_id"}:
             roles = identity.held_roles(c, current) | {changed.get("role") or current["role"]}
             if roles & set(identity_rules.MFA_ROLES):

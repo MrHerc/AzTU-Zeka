@@ -26,6 +26,7 @@ def _today() -> str:
 # ---------------------------------------------------------------- the grade ledger (Task 49, I-02, I-03)
 GENESIS = "0" * 64
 BATCH = 5000
+EVENT_COLS = repo.EVENT_COLS              # the columns a ledger event's MAC covers (the nightly check verifies them)
 
 
 def _cell(score, status: str, exam_id=None, attempt_no=None) -> str:
@@ -82,6 +83,36 @@ def _events(c, items: list[dict], start: bool = False) -> None:
         f["mac"] = prev = ledger.mac(kid, f)
         out.append(f)
     repo.add_events(c, out)
+    _observe(c, out)
+
+
+def _observe(c, out: list[dict]) -> None:
+    """The alert rules of the events just written (Task 49, I-23): the facts only the journal knows (who teaches or covers
+    the course, who taught the lesson) are gathered here, the rules are the integrity module's."""
+    if not any(e["actor_id"] is not None and e["kind"] not in ("genesis", "baseline") for e in out):
+        return
+    outside, seen = set(), {}
+    for e in out:
+        actor, cid = e["actor_id"], e["course_id"]
+        if actor is None or not cid or e["kind"] not in integrity.WRITES:
+            continue
+        key = (actor, cid, e["lesson_id"] if e["kind"] == "attendance" else None)
+        if key not in seen:
+            seen[key] = _covers(c, actor, cid, e["kind"], e["lesson_id"])
+        if not seen[key]:
+            outside.add((actor, cid))
+    integrity.observe(c, out, outside)
+
+
+def _covers(c, actor: int, course_id: int, kind: str, lesson_id: int | None) -> bool:
+    """Whether the actor of a score or a mark may write it: a teacher of the course (its head or a unit's), the lesson's own
+    teacher (a substitute), or for a mark or an opening balance a department head covering the course."""
+    if repo.teaches(c, actor, course_id):
+        return True
+    if kind == "attendance" and lesson_id and (repo.lesson(c, lesson_id) or {}).get("teacher_id") == actor:
+        return True
+    co = repo.course(c, course_id)
+    return kind in ("attendance", "opening") and bool(co) and repo.dept_head_covers(c, actor, course_id, co.get("department_id"))
 
 
 def ensure_baseline(c, sink_roots: bool = False) -> dict:
@@ -140,6 +171,16 @@ def _baseline(c) -> int:
              "ref": f"attendance_opening#{r['id']}"})
     _events(c, batch)
     return n + len(batch)
+
+
+def record_restore(c, by: int, reason: str, from_seq: int, lost: dict, os_user: str) -> None:
+    """Task 49 (SA-12): the database was restored from a backup and the outside roots name events after ``from_seq`` the
+    chain no longer has. The ledger records the cut (who ordered it, why, the last root lost, who ran it on the host),
+    and its root goes outside: the check then shows the lost range apart, never as clean."""
+    _events(c, [{"kind": "restore", "by": by, "reason": reason, "ref": f"restore:{os_user}"[:200],
+                 "new": ledger.canonical({"from_seq": from_seq, "lost": lost})}])
+    head = repo.event_head(c)
+    integrity.anchor(c, "restore", head["seq"], head["mac"])
 
 
 def head_covers(c, uid: int, course_id: int, department_id: int | None) -> bool:
@@ -665,7 +706,8 @@ def import_grade(c, rid: int | None, v: dict, by: int | None, reason: str, as_of
     if prior and prior["status"] == "published" and prior["score"] != v["score"]:
         repo.add_change(c, v["user_id"], v["course_id"], str(v["component"]), prior["score"], v["score"], by, reason, at)
     _events(c, [{"kind": "import", "by": by, "user_id": v["user_id"], "course_id": v["course_id"], "component": v["component"],
-                 "old": _cell_of(prior), "new": _cell(v["score"], status), "reason": reason}])
+                 "old": _cell_of(prior), "new": _cell(v["score"], status, prior and prior["exam_id"], prior and prior["attempt_no"]),
+                 "reason": reason}])          # the row keeps an exam's reference it had (repo.import_grade): so does the event
     return rid
 
 
@@ -782,6 +824,17 @@ def refresh_all_finals(c) -> None:
     """Every course's final grades again, after the university's grading or attendance rules changed."""
     for cid in repo.courses_with_published(c):
         refresh_finals(c, cid, [s["id"] for s in repo.enrolments(c, cid)])
+
+
+def refresh_open_finals(c) -> int:
+    """The nightly refresh before the integrity check (Task 49, I-24): an open final grade counts the attendance of the
+    lessons held so far, so it moves with the calendar, not only with a write; each course in its own transaction, the
+    closed ones (locked) never. The number of final grades that changed."""
+    changed = 0
+    for cid in repo.courses_with_published(c):
+        changed += len(refresh_finals(c, cid, [s["id"] for s in repo.enrolments(c, cid)]))
+        c.commit()
+    return changed
 
 
 def student_grades(c, uid: int, course: dict) -> dict:
@@ -926,6 +979,46 @@ def exam_cell(c, course_id: int, student_id: int) -> dict | None:
     """The student's exam-component row (with exam_id and attempt_no), or None."""
     col = exam_column(c, course_id)
     return repo.grade_rows(c, course_id, student_id).get((student_id, col["key"]))
+
+
+def exam_cells(c, course_id: int) -> dict[int, dict]:
+    """{student: their exam-component row} of the course (exam_id, attempt_no, score): what ``exam-verify`` and the
+    nightly check compare with the exam's chain."""
+    key = exam_column(c, course_id)["key"]
+    return {uid: r for (uid, comp), r in repo.grade_rows(c, course_id).items() if comp == key}
+
+
+def expected_finals(c, course_id: int, uids) -> dict[int, str | None]:
+    """{student: the final grade ``refresh_finals`` would write now, as the ledger holds it, or None for none}: the
+    nightly check's recomputation of the open rows (Task 49, I-24)."""
+    co = repo.course(c, course_id)
+    if not co:
+        return {}
+    has_attendance = any(x["kind"] == "attendance" for x in columns(c, co))
+    out: dict[int, str | None] = {}
+    for uid, (att, res) in published_results(c, co, uids).items():
+        if res["total"] is None or (has_attendance and att is None):
+            out[uid] = None
+        else:
+            out[uid] = _final_of({"score": res["total"], "letter": res["letter"], "passed": int(bool(res["passed"]))})
+    return out
+
+
+def cell_text(r) -> str | None:
+    """A grades row as the ledger holds it (the nightly check compares it with the replayed events)."""
+    return _cell_of(r)
+
+
+def final_text(r) -> str | None:
+    return _final_of(r)
+
+
+def marks_text(marks: dict) -> str:
+    return _marks_text(marks)
+
+
+def opening_text(r) -> str | None:
+    return _opening_of(r)
 
 
 def exam_column(c, course_id: int) -> dict:

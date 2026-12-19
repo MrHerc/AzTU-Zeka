@@ -59,6 +59,16 @@ def connect() -> sqlite3.Connection:
     return c
 
 
+def connect_ro(path: Path | None = None, immutable: bool = False) -> sqlite3.Connection:
+    """A connection that only reads (Task 49, I-27): the database opened ``mode=ro`` and ``query_only``, so a reading
+    command cannot change it by mistake; ``immutable`` for a copy nothing else writes (a backup opened for the check)."""
+    uri = Path(path or DB_PATH).resolve().as_uri() + "?mode=ro" + ("&immutable=1" if immutable else "")
+    c = sqlite3.connect(uri, uri=True, timeout=15, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA query_only=1")
+    return c
+
+
 def rows(c, sql, args=()):
     return [dict(r) for r in c.execute(sql, args).fetchall()]
 
@@ -103,12 +113,13 @@ def _txt(v):
     return json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else (v or "")
 
 
-def notify(c, user_ids, kind, title, body="", link="", when=None, read=False):
+def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, email=True):
     t = iso(office_hours(when, now()) if when else now())       # explicit times come from the demo seed only
     for uid in ([user_ids] if isinstance(user_ids, int) else user_ids):
         c.execute("INSERT INTO notifications(user_id,kind,title,body,link,created_at,read_at) VALUES(?,?,?,?,?,?,?)",
                   (uid, kind, _txt(title), _txt(body), link, t, t if read else None))
-    if not when:                                                # a seeded (demo) notification is never e-mailed
+    if not when and email:                                      # a seeded (demo) notification is never e-mailed; the
+        # integrity alerts send their own copies (at most ten an hour a person, SA-29)
         from ..modules.comms import service as comms               # Task 36: the e-mail copy, in the same transaction
         comms.notify_email(c, [user_ids] if isinstance(user_ids, int) else list(user_ids), kind, title, body, link)
 

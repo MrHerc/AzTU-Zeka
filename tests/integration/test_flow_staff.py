@@ -122,7 +122,7 @@ def test_llm_test_without_configuration(admin):
 
 
 def test_audit_log(admin, leader, student):
-    log = admin.get("/api/admin/audit").json
+    log = admin.get("/api/admin/audit").json["items"]           # a page of the newest rows (Task 49, I-26)
     assert log and {"action", "ts", "full_name"} <= set(log[0]) and any(e["action"] == "login" for e in log)
     assert leader.get("/api/admin/audit").status == 200 and student.get("/api/admin/audit").status == 403
 

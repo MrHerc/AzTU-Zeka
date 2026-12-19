@@ -19,6 +19,13 @@
 - ``statements.remind``, daily: 14 days after a term's last day each dean's office hears of its statements not yet
   closed, 30 days after it the academic office (Task 49, I-11; once each).
 - ``corrections.expire``, hourly: a correction of a closed statement not applied within 30 days expires (Task 49, I-14).
+- ``integrity.check``, daily at 03:00 (every 30 minutes while an exam is open): the open final grades refreshed, then
+  the seven checks of the grade ledger (``modules/integrity/check.py``), the result kept and its findings alerts.
+- ``integrity.root``, daily at 00:10: yesterday's root of the ledger to ``integrity_roots``, the outside folder and the
+  academic office's and the security contact's mail; every earlier root not yet delivered is tried again.
+- ``integrity.alerts``, hourly: a high alert unacknowledged for three days goes to leadership; the alert e-mails held
+  back in an hour go as one summary (Task 49, I-23, SA-29).
+- ``audit.export``, every 30 seconds: the new audit rows and the ledger's head to ``ZEKA_AUDIT_SINK`` (Task 49, I-26).
 
 The identity module adds ``password.links`` (every 30 seconds: the password links asked for, made and e-mailed) and
 ``admin_requests.expire`` (hourly: an administrator's request nobody approved within a day expires; Task 49, I-17, I-18).
@@ -29,6 +36,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timedelta
+from datetime import time as dt_time
 
 from ..core import clock, jobs, ops
 from ..core.i18n import T3, Lit, num3
@@ -167,6 +175,8 @@ def ops_title(x: dict):
         return T3("Diskdə boş yer {pct}% qalıb (hədd {limit}%)", pct=num3(x["free_pct"]), limit=num3(x["limit"]))
     if x["key"] == "jobs":
         return T3("Dövri işlər ardıcıl uğursuz olur: {names}", names=Lit(", ".join(f"{j['name']} ({j['fails']})" for j in x["failing"])))
+    if x["key"] == "integrity":
+        return T3("Qiymət dəftərinin qorunması: {problems}", problems=Lit(", ".join(x["problems"])))
     return (T3("Dövri işlərin icraçısı heç işləməyib") if x["expired_min"] is None
             else T3("Dövri işlərin icraçısı {n} dəqiqədir işləmir", n=x["expired_min"]))
 
@@ -179,6 +189,8 @@ def ops_marks(x: dict) -> list[str]:
         return ["backup:none" if x["newest"] is None else "backup:old"]
     if x["key"] == "runner":
         return ["runner:never" if x["expired_min"] is None else "runner:stopped"]
+    if x["key"] == "integrity":
+        return [f"integrity:{p}" for p in x["problems"]]
     return [x["key"]]
 
 
@@ -218,5 +230,42 @@ def corrections_expire(c) -> str:
 
 jobs.periodic("statements.remind", DAY, statements_remind)
 jobs.periodic("corrections.expire", timedelta(hours=1), corrections_expire)
+
+
+def integrity_check(c) -> str:
+    """Task 49 (I-24): at 03:00, unless an exam is open (then every 30 minutes until none is): the open final grades
+    brought up to the calendar, then the seven checks on one reading, the result kept and each check that found something
+    an alert (never to an administrator)."""
+    from ..modules.exam import service as exam
+    from ..modules.integrity import check, service as integrity
+    from ..modules.journal import service as journal
+    if exam.open_count(c):
+        raise jobs.Wait("waiting: an exam is open")
+    refreshed = journal.refresh_open_finals(c)
+    r = check.run(c)
+    rid = integrity.record_check(c, r)
+    return (f"run #{rid} · {r['status']} · finals refreshed {refreshed}"
+            + "".join(f" · {k} {v['findings_total']}" for k, v in r["checks"].items() if v["status"] != "ok"))
+
+
+def integrity_root(c) -> str:
+    from ..modules.integrity import service as integrity
+    return integrity.daily_root(c)
+
+
+def integrity_alerts(c) -> str:
+    from ..modules.integrity import service as integrity
+    return integrity.escalate(c)
+
+
+def audit_export(c) -> str:
+    from ..modules.integrity import export
+    return export.run(c)
+
+
+jobs.periodic("integrity.check", DAY, integrity_check, at=dt_time(3, 0))
+jobs.periodic("integrity.root", DAY, integrity_root, at=dt_time(0, 10))
+jobs.periodic("integrity.alerts", timedelta(hours=1), integrity_alerts)
+jobs.periodic("audit.export", timedelta(seconds=30), audit_export)
 from ..modules.integration import webhooks as _webhooks  # noqa: E402,F401  (Task 37: webhooks.send, attendance.barred)
 from ..modules.exam import service as _exam  # noqa: E402,F401  registers exam.autosubmit (Task 26)

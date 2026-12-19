@@ -1,5 +1,10 @@
-"""SQL of the integrity alerts and the ledger's roots (Task 49)."""
+"""SQL of the integrity alerts, the ledger's roots, the nightly check and its reads (Task 49).
+
+The check reads the journal's tables here on its own, never through the code it checks: what it compares against
+the ledger is the database as it is."""
 from __future__ import annotations
+
+import json
 
 from ...legacy.store import row, rows
 
@@ -33,14 +38,358 @@ def holders(c, role: str, unscoped: bool = True) -> list[int]:
                                      f"WHERE {NOT_ADMIN} ORDER BY 1", (role, role))]
 
 
+def admins_among(c, ids) -> set[int]:
+    """Those of ``ids`` holding the administrator's role, as their primary role or by any grant."""
+    ids = sorted(i for i in ids if i is not None)
+    if not ids:
+        return set()
+    marks = ",".join("?" * len(ids))
+    return {r["id"] for r in rows(c, f"SELECT id FROM users WHERE role='admin' AND id IN ({marks}) UNION "  # nosec B608 - placeholders
+                                     f"SELECT user_id FROM role_grants WHERE role='admin' AND user_id IN ({marks})", (*ids, *ids))}
+
+
+def changes_since(c, actor_id: int, since: str, before_seq: int, kinds) -> int:
+    """The actor's ledger events of ``kinds`` from ``since`` up to (not including) ``before_seq``: by the time index to
+    the first sequence number, then the actor's own index."""
+    first = row(c, "SELECT MIN(seq) s FROM grade_events WHERE at>=?", (since,))["s"]
+    if first is None or first >= before_seq:
+        return 0
+    marks = ",".join("?" * len(kinds))
+    return row(c, f"SELECT COUNT(*) n FROM grade_events WHERE actor_id=? AND seq>=? AND seq<? AND kind IN ({marks})",  # nosec B608
+               (actor_id, first, before_seq, *sorted(kinds)))["n"]
+
+
+def course_code(c, course_id: int) -> str | None:
+    r = row(c, "SELECT code FROM courses WHERE id=?", (course_id,))
+    return r["code"] if r else None
+
+
+def emails(c, ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
+    return rows(c, f"SELECT id, email FROM users WHERE id IN ({','.join('?' * len(ids))}) AND status='active' "  # nosec B608
+                   "AND IFNULL(email, '')<>'' ORDER BY id", tuple(ids))
+
+
+# ---------------------------------------------------------------- the e-mail cap (SA-29)
+def mail_slot(c, uid: int, hour: str, critical: bool, cap: int) -> bool:
+    """Whether this alert goes to the person by e-mail now: a critical one always, else the first ``cap`` of the hour; the
+    rest are counted for the summary."""
+    c.execute("INSERT OR IGNORE INTO integrity_mail(user_id, hour) VALUES(?, ?)", (uid, hour))
+    if critical or c.execute("UPDATE integrity_mail SET sent=sent+1 WHERE user_id=? AND hour=? AND sent<?", (uid, hour, cap)).rowcount:
+        return True
+    c.execute("UPDATE integrity_mail SET held=held+1 WHERE user_id=? AND hour=?", (uid, hour))
+    return False
+
+
+def held_mail(c, before_hour: str) -> list[dict]:
+    return rows(c, "SELECT user_id, hour, held FROM integrity_mail WHERE summary_at IS NULL AND hour<? AND held>0 ORDER BY hour, user_id",
+                (before_hour,))
+
+
+def summary_sent(c, uid: int, hour: str, at: str):
+    c.execute("UPDATE integrity_mail SET summary_at=? WHERE user_id=? AND hour=?", (at, uid, hour))
+
+
+# ---------------------------------------------------------------- the screen
+STATES = {"open": "a.ack_at IS NULL", "done": "a.ack_at IS NOT NULL"}
+
+
+def _alert_where(state: str, severity: str | None, rule: str | None) -> tuple[str, list]:
+    where, args = [STATES[state]], []
+    if severity:
+        where.append("a.severity=?")
+        args.append(severity)
+    if rule:
+        where.append("a.rule=?")
+        args.append(rule)
+    return " AND ".join(where), args
+
+
+def count_alerts(c, state: str, severity: str | None, rule: str | None) -> int:
+    where, args = _alert_where(state, severity, rule)
+    return row(c, f"SELECT COUNT(*) n FROM integrity_alerts a WHERE {where}", tuple(args))["n"]  # nosec B608 - fixed clauses
+
+
+def alerts(c, state: str, severity: str | None, rule: str | None, limit: int, offset: int) -> list[dict]:
+    """Open alerts by severity (critical, high, info sort that way as text), then newest; acknowledged ones newest first."""
+    where, args = _alert_where(state, severity, rule)
+    order = "a.severity, a.id DESC" if state == "open" else "a.ack_at DESC, a.id DESC"
+    return rows(c, f"SELECT a.id, a.rule, a.severity, a.actor_id, a.course_id, a.subject_id, a.detail, a.count, a.first_at, a.last_at, "  # nosec B608
+                   f"a.ack_by, a.ack_at, a.ack_note, a.escalated_at, u.full_name actor, co.code course_code, k.full_name ack_name "
+                   f"FROM integrity_alerts a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN courses co ON co.id=a.course_id "
+                   f"LEFT JOIN users k ON k.id=a.ack_by WHERE {where} "
+                   f"ORDER BY {order} LIMIT ? OFFSET ?", (*args, limit, offset))
+
+
+def ack(c, aid: int, uid: int, note: str, at: str) -> bool:
+    return c.execute("UPDATE integrity_alerts SET ack_by=?, ack_at=?, ack_note=? WHERE id=? AND ack_at IS NULL", (uid, at, note, aid)).rowcount == 1
+
+
+def due_escalations(c, before: str) -> list[dict]:
+    return rows(c, "SELECT id, rule, actor_id, course_id FROM integrity_alerts WHERE severity='high' AND ack_at IS NULL "
+                   "AND escalated_at IS NULL AND first_at<=? ORDER BY id LIMIT 500", (before,))
+
+
+def set_escalated(c, aid: int, at: str):
+    c.execute("UPDATE integrity_alerts SET escalated_at=? WHERE id=? AND escalated_at IS NULL", (at, aid))
+
+
+LEDGER_COLS = "e.seq, e.at, e.kind, e.actor_id, e.course_id, e.user_id, e.component, e.lesson_id, e.old, e.new, e.reason"
+CONTEXT_COLS = (", e.actor_role, e.session, e.request_id, (SELECT a.ip FROM audit a WHERE a.request_id=e.request_id "
+                "AND e.request_id IS NOT NULL ORDER BY a.id LIMIT 1) ip")
+FILTERS = {"user_id": "e.user_id=?", "course_id": "e.course_id=?", "actor_id": "e.actor_id=?", "kind": "e.kind=?",
+           "since": "e.at>=?", "until": "e.at<?"}
+
+
+def ledger(c, where: dict, limit: int, offset: int, context: bool) -> tuple[int, list[dict]]:
+    """(total, a page) of the grade ledger, newest first. ``where``: FILTERS' values, ``users`` (a set: the caller's
+    students, S1), ``kinds_not`` and ``own`` (a student's published values only, SA-18). Without a filter the page is a
+    range of sequence numbers (the chain has no gap: the check proves it), so no request reads the whole ledger."""
+    clauses, args = [], []
+    for k, sql in FILTERS.items():
+        if where.get(k) is not None:
+            clauses.append(sql)
+            args.append(where[k])
+    if where.get("users") is not None:
+        ids = sorted(where["users"])
+        if not ids:
+            return 0, []
+        clauses.append(f"e.user_id IN ({','.join('?' * len(ids))})")
+        args += ids
+    if where.get("own"):
+        clauses.append("e.kind NOT IN ('draft', 'genesis') AND instr(IFNULL(e.new, ''), '\"status\":\"draft\"')=0")
+    cols = LEDGER_COLS + (CONTEXT_COLS if context else "")
+    names = (", u.full_name student, a.full_name actor, co.code course_code FROM grade_events e LEFT JOIN users u ON u.id=e.user_id "
+             "LEFT JOIN users a ON a.id=e.actor_id LEFT JOIN courses co ON co.id=e.course_id")
+    if not clauses:
+        head = row(c, "SELECT MAX(seq) s FROM grade_events")["s"] or 0
+        hi = head - offset
+        return head, rows(c, f"SELECT {cols}{names} WHERE e.seq<=? AND e.seq>? ORDER BY e.seq DESC", (hi, hi - limit))  # nosec B608
+    sql = " AND ".join(clauses)
+    total = row(c, f"SELECT COUNT(*) n FROM grade_events e WHERE {sql}", tuple(args))["n"]  # nosec B608 - fixed clauses
+    return total, rows(c, f"SELECT {cols}{names} WHERE {sql} ORDER BY e.seq DESC LIMIT ? OFFSET ?", (*args, limit, offset))  # nosec B608
+
+
+def academic_faculties(c, uid: int) -> set[int] | None:
+    """The faculties a faculty-scoped academic office covers; None when it covers the whole university."""
+    if row(c, "SELECT 1 FROM users WHERE id=? AND role='academic_office' UNION ALL SELECT 1 FROM role_grants WHERE user_id=? "
+              "AND role='academic_office' AND scope_type IS NULL LIMIT 1", (uid, uid)):
+        return None
+    return {r["scope_id"] for r in rows(c, "SELECT scope_id FROM role_grants WHERE user_id=? AND role='academic_office' "
+                                           "AND scope_type='faculty'", (uid,))}
+
+
+def course_faculty(c, course_id: int) -> int | None:
+    r = row(c, "SELECT d.faculty_id FROM courses co JOIN departments d ON d.id=co.department_id WHERE co.id=?", (course_id,))
+    return r["faculty_id"] if r else None
+
+
+# ---------------------------------------------------------------- the roots
 def add_root(c, day: str, kind: str, seq: int, mac: str, at: str) -> int:
     return c.execute("INSERT INTO integrity_roots(day, kind, seq, mac, at) VALUES(?,?,?,?,?)", (day, kind, seq, mac, at)).lastrowid
+
+
+def root(c, rid: int):
+    return row(c, "SELECT * FROM integrity_roots WHERE id=?", (rid,))
+
+
+def daily_root(c, day: str):
+    return row(c, "SELECT * FROM integrity_roots WHERE day=? AND kind='daily'", (day,))
 
 
 def root_sunk(c, rid: int, at: str):
     c.execute("UPDATE integrity_roots SET sink_at=? WHERE id=? AND sink_at IS NULL", (at, rid))
 
 
-def course_code(c, course_id: int) -> str | None:
-    r = row(c, "SELECT code FROM courses WHERE id=?", (course_id,))
-    return r["code"] if r else None
+def root_sent(c, rid: int, at: str):
+    c.execute("UPDATE integrity_roots SET sent_at=? WHERE id=? AND sent_at IS NULL", (at, rid))
+
+
+def undelivered(c, limit: int = 200) -> list[dict]:
+    return rows(c, "SELECT * FROM integrity_roots WHERE sent_at IS NULL OR sink_at IS NULL ORDER BY id LIMIT ?", (limit,))
+
+
+def undelivered_since(c, before: str) -> int:
+    """Roots older than ``before`` not yet e-mailed or written outside (the ops check, SA-13)."""
+    return row(c, "SELECT COUNT(*) n FROM integrity_roots WHERE (sent_at IS NULL OR sink_at IS NULL) AND at<?", (before,))["n"]
+
+
+def roots(c, limit: int) -> list[dict]:
+    return rows(c, "SELECT id, day, kind, seq, mac, at, sent_at, sink_at FROM integrity_roots ORDER BY id DESC LIMIT ?", (limit,))
+
+
+def all_roots(c) -> list[dict]:
+    return rows(c, "SELECT id, day, kind, seq, mac, at FROM integrity_roots ORDER BY id")
+
+
+# ---------------------------------------------------------------- the nightly check's results
+def add_check(c, r: dict) -> int:
+    findings = {k: v["findings"][:200] for k, v in r["checks"].items() if v["findings"]}
+    summary = {k: {"status": v["status"], "findings": len(v["findings"]), **({"note": v["note"]} if v.get("note") else {})}
+               for k, v in r["checks"].items()}
+    return c.execute("INSERT INTO integrity_checks(started_at, finished_at, status, head_seq, summary, findings) VALUES(?,?,?,?,?,?)",
+                     (r["started_at"], r["finished_at"], r["status"], r["head_seq"], json.dumps(summary, ensure_ascii=False),
+                      json.dumps({"checks": findings, "restore": r.get("restore") or []}, ensure_ascii=False))).lastrowid
+
+
+def checks(c, limit: int) -> list[dict]:
+    return rows(c, "SELECT id, started_at, finished_at, status, head_seq, summary FROM integrity_checks ORDER BY id DESC LIMIT ?", (limit,))
+
+
+def check(c, rid: int):
+    return row(c, "SELECT * FROM integrity_checks WHERE id=?", (rid,))
+
+
+def last_check(c):
+    return row(c, "SELECT started_at, status FROM integrity_checks ORDER BY id DESC LIMIT 1")
+
+
+# ---------------------------------------------------------------- what the check reads
+def events(c):
+    """Every ledger event in order, streamed."""
+    return c.execute("SELECT * FROM grade_events ORDER BY seq")
+
+
+def event_at(c, seq: int):
+    return row(c, "SELECT seq, mac, at, kind FROM grade_events WHERE seq=?", (seq,))
+
+
+def head(c):
+    return row(c, "SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1")
+
+
+def schema(c) -> list[dict]:
+    return rows(c, "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type IN ('table', 'trigger') ORDER BY type, name")
+
+
+def grades(c):
+    return c.execute("SELECT user_id, course_id, component, score, status, exam_id, attempt_no, updated_at, entered_by FROM grades")
+
+
+def finals(c):
+    return c.execute("SELECT id, user_id, course_id, score, letter, passed FROM final_grades")
+
+
+def marks(c):
+    """Every attendance mark by lesson (its primary key order): merged lesson by lesson with the ledger's."""
+    return c.execute("SELECT lesson_id, user_id, status FROM attendance ORDER BY lesson_id, user_id")
+
+
+def mark_events(c):
+    return c.execute("SELECT seq, at, kind, actor_id, lesson_id, new FROM grade_events WHERE component='attendance' AND lesson_id IS NOT NULL "
+                     "AND kind IN ('baseline', 'attendance', 'excuse', 'import') ORDER BY lesson_id, seq")
+
+
+def openings(c):
+    return c.execute("SELECT id, student_id, course_id, held_hours, unexcused_hours, excused_hours, as_of FROM attendance_opening")
+
+
+def closed_rows(c) -> list[dict]:
+    """The latest revision of every student's row of a closed statement, with the statement's course and exam component."""
+    return rows(c, "SELECT r.*, s.course_id, s.attempt_no, s.exam_component, s.document_id FROM grade_statement_rows r "
+                   "JOIN grade_statements s ON s.id=r.statement_id AND s.status='closed' "
+                   "WHERE r.rev=(SELECT MAX(rev) FROM grade_statement_rows x WHERE x.statement_id=r.statement_id AND x.user_id=r.user_id)")
+
+
+def locks(c) -> set[tuple[int, int, str]]:
+    return {(r[0], r[1], r[2]) for r in c.execute("SELECT user_id, course_id, component FROM grade_locks")}
+
+
+def open_sheet_members(c) -> set[tuple[int, int]]:
+    """(student, course) named on a later sheet not yet closed: its exam cell and final are open on purpose."""
+    return {(r[0], r[1]) for r in c.execute("SELECT m.user_id, s.course_id FROM grade_statement_students m JOIN grade_statements s "
+                                             "ON s.id=m.statement_id WHERE s.status<>'closed'")}
+
+
+def courses_with_finals_or_scores(c) -> list[int]:
+    return [r[0] for r in c.execute("SELECT DISTINCT course_id FROM grades UNION SELECT DISTINCT course_id FROM final_grades "
+                                    "WHERE course_id IS NOT NULL ORDER BY 1")]
+
+
+def documents(c, kinds: tuple[str, ...]) -> list[dict]:
+    marks = ",".join("?" * len(kinds))
+    return rows(c, f"SELECT id, kind, holder_id, reg_no, issued_at, status, payload, hash, superseded_doc FROM documents "  # nosec B608
+                   f"WHERE kind IN ({marks}) ORDER BY id", kinds)
+
+
+def statement_rows_of(c, statement_id: int) -> list[dict]:
+    return rows(c, "SELECT r.*, u.full_name, u.student_no FROM grade_statement_rows r JOIN users u ON u.id=r.user_id WHERE r.statement_id=? "
+                   "AND r.rev=(SELECT MAX(rev) FROM grade_statement_rows x WHERE x.statement_id=r.statement_id AND x.user_id=r.user_id)",
+                   (statement_id,))
+
+
+def finals_by_name(c, uid: int) -> dict[tuple[str, str], dict]:
+    return {(r["term_name"], r["course_name"]): r for r in rows(c, "SELECT term_name, course_name, score, letter, passed, course_id FROM "
+                                                                   "final_grades WHERE user_id=?", (uid,))}
+
+
+def corrected_after(c, uid: int, at: str) -> set[int]:
+    """The courses of the student a correction changed after ``at`` (a transcript issued before it is outdated, not forged)."""
+    return {r["course_id"] for r in rows(c, "SELECT DISTINCT course_id FROM grade_events WHERE user_id=? AND kind='correct' AND at>?",
+                                         (uid, at))}
+
+
+def statements_closed(c) -> dict[int, list[dict]]:
+    out: dict[int, list[dict]] = {}
+    for r in rows(c, "SELECT statement_id, user_id, rev, cells, total, letter, passed, result FROM grade_statement_rows r WHERE EXISTS "
+                     "(SELECT 1 FROM grade_statements s WHERE s.id=r.statement_id AND s.status='closed') ORDER BY statement_id, user_id, rev"):
+        out.setdefault(r["statement_id"], []).append(r)
+    return out
+
+
+def restores(c) -> list[dict]:
+    return rows(c, "SELECT seq, at, actor_id, reason, new FROM grade_events WHERE kind='restore' ORDER BY seq")
+
+
+def event_by_mac(c, mac: str):
+    return row(c, "SELECT seq FROM grade_events WHERE mac=?", (mac,))
+
+
+def any_sunk(c) -> bool:
+    return row(c, "SELECT 1 FROM integrity_roots WHERE sink_at IS NOT NULL LIMIT 1") is not None
+
+
+def scored_students(c, course_id: int) -> set[int]:
+    return {r[0] for r in c.execute("SELECT DISTINCT user_id FROM grades WHERE course_id=?", (course_id,))}
+
+
+def exams_in_journal(c) -> list[int]:
+    """The exams a journal cell names, and every released exam (a released score with no cell is a finding too)."""
+    return [r[0] for r in c.execute("SELECT exam_id FROM grades WHERE exam_id IS NOT NULL UNION SELECT id FROM exams "
+                                    "WHERE status='released' ORDER BY 1")]
+
+
+# ---------------------------------------------------------------- the audit log (export.py, r_admin.py)
+AUDIT_COLS = ("id", "ts", "user_id", "action", "entity", "detail", "ip", "session", "role", "request_id")
+
+
+def audit_after(c, cursor: int, limit: int) -> list[dict]:
+    return rows(c, f"SELECT {', '.join(AUDIT_COLS)} FROM audit WHERE id>? ORDER BY id LIMIT ?", (cursor, limit))  # nosec B608 - constants
+
+
+def audited(c, action: str, since: str) -> bool:
+    return row(c, "SELECT 1 FROM audit WHERE action=? AND ts>=? LIMIT 1", (action, since)) is not None
+
+
+AUDIT_FILTERS = {"user_id": "a.user_id=?", "action": "a.action=?", "entity": "a.entity=?", "ip": "a.ip=?", "request_id": "a.request_id=?",
+                 "since": "a.ts>=?", "until": "a.ts<?"}
+
+
+def audit_page(c, where: dict, limit: int, offset: int) -> tuple[int, list[dict]]:
+    """(total, a page) of the audit log, newest first, each filter a bound parameter on its own index. Without a filter
+    the page is a range of ids (the log loses only its oldest rows, by the retention job) and the total the range's
+    width: no request reads the whole log."""
+    clauses = [AUDIT_FILTERS[k] for k in AUDIT_FILTERS if where.get(k) is not None]
+    args = [where[k] for k in AUDIT_FILTERS if where.get(k) is not None]
+    cols = "SELECT a.id, a.ts, a.user_id, u.full_name, a.role, a.action, a.entity, a.detail, a.ip, a.session, a.request_id FROM audit a " \
+           "LEFT JOIN users u ON u.id=a.user_id"
+    if not clauses:
+        lo, hi = row(c, "SELECT MIN(id) lo, MAX(id) hi FROM audit").values()
+        if hi is None:
+            return 0, []
+        top = hi - offset
+        return hi - lo + 1, rows(c, f"{cols} WHERE a.id<=? AND a.id>? ORDER BY a.id DESC", (top, top - limit))
+    sql = " AND ".join(clauses)
+    total = row(c, f"SELECT COUNT(*) n FROM audit a WHERE {sql}", tuple(args))["n"]  # nosec B608 - fixed clauses
+    return total, rows(c, f"{cols} WHERE {sql} ORDER BY a.id DESC LIMIT ? OFFSET ?", (*args, limit, offset))  # nosec B608

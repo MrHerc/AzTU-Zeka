@@ -123,7 +123,7 @@
    "admin",
    "leader"
   ],
-  "audit_read": null,
+  "audit_read": "audit",
   "demo": false,
   "perm": null,
   "slow": false
@@ -732,6 +732,57 @@
   "audit_read": null,
   "demo": false,
   "perm": "integration.manage",
+  "slow": false
+ },
+ "GET /api/integrity/alerts": {
+  "access": [
+   "academic_office",
+   "admin",
+   "leader"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "integrity.read",
+  "slow": false
+ },
+ "GET /api/integrity/ledger": {
+  "access": "any",
+  "audit_read": "ledger",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/integrity/roots": {
+  "access": [
+   "academic_office",
+   "admin",
+   "leader"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "integrity.read",
+  "slow": false
+ },
+ "GET /api/integrity/runs": {
+  "access": [
+   "academic_office",
+   "admin",
+   "leader"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "integrity.read",
+  "slow": false
+ },
+ "GET /api/integrity/runs/{id:int}": {
+  "access": [
+   "academic_office",
+   "admin",
+   "leader"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "integrity.read",
   "slow": false
  },
  "GET /api/journal/corrections": {
@@ -2459,6 +2510,16 @@
   "demo": false,
   "perm": "integration.manage",
   "slow": false
+ },
+ "POST /api/integrity/alerts/{id:int}/ack": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "integrity.ack",
+  "slow": false,
+  "stepup": true
  },
  "POST /api/interventions/{id:int}/status": {
   "access": [

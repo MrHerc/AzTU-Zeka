@@ -76,6 +76,17 @@ def render(template: str, params: dict, lang: str, base: str) -> tuple[str, str]
         if params.get("verify_url"):
             lines += ["", S("Protokol: {url}", lang, url=params["verify_url"])]
         return subject, "\n".join(lines)
+    if template == "integrity.root":                # Task 49 (I-25): the grade ledger's root, kept outside the database
+        subject = S("Qiymət dəftərinin kökü: {day}", lang, day=params["day"])
+        kind = {"daily": S_("gündəlik kök"), "genesis": S_("dəftərin başlanğıcı"), "close": S_("cədvəl bağlandı"),
+                "correct": S_("düzəliş tətbiq olundu"), "term_close": S_("semestr bağlandı"),
+                "restore": S_("baza ehtiyat nüsxədən bərpa olundu")}.get(params.get("kind", "daily"), S_("gündəlik kök"))
+        lines = [subject, S("Mərhələ: {stage} (hadisə № {seq})", lang, stage=S(kind, lang), seq=params.get("seq", "")), "",
+                 S("Zəncirin kökü (64 simvol):", lang), params["root"], "",
+                 S("Bu məktubu saxlayın: qiymət dəftərini yoxlamaq üçün kök verilənlər bazasından kənarda qalmalıdır. Kök məktubu hər gün "
+                   "gəlir; gəlməyən gün sistem işçisinə xəbər verin.", lang),
+                 S("Yoxlama: python backend/manage.py integrity-check --root {root}", lang, root=params["root"])]
+        return subject, "\n".join(lines)
     raise ValueError(f"unknown template {template!r}")
 
 

@@ -20,7 +20,8 @@ import time
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from datetime import time as dt_time
 
 from . import clock, reqctx
 
@@ -30,6 +31,29 @@ class Job:
     name: str
     interval: timedelta
     fn: Callable[[sqlite3.Connection], object]
+    at: dt_time | None = None           # a daily job's local time (Task 49: the ledger's root at 00:10, the check at 03:00)
+
+    def due_after(self, last_ok: str) -> datetime:
+        """When the job is due again after its last successful run (aware UTC)."""
+        last = datetime.fromisoformat(last_ok)
+        if self.at is None:
+            return last + self.interval
+        local = last.astimezone(clock.zone())
+        nxt = datetime.combine(local.date(), self.at, tzinfo=clock.zone())
+        return (nxt if nxt > local else datetime.combine(local.date() + timedelta(days=1), self.at, tzinfo=clock.zone())).astimezone(timezone.utc)
+
+    def first_due(self, t: datetime) -> datetime | None:
+        """A job that never ran: at once, or a daily one at its first time of day from now."""
+        if self.at is None:
+            return None
+        local = t.astimezone(clock.zone())
+        today = datetime.combine(local.date(), self.at, tzinfo=clock.zone())
+        return today.astimezone(timezone.utc)
+
+
+class Wait(Exception):                  # noqa: N818  (not an error: the job is not done yet)
+    """Raised by a job that cannot do its work now (an exam is open): the run is ``waiting`` and the job is tried again
+    after ``WAIT`` (or its interval, if shorter), not after its interval."""
 
 
 REGISTRY: dict[str, Job] = {}
@@ -37,10 +61,11 @@ LEASE = "runner"
 LEASE_TTL = timedelta(minutes=3)        # a runner renews it every cycle; a dead one's lease runs out
 STALE_RUN = timedelta(minutes=30)       # a 'running' row older than this is a runner that died mid-job
 RETRY_CAP = timedelta(minutes=30)       # the longest wait of a failing job before its next try
+WAIT = timedelta(minutes=30)            # a job that waited (jobs.Wait) is tried again this much later
 
 
-def periodic(name: str, interval: timedelta, fn: Callable[[sqlite3.Connection], object]) -> Job:
-    job = Job(name, interval, fn)
+def periodic(name: str, interval: timedelta, fn: Callable[[sqlite3.Connection], object], at: dt_time | None = None) -> Job:
+    job = Job(name, interval, fn, at)
     REGISTRY[name] = job
     return job
 
@@ -84,11 +109,17 @@ def _claim(c: sqlite3.Connection, job: Job, holder: str, t: datetime) -> int | N
         # one runner cycle, so a broken job neither runs twice as often as a healthy one nor floods job_runs
         fails, last_fail = c.execute("SELECT COUNT(*), MAX(started_at) FROM job_runs WHERE name=? AND status='error' AND started_at>?",
                                      (job.name, last_ok or "")).fetchone()
+        waited = c.execute("SELECT MAX(started_at) FROM job_runs WHERE name=? AND status='waiting' AND started_at>?",
+                           (job.name, max(last_ok or "", last_fail or ""))).fetchone()[0]
         due: datetime | None = None
-        if fails:
+        if waited:
+            due = datetime.fromisoformat(waited) + min(job.interval, WAIT)
+        elif fails:
             due = datetime.fromisoformat(last_fail) + min(job.interval, RETRY_CAP, timedelta(minutes=2 ** min(fails - 1, 10)))
         elif last_ok:
-            due = datetime.fromisoformat(last_ok) + job.interval
+            due = job.due_after(last_ok)
+        else:
+            due = job.first_due(t)
         if busy or (due and due > t):
             c.rollback()
             return None
@@ -118,6 +149,9 @@ def run_due(c: sqlite3.Connection, holder: str, now: datetime | None = None, nam
             detail = job.fn(c)
             c.commit()
             status, text = "ok", "" if detail is None else str(detail)[:500]
+        except Wait as ex:
+            c.rollback()
+            status, text = "waiting", str(ex)[:500]
         except Exception as ex:                       # noqa: BLE001  one job's failure must not stop the others
             c.rollback()
             status, text = "error", f"{type(ex).__name__}: {ex}"[:500] + " | " + traceback.format_exc(limit=3)[-400:]

@@ -38,6 +38,8 @@ def backups(tmp_path, monkeypatch):
     monkeypatch.setenv("BACKUP_DIR", str(d))
     monkeypatch.delenv("ZEKA_JOBS", raising=False)
     monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: Usage(100 * 2**30, 50 * 2**30, 50 * 2**30))   # never this host's own disk
+    # the grade ledger's guards (key, outside folders, e-mail, the nightly check) have their own tests (test_integrity_ops.py)
+    monkeypatch.setattr(ops, "_integrity", lambda c, data, now: {"key": "integrity", "ok": True, "problems": []})
     return d
 
 
@@ -129,7 +131,7 @@ def test_ops_check_is_an_hourly_job():
 def test_the_admin_status_page_shows_the_checks_without_paths_and_healthz_shows_none(app_db, admin, student, backups):
     _set(backups, 1)
     s = admin.get("/api/admin/status").json
-    assert [x["key"] for x in s["ops"]] == ["backup", "disk", "jobs", "runner"]
+    assert [x["key"] for x in s["ops"]] == ["backup", "disk", "jobs", "runner", "integrity"]
     assert s["ops"][0]["ok"] is True and s["ops"][0]["age_h"] == 1.0
     assert str(backups) not in str(s["ops"]) and str(store.DATA) not in str(s["ops"])
     assert student.get("/api/admin/status").status == 403
@@ -175,7 +177,7 @@ def test_manage_jobs_check_exits_0_when_nothing_is_wrong_and_reads_no_index(app_
     import manage
     monkeypatch.setenv("ZEKA_JOBS", "0")                    # the runner is off: nothing to check there (ok None)
     monkeypatch.setattr(store, "init", lambda *a, **k: pytest.fail("jobs check must not run store.init()"))
-    assert _check_all(store.connect()) == {"backup": None, "disk": True, "jobs": True, "runner": None}
+    assert _check_all(store.connect()) == {"backup": None, "disk": True, "jobs": True, "runner": None, "integrity": True}
     assert manage.run_jobs("check") == 0, capsys.readouterr().out
     assert "problems 0 · told 0" in capsys.readouterr().out
 
