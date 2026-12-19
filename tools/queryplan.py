@@ -11,7 +11,8 @@ the Radar page (/api/radar, the live campus-wide analysis); and as the academic 
 routes and one move (Task 48) over a term whose builder tables all hold more than --min-rows rows (``bulk_timetable``), then
 the syllabus approval queue and the term overview over large syllabus and course tables (``bulk_syllabus``, AR-11); then
 the screens of 2026-11-23/24 as each of their callers (``_screens``, scenario ``screens:<role>``, over ``bulk_screens``'s
-programme, NICE map and copy sources), each GET sent --repeat times: their p50/p95 are the report's ``screens``.
+programme, NICE map and copy sources; the syllabus program's queue and overview as a faculty's academic office and a
+department head, review notes and «Cədvəlim» as each reviewer), each GET sent --repeat times: their p50/p95 are the report's ``screens``.
 Records each SQL statement the handlers run and prints, as
 JSON, every statement whose EXPLAIN QUERY PLAN scans a table that has more than --min-rows rows, by scenario, and the
 slowest routes. Exit 1 when a read, mixed or exam route scans one; the leader's routes are reported, not failed: the
@@ -118,9 +119,14 @@ def _screens(tt: dict):
     for role in ("academic_office", "office", "leader", "dept_head", "admin", "teacher"):
         back, _ = yield "screens:login", "POST", "/api/auth/demo", "", {"role": role}
         cookies[role] = _sid(back, f"screens: {role}")
-    steps = [(role, ov + f) for role in ("academic_office", "office", "leader")
+    # the syllabus program, S17: the department head acting as its faculty's academic office (a faculty grant, bulk_screens)
+    back, _ = yield "screens:login", "POST", "/api/auth/demo", "", {"role": "dept_head"}
+    back, _ = yield "screens:login", "POST", "/api/me/role", _sid(back, "screens: faculty"), {"role": "academic_office"}
+    cookies["faculty_office"] = _sid(back, "screens: faculty academic office")
+    steps = [(role, ov + f) for role in ("academic_office", "office", "leader", "dept_head", "faculty_office")
              for f in ("", "&state=published", "&state=none", f"&department={dep}", "&q=QP-1", "&page=2", "&format=csv")]
-    steps += [(role, f"/api/syllabi/queue?page={page}") for role in ("dept_head", "academic_office", "admin") for page in (1, 2)]
+    steps += [(role, f"/api/syllabi/queue?page={page}") for role in ("dept_head", "academic_office", "faculty_office", "admin")
+              for page in (1, 2)]
     steps += [("academic_office", f"{v}/hours{f}") for f in ("", "?outside=1", f"?department_id={dep}", "?offset=100", "?format=csv")]
     steps += [(role, f"/api/frameworks/coverage?programme={sid}") for role in ("academic_office", "dept_head", "leader", "admin")]
     steps += [("leader", f"/api/frameworks/coverage?programme={sid}&role={tt['work_role']}"),
@@ -128,6 +134,10 @@ def _screens(tt: dict):
               ("teacher", f"/api/syllabi/{cid}/sources")]
     steps += [("teacher", f"/api/syllabi/{cid}/prerequisites?q=" + urllib.parse.quote(q)) for q in ("QS", "köhnə fənn 11", "elm", "yü")]
     steps += [(role, f"/api/syllabi/{cid}/notes") for role in ("teacher", "academic_office")]      # the syllabus program, S4
+    # S17: a reviewer's notes and «Cədvəlim» of a course in their scope (a programme course; the teacher's own for the rest)
+    steps += [(role, f"/api/syllabi/{qp}/notes") for qp in (tt["qp_course"],) for role in ("dept_head", "office", "faculty_office")]
+    steps += [(role, f"/api/timetable/courses/{x}/mine") for role, x in (("teacher", cid), ("academic_office", cid), ("office", cid),
+                                                                          ("dept_head", tt["qp_course"]), ("faculty_office", tt["qp_course"]))]
     for role, path in steps:
         yield f"screens:{role}", "GET", path, cookies[role], None
 
@@ -271,6 +281,9 @@ def bulk_screens(data: Path, tt: dict) -> dict:
             db.execute(sql)
         db.execute("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) "
                    "SELECT id,'dept_head','department',?,? FROM users WHERE username='kafedra'", (dep, t))
+        db.execute("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) "     # S17: a faculty's academic office
+                   "SELECT u.id,'academic_office','faculty',d.faculty_id,? FROM users u, departments d WHERE u.username='kafedra' AND d.id=?",
+                   (t, dep))
         teacher, code = db.execute("SELECT u.id, co.code FROM users u JOIN courses co ON co.teacher_id=u.id WHERE u.username='rauf' "
                                    "ORDER BY co.id LIMIT 1").fetchone()
         cid = db.execute("SELECT id FROM courses WHERE code=? AND teacher_id=? ORDER BY id LIMIT 1", (code, teacher)).fetchone()[0]
@@ -294,7 +307,7 @@ def bulk_screens(data: Path, tt: dict) -> dict:
         c.commit()
     finally:
         c.close()
-    return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid, "verify": code}
+    return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid, "verify": code, "qp_course": qp[0]}
 
 
 def _pct(ms: list[float], p: float) -> float:
