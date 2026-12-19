@@ -874,10 +874,12 @@ def drafts_work(c) -> str:
                    f"/teacher/syllabus?course={cid}")
             made += 1
         elif empty:
-            # nothing to draft from (no lectures, no description): the assistant invents no outcome; the teacher is told once
+            # nothing to draft from (no lectures, no description): the assistant invents no outcome; the teacher is told,
+            # again by a later batch only once the earlier notice was read (a draftless course's only notices are these)
             audit(c, None, "syllabus_draft_needs_content", "course", co["code"])
-            notify(c, [teacher["id"]], "syllabus", T3("Sillabus üçün məzmun lazımdır"),
-                   T3("{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
-                      course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
+            if not repo.unread_notice(c, teacher["id"], f"/teacher/syllabus?course={cid}"):
+                notify(c, [teacher["id"]], "syllabus", T3("Sillabus üçün məzmun lazımdır"),
+                       T3("{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
+                          course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
         c.commit()
     return f"drafts {made}"

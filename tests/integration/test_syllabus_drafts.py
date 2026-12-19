@@ -95,6 +95,29 @@ def test_a_course_with_nothing_to_draft_from_gets_no_invented_draft_and_its_head
     told = q("SELECT 1 FROM notifications WHERE user_id=? AND link=?", (teacher.user["id"], f"/teacher/syllabus?course={cid}"))
     assert len(told) == 1
 
+    def batch():                                     # the overview's button again, the course still empty
+        c = store.connect()
+        try:
+            assert service.queue_drafts(c, [cid]) == 1
+            c.commit()
+        finally:
+            c.close()
+        for _ in range(40):
+            work()
+            c = store.connect()
+            try:
+                if cid not in service._queued(c):
+                    break
+            finally:
+                c.close()
+        return q("SELECT read_at FROM notifications WHERE user_id=? AND link=? ORDER BY id", (teacher.user["id"], f"/teacher/syllabus?course={cid}"))
+    assert len(batch()) == 1, "an unread notice is not repeated (nor e-mailed again)"
+    c = store.connect()
+    c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND link=?", (T, teacher.user["id"], f"/teacher/syllabus?course={cid}"))
+    c.commit()
+    c.close()
+    assert [n["read_at"] for n in batch()] == [T, None], "once read, a later batch reminds the head"
+
 
 # ---------------------------------------------------------------- S10 and SA-11: the source of a batch draft
 T = "2026-11-01T09:00:00"

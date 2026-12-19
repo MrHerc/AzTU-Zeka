@@ -520,6 +520,12 @@ def user(c, uid: int):
     return row(c, "SELECT * FROM users WHERE id=?", (uid,))
 
 
+def unread_notice(c, user_id: int, link: str) -> bool:
+    """The user has an unread syllabus notification leading to ``link`` (idx_notif_user)."""
+    return bool(row(c, "SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='syllabus' AND link=? LIMIT 1",
+                    (user_id, link)))
+
+
 def draftless(c, cids: list[int]) -> list[int]:
     """Of these courses, the active ones with a head teacher and no syllabus version yet."""
     if not cids:
