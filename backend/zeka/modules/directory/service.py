@@ -47,8 +47,9 @@ def _label(entity: str, values: dict) -> str:
 def _staff_alert(c, user, rid: int, roles: set, what: str):
     """Task 49 (N10, SA-27): a new staff account or a change of one is an alert; of an account that is told of alerts
     (the academic office, leadership, an administrator) a critical one, so leadership and the security contact hear it."""
-    severity = "critical" if roles & set(identity_rules.OVERSIGHT_ROLES) else "info"
-    integrity.alert(c, "staff_account", severity, actor_id=user["id"], subject_id=rid, detail=what)
+    oversight = bool(roles & set(identity_rules.OVERSIGHT_ROLES))
+    integrity.alert(c, "oversight_account" if oversight else "staff_account", "critical" if oversight else "info", actor_id=user["id"],
+                    subject_id=rid, detail=what)
 
 
 def create(c, user, entity: str, body: dict):

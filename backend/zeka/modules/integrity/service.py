@@ -37,7 +37,9 @@ RULES = {
     "import_write": S_("İdxal qiymət jurnalına yazdı"),
     "import_overwrite": S_("İdxal dərc olunmuş balın üzərinə yazdı"),
     # Task 49, B3: accounts, limits and sessions
-    "temp_password": S_("Hesaba müvəqqəti parol və ya parol bərpası linki verildi"),
+    "temp_password": S_("Hesaba parol bərpası linki göndərildi"),
+    "temp_password_shown": S_("Hesabın müvəqqəti parolu administratora göstərildi"),
+    "oversight_account": S_("Tədris hissəsi, rəhbərlik və ya administrator hesabına giriş vasitəsi verildi və ya o dəyişdi"),
     "mfa_reset": S_("Hesabın ikinci addımı sıfırlandı"),
     "sso_link": S_("Hesaba universitet hesabı (SSO) bağlandı"),
     "sso_settings": S_("Vahid giriş (SSO) ayarları dəyişdi"),

@@ -46,10 +46,14 @@ def deliverable(u, t: datetime | None = None) -> bool:
     return bool(u["email"]) and _mail_on() and domain.settled(changed, t, domain.EMAIL_SETTLE)
 
 
-def _severity(c, u, roles=()) -> str:
-    """Critical for an account that is told of alerts (SA-27): leadership and the security contact hear of it too."""
+def _alert(c, admin, u, rule: str, severity: str, detail: str = "", roles=()):
+    """The act's alert; on an account that is told of alerts (the academic office, leadership, an administrator) the
+    critical ``oversight_account`` instead, so leadership and the security contact hear of it too (SA-27). One rule keeps
+    one severity: alerts of an hour are counted per rule and actor (``integrity.alert``)."""
     held = {u["role"], *repo.granted_roles(c, u["id"]), *roles} if u else set(roles)
-    return "critical" if held & set(domain.OVERSIGHT_ROLES) else "info"
+    if held & set(domain.OVERSIGHT_ROLES):
+        rule, severity, detail = "oversight_account", "critical", f"{rule} · {detail}".strip(" ·")
+    integrity.alert(c, rule, severity, actor_id=admin["id"], subject_id=u["id"] if u else None, detail=detail)
 
 
 # ---------------------------------------------------------------- asking
@@ -238,20 +242,19 @@ def _carry_out(c, admin, r: dict, target, payload: dict, result: str) -> dict:
             t = now()
             repo.queue_reset(c, target["id"], "admin", r["id"], iso(t), iso(t + timedelta(seconds=domain.RESET_TTL["admin"])), None)
             audit(c, admin["id"], "temp_password", "user", f"{target['username']} · link")
-            integrity.alert(c, "temp_password", _severity(c, target), actor_id=admin["id"], subject_id=target["id"], detail="link")
+            _alert(c, admin, target, "temp_password", "info", "link")
             return {}
         password = service.issue_temporary(c, admin, target)
-        integrity.alert(c, "temp_password", "critical" if _severity(c, target) == "critical" else "high", actor_id=admin["id"],
-                        subject_id=target["id"], detail="shown")
+        _alert(c, admin, target, "temp_password_shown", "high")
         return {"username": target["username"], "password": password, "min_length": domain.MIN_ALONE}
     if kind == "mfa_reset":
         service.reset_second_factor(c, admin, target, r["reason"])
-        integrity.alert(c, "mfa_reset", _severity(c, target), actor_id=admin["id"], subject_id=target["id"])
+        _alert(c, admin, target, "mfa_reset", "info")
         return {}
     if kind == "sso_link":
         if not service.link_identity(c, admin, target, payload["iss"], payload["sub"], None, "admin"):
             raise HTTPError(409, "Bu identifikator və ya hesab artıq əlaqələndirilib")
-        integrity.alert(c, "sso_link", "high" if _severity(c, target) == "info" else "critical", actor_id=admin["id"], subject_id=target["id"])
+        _alert(c, admin, target, "sso_link", "high")
         return {}
     if kind == "sso_settings":
         from ..tenant import service as tenant
@@ -265,8 +268,7 @@ def _carry_out(c, admin, r: dict, target, payload: dict, result: str) -> dict:
             raise HTTPError(409, "Bu rol artıq verilib") from None
         audit(c, admin["id"], "role_granted", "user",
               f"{target['username']} · {payload['role']} · {payload['scope_type'] or '-'}:{payload['scope_id'] or '-'}")
-        integrity.alert(c, "staff_account", _severity(c, target, (payload["role"],)), actor_id=admin["id"], subject_id=target["id"],
-                        detail=f"role_grant · {payload['role']}")
+        _alert(c, admin, target, "staff_account", "info", f"role_grant · {payload['role']}", (payload["role"],))
         return {}
     if kind == "reactivate":
         status = directory.set_active(c, admin, "users", target["id"], True, approved=True)
