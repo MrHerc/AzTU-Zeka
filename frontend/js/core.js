@@ -24,7 +24,7 @@ export function on(root, ev, sel, fn) {
 // ---------------------------------------------------------------- api
 // Status of the most recent failed request: failed() shows "not found" with a way back instead of a pointless retry for a 404.
 let lastFailStatus = null;
-async function req(method, url, body) {
+async function req(method, url, body, retried = false) {
   lastFailStatus = null;
   const opt = { method, headers: { "X-Lang": LANG }, credentials: "same-origin" };
   if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
@@ -33,6 +33,8 @@ async function req(method, url, body) {
   let data = null;
   try { data = await r.json(); } catch { data = null; }
   if (!r.ok) {
+    // Task 49 (I-09): an act prod confirms with the second factor again; once confirmed it is sent once more
+    if (r.status === 403 && data && data.code === "step_up_required" && !retried && await stepUp()) return req(method, url, body, true);
     const err = new Error((data && data.error) || t("Xəta baş verdi ({status})", { status: r.status }));
     err.status = r.status;
     err.data = data;            // e.g. the clashes of a refused timetable row (Task 19)
@@ -209,6 +211,30 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   f && setTimeout(() => f.focus(), 60);
   return { el: wrap, close };
 }
+// The second factor again (Task 49, I-09): one dialog for every request refused at once; true once the code is accepted.
+let stepping = null;
+function stepUp() {
+  stepping = stepping || new Promise((resolve) => {
+    let done = false;
+    modal({ title: t("Əməliyyatı təsdiqləyin"), size: "sm", onClose: () => { if (!done) resolve(false); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("Autentifikator tətbiqindəki 6 rəqəmli kodu və ya bərpa kodunu yazın. Girişdə yazdığınız kod ikinci dəfə qəbul olunmur: növbəti kodu gözləyin.")}</p>
+        <div class="field"><label class="label" for="step-up-code">${t("Kod")}</label>
+          <input class="input" id="step-up-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Təsdiqlə"), cls: "btn-primary", onClick: async (w) => {
+                  try { await req("POST", "/api/auth/step-up", { code: w.querySelector("#step-up-code").value }, true); }
+                  catch (err) {
+                    toast(err.message, "err");
+                    if (!(err.data && err.data.code === "session_ended")) { w.querySelector("#step-up-code").select(); return false; }
+                    location.hash = "#/login";              // ten wrong codes ended the session
+                    return true;
+                  }
+                  done = true; resolve(true);
+                } }] });
+  }).finally(() => { stepping = null; });
+  return stepping;
+}
+
 export const confirmBox = (title, text, okLabel = t("Təsdiqlə"), danger = false) => new Promise((res) => {
   let done = false;
   modal({ title, size: "sm", body: html`<p style="margin:0">${text}</p>`, onClose: () => { if (!done) res(false); },

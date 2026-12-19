@@ -399,8 +399,23 @@ export function mfaVerifyModal() {
 }
 
 export async function mfaEnrollModal(forced = false) {
+  if (!forced) {                 // a signed-in person proves who they are first (Task 49, SA-21): a stolen session adds no factor
+    modal({ title: t("İkinci addımı qoşun"), size: "sm",
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("Davam etmək üçün hazırkı parolunuzu yazın.")}</p>
+        <div class="field"><label class="label" for="mfa-pw">${t("Hazırkı parol")}</label>
+          <input class="input" id="mfa-pw" type="password" autocomplete="current-password"></div></div>`,
+      actions: [{ label: t("Davam et"), cls: "btn-primary", onClick: async (w) => {
+        try { return showEnroll(await api.post("/api/auth/mfa/enroll", { password: w.querySelector("#mfa-pw").value }), false); }
+        catch (err) { toast(err.message, "err"); return false; }
+      } }] });
+    return;
+  }
   let data;
   try { data = await api.post("/api/auth/mfa/enroll"); } catch (err) { toast(err.message, "err"); return; }
+  showEnroll(data, true);
+}
+
+function showEnroll(data, forced) {
   modal({
     title: t("İkinci addımı qoşun"), dismissable: !forced,
     body: html`<div class="stack">

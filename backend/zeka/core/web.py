@@ -156,6 +156,7 @@ class Request:
         self.read_owner = None          # the person the data belongs to
         self.read_object = None         # the id of what was read
         self.route_scope = None         # Task 27: the route's scope ("exam" or None)
+        self.route_stepup = False       # Task 49: the route asks the second factor again in prod (legacy/common.py)
         self.endpoint = None            # Task 39: the route's handler; its module and name go to the event log
         self.request_id = reqctx.new_id()   # Task 49: made here, never taken from the client (SA-26)
 
@@ -366,6 +367,7 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                         try:
                             req.audit_kind = getattr(fn, "audit_read", None)
                             req.route_scope = getattr(fn, "scope", None)
+                            req.route_stepup = getattr(fn, "stepup", False)
                             req.endpoint = fn
                             before(req, roles, auth)      # inside the try: a 401/403 must still close the DB connection
                             resp = fn(req)

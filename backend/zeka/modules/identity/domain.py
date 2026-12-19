@@ -157,6 +157,22 @@ def mixes_admin(roles) -> bool:
     return "admin" in roles and bool(roles & set(ACADEMIC_ROLES))
 
 
+# ---------------------------------------------------------------- step-up (Task 49, I-09)
+STEPUP_WINDOW = 300                 # seconds a confirmation holds (SA-24: four acts that cannot be undone take the code itself)
+STEPUP_FAILS = 10                   # wrong codes in a row, across sessions, that end the session (SA-22)
+
+
+def stepup_state(totp_enabled: bool, stepup_at, anomaly_at, now) -> str:
+    """'ok' | 'required' | 'enroll' for a full session in prod. ``stepup_at``, ``anomaly_at``, ``now``: datetimes or None.
+    Without a local second factor there is nothing to confirm with: enrol first (an SSO account too, SA-21). A newer
+    network or browser change than the last confirmation asks for a new one (I-21)."""
+    if not totp_enabled:
+        return "enroll"
+    if stepup_at is None or (now - stepup_at).total_seconds() > STEPUP_WINDOW or (anomaly_at is not None and anomaly_at >= stepup_at):
+        return "required"
+    return "ok"
+
+
 # ---------------------------------------------------------------- second factor (Task 12)
 MFA_ROLES = STAFF_ROLES                                  # every role that writes grades or manages: a second factor is required
 STEP, DIGITS, DRIFT = 30, 6, 1                           # RFC 6238: 30-second steps, 6 digits, one step either side

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from . import engine, store
 from ..modules.identity import domain as identity
-from ..core import events, reqctx, tenant
+from ..core import config, events, reqctx, tenant
 from ..core.i18n import E, S
 from .store import J, iso, now, row, rows, setting
 from ..core.web import HTTPError, Router, json_resp
@@ -98,7 +98,8 @@ def rotate_session(req) -> list:
     """A new id for the current session after a privilege change (second factor, role, password): the old id stops
     working at once. Returns the cookie header."""
     sid = identity.new_session_id()
-    req.db.execute("UPDATE sessions SET id_hash=? WHERE id=?", (identity.session_hash(sid), req.user["session_id"]))
+    # a privilege change also ends the session's step-up confirmation (Task 49, SA-20)
+    req.db.execute("UPDATE sessions SET id_hash=?, stepup_at=NULL WHERE id=?", (identity.session_hash(sid), req.user["session_id"]))
     return [session_cookie(sid, max_age=session_limits(req.db, req.user["role"])[1])]
 
 
@@ -114,7 +115,8 @@ def _own_commit(req):
 def _session_user(req, sid: str):
     u = row(req.db, "SELECT u.*, s.id AS session_id, s.created_at AS session_created, s.last_seen AS session_seen, "
                     "s.scope AS session_scope, s.mfa_at AS session_mfa, s.role AS session_role, s.ip AS session_ip, s.seb_ok AS session_seb_ok, "
-                    "s.seb_nonce AS session_seb_nonce, EXISTS (SELECT 1 FROM role_grants g WHERE g.user_id=u.id AND g.role='admin') "
+                    "s.seb_nonce AS session_seb_nonce, s.stepup_at AS session_stepup, s.anomaly_at AS session_anomaly, "
+                    "EXISTS (SELECT 1 FROM role_grants g WHERE g.user_id=u.id AND g.role='admin') "
                     "AS admin_grant FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=?", (identity.session_hash(sid),))
     if not u:
         return None
@@ -185,6 +187,24 @@ def before(req, roles, auth):
         raise HTTPError(403, "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün")
     if roles and req.user["role"] not in roles:
         raise HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
+    if req.route_stepup and config.prod():
+        _step_up(req)
+
+
+def _step_up(req):
+    """Task 49 (I-09): in prod a route marked ``stepup=True`` runs only within STEPUP_WINDOW of a second-factor
+    confirmation of this session (``POST /api/auth/step-up``); never switched off by a setting (SA-34). The refusal names
+    a code the page acts on: ``step_up_required`` (it asks for the code and sends the request again) or ``step_up_enroll``
+    (no local second factor to confirm with). It comes before any lookup, so it is the same for every id (SA-18)."""
+    u = req.user
+    seen = [datetime.fromisoformat(x) if x else None for x in (u.get("session_stepup"), u.get("session_anomaly"))]
+    state = identity.stepup_state(bool(u.get("totp_enabled_at")), seen[0], seen[1], now())
+    if state == "enroll":
+        raise HTTPError(403, "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun", code="step_up_enroll")
+    if state == "required":
+        store.audit(req.db, u["id"], "step_up_asked", "session", req.path)
+        _own_commit(req)
+        raise HTTPError(403, "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir", code="step_up_required")
 
 
 def _exam_scope(req, scope: str | None):

@@ -126,6 +126,16 @@ def mfa_verify(req):
 
 @R("POST", "/api/auth/mfa/enroll")
 def mfa_enroll(req):
+    if (req.user.get("session_scope") or "full") == "full":   # Task 49 (SA-21): a stolen full session adds no factor of its own
+        typed = req.json().get("password")
+        typed = typed if isinstance(typed, str) and len(typed) <= 1024 else ""         # none given: a wrong one
+        status, value = service.reauthenticate(req.db, req.user, typed, req.ip)
+        if status == "blocked":
+            return _blocked(req, value)
+        if status == "no_password":
+            raise HTTPError(403, "Parolu olmayan hesab ikinci addımı administratorun vasitəsilə qoşur")
+        if status == "wrong":
+            return json_resp({"error": S("Hazırkı parol yanlışdır", req.lang)}, 403)
     out = service.start_enrollment(req.db, req.user)
     if out is None:
         raise HTTPError(409, "İkinci addım artıq qoşulub")
@@ -156,6 +166,31 @@ def mfa_disable(req):
     if status == "wrong":
         return json_resp({"error": S("Kod yanlışdır. Tətbiqdəki ən son kodu yazın.", req.lang)}, 401)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- step-up (Task 49, I-09)
+@R("POST", "/api/auth/step-up")
+def step_up(req):
+    """The second factor again for a session that is fully signed in (SA-20: never a half-finished one), 5 tries in 5
+    minutes per account (SA-22); a wrong answer never says why."""
+    u = req.user
+    if (u.get("session_scope") or "full") != "full" or u.get("must_change"):
+        raise HTTPError(403, "Əvvəlcə ikinci addımı tamamlayın")
+    code = _code(req)
+    if not LIMITS["step_up"].hit(u["id"]):
+        window = int(LIMITS["step_up"].window)
+        return json_resp({"error": S("Çox sayda uğursuz cəhd. {n} saniyədən sonra yenidən cəhd edin.", req.lang, n=window)}, 429,
+                         headers=[("Retry-After", str(window))])
+    status, how = service.step_up(req.db, u, u["session_id"], code)
+    if status == "enroll":
+        raise HTTPError(403, "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun", code="step_up_enroll")
+    if status == "locked":
+        return json_resp({"error": S("Çox sayda yanlış kod: giriş ləğv olundu. Parolu yenidən daxil edin.", req.lang), "code": "session_ended"},
+                         401, headers=[session_cookie(expire=True)])
+    if status == "wrong":
+        return json_resp({"error": S("Kod yanlışdır. Tətbiqdəki ən son kodu yazın.", req.lang)}, 401)
+    left = repo.recovery_left(req.db, u["id"]) if how == "recovery" else None
+    return {"ok": True, "valid_for": domain.STEPUP_WINDOW, "recovery_left": left}
 
 
 @R("POST", "/api/admin/users/{id:int}/mfa-reset", roles=("admin",))
@@ -193,7 +228,7 @@ def user_roles(req):
     return repo.roles_of(req.db, _target(req))
 
 
-@R("POST", "/api/admin/users/{id:int}/roles", perm="roles.grant")
+@R("POST", "/api/admin/users/{id:int}/roles", perm="roles.grant", stepup=True)
 def grant_role(req):
     b = req.json()
     role, scope_type = b.text("role", 40), b.text("scope_type", 20) or None
@@ -219,7 +254,7 @@ def grant_role(req):
     return {"id": gid}
 
 
-@R("DELETE", "/api/admin/users/{id:int}/roles/{gid:int}", perm="roles.grant")
+@R("DELETE", "/api/admin/users/{id:int}/roles/{gid:int}", perm="roles.grant", stepup=True)
 def revoke_role(req):
     u = _target(req)
     g = repo.grant(req.db, u["id"], req.params["gid"])

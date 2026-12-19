@@ -95,7 +95,7 @@ def test_staff_without_a_second_factor_reach_only_the_enrolment(app_db):
     done = client.post("/api/auth/mfa/confirm", {"code": code(enrol.json["secret"])})
     assert done.status == 200 and len(done.json["recovery_codes"]) == 10 and done.json["user"]["scope"] == "full"
     assert client.get("/api/teacher/home").status == 200
-    assert client.post("/api/auth/mfa/enroll").status == 409
+    assert client.post("/api/auth/mfa/enroll", {"password": GOOD}).status == 409
 
 
 def test_a_signed_in_staff_member_needs_the_code_and_gets_a_new_session_id(app_db):
@@ -159,7 +159,7 @@ def test_a_student_may_turn_the_second_factor_on_and_off(app_db):
     name = account("student")
     client, r = sign_in(app_db, name)
     assert r.json["user"]["scope"] == "full"                # optional for students
-    secret = client.post("/api/auth/mfa/enroll").json["secret"]
+    secret = client.post("/api/auth/mfa/enroll", {"password": GOOD}).json["secret"]       # a full session gives its password (SA-21)
     assert client.post("/api/auth/mfa/confirm", {"code": code(secret)}).status == 200
     other, r = sign_in(app_db, name, ip="10.2.0.4")
     assert r.json["user"]["scope"] == "mfa"
@@ -189,6 +189,170 @@ def test_with_a_second_factor_eight_characters_are_enough(app_db):
     name = account("student")
     client, _ = sign_in(app_db, name)
     assert client.post("/api/auth/password", {"current": GOOD, "new": "dörd söz"}).status == 400     # 8 alone is short
-    secret = client.post("/api/auth/mfa/enroll").json["secret"]
+    secret = client.post("/api/auth/mfa/enroll", {"password": GOOD}).json["secret"]
     client.post("/api/auth/mfa/confirm", {"code": code(secret)})
     assert client.post("/api/auth/password", {"current": GOOD, "new": "dörd söz"}).status == 200
+
+
+# ---------------------------------------------------------------- step-up (Task 49, I-09; SA-20, SA-21, SA-22)
+def _uid(name):
+    c = store.connect()
+    try:
+        return store.row(c, "SELECT id FROM users WHERE username=?", (name,))["id"]
+    finally:
+        c.close()
+
+
+def _q(sql, args=()):
+    c = store.connect()
+    try:
+        return store.rows(c, sql, args)
+    finally:
+        c.close()
+
+
+def _run(sql, args=()):
+    c = store.connect()
+    try:
+        c.execute(sql, args)
+        c.commit()
+    finally:
+        c.close()
+
+
+def full_admin(app_db, ip="10.2.0.1"):
+    """An administrator signed in with the password and the second factor: (client, name, secret, recovery codes)."""
+    name, secret, codes = enrolled(app_db, "admin")
+    wait_for_next_step()
+    client, _ = sign_in(app_db, name, ip)
+    assert client.post("/api/auth/mfa/verify", {"code": code(secret)}).status == 200
+    _run("UPDATE users SET stepup_failures=0 WHERE username=?", (name,))
+    return client, name, secret, codes
+
+
+@pytest.fixture
+def prod(monkeypatch):
+    from zeka.core import config
+    monkeypatch.setattr(config, "MODE", "prod")
+
+
+def test_a_step_up_route_in_prod_waits_for_the_code_and_then_holds_five_minutes(app_db, prod):
+    client, name, secret, codes = full_admin(app_db)
+    teacher = _uid(store.setting(store.connect(), "demo_logins")["teacher"])
+    grant = {"role": "proctor"}
+    r = client.post(f"/api/admin/users/{teacher}/roles", grant)
+    assert r.status == 403 and r.json["code"] == "step_up_required"
+    assert not _q("SELECT 1 FROM role_grants WHERE user_id=? AND role='proctor'", (teacher,)), "nothing written"
+    assert _q("SELECT 1 FROM audit WHERE action='step_up_asked' AND detail=?", (f"/api/admin/users/{teacher}/roles",))
+    wait_for_next_step()
+    assert client.post("/api/auth/step-up", {"code": "000000"}).status == 401
+    ok = client.post("/api/auth/step-up", {"code": code(secret)})
+    assert ok.status == 200 and ok.json["valid_for"] == 300
+    assert client.post("/api/auth/step-up", {"code": code(secret)}).status == 401, "a code is accepted once"
+    r = client.post(f"/api/admin/users/{teacher}/roles", grant)
+    assert r.status == 200
+    _run("UPDATE sessions SET stepup_at=? WHERE stepup_at IS NOT NULL", (store.iso(store.now() - __import__("datetime").timedelta(minutes=6)),))
+    assert client.delete(f"/api/admin/users/{teacher}/roles/{r.json['id']}").json["code"] == "step_up_required", "five minutes, no more"
+    assert client.post("/api/auth/step-up", {"code": codes[0]}).json["recovery_left"] == 9, "a recovery code counts and is spent"
+    assert client.delete(f"/api/admin/users/{teacher}/roles/{r.json['id']}").status == 200
+    _run("UPDATE sessions SET anomaly_at=? WHERE stepup_at IS NOT NULL", (store.iso(store.now()),))
+    assert client.post(f"/api/admin/users/{teacher}/roles", grant).json["code"] == "step_up_required", "a newer network change"
+
+
+def test_a_staff_session_without_its_own_second_factor_is_asked_to_enrol(app_db, prod):
+    from zeka.core import config
+    config.MODE = "demo"                          # the demo login gives a full session with no second factor
+    admin = app_db.client("admin")
+    config.MODE = "prod"
+    r = admin.post(f"/api/admin/users/{_uid('rauf')}/roles", {"role": "proctor"})
+    assert r.status == 403 and r.json["code"] == "step_up_enroll"
+    assert admin.post("/api/auth/step-up", {"code": "123456"}).json.get("code") == "step_up_enroll"
+
+
+def test_demo_mode_asks_no_step_up(app_db):
+    admin = app_db.client("admin")
+    r = admin.post(f"/api/admin/users/{_uid('rauf')}/roles", {"role": "proctor"})
+    assert r.status in (200, 409)
+
+
+def test_a_half_finished_session_cannot_step_up(app_db, prod):
+    held = "SELECT COUNT(*) n FROM sessions WHERE stepup_at IS NOT NULL"            # earlier tests' sessions count too
+    before = _q(held)[0]["n"]
+    name, secret, _ = enrolled(app_db, "admin")
+    wait_for_next_step()
+    pending, r = sign_in(app_db, name)
+    assert r.json["user"]["scope"] == "mfa"
+    assert pending.post("/api/auth/step-up", {"code": code(secret)}).status == 403
+    teacher = account("teacher")
+    enrol, r = sign_in(app_db, teacher)
+    assert r.json["user"]["scope"] == "mfa_enroll"
+    assert enrol.post("/api/auth/step-up", {"code": "123456"}).status == 403
+    wait_for_next_step()
+    client, _ = sign_in(app_db, name)
+    assert client.post("/api/auth/mfa/verify", {"code": code(secret)}).status == 200
+    _run("UPDATE users SET must_change=1 WHERE username=?", (name,))
+    wait_for_next_step()
+    assert client.post("/api/auth/step-up", {"code": code(secret)}).status == 403
+    _run("UPDATE users SET must_change=0 WHERE username=?", (name,))
+    assert _q(held)[0]["n"] == before, "no half-finished session holds a confirmation"
+
+
+def test_a_role_switch_ends_the_confirmation(app_db, prod):
+    client, name, secret, _ = full_admin(app_db)
+    wait_for_next_step()
+    held = "SELECT COUNT(*) n FROM sessions WHERE user_id=? AND stepup_at IS NOT NULL"     # earlier tests' sessions count too
+    before = _q(held, (_uid(name),))[0]["n"]
+    assert client.post("/api/auth/step-up", {"code": code(secret)}).status == 200
+    assert _q(held, (_uid(name),))[0]["n"] == before + 1
+    _run("INSERT INTO role_grants(user_id, role, granted_at) VALUES(?, 'leader', 'x')", (_uid(name),))
+    try:
+        assert client.post("/api/me/role", {"role": "leader"}).status == 200
+        assert _q(held, (_uid(name),))[0]["n"] == before, "this session's confirmation is gone"
+    finally:
+        _run("DELETE FROM role_grants WHERE user_id=? AND role='leader'", (_uid(name),))
+
+
+def test_five_tries_in_five_minutes_per_account_and_the_tenth_wrong_code_ends_the_session(app_db, prod, rate_limits):
+    a, name, secret, _ = full_admin(app_db, "10.2.0.1")
+    wait_for_next_step()
+    b, _ = sign_in(app_db, name, "10.2.0.9")
+    assert b.post("/api/auth/mfa/verify", {"code": code(secret)}).status == 200
+    for client in (a, b, a, b, a):
+        assert client.post("/api/auth/step-up", {"code": "000000"}).status == 401
+    r = b.post("/api/auth/step-up", {"code": "000000"})
+    assert r.status == 429 and r.headers.get("Retry-After"), "two sessions of one account share the count"
+    rate_limits["step_up"].reset()
+    rate_limits["step_up"].limit = 10 ** 9
+    seq = _q("SELECT COALESCE(MAX(id), 0) n FROM notifications")[0]["n"]
+    for _ in range(4):
+        assert a.post("/api/auth/step-up", {"code": "000000"}).status == 401          # 9 wrong in a row now
+    last = a.post("/api/auth/step-up", {"code": "000000"})
+    assert last.status == 401 and last.json["code"] == "session_ended"
+    assert a.get("/api/me").status == 401 and b.get("/api/me").status == 200, "this session ends"
+    uid = _uid(name)
+    assert _q("SELECT 1 FROM notifications WHERE user_id=? AND kind='security' AND id>?", (uid, seq)), "the owner hears of it"
+    assert _q("SELECT 1 FROM integrity_alerts WHERE rule='step_up_locked' AND actor_id=?", (uid,))
+    assert _q("SELECT stepup_failures FROM users WHERE id=?", (uid,))[0]["stepup_failures"] == 0
+
+
+def test_a_full_session_adds_a_second_factor_only_with_its_password(app_db):
+    name = account("student")
+    client, _ = sign_in(app_db, name)
+    assert client.post("/api/auth/mfa/enroll").status == 403, "SA-21: no password, no new factor"
+    assert client.post("/api/auth/mfa/enroll", {"password": "başqa bir uzun parol"}).status == 403
+    assert secret_of(name) is None
+    seq = _q("SELECT COALESCE(MAX(id), 0) n FROM notifications")[0]["n"]
+    secret = client.post("/api/auth/mfa/enroll", {"password": GOOD}).json["secret"]
+    assert client.post("/api/auth/mfa/confirm", {"code": code(secret)}).status == 200
+    assert _q("SELECT 1 FROM notifications WHERE user_id=? AND kind='security' AND id>?", (_uid(name), seq)), "the owner hears of it"
+    sso_only = store.setting(store.connect(), "demo_logins")["leader"]
+    leader = app_db.client("leader")                       # a demo session: no password, as an account of the provider only
+    assert leader.post("/api/auth/mfa/enroll", {"password": GOOD}).status == 403
+    assert secret_of(sso_only) is None
+
+
+def test_an_act_confirmed_with_a_factor_added_today_is_an_alert(app_db, prod):
+    client, name, secret, _ = full_admin(app_db)
+    wait_for_next_step()
+    assert client.post("/api/auth/step-up", {"code": code(secret)}).status == 200
+    assert _q("SELECT 1 FROM integrity_alerts WHERE rule='new_factor_action' AND actor_id=?", (_uid(name),))

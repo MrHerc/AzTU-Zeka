@@ -226,7 +226,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `requests.student_id` | E-xidmət müraciətləri | bəli | saxla | Q-müddət | T, Q |
 | `role_grants.user_id` | Əlavə rollar | bəli | sil | hesab qədər | S |
 | `role_grants.granted_by` | Rolu verən admin | yox: icraçı | saxla | qrant qədər | İ |
-| `sessions.user_id` | Sessiyalar (IP, brauzer) | bəli (hash yox) | sil | boş qalma həddi | S |
+| `sessions.user_id` | Sessiyalar (IP, brauzer; Task 49: ikinci addımla son təsdiqin və şəbəkə dəyişikliyinin vaxtı, `stepup_at`, `anomaly_at`) | bəli (hash yox) | sil | boş qalma həddi | S |
 | `sessions.ip` | Sessiyanın açıldığı ünvan | yox | sessiya ilə silinir | boş qalma həddi | S |
 | `sso_identities.user_id` | Universitet hesabı (SSO) bağlantısı | bəli | sil | hesab qədər | S |
 | `sso_identities.linked_by` | Bağlantının üsulu (şəxs id-si deyil) | yox | saxla | bağlantı qədər | S |

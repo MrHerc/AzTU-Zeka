@@ -6,7 +6,8 @@
   "audit_read": null,
   "demo": false,
   "perm": "roles.grant",
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "DELETE /api/admin/users/{id:int}/sso/{iid:int}": {
   "access": [
@@ -1731,7 +1732,8 @@
   "audit_read": null,
   "demo": false,
   "perm": "roles.grant",
-  "slow": false
+  "slow": false,
+  "stepup": true
  },
  "POST /api/admin/users/{id:int}/sso": {
   "access": [
@@ -1847,6 +1849,13 @@
   "demo": false,
   "perm": null,
   "slow": true
+ },
+ "POST /api/auth/step-up": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
  },
  "POST /api/campus/ask": {
   "access": "any",

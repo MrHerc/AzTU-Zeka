@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import math
 import time
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from ...legacy.store import ROOT, audit
+from ...core.i18n import T3
+from ...legacy.store import ROOT, audit, notify, now
+from ..integrity import service as integrity
 from . import domain, repo
 
 BLOCKLIST = ROOT / "content" / "password-blocklist.txt"
@@ -173,6 +176,54 @@ def verify_second_factor(c, u, session_id: int, code: str, ip: str, t: float | N
     return "wrong", domain.MFA_ATTEMPTS - failures
 
 
+def reauthenticate(c, u, password: str, ip: str, t: float | None = None):
+    """A signed-in person proves who they are again before adding a second factor (SA-21: a stolen session must not add
+    its own). ('ok', None) | ('blocked', seconds) | ('wrong', None) | ('no_password', None): an account that signs in
+    through the provider only has no password to give."""
+    t = time.time() if t is None else t
+    if not u["password_hash"]:
+        return "no_password", None
+    account, client = u["username"], domain.client_key(ip)
+    wait = repo.block_wait(c, account, client, t)
+    if wait:
+        return "blocked", math.ceil(wait)
+    if not domain.verify(password, u["password_hash"]):
+        if repo.record_failure(c, account, client, t):
+            audit(c, u["id"], "login_blocked", "user", f"{account} · {client}")
+        return "wrong", None
+    return "ok", None
+
+
+def step_up(c, u, session_id: int, code: str, t: float | None = None):
+    """The second factor again, to confirm an act (Task 49, I-09): ('ok', how) | ('enroll', None) | ('wrong', None) |
+    ('locked', None). A code is accepted once (a TOTP step newer than the last; a recovery code is spent). The tenth wrong
+    code in a row of the account ends this session, tells its owner and the academic office (SA-22)."""
+    t = time.time() if t is None else t
+    if not u["totp_enabled_at"]:
+        return "enroll", None
+    if domain.is_recovery_code(code):
+        ok, how = repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
+    else:
+        step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
+        ok, how = step is not None and repo.accept_step(c, u["id"], step), "totp"
+    if ok:
+        repo.stepped_up(c, session_id, u["id"])
+        audit(c, u["id"], "step_up", "session", how)
+        enabled = datetime.fromisoformat(u["totp_enabled_at"])
+        if (now() - enabled).total_seconds() < 86400:            # SA-21: a factor added in the last day confirms an act
+            integrity.alert(c, "new_factor_action", "high", actor_id=u["id"])
+        return "ok", how
+    if repo.stepup_failure(c, u["id"]) < domain.STEPUP_FAILS:
+        return "wrong", None
+    repo.clear_stepup_failures(c, u["id"])
+    repo.end_session(c, u["id"], session_id)
+    audit(c, u["id"], "step_up_locked", "session", str(domain.STEPUP_FAILS))
+    notify(c, u["id"], "security", T3("Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi"),
+           T3("Bunu siz etməmisinizsə, parolunuzu dəyişin və administratora xəbər verin."), "/profile")
+    integrity.alert(c, "step_up_locked", "high", actor_id=u["id"])
+    return "locked", None
+
+
 def start_enrollment(c, u) -> dict | None:
     """A new secret, kept until it is confirmed with a code; None when a second factor is already active."""
     if u["totp_enabled_at"]:
@@ -199,6 +250,8 @@ def confirm_enrollment(c, u, session_id: int | None, code: str, ip: str, t: floa
     if session_id:
         repo.set_session_scope(c, session_id, "full")
     audit(c, u["id"], "mfa_enabled", "user", u["username"])
+    notify(c, u["id"], "security", T3("Hesabınıza ikinci addım qoşuldu"),          # SA-21: the owner hears of every new factor
+           T3("Bunu siz etməmisinizsə, dərhal administratora xəbər verin."), "/profile")
     return "ok", codes
 
 

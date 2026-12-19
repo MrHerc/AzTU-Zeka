@@ -137,6 +137,21 @@ def recovery_left(c, uid: int) -> int:
     return row(c, "SELECT COUNT(*) n FROM recovery_codes WHERE user_id=? AND used_at IS NULL", (uid,))["n"]
 
 
+def stepped_up(c, session_id: int, uid: int):
+    """A confirmed step-up: the session holds it for domain.STEPUP_WINDOW, the account's wrong codes start again."""
+    c.execute("UPDATE sessions SET stepup_at=? WHERE id=?", (iso(now()), session_id))
+    c.execute("UPDATE users SET stepup_failures=0 WHERE id=?", (uid,))
+
+
+def stepup_failure(c, uid: int) -> int:
+    """One more wrong step-up code of the account (across its sessions); the count in a row."""
+    return c.execute("UPDATE users SET stepup_failures=stepup_failures+1 WHERE id=? RETURNING stepup_failures", (uid,)).fetchone()[0]
+
+
+def clear_stepup_failures(c, uid: int):
+    c.execute("UPDATE users SET stepup_failures=0 WHERE id=?", (uid,))
+
+
 def reset_totp(c, uid: int):
     c.execute("UPDATE users SET totp_secret=NULL, totp_last=NULL, totp_enabled_at=NULL WHERE id=?", (uid,))
     c.execute("DELETE FROM recovery_codes WHERE user_id=?", (uid,))
