@@ -97,12 +97,18 @@ def test_a_staff_member_s_temporary_password_is_a_request_another_administrator_
     assert app_db.client().post("/api/auth/login", {"login": demo_login("teacher"), "password": "yeni çox uzun parol 2026"}).status == 200
 
 
+def done_notices(uid_: int) -> int:
+    return q("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND kind='security' AND title LIKE '%icra edildi%'", (uid_,))[0]["n"]
+
+
 def test_with_no_address_the_approver_sees_the_password_once_and_the_alert_is_high(app_db, admins):
     (a, _), (b, b_secret), _ = admins
     teacher = uid(demo_login("teacher"))
     rid = ask(a, "temp_password", teacher).json["id"]
+    told = done_notices(teacher)
     done = approve(b, b_secret, rid)                                   # e-mail is off: no link can go
     assert done.status == 200 and done.json["result"] == "shown" and len(done.json["password"]) == 23
+    assert done_notices(teacher) == told + 1, "WALK-INT-4: the owner hears once"
     assert q("SELECT must_change FROM users WHERE id=?", (teacher,))[0]["must_change"] == 1
     assert q("SELECT severity FROM integrity_alerts WHERE rule='temp_password_shown' AND actor_id=?", (b.user["id"],))[0]["severity"] == "high"
     assert app_db.client().post("/api/auth/login", {"login": demo_login("teacher"), "password": done.json["password"]}).status == 200
@@ -128,7 +134,9 @@ def test_the_account_the_request_is_about_never_approves_it(app_db, admins):
     rid = ask(a, "mfa_reset", b.user["id"]).json["id"]
     r = approve(b, b_secret, rid)
     assert r.status == 403, "SA-03: with two administrators the target would approve its own reset"
+    told = done_notices(b.user["id"])
     assert approve(g, g_secret, rid).status == 200
+    assert done_notices(b.user["id"]) == told + 1, "WALK-INT-4: the owner hears once"
     assert q("SELECT totp_secret FROM users WHERE id=?", (b.user["id"],))[0]["totp_secret"] is None
     assert ask(a, "temp_password", a.user["id"]).status == 403, "nobody asks for their own account"
 
@@ -215,6 +223,26 @@ def test_every_staff_role_grant_and_a_reactivation_take_two_administrators(app_d
     rid = ask(a, "reactivate", teacher).json["id"]
     assert approve(b, b_secret, rid).status == 200
     assert q("SELECT status FROM users WHERE id=?", (teacher,))[0]["status"] == "active"
+
+
+def test_taking_a_role_away_is_one_administrator_s_and_an_alert(app_db, admins):
+    """SEC-INT-7 (SA-27): revoking the university-wide academic office's grant (the account told of alerts) is critical;
+    another staff role's revocation is the staff account alert (an hour's alerts of a rule and actor are one counted row)."""
+    (a, a_secret), _, _ = admins
+    office = uid(demo_login("office"))
+    teacher = uid(demo_login("teacher"))
+    count = lambda rule: q("SELECT COALESCE(SUM(count), 0) n FROM integrity_alerts WHERE rule=? AND actor_id=?", (rule, a.user["id"]))[0]["n"]   # noqa: E731
+    before = {r: count(r) for r in ("oversight_account", "staff_account")}
+    wide = q("SELECT id FROM role_grants WHERE user_id=? AND role='academic_office' AND scope_id IS NULL", (office,))[0]["id"]
+    r = a.request("DELETE", f"/api/admin/users/{office}/roles/{wide}", {"code": code(a_secret)})
+    assert r.status == 200, r.text
+    assert count("oversight_account") == before["oversight_account"] + 1
+    assert q("SELECT severity FROM integrity_alerts WHERE rule='oversight_account' AND actor_id=?", (a.user["id"],))[0]["severity"] == "critical"
+    run("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'dept_head','department',1,'x')", (teacher,))
+    dept = q("SELECT id FROM role_grants WHERE user_id=? AND role='dept_head'", (teacher,))[0]["id"]
+    assert a.request("DELETE", f"/api/admin/users/{teacher}/roles/{dept}", {"code": code(a_secret)}).status == 200
+    assert count("staff_account") == before["staff_account"] + 1
+    run("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'academic_office',NULL,NULL,'x')", (office,))
 
 
 def test_the_single_sign_on_settings_and_an_identity_on_a_staff_account(app_db, admins):

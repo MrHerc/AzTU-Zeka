@@ -56,6 +56,12 @@ def _alert(c, admin, u, rule: str, severity: str, detail: str = "", roles=()):
     integrity.alert(c, rule, severity, actor_id=admin["id"], subject_id=u["id"] if u else None, detail=detail)
 
 
+def account_alert(c, admin, u, detail: str, roles=()) -> None:
+    """A staff account's change made by one administrator alone (a role taken away, SEC-INT-7): ``staff_account``, or on an
+    account that is told of alerts the critical ``oversight_account`` (SA-27)."""
+    _alert(c, admin, u, "staff_account", "info", detail, roles)
+
+
 # ---------------------------------------------------------------- asking
 def _payload_problem(c, kind: str, target, payload: dict) -> tuple[dict | None, dict]:
     """(problem, the payload as stored) for a request of ``kind`` about ``target``: each kind's own checks, the same as the
@@ -225,7 +231,10 @@ def decide(c, admin, rid: int, approve: bool, note: str) -> tuple[str, object]:
         return "decided", E("Sorğu artıq bağlanıb")
     out = _carry_out(c, admin, r, target, payload, result)
     audit(c, admin["id"], "admin_request_approved", "admin_request", f"#{rid} · {r['kind']} · {result}")
-    if target and r["kind"] != "email_change":              # the directory tells the owner and the old address of that one
+    # the owner hears once: the directory tells the owner and the old address of a new address; the act itself tells of a
+    # second factor reset, a shown temporary password and a provider identity (WALK-INT-4)
+    told = r["kind"] in ("email_change", "mfa_reset", "sso_link") or (r["kind"] == "temp_password" and result == "shown")
+    if target and not told:
         service.tell_owner(c, target["id"], r["kind"])
     return "ok", {"status": "approved", "result": result, **out}
 

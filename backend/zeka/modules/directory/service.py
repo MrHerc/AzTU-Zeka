@@ -53,13 +53,29 @@ def _staff_alert(c, user, rid: int, roles: set, what: str):
                     subject_id=rid, detail=what)
 
 
-def _teacher_alert(c, user, course_id: int, old, new, what: str):
+def teacher_changed(c, actor_id: int | None, course_id: int, old, new, what: str) -> None:
     """Task 49 (I-23, N6): a course's or a unit's teacher changed once the term's teaching began: another account then
-    writes its scores, so the academic office hears of it."""
+    writes its scores, so the academic office hears of it. The directory screen and every import call it (SEC-INT-5)."""
     co = repo.get(c, "courses", course_id)
     term = repo.get(c, "terms", co["term_id"]) if co and co.get("term_id") else None
     if integrity_rules.teacher_reassigned(bool(term and term["teaching_start"] and term["teaching_start"] <= today()), old, new):
-        integrity.alert(c, "teacher_reassigned", actor_id=user["id"], course_id=course_id, subject_id=new, detail=f"{what} · {old} → {new}")
+        integrity.alert(c, "teacher_reassigned", actor_id=actor_id, course_id=course_id, subject_id=new, detail=f"{what} · {old} → {new}")
+
+
+def _teacher_alert(c, user, course_id: int, old, new, what: str):
+    teacher_changed(c, user["id"], course_id, old, new, what)
+
+
+TERM_DATES = ("teaching_start", "teaching_end", "exam_start", "exam_end")
+
+
+def term_dates_held(c, term_id: int) -> bool:
+    """A term whose scores are published or whose exam session ended: its dates decide the lessons a final counts and the
+    deadline after which a published score waits for a correction (SA-15), so only the academic office moves them, with
+    its second factor (Task 49 review, SEC-INT-4); a closed term's never move."""
+    from ..journal import service as journal            # here: the journal reads the directory
+    t = repo.get(c, "terms", term_id)
+    return bool(t) and (bool(t.get("closed_at")) or (t.get("exam_end") or "9999") < today() or journal.term_has_scores(c, term_id))
 
 
 def create(c, user, entity: str, body: dict):
@@ -108,8 +124,14 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
     if status != "ok":
         return status, changed
     current = repo.get(c, entity, rid)
-    if entity == "terms" and current.get("closed_at") and changed.keys() & {"teaching_start", "teaching_end", "exam_start", "exam_end"}:
+    if entity == "terms" and current.get("closed_at") and changed.keys() & set(TERM_DATES):
         return "invalid", E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir")      # Task 49 (I-15): its dates too
+    dates = entity == "terms" and bool(changed.keys() & set(TERM_DATES)) and term_dates_held(c, rid)
+    if dates:
+        if user["role"] != "academic_office":           # the administrator is a technical role (decision 2): not the calendar
+            return "forbidden", E("Balları dərc olunmuş və ya imtahan sessiyası bitmiş semestrin tarixlərini yalnız tədris hissəsi dəyişir")
+        from ...legacy.common import require_stepup     # here: the common layer reads the modules
+        require_stepup(c, user, f"/api/directory/terms/{rid}")
     if entity == "users":
         if "role" in changed:
             if rid == user["id"]:
@@ -129,6 +151,9 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
     if changed:
         repo.update(c, entity, rid, changed)
         audit(c, user["id"], "directory_update", entity, f"{rid} · " + ", ".join(f"{k}: {current[k]} → {v}" for k, v in changed.items()))
+        if dates and (current.get("exam_end") or "9999") < today():      # SA-15's deadline moved after it: told at once
+            integrity.alert(c, "after_close", "high", actor_id=user["id"], detail=f"term {rid} · " + ", ".join(
+                f"{k}: {current[k]} → {changed[k]}" for k in TERM_DATES if k in changed))
         if entity in ("courses", "units") and "teacher_id" in changed:
             _teacher_alert(c, user, rid if entity == "courses" else current["course_id"], current["teacher_id"], changed["teacher_id"],
                            f"{entity[:-1]} {rid}")

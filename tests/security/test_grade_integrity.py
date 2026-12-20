@@ -493,6 +493,28 @@ def test_v1_a_regrade_keeps_to_the_teacher_s_own_groups_and_the_deadline(app_db,
         run("UPDATE academic_terms SET exam_end=? WHERE id=?", (end, world["term"]["id"]))
 
 
+def test_s1_a_seminar_teacher_reads_no_other_group_s_exam_results_pairs_or_board(app_db, world):
+    """Task 49 review (SEC-INT-3, S1, SA-18): t00's seminar of AX-101 has group AT-2 only, and at.a and at.b of AT-1 sat the
+    exam: their scores, totals, answer pairs and addresses stay with the teachers who read AT-1."""
+    admin, cid, eid, t00, t = world["admin"], world["exam_course"], world["exam"], world["t00"], world["teacher"]
+    if not q("SELECT 1 FROM teaching_units WHERE course_id=? AND teacher_id=? AND active=1", (cid, uid("t00"))):
+        sem = admin.post("/api/directory/units", {"course_id": cid, "kind": "seminar", "teacher_id": uid("t00")}).json["id"]
+        admin.put(f"/api/directory/units/{sem}/groups", {"group_ids": [world["g2"]]})
+    sat = {world["ids"]["at.a"], world["ids"]["at.b"]}
+    assert t00.get(f"/api/journal/courses/{cid}/grades").json["students"] == [], "S1 in the journal"
+    r = t00.get(f"/api/exams/{eid}/results")
+    assert r.status == 200 and r.json["rows"] == []
+    assert all(x["rows"] == [] for x in t00.get(f"/api/courses/{cid}/exam-results").json)
+    r = t00.get(f"/api/exams/{eid}/analysis")
+    assert r.status == 200 and r.json["pairs"] == [] and all(x["answered"] == 0 for x in r.json["questions"])
+    r = t00.get(f"/api/exams/{eid}/board")
+    assert r.status == 200 and r.json["students"] == [] and not {e["student_id"] for e in r.json["events"]} & sat
+    traced(t00, t00.post(f"/api/exams/{eid}/students/{world['ids']['at.a']}/extend", {"minutes": 5, "reason": REASON}), 404)
+    assert {x["student_id"] for x in t.get(f"/api/exams/{eid}/results").json["rows"]} == sat, "the course's own teacher reads them all"
+    assert {x["student_id"] for x in t.get(f"/api/exams/{eid}/board").json["students"]} == sat
+    assert t.get(f"/api/exams/{eid}/analysis").json["questions"][0]["answered"] == 2
+
+
 def test_a_regrade_over_the_limit_is_an_alert_and_one_person_s_refusals_are_traced_a_bounded_number(app_db, world, rate_limits):
     """Task 49 review: the regrade's limit is checked before the exam's lock, so the refusal's alert is kept; a loop of
     refused writes leaves at most LIMITS["refusal_trace"] audit rows a minute (the audit is append-only)."""
@@ -642,6 +664,73 @@ def test_n6_a_course_given_to_another_teacher_after_its_term_began_is_an_alert(a
         assert admin.put(f"/api/directory/courses/{cid}", {"teacher_id": world["teacher"].user["id"]}).status == 200
 
 
+def _import(admin, kind, header, rows_, filename="f.csv"):
+    import csv
+    import io
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(header)
+    w.writerows(rows_)
+    r = admin.post("/api/admin/import", {"kind": kind, "source": "sis", "filename": filename,
+                                         "content_b64": base64.b64encode(out.getvalue().encode()).decode(), "dry_run": False})
+    assert r.status == 200 and r.json["error_count"] == 0, r.text
+    return r.json
+
+
+def test_n6_an_import_that_gives_a_course_or_a_unit_to_another_teacher_is_an_alert_too(app_db, world):
+    """Task 49 review (SEC-INT-5): the screen import is a second way to the same change; it raises the same alert."""
+    admin = world["admin"]                         # the demo term, whose teaching began, under the source's own key
+    run("INSERT INTO import_links(kind,source_system,source_id,row_id,source_hash,imported_at) VALUES('terms','sis','tp',?,'-','x')",
+        (world["term"]["id"],))
+    _import(admin, "users", ["sourcedId", "username", "givenName", "familyName", "role", "identifier", "group", "email"],
+            [["ta", "sx.ta", "Ali", "Aliyev", "teacher", "", "", ""], ["tb", "sx.tb", "Bəy", "Bəyli", "teacher", "", "", ""]])
+    ch = ["sourcedId", "title", "courseCode", "orgSourcedId", "termSourcedId", "credits", "teacherSourcedId"]
+    _import(admin, "courses", ch, [["k9", "Sınaq fənni", "SX-900", "", "tp", "5", "ta"]])
+    co = q("SELECT id FROM courses WHERE code='SX-900'")[0]["id"]
+    seen = lambda: q("SELECT COALESCE(SUM(count), 0) n FROM integrity_alerts WHERE rule='teacher_reassigned' AND course_id=?",   # noqa: E731
+                     (co,))[0]["n"]
+    before = seen()
+    assert before >= 1, "the term had begun: its first teacher is told too, as a unit's on the directory screen"
+    _import(admin, "courses", ch, [["k9", "Sınaq fənni", "SX-900", "", "tp", "5", "tb"]], "c2.csv")
+    assert q("SELECT teacher_id FROM courses WHERE id=?", (co,))[0]["teacher_id"] == uid("sx.tb")
+    assert seen() == before + 1, "the course's teacher"
+    _import(admin, "classes", ["sourcedId", "courseSourcedId", "kind", "subgroup", "groups"], [["cl9", "k9", "seminar", "", ""]])
+    eh = ["sourcedId", "classSourcedId", "userSourcedId", "role", "beginDate", "endDate"]
+    _import(admin, "enrollments", eh, [["e9", "cl9", "ta", "teacher", "", ""]])
+    n = seen()
+    _import(admin, "enrollments", eh, [["e9", "cl9", "tb", "teacher", "", ""]], "e2.csv")
+    assert seen() == n + 1, "the unit's teacher"
+
+
+def test_sa15_one_administrator_moves_no_date_of_a_scored_term_and_the_academic_office_s_move_after_its_end_is_an_alert(app_db, world):
+    """Task 49 review (SEC-INT-4): the term's exam_end is SA-15's deadline: past it a published score waits for a correction."""
+    from zeka.modules.integration import importer
+    admin, ao, tid = world["admin"], world["ao"], world["term"]["id"]
+    end = q("SELECT exam_end FROM academic_terms WHERE id=?", (tid,))[0]["exam_end"]
+    r = admin.put(f"/api/directory/terms/{tid}", {"exam_end": "2099-12-31"})
+    assert traced(admin, r, 403)["detail"].endswith("academic_record")
+    past = (store.now().date() - timedelta(days=20)).isoformat()
+    run("UPDATE academic_terms SET exam_end=? WHERE id=?", (past, tid))
+    try:
+        traced(admin, admin.put(f"/api/directory/terms/{tid}", {"exam_end": "2099-12-31"}), 403)
+        run("INSERT INTO import_links(kind,source_system,source_id,row_id,source_hash,imported_at) VALUES('terms','kts','IMP-T2',?,'-','x')", (tid,))
+        t = q("SELECT * FROM academic_terms WHERE id=?", (tid,))[0]
+        data = ("sourcedId,title,identifier,startDate,endDate,examStartDate,examEndDate\n"
+                f"IMP-T2,{t['name']},{t['code']},{t['teaching_start']},{t['teaching_end']},{t['exam_start']},2099-12-31\n").encode()
+        c = store.connect()
+        try:
+            rep = importer.run(c, "terms", "kts", "t.csv", data, user_id=admin.user["id"], prefer_source=True, screen=True)
+        finally:
+            c.close()
+        assert [x["fields"] for x in rep["conflicts"]] == [["exam_end"]] and "tədris hissəsi" in rep["conflicts"][0]["reason"]["az"], rep
+        assert q("SELECT exam_end FROM academic_terms WHERE id=?", (tid,))[0]["exam_end"] == past, "no import moves it"
+        n = len(q("SELECT 1 FROM integrity_alerts WHERE rule='after_close' AND detail LIKE ?", (f"term {tid} ·%",)))
+        assert ao.put(f"/api/directory/terms/{tid}", {"exam_end": end}).status == 200, "the academic office moves it"
+        assert len(q("SELECT 1 FROM integrity_alerts WHERE rule='after_close' AND detail LIKE ?", (f"term {tid} ·%",))) == n + 1
+    finally:
+        run("UPDATE academic_terms SET exam_end=? WHERE id=?", (end, tid))
+
+
 def test_n8_an_appeal_counts_once_and_the_change_log_is_never_rewritten(app_db, world):
     a = world["ids"]["at.a"]
     appeal = run("INSERT INTO requests(type_code,student_id,data,status,created_at) VALUES('grade_appeal',?,'{}','submitted','x')", (a,))
@@ -736,6 +825,20 @@ def test_sa18_another_faculty_course_group_a_student_or_the_administrator_reach_
         traced(client, aimed, aimed.status)
     assert before == (q("SELECT status FROM grade_statements WHERE id=?", (targets["sheet"],)), q("SELECT status FROM grade_corrections WHERE id=?", (targets["kid"],)),
                       q("SELECT status FROM scheme_proposals WHERE id=?", (targets["proposal"],)), q("SELECT ack_at FROM integrity_alerts WHERE id=?", (targets["alert"],)))
+
+
+def test_sa18_a_dean_s_office_reads_the_ledger_of_its_own_faculty_s_students_only(app_db, world):
+    """Task 49 review (SEC-INT-6): AT-101 is the demo office's faculty's course; at.d of AT-2 is the other faculty's: the
+    demo office reads none of at.d's events, the other faculty's office reads them (and only them)."""
+    cid, d = world["course"], world["ids"]["at.d"]
+    mine = world["office"].get(f"/api/integrity/ledger?course={cid}")
+    assert mine.status == 200 and mine.json["items"] and d not in {x["user_id"] for x in mine.json["items"]}
+    named = world["office"].get(f"/api/integrity/ledger?course={cid}&student={d}")
+    missing = world["office"].get(f"/api/integrity/ledger?course={cid}&student=999999")
+    assert named.status == missing.status == 404 and named.body == missing.body
+    theirs = world["office2"].get(f"/api/integrity/ledger?course={cid}")
+    assert theirs.status == 200 and {x["user_id"] for x in theirs.json["items"]} - {None} == {d}
+    assert world["office2"].get(f"/api/integrity/ledger?course={cid}&student={d}").json["total"] >= 1
 
 
 # ---------------------------------------------------------------- N2, N7, N10: one administrator, in prod

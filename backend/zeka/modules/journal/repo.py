@@ -538,6 +538,15 @@ def request_prefix(c, code: str) -> str | None:
     return r["prefix"] if r else None
 
 
+def office_students(c, uid: int, course_id: int) -> set[int]:
+    """The course's students a dean's office serves: its faculties' groups (the enrolment's group, else the account's); a
+    student with no group by the course's department's faculty, as the statements (SA-14)."""
+    return {r["user_id"] for r in rows(
+        c, "SELECT e.user_id FROM enrollments e JOIN users u ON u.id=e.user_id JOIN courses co ON co.id=e.course_id "
+           "LEFT JOIN study_groups g ON g.id=COALESCE(e.group_id, u.group_id) LEFT JOIN departments d ON d.id=co.department_id "
+           f"WHERE e.course_id=? AND {OFFICE}", (course_id, uid))}  # nosec B608 - constant
+
+
 def has_closed_statement(c, course_id: int) -> bool:
     return row(c, "SELECT 1 FROM grade_statements WHERE course_id=? AND status='closed' LIMIT 1", (course_id,)) is not None
 

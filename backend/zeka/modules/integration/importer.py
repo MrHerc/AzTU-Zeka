@@ -21,6 +21,7 @@ from ...core.i18n import E, S_, T3, Lit
 from ...legacy.store import audit, iso, now, setting
 from ...core import config, tenant
 from ..directory import domain as directory_rules
+from ..directory import service as directory
 from ..exam import service as exam
 from ..identity import domain as identity_rules
 from ..identity import service as identity
@@ -679,6 +680,40 @@ def _account_rules(ctx: Context, items: list[Item], conflicts: list, screen: boo
                                           "bunu iki administrator sorğu ilə edir")})
 
 
+def _term_rules(c, ctx: Context, items: list[Item], conflicts: list) -> None:
+    """Task 49 review (SEC-INT-4): a term whose scores are published or whose exam session ended keeps its dates against an
+    import; the academic office moves them on the directory screen, with its second factor and an alert."""
+    for it in items:
+        if it.link != "terms" or it.action not in ("update", "overwrite") or it.row_id is None:
+            continue
+        cur = _current(ctx, it) or {}
+        changed = [k for k in directory.TERM_DATES if cur.get(k) != it.values.get(k)]
+        if changed and directory.term_dates_held(c, it.row_id):
+            it.action = "conflict"
+            conflicts.append({"row": it.extra.get("where", it.row), "id": it.row_id, "fields": changed,
+                              "reason": E("Balları dərc olunmuş və ya imtahan sessiyası bitmiş semestrin tarixlərini yalnız tədris hissəsi dəyişir")})
+
+
+TEACHER_LINKS = ("courses", "unit_teachers", "teaching_load")
+
+
+def _teachers_before(ctx: Context, items: list[Item]) -> list[tuple[Item, object]]:
+    return [(it, (_current(ctx, it) or {}).get("teacher_id")) for it in items
+            if it.link in TEACHER_LINKS and it.action in ("insert", "update", "overwrite")]
+
+
+def _teacher_alerts(c, before: list[tuple[Item, object]], user_id: int | None) -> None:
+    """N6 (SEC-INT-5): a course's or a unit's teacher an import changed once the term's teaching began is an alert, as on
+    the directory screen (its one rule, ``directory.teacher_changed``)."""
+    for it, old in before:
+        if it.action not in ("insert", "update", "overwrite") or it.row_id is None:
+            continue
+        r = repo.one(c, "courses", ("id AS course_id", "teacher_id"), it.row_id) if it.link == "courses" else \
+            repo.one(c, "teaching_units", ("course_id", "teacher_id"), it.row_id)
+        if r and r["teacher_id"] != old:
+            directory.teacher_changed(c, user_id, r["course_id"], old, r["teacher_id"], f"import {it.link} {it.row_id}")
+
+
 def _journal_rules(c, items: list[Item], conflicts: list, allow_overwrite: bool) -> None:
     """Task 49 (I-16, V7): a cell a closed statement locks is never written (action ``locked``, counted in the report); a
     published score changes only with ``allow_overwrite`` (``--allow-overwrite --reason``), each one an alert."""
@@ -819,6 +854,8 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
         _account_rules(ctx, items, conflicts, screen)
     if kind in domain.JOURNAL_KINDS:
         _journal_rules(c, items, conflicts, allow_overwrite)
+    if kind == "terms":
+        _term_rules(c, ctx, items, conflicts)
     if kind == "teaching-load":
         more["stale"] = _stale_units(ctx, items, blocked, refused)
     _uniques(kind, ctx, items, errors)
@@ -839,7 +876,9 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
         going = exam.open_count(c)                     # again under the lock: an exam may have opened while the file was read (PY-F1)
         if going and not force:
             raise tables.TableError("İmtahan gedir: məlumat yazan idxal imtahan bağlandıqdan sonra başlaya bilər")
+        teachers = _teachers_before(ctx, items)
         _write(c, ctx, items, user_id, conflicts)
+        _teacher_alerts(c, teachers, user_id)
         _retire(c, ctx, more.get("stale") or [])
         if kind == "teaching-load":                    # the assistant's first syllabus drafts, by the job syllabus.drafts
             from ..syllabus import service as syllabus

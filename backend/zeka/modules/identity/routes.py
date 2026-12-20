@@ -48,6 +48,8 @@ def change_password(req):
     status, value = service.change_password(req.db, req.user, _password(b, "current"), _password(b, "new"), req.ip)
     if status == "blocked":
         return _blocked(req, value)
+    if status == "no_password":
+        raise HTTPError(403, "Parolu olmayan hesab ilk parolunu e-poçtla gələn keçidlə və ya müvəqqəti parolla qoyur", code="no_password")
     if status == "wrong":
         return json_resp({"error": S("Hazırkı parol yanlışdır", req.lang)}, 403)
     if status == "weak":
@@ -281,6 +283,7 @@ def revoke_role(req):
         raise HTTPError(404, "Rol tapılmadı")
     repo.drop_grant(req.db, g["id"])    # sessions acting in it fall back at once
     audit(req.db, req.user["id"], "role_revoked", "user", f"{u['username']} · {g['role']}")
+    requests.account_alert(req.db, req.user, u, f"role_revoked · {g['role']}", roles=(g["role"],))   # SA-27 (SEC-INT-7)
     return {"ok": True}
 
 

@@ -104,8 +104,11 @@ def _course_scope(c, user, course_id: int | None) -> set[int] | None:
     role = user["role"]
     if role == "academic_office":
         ok = repo.course_faculty(c, course_id) in (repo.academic_faculties(c, user["id"]) or set())
-    elif role == "office":
-        ok = journal.office_covers_course(c, user["id"], course_id)
+    elif role == "office":                        # SA-18 (SEC-INT-6): its own faculties' students, whoever's course it is
+        mine = journal.office_students(c, user["id"], course_id)
+        if not mine:
+            raise HTTPError(404, "Fənn tapılmadı")
+        return mine
     elif role in ("teacher", "dept_head"):
         ok = journal.can_read_course(c, user, course_id)
     else:

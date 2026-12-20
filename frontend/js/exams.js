@@ -2,6 +2,7 @@
 // pool), opens it (the roster is drawn from the journal's admission), follows the attempts and closes it (grading).
 import { api, html, mount, on, ic, toast, modal, fmtDateTime, empty, t, go, route, pageHead, loading, failed, S } from "./core.js";
 import { HOME } from "./shell.js";
+import { sheetBadge } from "./journal.js";
 
 const KIND = () => ({ main: t("Əsas"), retake: t("Təkrar imtahan"), individual: t("Fərdi vaxt") });
 const STATUS = () => ({ draft: [t("Qaralama"), "b-gray"], open: [t("Açıq"), "b-green"], closed: [t("Bağlanıb"), "b-blue"], released: [t("Açıqlanıb"), "b-navy"] });
@@ -24,6 +25,8 @@ export async function teacherExams(tgt, c) {
         ${e.status === "closed" || e.status === "released" ? html`<button class="btn btn-sm" data-results="${e.id}">${t("Nəticələr")}</button>
           <button class="btn btn-sm" data-analysis="${e.id}">${t("Təhlil")}</button>` : ""}</td></tr>`)}</tbody></table></div>`
       : html`<div class="card-b">${empty("shield", t("Hələ imtahan yoxdur"), t("İmtahan yalnız «imtahan sualı» kimi təsdiqlənmiş suallardan tərtib olunur: bu suallar məşqdə, tutorda və testlərdə istifadə edilmir."))}</div>`}</div>`);
+  if (tgt.dataset.examsWired) return;      // a re-render keeps the handlers it has: one click, one request (WALK-INT-6)
+  tgt.dataset.examsWired = "1";
   on(tgt, "click", "#ex-new", async () => {
     // the course's published syllabus names the exam and says what it weighs and assesses (plan A12); no syllabus, no defaults
     let d = null;
@@ -202,8 +205,9 @@ route("/office/exams", async (el) => {
     const w = modal({ title: st.exam.title, size: "lg", body: html`<div class="stack">
       <div class="list">${st.groups.map((g) => html`<div class="list-item"><div class="grow"><b class="small">${g.group_name}</b>
         <div class="tiny muted">${t("{n} tələbə", { n: g.students })}${g.closed ? ` · ${g.reg_no}` : ""}</div></div>
-        ${g.closed ? html`<button class="btn btn-sm" data-doc="${g.document_id}">${ic("qr", 14)} ${t("Cədvəl")}</button>`
-          : reader ? "" : html`<button class="btn btn-sm btn-primary" data-close-group="${g.group_id}">${t("Cədvəli bağla")}</button>`}</div>`)}</div>
+        ${g.closed ? html`<button class="btn btn-sm" data-doc="${g.document_id}">${ic("qr", 14)} ${t("Cədvəlin sənədi")}</button>`
+          : !reader && g.status === "submitted" ? html`<button class="btn btn-sm btn-primary" data-close-group="${g.group_id}">${t("Cədvəli bağla")}</button>`
+          : sheetBadge(g.status)}</div>`)}</div>
       ${resultsTable(res)}</div>` });
     on(w.el, "click", "[data-doc]", (ev, d) => openDoc(d.dataset.doc));
     on(w.el, "click", "[data-close-group]", async (ev, b) => {

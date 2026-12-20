@@ -63,8 +63,12 @@ def context_words(u) -> list[str]:
 
 
 def change_password(c, u, current: str, new: str, ip: str, t: float | None = None):
-    """('ok', None) | ('blocked', seconds) | ('wrong', None) | ('weak', reason)."""
+    """('ok', None) | ('blocked', seconds) | ('wrong', None) | ('weak', reason) | ('no_password', None): in prod an account
+    with no password (one that signs in through the provider) gets its first one only from the e-mailed link or a
+    temporary password, never from a session that proves nothing more (Task 49 review, SEC-INT-2: SA-21)."""
     t = time.time() if t is None else t
+    if not u["password_hash"] and config.prod():
+        return "no_password", None
     account, client = u["username"], domain.client_key(ip)
     wait = repo.block_wait(c, account, client, t)
     if wait:

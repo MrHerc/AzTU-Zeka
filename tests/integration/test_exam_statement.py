@@ -110,15 +110,20 @@ def test_the_teacher_regrades_then_submits_and_after_the_office_closes_nothing_c
     ev = q("SELECT * FROM grade_events WHERE kind='regrade' AND user_id=? ORDER BY seq DESC LIMIT 1", (sid,))[0]
     assert ev["reason"] == "Yoxlamada səhv tapıldı" and json.loads(ev["new"])["score"] == "30.00"
     assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "apellyasiya", "order_no": "15/3"}).status == 404, "V4: gone"
+    row = next(x for x in t.get(f"/api/exams/{eid}/results").json["rows"] if x["student_id"] == sid)
+    assert row["points"] == 30.0 and row["total"] == row["semester"] + 30, "WALK-INT-2: the table shows the journal's score"
+    assert next(g for g in office.get(f"/api/exams/{eid}/statements").json["groups"] if g["group_id"] == gid)["status"] == "open"
 
     assert t.post(f"/api/exams/{eid}/statements/{gid}/close").status == 403            # the office closes it
     r = office.post(f"/api/exams/{eid}/statements/{gid}/close")
     assert r.status == 409, "the teacher has not submitted it yet"
     assert t.post(f"/api/journal/courses/{world['course']}/groups/{gid}/submit", {}).status == 200
+    assert next(g for g in office.get(f"/api/exams/{eid}/statements").json["groups"] if g["group_id"] == gid)["status"] == "submitted", \
+        "WALK-INT-3: the page offers the close for a submitted statement only"
     r = office.post(f"/api/exams/{eid}/statements/{gid}/close")
     assert r.status == 200, r.text
     g = next(x for x in r.json["groups"] if x["group_id"] == gid)
-    assert g["closed"] and g["reg_no"]
+    assert g["closed"] and g["reg_no"] and g["status"] == "closed"
     assert office.post(f"/api/exams/{eid}/statements/{gid}/close").status == 409
     doc = q("SELECT * FROM documents WHERE id=?", (g["document_id"],))[0]
     data = json.loads(doc["data"])

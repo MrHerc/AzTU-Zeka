@@ -1061,6 +1061,21 @@ def close_statement(c, user, course_id: int, group_id: int, attempt_no: int) -> 
     return statements.close(c, user, st["id"])
 
 
+def office_students(c, uid: int, course_id: int) -> set[int]:
+    """The course's students this dean's office serves (its faculties' groups; one with no group by the course's faculty)."""
+    return repo.office_students(c, uid, course_id)
+
+
+def term_has_scores(c, term_id: int) -> bool:
+    """A course of the term has a published score (the directory holds the term's dates then, SEC-INT-4)."""
+    return repo.term_published(c, term_id)
+
+
+def statement_states(c, course_id: int, attempt_no: int) -> dict[int, str]:
+    """{group: its journal statement's state of this attempt: open, submitted or closed} (the exam page's close button)."""
+    return {s["group_id"]: s["status"] for s in repo.statements_of(c, course_id) if s["attempt_no"] == attempt_no}
+
+
 def retake_students(c, course_id: int, attempt_no: int) -> set[int]:
     """The students named on the course's open later sheets of this attempt: a retake exam's roster."""
     return {m["user_id"] for m in repo.later_members(c, course_id) if m["attempt_no"] == attempt_no and m["status"] == "open"}

@@ -43,6 +43,8 @@ def list_entities(req):
 def _answer(status, value=None):
     if status == "invalid":
         raise HTTPError(400, value)
+    if status == "forbidden":
+        raise HTTPError(403, value, code="academic_record")
     if status == "taken":
         raise HTTPError(409, "Bu kod artıq istifadə olunur")
     if status == "missing":
