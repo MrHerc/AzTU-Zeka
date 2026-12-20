@@ -86,6 +86,9 @@ def render(template: str, params: dict, lang: str, base: str) -> tuple[str, str]
                  S("Bu məktubu saxlayın: qiymət dəftərini yoxlamaq üçün kök verilənlər bazasından kənarda qalmalıdır. Kök məktubu hər gün "
                    "gəlir; gəlməyən gün sistem işçisinə xəbər verin.", lang),
                  S("Yoxlama: python backend/manage.py integrity-check --root {root}", lang, root=params["root"])]
+        if params.get("guards"):                     # SA-34: the outside folders not set or not fit
+            lines += ["", S("Diqqət: dəftərin kənar nüsxəsi tam saxlanmır ({problems}). Sistem işçisi docs/runbooks/integrity.md-ə "
+                            "görə düzəltməlidir.", lang, problems=", ".join(params["guards"]))]
         return subject, "\n".join(lines)
     raise ValueError(f"unknown template {template!r}")
 

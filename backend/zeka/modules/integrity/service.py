@@ -339,7 +339,10 @@ def _sink_line(entry: dict) -> bool:
 
 def _mail_root(c, r: dict) -> bool:
     """The root by e-mail to the university-wide academic office and the security contact; False when nobody got it."""
-    params = {"day": r["day"], "kind": r["kind"], "seq": r["seq"], "root": r["mac"]}
+    from ...core import config, ops
+    from ...legacy import store
+    params = {"day": r["day"], "kind": r["kind"], "seq": r["seq"], "root": r["mac"],
+              "guards": ops.sink_problems(store.DATA, config.prod())}     # SA-34: what is not kept outside, said every day
     sent = False
     for u in repo.emails(c, repo.holders(c, "academic_office")):
         sent = comms.queue_to(c, u["email"], "integrity", "integrity.root", params, user_id=u["id"]) or sent

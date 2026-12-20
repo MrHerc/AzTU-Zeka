@@ -128,5 +128,6 @@
  "İstifadəçi (ID)": "User (ID)",
  "IP ünvanı": "IP address",
  "Sorğu ID-si": "Request ID",
- "Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür": "This section is for the university-wide academic office, leadership and the administrator"
+ "Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür": "This section is for the university-wide academic office, leadership and the administrator",
+ "Diqqət: dəftərin kənar nüsxəsi tam saxlanmır ({problems}). Sistem işçisi docs/runbooks/integrity.md-ə görə düzəltməlidir.": "Warning: the ledger's outside copy is not fully kept ({problems}). The system administrator should fix it as docs/runbooks/integrity.md describes."
 }

@@ -128,5 +128,6 @@
  "İstifadəçi (ID)": "Пользователь (ID)",
  "IP ünvanı": "IP-адрес",
  "Sorğu ID-si": "ID запроса",
- "Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür": "Этот раздел — для учебной части университета, руководства и администратора"
+ "Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür": "Этот раздел — для учебной части университета, руководства и администратора",
+ "Diqqət: dəftərin kənar nüsxəsi tam saxlanmır ({problems}). Sistem işçisi docs/runbooks/integrity.md-ə görə düzəltməlidir.": "Внимание: внешняя копия журнала сохраняется не полностью ({problems}). Системный администратор должен исправить это по docs/runbooks/integrity.md."
 }

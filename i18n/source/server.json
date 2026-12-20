@@ -607,6 +607,7 @@
  "Yoxlama: python backend/manage.py integrity-check --root {root}": "service.py:88",
  "Portalda açın: {url}": "service.py:65",
  "Protokol: {url}": "service.py:77",
+ "Diqqət: dəftərin kənar nüsxəsi tam saxlanmır ({problems}). Sistem işçisi docs/runbooks/integrity.md-ə görə düzəltməlidir.": "service.py:90",
  "nəticə açıqlandı": "service.py:70",
  "qrupun imtahan-qiymət cədvəli bağlandı": "service.py:70",
  "dekanlıq balı dəyişdi": "service.py:71",

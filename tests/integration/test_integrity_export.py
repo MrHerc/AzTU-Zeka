@@ -97,6 +97,26 @@ def test_the_daily_root_goes_to_the_table_the_outside_file_and_the_mail_of_the_o
     assert jobs.REGISTRY["integrity.root"].at.hour == 0 and jobs.REGISTRY["integrity.root"].at.minute == 10
 
 
+def test_the_root_e_mail_says_every_day_what_is_not_kept_outside(app_db, mail, folder, monkeypatch):
+    """SA-34: the server starts without an outside folder, but the daily root's e-mail to the office and the security
+    contact names what is missing or unfit, until it is fixed."""
+    from zeka.core import config
+    monkeypatch.setenv("ZEKA_INTEGRITY_SINK", str(folder))
+    monkeypatch.delenv("ZEKA_AUDIT_SINK", raising=False)
+    monkeypatch.setattr(config, "prod", lambda: True)
+    day = datetime(2026, 11, 26, 20, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr(clock, "now", lambda: day)
+    job(integrity.daily_root)
+    sent = [json.loads(x["params"]) for x in q("SELECT params FROM outbox WHERE template='integrity.root' AND address='security@example.org' "
+                                                "AND created_at>=?", (day.isoformat(timespec="seconds"),))]
+    daily = next(x for x in sent if x["kind"] == "daily" and x["day"] == "2026-11-26")
+    assert daily["guards"] == ["audit_sink_unset"], daily
+    _, text = comms.render("integrity.root", daily, "az", "https://zeka.example")
+    assert "audit_sink_unset" in text and "runbooks/integrity.md" in text
+    _, clean = comms.render("integrity.root", {**daily, "guards": []}, "az", "https://zeka.example")
+    assert "audit_sink" not in clean
+
+
 def test_a_root_that_cannot_be_delivered_is_audited_and_tried_again(app_db, folder, monkeypatch):
     monkeypatch.delenv("ZEKA_SMTP_HOST", raising=False)
     monkeypatch.delenv("ZEKA_INTEGRITY_SINK", raising=False)

@@ -111,6 +111,18 @@ def sink_problem(folder: Path, data: Path) -> str | None:
     return None
 
 
+def sink_problems(data: Path, prod: bool) -> list[str]:
+    """The outside folders' problems (``sink_unset``, ``audit_sink_symlink``...): unset counts in prod only. The ops check
+    and the daily root's e-mail to the security contact name them (SA-34)."""
+    found = []
+    for env, name in (("ZEKA_INTEGRITY_SINK", "sink"), ("ZEKA_AUDIT_SINK", "audit_sink")):
+        folder = os.environ.get(env, "").strip()
+        problem = sink_problem(Path(folder), data) if folder else ("unset" if prod else None)
+        if problem:
+            found.append(f"{name}_{problem}")
+    return found
+
+
 STALE_INTEGRITY = 36 * 3600            # SA-13: the check and the root run daily; a day and a half without one is a problem
 
 
@@ -133,13 +145,7 @@ def _integrity(c: sqlite3.Connection, data: Path, now: datetime) -> dict:
     db = data / "campus.db"
     if prod and os.name == "posix" and db.exists() and db.stat().st_mode & 0o137:
         found.append("db_mode")
-    for env, name in (("ZEKA_INTEGRITY_SINK", "sink"), ("ZEKA_AUDIT_SINK", "audit_sink")):
-        folder = os.environ.get(env, "").strip()
-        if not folder:
-            if prod:
-                found.append(f"{name}_unset")
-        elif sink_problem(Path(folder), data):
-            found.append(f"{name}_{sink_problem(Path(folder), data)}")
+    found += sink_problems(data, prod)
     try:
         relay = mail.settings()
     except mail.MailConfigError:
