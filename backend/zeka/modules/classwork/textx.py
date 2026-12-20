@@ -23,17 +23,21 @@ CPU_S, MEMORY = 15, 384 * 1024 * 1024
 SLIDE = re.compile(r"ppt/slides/slide(\d+)\.xml$")
 
 
+class Refused(Exception):
+    """A file this reader will not open (its reason is for a debugger: the caller only sees no text)."""
+
+
 def _member(z: zipfile.ZipFile, name: str, budget: list[int]) -> bytes:
     info = z.getinfo(name)
     if info.flag_bits & 0x1:
-        raise ValueError("encrypted")
+        raise Refused("encrypted")
     with z.open(info) as f:
         data = f.read(budget[0] + 1)
     budget[0] -= len(data)
     if budget[0] < 0:
-        raise ValueError("over the budget")
+        raise Refused("over the budget")
     if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-        raise ValueError("a DTD")
+        raise Refused("a DTD")
     return data
 
 
@@ -83,10 +87,10 @@ def _depth(raw: str) -> int:
 
 def notebook(raw: bytes) -> str:
     if len(raw) > NOTEBOOK:
-        raise ValueError("too large")
+        raise Refused("too large")
     s = raw.decode("utf-8")
     if _depth(s) > DEPTH:
-        raise ValueError("too deep")
+        raise Refused("too deep")
     cells = json.loads(s).get("cells") or []
     out = []
     for cell in cells if isinstance(cells, list) else []:

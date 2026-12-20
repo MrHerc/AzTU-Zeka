@@ -18,7 +18,9 @@ export async function teacherAssignments(tgt, c) {
         <button class="btn btn-primary btn-sm" id="as-new">${ic("plus", 15)} ${t("Yeni tapşırıq")}</button></div></div>
     ${list.length ? html`<div class="table-wrap cls-wrap" tabindex="0" role="region" aria-label="${t("Tapşırıqlar")}"><table class="table cls-table"><thead><tr><th>${t("Tapşırıq")}</th><th>${t("Son tarix")}</th><th>${t("Komponent")}</th>
       <th>${t("Göndərilib")}</th><th>${t("Qiymətləndirilib")}</th><th><span class="sr-only">${t("Əməllər")}</span></th></tr></thead><tbody>
-      ${list.map((a) => html`<tr><td><a class="small bold" href="#/teacher/assignment/${a.id}">${a.title}</a><div class="tiny muted">${t("maks. {n}", { n: a.max_score })} · ${RULE()[a.late_rule]}</div></td>
+      ${list.map((a) => html`<tr><td><a class="small bold" href="#/teacher/assignment/${a.id}">${a.title}</a>${a.published_at ? "" : html` <span class="badge b-gray">${a.publish_at
+          ? t("planlanıb: {d}", { d: fmtDateTime(a.publish_at) }) : t("qaralama")}</span>`}
+        <div class="tiny muted">${a.week ? `${weekLabel(a)} · ` : ""}${t("maks. {n}", { n: a.max_score })} · ${RULE()[a.late_rule]}</div></td>
         <td class="nowrap small">${fmtDateTime(a.due_at)}</td><td>${a.component}</td><td>${a.submitted}</td><td>${a.graded}</td>
         <td class="nowrap"><a class="btn btn-sm" href="#/teacher/grade/${a.id}">${t("Qiymətləndir")}</a></td></tr>`)}</tbody></table></div>`
       : html`<div class="card-b">${empty("file", t("Hələ tapşırıq yoxdur"), t("Tapşırığın balı qiymət jurnalının seçdiyiniz komponentinə yazılır."))}</div>`}</div>`);
@@ -30,10 +32,19 @@ export async function studentAssignments(box, c) {
   let list;
   try { list = await api.get(`/api/courses/${c.id}/assignments`); }
   catch (err) { mount(box, html`<div class="card pad small muted">${t("Tapşırıqlar yüklənmədi")}: ${err.message}</div>`); return; }
-  mount(box, html`<div class="card"><div class="card-h"><h3>${ic("file", 17)} ${t("Tapşırıqlar")}</h3></div><div class="card-b list">
-    ${list.length ? list.map((a) => { const s = a.submission; return html`<a class="list-item click" href="#/student/work/${a.id}"><div class="grow"><b class="small">${a.title}</b>
+  // by the syllabus week each is linked to (CW-41), the unlinked ones last
+  const weeks = new Map();
+  for (const a of list) { const w = a.week || 0; if (!weeks.has(w)) weeks.set(w, []); weeks.get(w).push(a); }
+  const order = [...weeks.keys()].sort((x, y) => (x || 999) - (y || 999));
+  const item = (a) => { const s = a.submission; return html`<a class="list-item click" href="#/student/work/${a.id}"><div class="grow"><b class="small">${a.title}</b>
         <div class="tiny muted">${t("Son tarix")}: ${fmtDateTime(a.due_at)} · ${t("maks. {n}", { n: a.max_score })}</div>
         <div class="tiny mt-sm">${stateBadge(a.state, s && s.late)}${s && s.score != null ? html` <span class="badge b-green">${t("Bal: {n}", { n: s.score })}</span>` : ""}</div></div>
-      ${ic("chevron", 14)}</a>`; })
-      : empty("file", t("Tapşırıq yoxdur"))}</div></div>`);
+      ${ic("chevron", 14)}</a>`; };
+  mount(box, html`<div class="card"><div class="card-h"><h3>${ic("file", 17)} ${t("Tapşırıqlar")}</h3></div>
+    ${!list.length ? html`<div class="card-b list">${empty("file", t("Tapşırıq yoxdur"))}</div>`
+      : order.length === 1 && !order[0] ? html`<div class="card-b list">${list.map(item)}</div>`
+      : order.map((w) => html`<div class="card-b"><h4 class="small muted" style="margin:0 0 6px">${w ? weekLabel(weeks.get(w)[0]) : t("Həftəyə bağlanmamış")}</h4>
+          <div class="list">${weeks.get(w).map(item)}</div></div>`)}</div>`);
 }
+
+const weekLabel = (a) => (a.topic ? `${t("Həftə {n}", { n: a.week })}: ${a.topic}` : t("Həftə {n}", { n: a.week }));

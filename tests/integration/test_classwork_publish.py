@@ -35,10 +35,12 @@ def hidden_from_students(k, a: dict):
 
 def test_a_draft_is_its_teachers_only_until_published(k):
     lead = k["lead"]
+    badge = k["s1"].get("/api/badges").json["work"]
     fid = upload(lead, "tapsiriq.pdf", b"%PDF-1.4\n" + b"x" * 300).json["id"]
     a = assignment(lead, k["course"], title="Qaralama", draft=True, file_ids=[fid])
     assert a["published_at"] is None and a["publish_at"] is None
     hidden_from_students(k, a)
+    assert k["s1"].get("/api/badges").json["work"] == badge, "the home page's count does not see it"
     assert told("aysel", "Qaralama") == 0
     assert lead.get(f"/api/assignments/{a['id']}").status == 200, "its teacher reads it"
     assert lead.post(f"/api/assignments/{a['id']}/remind", {"student_ids": [uid("aysel")]}).status == 409
@@ -47,6 +49,7 @@ def test_a_draft_is_its_teachers_only_until_published(k):
     assert told("aysel", "Yeni tapşırıq: Qaralama") == 1 and told("s002", "Yeni tapşırıq: Qaralama") == 1
     assert k["s1"].get(f"/api/assignments/{a['id']}").status == 200
     assert k["s1"].get(f"/api/classwork/files/{fid}").status == 200
+    assert k["s1"].get("/api/badges").json["work"] == badge + 1
     assert lead.post(f"/api/assignments/{a['id']}/publish").status == 409, "once"
     assert told("aysel", "Yeni tapşırıq: Qaralama") == 1
     assert k["ta"].post(f"/api/assignments/{a['id']}/publish").status in (403, 409), "another teacher of the course does not publish it"

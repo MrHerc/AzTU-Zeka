@@ -463,7 +463,7 @@ def assignments_of(c, course_ids: list[int]) -> list[dict]:
     if not course_ids:
         return []
     marks, args = _named(course_ids, "c")
-    return rows(c, "SELECT id, course_id, title, due_at, max_score, component, late_rule, week, topic, published_at, created_by "  # nosec B608
+    return rows(c, "SELECT id, course_id, title, due_at, max_score, component, late_rule, week, topic, published_at, publish_at, created_by "  # nosec B608
                    f"FROM assignments WHERE course_id IN ({marks}) AND active = 1 ORDER BY due_at, id", args)
 
 
