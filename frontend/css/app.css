@@ -47,7 +47,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: #c9dcf3; }
-.hidden { display: none !important; } .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hidden, [hidden] { display: none !important; } .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12.5px; } .tiny { font-size: 11.5px; }
 .mono { font-family: var(--mono); } .bold { font-weight: 650; } .nowrap { white-space: nowrap; } .center { text-align: center; } .right { text-align: right; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

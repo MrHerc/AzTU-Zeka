@@ -49,3 +49,4 @@ details > summary.card-h::-webkit-details-marker { display: none; }
 .cls-flags { align-items: flex-start; }
 .cp-list { max-height: 50vh; overflow: auto; }
 .cp-list .list-item { align-items: flex-start; }
+.cls-miss-acts { padding-bottom: 0; }                    /* «Xatırlat» and «Qrupa uzat» before the list they act on (CW-23) */

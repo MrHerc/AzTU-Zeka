@@ -82,7 +82,7 @@ route("/profile/notifications", async (el) => {
     const shared = st.demo && !st.open_demo ? note(t("Demo hesabları ortaqdır: bu rolla daxil olan başqa adamın cihazı da bu hesabın bildirişlərini ala bilər.")) : "";
     if (!pushSupported()) return mount(box, note(t("Bu brauzer push bildirişlərini dəstəkləmir. Bildirişlər portalda və e-poçtla gəlir.")));
     if (apple() && !installed()) {
-      return mount(box, html`${note(t("iPhone və iPad-də push bildirişləri yalnız portal ana ekrana əlavə olunanda işləyir (iOS 16.4 və sonra):"))}
+      return mount(box, html`${note(t("iPhone və iPad-də push bildirişləri yalnız portal ana ekrana əlavə olunduqda işləyir (iOS 16.4 və sonra):"))}
         <ol class="small push-steps"><li>${t("Portalı Safari-də açın.")}</li><li>${t("«Paylaş» düyməsini, sonra «Ana ekrana əlavə et»-i seçin.")}</li>
           <li>${t("Portalı ana ekrandakı ikondan açın və bu səhifədə bildirişləri yandırın.")}</li></ol>`);
     }
@@ -107,7 +107,7 @@ route("/profile/notifications", async (el) => {
     mount(box, st.devices.length ? html`${st.devices.map((d) => html`<div class="set-row"><div><b>${d.device}</b> <span class="muted small">· ${d.service}</span>${d.current ? html` <span class="badge b-green">${t("Bu cihaz")}</span>` : ""}
         <div class="small muted">${t("Qoşulub")}: ${fmtDateTime(d.created_at)} · ${d.last_ok_at ? html`${t("Son çatdırılma")}: ${fmtDateTime(d.last_ok_at)}` : t("Hələ bildiriş çatdırılmayıb")}</div></div>
         <button class="btn btn-sm" data-del-device="${d.id}" aria-label="${t("{device} cihazını sil", { device: d.device })}">${t("Sil")}</button></div>`)}
-      <p class="small muted" style="margin:0">${t("Tanımadığınız cihaz görsəniz, onu silin və parolunuzu dəyişin: parol dəyişəndə bütün cihazlar silinir.")}</p>`
+      <p class="small muted" style="margin:0">${t("Tanımadığınız cihaz görsəniz, onu silin və parolunuzu dəyişin: parol dəyişdirildikdə bütün cihazlar silinir.")}</p>`
       : html`<p class="small muted" style="margin:0">${t("Hələ heç bir cihaz push bildirişi almır.")}</p>`);
   };
 
@@ -115,12 +115,12 @@ route("/profile/notifications", async (el) => {
     const box = $("#push-quiet", el);
     if (!box) return;
     const q = m.quiet || { from: "22:00", to: "08:00" };
-    mount(box, html`<p class="small muted" style="margin:0">${t("Bu saatlarda push bildirişləri və xatırlatmalar gəlmir: gecikən bildiriş saat bitəndə gəlir, xatırlatma isə daha tez göndərilir. Portalda hər şey görünür.")}</p>
+    mount(box, html`<p class="small muted" style="margin:0">${t("Bu saatlarda push bildirişləri və xatırlatmalar gəlmir: gecikən bildiriş sakit saatlar bitdikdən sonra göndərilir, xatırlatma isə daha tez göndərilir. Portalda hər şey görünür.")}</p>
       <form class="stack" id="quiet-form">
         <label class="check"><input type="checkbox" id="quiet-on" ${m.quiet ? "checked" : ""}> ${t("Sakit saatları işlət")}</label>
         <div class="row wrap push-times">
-          <div class="field"><label class="label" for="quiet-from">${t("Başlayır")}</label><input class="input" type="time" id="quiet-from" value="${q.from}" required ${m.quiet ? "" : "disabled"}></div>
-          <div class="field"><label class="label" for="quiet-to">${t("Bitir")}</label><input class="input" type="time" id="quiet-to" value="${q.to}" required ${m.quiet ? "" : "disabled"}></div>
+          <div class="field"><label class="label" for="quiet-from">${t("Başlama vaxtı")}</label><input class="input" type="time" id="quiet-from" value="${q.from}" required ${m.quiet ? "" : "disabled"}></div>
+          <div class="field"><label class="label" for="quiet-to">${t("Bitmə vaxtı")}</label><input class="input" type="time" id="quiet-to" value="${q.to}" required ${m.quiet ? "" : "disabled"}></div>
         </div>
         <button class="btn btn-sm" type="submit" style="align-self:flex-start">${t("Saxla")}</button>
       </form>`);
@@ -174,7 +174,7 @@ route("/profile/notifications", async (el) => {
   on(el, "submit", "#quiet-form", async (e) => {
     e.preventDefault();
     const quiet = $("#quiet-on", el).checked ? { from: $("#quiet-from", el).value, to: $("#quiet-to", el).value } : null;
-    try { m = await api.put("/api/me/notifications", { quiet }); toast(t("Saxlanıldı"), "ok"); drawQuiet(); }
+    try { m = await api.put("/api/me/notifications", { quiet }); toast(t("Saxlanıldı"), "ok"); drawQuiet(); $("#quiet-form button", el)?.focus(); }
     catch (err) { toast(err.message, "err"); }
   });
   on(el, "change", "[data-kind]", async (e, b) => {

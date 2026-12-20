@@ -77,11 +77,30 @@ async function view(name) {
       out.uploaded = await until(() => p.$$eval("#wf-files .up-item.done", (xs) => xs.length === 2), 20000);
       out.labels = await p.$$eval("#wf-files .up-item.done .badge", (xs) => xs.map((x) => x.textContent.trim()));
       out.warned = await p.$$eval("#wf-files .up-item.done", (xs) => xs.map((x) => x.textContent.includes("antivirus")));
-      out.uploadStatuses = answered;
+      out.uploadStatuses = [...answered];
+      // CW-LA-02: each outcome is said in the live region that stays, a refused file too
+      out.liveDone = await p.$eval("#wf-live", (x) => x.textContent);
+      const macro = path.join(dir, "kitab.docm");
+      fs.writeFileSync(macro, "PK\u0003\u0004");
+      await p.setInputFiles("#wf-pick", [macro]);
+      await until(() => p.$("#wf-files .up-item.err"), 15000);
+      out.liveRefused = await p.$eval("#wf-live", (x) => x.textContent);
+      await p.click("#wf-files .up-item.err [data-drop]");
       await p.fill("#wf-text", "Hesabat əlavə olunub.");
+      const versions = await p.$$eval(".version", (xs) => xs.length);     // the page drawn again after the hand-in, not the one before
       await p.click("#wf-send");
-      out.handedIn = await until(() => p.$$eval(".version", (xs) => xs.length > 0 && xs[0].querySelectorAll(".file-chip").length === 2), 15000);
+      out.handedIn = await until(() => p.$$eval(".version", (xs, n) => xs.length === n + 1 && xs[0].querySelectorAll(".file-chip").length === 2, versions), 15000);
       out.version = await p.$$eval(".version b", (xs) => xs.map((x) => x.textContent.trim())[0]);
+      // CW-LA-01: a comment sent from the keyboard keeps the focus in its field and the thread's live region in place
+      await p.waitForSelector("#th-list");
+      await p.$eval("#th-list", (x) => { x.dataset.mark = "kept"; });
+      const before = await p.$$eval("#th-list .comment", (xs) => xs.length);
+      await p.fill("#th-body", `Sualım: üçüncü məsələ (${name})`);
+      await p.focus("#th-form button");
+      await p.keyboard.press("Enter");
+      out.commentShown = await until(() => p.$$eval("#th-list .comment", (xs, n) => xs.length === n + 1 && xs[n].textContent.includes("üçüncü məsələ"), before));
+      out.commentFocus = await p.evaluate(() => document.activeElement && document.activeElement.id);
+      out.threadKept = await p.$eval("#th-list", (x) => x.dataset.mark === "kept");
       await shot(p, `handed-in-${name}`);
       fs.rmSync(dir, { recursive: true, force: true });
     }

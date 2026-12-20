@@ -21,10 +21,10 @@ export async function teacherAssignments(tgt, c) {
       ${list.map((a) => html`<tr><td><a class="small bold" href="#/teacher/assignment/${a.id}">${a.title}</a>${a.published_at ? "" : html` <span class="badge b-gray">${a.publish_at
           ? t("planlanıb: {d}", { d: fmtDateTime(a.publish_at) }) : t("qaralama")}</span>`}
         <div class="tiny muted">${a.week ? `${weekLabel(a)} · ` : ""}${t("maks. {n}", { n: a.max_score })} · ${RULE()[a.late_rule]}</div></td>
-        <td class="nowrap small">${fmtDateTime(a.due_at)}</td><td>${a.component}</td><td>${a.submitted}</td><td>${a.graded}</td>
+        <td class="nowrap small">${fmtDateTime(a.due_at)}</td><td>${(cols.find((x) => x.key === a.component) || {}).name || a.component}</td><td>${a.submitted}</td><td>${a.graded}</td>
         <td class="nowrap"><a class="btn btn-sm" href="#/teacher/grade/${a.id}">${t("Qiymətləndir")}</a></td></tr>`)}</tbody></table></div>`
       : html`<div class="card-b">${empty("file", t("Hələ tapşırıq yoxdur"), t("Tapşırığın balı qiymət jurnalının seçdiyiniz komponentinə yazılır."))}</div>`}</div>`);
-  on(tgt, "click", "#as-new", () => assignmentForm({ course: c, groups: [], components: cols.map((x) => ({ key: x.key, max: x.max })),
+  on(tgt, "click", "#as-new", () => assignmentForm({ course: c, groups: [], components: cols.map((x) => ({ key: x.key, name: x.name, max: x.max })),
     onSaved: (a) => go(`/teacher/assignment/${a.id}`) }));
 }
 

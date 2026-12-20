@@ -1674,7 +1674,8 @@ def department_course(c, user, course_id: int) -> dict | None:
         x[st] += 1
         x["late"] += domain.late(w, due) and st != "revision"
     return {"course_id": course_id, "course": co["name"], "code": co["code"], "students": len(d["students"]),
-            "teachers": repo.unit_teachers(c, [course_id]).get(course_id, []), "assignments": list(out.values())}
+            "teachers": repo.unit_teachers(c, [course_id]).get(course_id, []), "assignments": list(out.values()),
+            "components": _component_list(c, repo.course(c, course_id))}
 
 
 # ---------------------------------------------------------------- class posts (CW-24)

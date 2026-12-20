@@ -146,7 +146,7 @@ def test_a_click_opens_the_portal_s_page_and_never_another_site(seen, app_db):
 @browser
 def test_the_settings_save_a_kind_and_the_quiet_hours(seen):
     s = got(seen, "settings")
-    assert s == {"news": True, "quiet": {"from": "23:30", "to": "07:15"}}
+    assert s == {"news": True, "quiet": {"from": "23:30", "to": "07:15"}, "focus": True}
 
 
 @browser

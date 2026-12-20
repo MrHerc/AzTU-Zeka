@@ -455,7 +455,7 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                     with _UPLOADING_LOCK:
                         if uid in _UPLOADING:
                             uid = None
-                            raise HTTPError(429, "Bir fayl artıq yüklənir: o bitəndən sonra növbətini göndərin")
+                            raise HTTPError(429, "Bir fayl artıq yüklənir: o bitdikdən sonra növbətini göndərin")
                         _UPLOADING.add(uid)
                     slot = UPLOAD_GATE.acquire(blocking=False)
                     if not slot:

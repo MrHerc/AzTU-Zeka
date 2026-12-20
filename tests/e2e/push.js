@@ -134,10 +134,13 @@ async function run(out, id, fn) {
     await sleep(400);
     await p.fill("#quiet-from", "23:30");
     await p.fill("#quiet-to", "07:15");
-    await p.click('#quiet-form button[type="submit"]');
+    await p.focus('#quiet-form button[type="submit"]');
+    await p.keyboard.press("Enter");
     await sleep(500);
     const m = await (await ctx.request.get(base + "/api/me/notifications")).json();
-    return { news: m.kinds.find((k) => k.kind === "news").push, quiet: m.quiet };
+    // CW-LA-01: the quiet hours are drawn again after the save; the focus goes back to its button
+    const focus = await p.evaluate(() => !!document.activeElement && document.activeElement.matches('#quiet-form button[type="submit"]'));
+    return { news: m.kinds.find((k) => k.kind === "news").push, quiet: m.quiet, focus };
   });
 
   // Signing out unsubscribes this browser and the server forgets the session's subscription; the same person signing in

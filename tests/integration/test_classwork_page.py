@@ -77,6 +77,10 @@ def test_two_files_are_uploaded_labelled_and_handed_in(seen, view):
     assert v["labels"] == ["yoxlanılmayıb", "yoxlanılmayıb"] and v["warned"] == [False, True], "SA-19: code is opened by a program"
     assert v["handedIn"] and re.fullmatch(r"Versiya \d+", v["version"])
     assert v["kept"] == (0 if view == "1280/light" else 2), "a new version starts from the files of the last one"
+    assert v["liveDone"] == "Yükləndi: kod.py", "CW-LA-02: a finished upload is said, not cleared"
+    assert v["liveRefused"].startswith("kitab.docm: ") and "Makros" in v["liveRefused"], "a refused one is said with its reason"
+    assert v["commentShown"] and v["commentFocus"] == "th-body" and v["threadKept"], \
+        "CW-LA-01: a comment sent keeps the focus in its field and the thread's live region in place"
 
 
 @browser

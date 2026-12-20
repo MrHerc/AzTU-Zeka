@@ -95,7 +95,7 @@ route("/student/apply/:code", async (el, p, q) => {
       case "date": return html`<div class="field">${lab}<input class="input" type="date" id="${id}" data-f="${f.name}" value="${v || ""}">${hint}</div>`;
       case "daterange": return html`<div class="field full"><span class="label">${f.label}${req}</span>
         <div class="row wrap daterange"><input class="input" type="date" data-range="${f.name}" data-part="from" value="${(v && v.from) || ""}" aria-label="${t("Başlama tarixi")}">
-          <span class="muted" aria-hidden="true">—</span><input class="input" type="date" data-range="${f.name}" data-part="to" value="${(v && v.to) || ""}" aria-label="${t("Son tarix")}"></div>
+          <span class="muted" aria-hidden="true">—</span><input class="input" type="date" data-range="${f.name}" data-part="to" value="${(v && v.to) || ""}" aria-label="${t("Bitmə tarixi")}"></div>
         <span class="hint">${f.future ? t("Yalnız gələcək tarixlər seçilə bilər.") : t("Keçmiş tarixlər — buraxılmış dərslər üçün.")}</span></div>`;
       case "course": return html`<div class="field">${lab}<select class="select" id="${id}" data-f="${f.name}"><option value="">${t("— seçin —")}</option>${courses.map((co) => html`<option value="${co.id}" ${+v === co.id ? "selected" : ""}>${co.name}</option>`)}</select>${hint}</div>`;
       case "courses": return html`<div class="field full"><span class="label">${f.label}${req}</span>
@@ -304,7 +304,7 @@ export async function requestDetailPage(el, id) {
           ? t("Bərpa layihəsi dərc olunmuş cədvəldən qurulur. Qurucuda dərsi istənilən vaxta köçürün: toqquşma dərhal yoxlanır. Dərc edildikdən sonra qrupa və müəllimə bildiriş gedir; sonra burada qərarı yazıb müraciəti tamamlayın.")
           : r.lesson.repair === "manual"
           ? t("Bu dərs cədvələ əl ilə yazılıb: qurucu onu köçürmür. Qrupun dərs cədvəlində sətri düzəldin: otaq, müəllim və qrup toqquşması saxlanarkən yoxlanır, qrupun tələbələrinə bildiriş gedir. Sonra burada qərarı yazıb müraciəti tamamlayın.")
-          : t("Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunandan sonra dərsi buradan köçürə bilərsiniz.")}</p>
+          : t("Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunduqdan sonra dərsi buradan köçürə bilərsiniz.")}</p>
         <div><button class="btn btn-primary" id="a-repair" ${r.lesson.repair ? "" : "disabled"}>${ic("wand", 15)} ${r.lesson.repair === "manual" ? t("Dərs cədvəlində düzəlt") : t("Bərpa layihəsini aç")}</button></div></div></div>` : ""}
       <div class="card"><div class="card-h"><h3>${ic("list", 17)} ${t("Müraciətin məlumatları")}</h3></div><div class="card-b">
         ${r.data_view.length ? html`<div class="review-grid">${r.data_view.map((d) => html`<div>${d.label}</div><div>${Array.isArray(d.value) ? raw(d.value.map((x) => `• ${esc(x)}`).join("<br>")) : d.value}</div>`)}</div>`

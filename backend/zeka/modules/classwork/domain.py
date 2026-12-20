@@ -221,7 +221,7 @@ def edit_problem(old: dict, new: dict, handed_in: bool, ever_graded: bool, now: 
         if handed_in:
             return E("Təhvil verən var: son tarixi yalnız uzatmaq olar")
         if old.get("published_at", True) and datetime.strptime(new["due_at"], "%Y-%m-%dT%H:%M") < datetime.fromisoformat(now[:19]) + NOTICE:
-            return E("Son tarixi qısaltmaq olar yalnız yeni tarixə ən azı 24 saat qalırsa")
+            return E("Son tarixi yalnız yeni tarixə ən azı 24 saat qaldıqda qısaltmaq olar")
     if ever_graded and (new["max_score"] != old["max_score"] or new["component"] != old["component"]):
         return E("Qiymət verildikdən sonra maksimum bal və komponent dəyişmir")
     if ever_graded and rubric_of(new.get("rubric", old.get("rubric"))) != rubric_of(old.get("rubric")):   # 2 and 2.0 are one points

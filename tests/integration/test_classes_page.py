@@ -45,9 +45,13 @@ def seen(app_db):
               "AND u.role='student' AND u.username<>'aysel' AND e.group_id IS NULL ORDER BY u.id LIMIT 1", (course, group))[0]["username"]
     big = assignment(teacher, course, title="Bütün axın üçün hesabat", due_at=due(4))
     assert big["targets"] == [] and big["students"] >= 100, big["students"]
+    narrow = assignment(teacher, course, title="Bir qrup üçün", due_at=due(4), targets=[{"group_id": group}])
+    other_group = q("SELECT DISTINCT COALESCE(e.group_id, u.group_id) g FROM enrollments e JOIN users u ON u.id=e.user_id "
+                    "WHERE e.course_id=? AND u.role='student' AND COALESCE(e.group_id, u.group_id)<>? LIMIT 1", (course, group))[0]["g"]
     n0 = len(app_db.errors)
     out = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, json.dumps({"course": course, "group": group, "students": ["aysel", other],
-                                                                                      "big": big["id"], "component": "Sərbəst iş 2"})],
+                                                                                      "big": big["id"], "component": "Sərbəst iş 2",
+                                                                                      "narrow": narrow["id"], "otherGroup": other_group})],
                          capture_output=True, text=True, timeout=900)
     assert not app_db.errors[n0:], "the server logged an exception during the browser run:\n" + "\n".join(app_db.errors[n0:])
     assert out.stdout.strip(), out.stderr
@@ -76,6 +80,12 @@ def test_a_teacher_sets_grades_and_returns_work_by_keyboard(seen):
     assert f["remindListed"] == f["remindTicked"] >= 100 and f["remindToast"].startswith("1 tələbəyə xatırlatma göndərildi")
     assert f["remindAgainTicked"] == f["remindListed"] - 1, "the one reminded starts unticked (12 hours)"
     assert f["remindFocusBack"] == "as-remind", "the closed dialog gives the focus back to its button"
+    assert f["remindSentFocus"] == "as-remind", "CW-LA-01: after the send too, though the page is drawn again"
+    assert f["commentFocus"], "CW-LA-01: a private comment sent leaves the focus in its field"
+    assert f["startFocus"] and not f["pageWideKey"], "CW-LA-07: J/K are the grading area's keys, not the whole page's"
+    assert f["publishAtHidden"], "CW-WALK-1: a hidden field is not shown"
+    assert f["actionsFirst"], "CW-WALK-7: «Xatırlat» comes before the list"
+    assert f["noStudents"] == {"none": True, "all": False, "extend": False}, "CW-WALK-6"
 
 
 @browser

@@ -10,9 +10,15 @@
  "Siniflərim · yoxlama növbəsi": "My classes · review queue",
  "Xatırladılıb: {d}": "Reminded: {d}",
  "Xatırlat": "Remind",
- "Seçilən tələbələr son tarix haqqında bildiriş alacaq. Eyni tələbəyə 12 saatda bir dəfə gedir.": "The selected students will get a notification about the due date. A student gets it at most once in 12 hours.",
+ "Seçilən tələbələr son tarix haqqında bildiriş alacaq. Eyni tələbəyə 12 saatda bir dəfə göndərilir.": "The selected students will get a notification about the due date. A student gets it at most once in 12 hours.",
  "12 saat içində xatırladılıb": "reminded in the last 12 hours",
  "Tələbə seçin": "Select students",
- "{n} tələbəyə xatırlatma göndərildi, {m} tələbə atlandı": "Reminder sent to {n} students, {m} skipped",
- "{n} tələbəyə xatırlatma göndərildi": "Reminder sent to {n} students"
+ "{n} tələbəyə xatırlatma göndərildi, {m} tələbə atlandı": {
+  "one": "Reminder sent to {n} student, {m} skipped",
+  "other": "Reminder sent to {n} students, {m} skipped"
+ },
+ "{n} tələbəyə xatırlatma göndərildi": {
+  "one": "Reminder sent to {n} student",
+  "other": "Reminder sent to {n} students"
+ }
 }

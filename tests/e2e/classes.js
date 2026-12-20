@@ -66,6 +66,8 @@ async function flow() {
     out.focusBack = await p.evaluate(() => document.activeElement && document.activeElement.id);
     await p.click("#cl-new");
     await p.waitForSelector(".modal #af-title");
+    // CW-WALK-1: a field with the hidden attribute is not shown, whatever its own display («Dərc vaxtı» while «İndi» is chosen)
+    out.publishAtHidden = await p.$eval("#af-pub-at-f", (x) => x.hidden && getComputedStyle(x).display === "none" && x.offsetHeight === 0);
     await p.fill("#af-title", TITLE);
     await p.fill("#af-body", "Üç məsələni həll edin.\n<script>window.__pwned=1</script>");
     const due = new Date(Date.now() + 3 * 86400000);
@@ -110,9 +112,15 @@ async function flow() {
     out.submittedRows = submitted.length;
     let at = await p.$$eval(".cls-who", (xs) => xs.findIndex((x) => x.classList.contains("active")));
     out.startsAtFirstSubmitted = at === submitted[0];
+    // CW-LA-07: the page opens with the focus on the student's button, and J/K are the grading area's keys only
+    out.startFocus = await until(() => p.evaluate(() => !!document.activeElement && document.activeElement.matches(".cls-who.active")));
+    await p.evaluate(() => document.activeElement.blur());
+    await p.keyboard.press("j");
+    await sleep(300);
+    out.pageWideKey = (await p.$$eval(".cls-who", (xs) => xs.findIndex((x) => x.classList.contains("active")))) !== at;
     const graded = [];
     for (const target of submitted) {
-      await p.click("#gr-name");                              // out of the inputs: J and K are the page's keys
+      await p.focus(".cls-who.active");                      // in the grading area, out of the inputs: J and K move
       while (at !== target) {
         await p.keyboard.press(at < target ? "j" : "k");
         at += at < target ? 1 : -1;
@@ -129,6 +137,12 @@ async function flow() {
       at = Math.min(target + 1, names.length - 1);
     }
     out.graded = graded;
+    // CW-LA-01: a private comment sent from the keyboard leaves the focus in its field (the panel is drawn again)
+    await p.fill("#gr-th-body", "Yaxşı iş, təşəkkürlər");
+    await p.focus("#gr-th button");
+    await p.keyboard.press("Enter");
+    out.commentFocus = await until(() => p.evaluate(() => !!document.activeElement && document.activeElement.id === "gr-th-body"
+      && document.querySelector(".thread").textContent.includes("təşəkkürlər")));
     await shot(p, "grading-flow");
     // «Hamısını qaytar» on the status page
     await p.goto(`${base}/#/teacher/assignment/${aid}?group=${X.group}`);
@@ -146,10 +160,18 @@ async function flow() {
     await p.waitForSelector('.modal input[name="rm-who"]');
     out.remindTicked = await p.$$eval('.modal input[name="rm-who"]:checked', (xs) => xs.length);
     out.remindListed = await p.$$eval('.modal input[name="rm-who"]', (xs) => xs.length);
+    // CW-WALK-7: the actions come before the list of who has not handed in, not after all of it
+    out.actionsFirst = await p.evaluate(() => {
+      const b = document.querySelector("#as-remind"), first = document.querySelector("#as-miss-h").closest("section").querySelector(".list .list-item");
+      return !!b && !!first && !!(b.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
     await p.$$eval('.modal input[name="rm-who"]', (xs) => xs.forEach((x, i) => { x.checked = i === 0; }));
-    await p.click(".modal [data-act='1']");
+    await p.focus(".modal [data-act='1']");
+    await p.keyboard.press("Enter");
     out.remindToast = await until(() => p.$$eval(".toast", (xs) => xs.map((x) => x.textContent).find((x) => x.includes("xatırlatma")) || ""));
     await p.waitForSelector(".list-item .tiny.muted >> text=Xatırladılıb");
+    // CW-LA-01: the page is drawn again after the send; the focus goes back to «Xatırlat», not to the page's body
+    out.remindSentFocus = await until(() => p.evaluate(() => document.activeElement && document.activeElement.id));
     await p.focus("#as-remind");
     await p.keyboard.press("Enter");
     await p.waitForSelector('.modal input[name="rm-who"]');
@@ -158,6 +180,14 @@ async function flow() {
     await until(async () => !(await p.$(".modal-back")));
     await sleep(300);
     out.remindFocusBack = await p.evaluate(() => document.activeElement && document.activeElement.id);
+    // CW-WALK-6: a class none of whose students the assignment is for: neither «Hamı təhvil verib» nor an extension that fails
+    await p.goto(`${base}/#/teacher/assignment/${X.narrow}?group=${X.otherGroup}`);
+    await p.waitForSelector(`#as-grade[href^="#/teacher/grade/${X.narrow}?"]`);   // the new page, not the one it came from
+    await p.waitForSelector("#as-miss-h");
+    out.noStudents = await p.evaluate(() => {
+      const card = document.querySelector("#as-miss-h").closest("section").textContent;
+      return { none: card.includes("Bu tapşırığın tələbəsi yoxdur"), all: card.includes("Hamı təhvil verib"), extend: !!document.querySelector("#as-ext-group") };
+    });
     const s = await signIn("390/light", "student", X.students[0]);
     await s.p.goto(`${base}/#/student/work/${aid}`);
     await s.p.waitForSelector(".page-head h1");

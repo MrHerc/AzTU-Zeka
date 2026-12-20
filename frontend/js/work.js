@@ -8,10 +8,10 @@ import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, faile
 const STATE = () => ({ assigned: [t("Gözləyir"), "b-blue"], missing: [t("Çatışmır"), "b-red"], submitted: [t("Göndərilib"), "b-green"],
   graded: [t("Qiymətləndirilib"), "b-violet"], returned: [t("Qaytarılıb"), "b-navy"], revision: [t("Yenidən işləməyə qaytarılıb"), "b-amber"] });
 const TABS = () => [["todo", t("Görüləcək")], ["missing", t("Çatışmır")], ["submitted", t("Göndərilib")], ["returned", t("Qaytarılıb")]];
-const EMPTY = () => ({ todo: [t("Görüləcək iş yoxdur"), t("Yeni tapşırıq veriləndə burada görünəcək.")],
+const EMPTY = () => ({ todo: [t("Görüləcək iş yoxdur"), t("Yeni tapşırıq verildikdə burada görünəcək.")],
   missing: [t("Çatışmayan iş yoxdur"), t("Son tarixi keçmiş və təhvil verilməmiş işlər burada görünür.")],
   submitted: [t("Göndərilmiş iş yoxdur"), t("Təhvil verdiyiniz işlər müəllim qaytarana qədər burada qalır.")],
-  returned: [t("Qaytarılmış iş yoxdur"), t("Müəllim balı və rəyi qaytaranda iş burada görünəcək.")] });
+  returned: [t("Qaytarılmış iş yoxdur"), t("Müəllim balı və rəyi qaytardıqda iş burada görünəcək.")] });
 const CHECK_FIRST = /\.(zip|csv|ipynb|py|c|cpp|h|java|m)$/i;          // SA-19: opened by a program, not just looked at
 
 export const stateBadge = (s, late) => {
@@ -58,19 +58,19 @@ route("/student/work", async (el, p, q) => {
       html`<label class="sr-only" for="work-course">${t("Fənn")}</label><select class="select" id="work-course" style="max-width:260px">
         <option value="">${t("Bütün fənlər")}</option>${w.courses.map((c) => html`<option value="${c.id}" ${String(c.id) === course ? "selected" : ""}>${c.name}</option>`)}</select>`,
       [[t("Əsas"), "/student"], [t("İşlərim")]],
-      { info: t("Bal və rəy müəllim işi qaytarandan sonra görünür. Rəsmi bal jurnalda dərc olunandan sonra sayılır.") })}
+      { info: t("Bal və rəy müəllim işi qaytardıqdan sonra görünür. Rəsmi bal jurnalda dərc olunduqdan sonra sayılır.") })}
     <nav class="seg mb work-tabs" aria-label="${t("İşlərin vəziyyəti")}">${TABS().map(([k, l]) => html`<a href="${link(k, course)}" class="${k === tab ? "active" : ""}"
       ${k === tab ? 'aria-current="page"' : ""}>${l} <span class="count ${w.counts[k] ? "" : "hidden"}">${w.counts[k]}</span></a>`)}</nav>
     <div class="card"><div class="card-b list">${w.items.length ? w.items.map(workRow) : empty("check", eTitle, eText)}</div></div>
     <div class="grid g-2 mt">
       <div class="card"><div class="card-h"><h3>${ic("quiz", 17)} ${t("Qiymətli testlər")}</h3><a class="small" href="#/student/quizzes">${t("Testlər")} ${ic("arrow", 13)}</a></div>
         <div class="card-b list">${w.tests.length ? w.tests.map((x) => html`<a class="list-item click" href="#/student/quiz/${x.id}"><div class="grow"><b class="small">${x.title}</b>
-          <div class="tiny muted">${x.course}</div></div>${x.done ? html`<span class="badge b-green">${t("Həll olunub")}</span>` : html`<span class="badge b-blue">${t("Həll olunmayıb")}</span>`}</a>`)
+          <div class="tiny muted">${x.course}</div></div>${x.done ? html`<span class="badge b-green">${t("Test həll edilib")}</span>` : html`<span class="badge b-blue">${t("Həll olunmayıb")}</span>`}</a>`)
           : empty("quiz", t("Qiymətli test yoxdur"))}</div></div>
       <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("İmtahanlar")}</h3></div>
         <div class="card-b list">${w.exams.length ? w.exams.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${x.title}</b>
           <div class="tiny muted">${x.course} · ${fmtDateTime(x.opens_at)} – ${fmtDateTime(x.closes_at)}</div></div></div>`)
-          : empty("shield", t("Açıq imtahan yoxdur"), t("İmtahan açılanda tarixi burada görünəcək."))}</div></div></div>`);
+          : empty("shield", t("Açıq imtahan yoxdur"), t("İmtahan açıldıqda tarixi burada görünəcək."))}</div></div></div>`);
   $("#work-course", el).addEventListener("change", (e) => { location.hash = link(tab, e.target.value); });
 });
 
@@ -100,7 +100,7 @@ route("/student/work/:id", async (el, p) => {
           <div class="card-b"><div class="work-score"><b>${num(sub.score, 2)}</b> / ${num(a.max_score, 2)}</div>
           ${sub.feedback ? html`<p class="small pre-wrap mt-sm">${sub.feedback}</p>` : ""}
           ${sub.score_reason ? html`<p class="tiny mt-sm"><b>${t("Balın izahı")}:</b> <span class="pre-wrap">${sub.score_reason}</span></p>` : ""}
-          <p class="tiny muted mt-sm">${t("Rəsmi bal jurnalda dərc olunandan sonra sayılır.")}</p></div></section>` : ""}
+          <p class="tiny muted mt-sm">${t("Rəsmi bal jurnalda dərc olunduqdan sonra sayılır.")}</p></div></section>` : ""}
         ${a.state === "revision" ? html`<div class="notice warn" role="status">${ic("alert", 18)}<div><b>${t("Müəllim işi yenidən işləməyə qaytarıb")}</b>
           ${sub.revision_note ? html`<p class="small pre-wrap" style="margin:4px 0 0">${sub.revision_note}</p>` : ""}
           ${sub.revision_due ? html`<div class="tiny mt-sm">${t("Yeni son tarix: {d}", { d: fmtDateTime(sub.revision_due) })}</div>` : ""}</div></div>` : ""}
@@ -165,7 +165,7 @@ function workForm(box, a, latest) {
   const pump = async () => {
     if (running) return;
     const x = items.find((y) => y.state === "wait");
-    if (!x) { $("#wf-live", box).textContent = ""; return; }
+    if (!x) return;
     running = true;
     x.state = "up";
     x.pct = 0;
@@ -180,6 +180,8 @@ function workForm(box, a, latest) {
     x.xhr = up.xhr;
     draw();
     try { x.id = (await up.promise).id; x.state = "done"; } catch (e) { if (x.state !== "cancel") { x.state = "err"; x.error = e.message; } }
+    // the outcome is said where the start was (a refused file is not only red text in the list)
+    if (x.state !== "cancel") $("#wf-live", box).textContent = x.state === "done" ? t("Yükləndi: {name}", { name: x.file.name }) : `${x.file.name}: ${x.error}`;
     running = false;
     draw();
     pump();
@@ -217,7 +219,7 @@ function workForm(box, a, latest) {
   on(box, "click", "[data-unkeep]", (e, b) => { kept = kept.filter((_, i) => i !== Number(b.dataset.unkeep)); draw(); });
   $("#wf", box).addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (items.some((x) => x.state === "wait" || x.state === "up")) return toast(t("Fayllar hələ yüklənir: bitəndən sonra təhvil verin"), "err");
+    if (items.some((x) => x.state === "wait" || x.state === "up")) return toast(t("Fayllar hələ yüklənir: bitdikdən sonra təhvil verin"), "err");
     const btn = $("#wf-send", box);
     btn.disabled = true;
     try {
@@ -231,21 +233,30 @@ function workForm(box, a, latest) {
 }
 
 // ---------------------------------------------------------------- the private comment thread
+// The list and the form are drawn once; a new comment is added to the list, so its live region stays and reads only
+// that comment, and the focus stays in the emptied field.
 async function thread(box, a) {
   let th;
   try { th = await api.get(`/api/assignments/${a.id}/comments`); } catch (e) { return mount(box, html`<p class="small muted">${e.message}</p>`); }
   const me = S.user.id;
-  mount(box, html`<div class="list thread" aria-live="polite">${th.comments.length ? th.comments.map((c) => html`<div class="list-item comment ${c.author_id === me ? "mine" : ""}">
-      <div class="grow"><div class="tiny muted">${c.author_id === me ? t("Siz") : c.author} · ${fmtDateTime(c.created_at)}</div><p class="small pre-wrap" style="margin:2px 0 0">${c.body}</p></div></div>`)
-    : html`<p class="small muted">${t("Sualınızı yalnız müəllim görəcək.")}</p>`}</div>
+  const one = (c) => html`<div class="list-item comment ${c.author_id === me ? "mine" : ""}">
+      <div class="grow"><div class="tiny muted">${c.author_id === me ? t("Siz") : c.author} · ${fmtDateTime(c.created_at)}</div><p class="small pre-wrap" style="margin:2px 0 0">${c.body}</p></div></div>`;
+  mount(box, html`<div class="list thread" aria-live="polite" id="th-list">${th.comments.length ? th.comments.map(one)
+      : html`<p class="small muted" id="th-none">${t("Sualınızı yalnız müəllim görəcək.")}</p>`}</div>
     <form id="th-form" class="stack-sm mt"><label class="sr-only" for="th-body">${t("Şərh")}</label>
       <textarea class="input" id="th-body" rows="3" maxlength="2000" placeholder="${t("Müəllimə şəxsi şərh yazın")}"></textarea>
       <button class="btn btn-sm">${ic("send", 14)} ${t("Göndər")}</button></form>`);
   $("#th-form", box).addEventListener("submit", async (e) => {
     e.preventDefault();
-    const body = $("#th-body", box).value.trim();
+    const field = $("#th-body", box), body = field.value.trim();
     if (!body) return;
-    try { await api.post(`/api/assignments/${a.id}/comments`, { body }); thread(box, a); } catch (err) { toast(err.message, "err"); }
+    try {
+      const c = await api.post(`/api/assignments/${a.id}/comments`, { body });
+      $("#th-none", box)?.remove();
+      $("#th-list", box).insertAdjacentHTML("beforeend", one(c).__html);
+      field.value = "";
+      field.focus();
+    } catch (err) { toast(err.message, "err"); }
   });
 }
 
