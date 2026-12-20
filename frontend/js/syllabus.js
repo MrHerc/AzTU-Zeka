@@ -512,7 +512,7 @@ route("/teacher/syllabus", async (el, p, q) => {
       try { r = await api.get(`/api/syllabi/${co.id}/prerequisites?q=${encodeURIComponent(q)}`); } catch (err) { toast(err.message, "err"); return; }
       const have = new Set([co.code, ...s.prerequisites.filter((x) => typeof x !== "string").map((x) => x.code)]);
       const found = [...new Map(r.items.filter((x) => !have.has(x.code)).map((x) => [x.code, x])).values()].slice(0, 10);
-      mount(box, found.length ? html`${found.map((x) => html`<div class="list-item"><div class="grow small"><b>${x.code}</b> · ${x.name}</div>
+      mount(box, found.length ? html`${found.map((x) => html`<div class="list-item syl-li"><div class="grow small"><b>${x.code}</b>${SEP}${x.name}</div>
         <button class="btn btn-sm" data-pre-add="${x.code}" data-pre-name="${x.name}">${ic("plus", 13)} ${t("Əlavə et")}</button></div>`)}`
         : html`<span class="small muted">${t("Reyestrdə belə fənn tapılmadı")}</span>`);
     }, 300);

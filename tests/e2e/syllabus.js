@@ -437,8 +437,8 @@ async function run(id, fn, out) {
   // the editor's side column is 176-215 px wide from 984 to 1100 px: the «Ədəbiyyat» header's «Əlavə et» passed its card by up
   // to 72 px (ru, with a note's badge), the workload's hours by 40, a source's title was 26 px and a prerequisite's remove
   // button 16 (hidden). Every 8 px from 320 to 1440 in az/en/ru, with an open note on the literature: the page does not
-  // scroll sideways, nothing passes its card, no field or icon button is narrower than it is drawn, no version or note row is
-  // squeezed (Q-6, at 390 px too, with a draft over the published version)
+  // scroll sideways, nothing passes its card, no field or icon button is narrower than it is drawn, no version, note or
+  // prerequisite search row is squeezed (Q-6, at 390 px too, with a draft over the published version and a search typed)
   await run("editorLayout", async () => {
     const office = await viaCard("office");
     // Q-6's walk: a draft over the published version, so a row holds its badge, «Fərq» and «Bundan davam et»
@@ -459,6 +459,11 @@ async function run(id, fn, out) {
       const badge = await p.$$eval('[data-where="literature"] .card-h [data-to-notes]', (xs) => xs.length);
       // a version's «date · author»: the separator keeps to the date (no line starts with «·»)
       const dated = await p.$$eval("#page .list-item:has([data-from]) > .grow > .tiny", (xs) => xs.map((x) => x.textContent));
+      // a prerequisite search's results are rows of the side column too (Q-6's recheck): «Ko» finds three courses, and from 984
+      // to 1160 px «KOMP-1102 · Proqramlaşdırmanın əsasları (Python)» was 58-94 px wide for 118 px of text beside «Əlavə et»
+      await p.fill("#pre-q", "Ko");
+      await p.waitForSelector("#pre-list .list-item");
+      const found = await p.$$eval("#pre-list .list-item > .grow", (xs) => xs.map((x) => x.textContent));
       const bad = [];
       for (const w of [390, ...Array.from({ length: 141 }, (_, k) => 320 + 8 * k)]) {
         await p.setViewportSize({ width: w, height: 800 });
@@ -486,7 +491,7 @@ async function run(id, fn, out) {
         m.squeezed = await squeezed(p);
         if (m.scroll > 0 || m.out.length || m.squeezed.length) bad.push({ w, ...m });
       }
-      seen[lang] = { badge, dated, rows: await p.$$eval("#page .list-item > .grow", (xs) => xs.length), bad, errors };
+      seen[lang] = { badge, dated, found, rows: await p.$$eval("#page .list-item > .grow", (xs) => xs.length), bad, errors };
       await ctx.close();
     }
     return seen;

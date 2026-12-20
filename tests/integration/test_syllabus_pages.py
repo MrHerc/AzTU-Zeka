@@ -266,6 +266,10 @@ def test_a_version_s_or_a_note_s_row_never_squeezes_its_text(seen):
         assert x["rows"] >= 4 and len(x["dated"]) >= 3, (lang, x["rows"], x["dated"])
         # the editor's «date · author» keeps its separator to the date, as the read screen does (Q-5's SEP)
         assert all("\u00a0· " in d and " ·" not in d for d in x["dated"]), (lang, x["dated"])
+        # Q-6's recheck: a prerequisite search's result rows («code · name» beside «Əlavə et») are in the sweep above and keep
+        # «·» to the code; at 984-1160 px their column was 58-94 px for 118 px of text and «·» stood alone
+        assert len(x["found"]) >= 2, (lang, x["found"])
+        assert all("\u00a0· " in d and " ·" not in d for d in x["found"]), (lang, x["found"])
 
 
 def test_the_reviewers_window_fits_a_phone(seen):
