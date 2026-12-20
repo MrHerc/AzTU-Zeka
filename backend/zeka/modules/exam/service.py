@@ -950,12 +950,16 @@ def score_corrected(c, user, eid: int, sid: int, score: float, reason: str, corr
 def regrade(c, user, eid: int, sid: int, body) -> tuple[str, object]:
     """The course's teacher grades a student's released exam score again (Task 49, I-13, N4: the only way an online exam's
     score changes before its statement is closed, V1), with a reason: the exam's chain and the grade ledger both record it."""
+    from ..journal import domain as journal_rules
+    from ..journal import service as journal
+    before = repo.exam(c, eid)
+    if before and may_manage(c, user, before["course_id"]):
+        # SA-15 and the change limit, as in the table; before the exam's lock, so a refusal's alert is kept
+        journal.guard_published_change(c, user, before["course_id"], 1)
     repo.lock(c)
     e = repo.exam(c, eid)
     if not e or e["status"] != "released" or not may_manage(c, user, e["course_id"]) or not repo.roster_of(c, eid, sid):
         return "missing", None
-    from ..journal import domain as journal_rules
-    from ..journal import service as journal
     scope = journal.scope_students(c, user, e["course_id"])          # S1: a unit's teacher regrades its own groups only
     if scope is not None and sid not in scope:
         return "missing", None
@@ -976,7 +980,6 @@ def regrade(c, user, eid: int, sid: int, body) -> tuple[str, object]:
     score = domain.points(score)                                                # the one rounding rule (PY-9)
     if float(score) == cell["score"]:
         return "invalid", E("Yeni bal indiki balla eynidir")
-    journal.guard_published_change(c, user, e["course_id"], 1)                 # SA-15 and the change limit, as in the table
     journal.put_exam_score(c, user["id"], e["course_id"], sid, float(score), eid, e["attempt_no"], reason, source="regrade", kind="regrade")
     t = _iso(_now())
     repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "regrade": True}, t)

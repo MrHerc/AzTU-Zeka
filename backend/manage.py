@@ -543,7 +543,11 @@ def compare_previous_backup(dest: Path, key_file: str) -> int:
 
 
 def run_backup(dest: Path, key_file: str, remote: str) -> int:
-    compared = compare_previous_backup(dest, key_file)
+    try:
+        compared = compare_previous_backup(dest, key_file)
+    except (sqlite3.Error, OSError, backup.BackupError) as ex:        # reported, and the day's backup is still made
+        print(f"error: comparing the newest set with the live ledger failed: {ex}", file=sys.stderr)
+        compared = 6
     try:
         m = backup.create(store.DB_PATH, store.UPLOADS, dest, key_file)
     except (backup.BackupError, sqlite3.Error, OSError) as ex:

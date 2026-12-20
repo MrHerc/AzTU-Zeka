@@ -97,7 +97,7 @@ def test_the_export_imported_into_an_empty_copy_gives_the_same_registry(app_db, 
     # the first export carries what the round trip must keep
     fac = next(x for x in files["orgs"] if x["type"] == "faculty")
     assert any(x["identifier"] == "KM-KAF" and x["parentSourcedId"] == fac["sourcedId"] for x in files["orgs"])
-    assert {x["identifier"] for x in files["terms"]} == {"2026-P", "2027-Y"}
+    assert {x["identifier"] for x in files["terms"]} == {"2026-S", "2026-P", "2027-Y"}     # the summer school too (Task 49 demo)
     users = {x["username"]: x for x in files["users"]}
     assert users["rauf"]["department"] == "KM-KAF" and users["gunel"]["enabledUser"] == "false"
     assert users["aysel"]["middleName"] and users["aysel"]["identifier"] and users["aysel"]["group"] == "İT-25-1"

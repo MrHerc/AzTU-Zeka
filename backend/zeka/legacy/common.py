@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from . import engine, store
 from ..modules.identity import domain as identity
-from ..core import clock, config, events, reqctx, tenant
+from ..core import clock, config, events, reqctx, security, tenant
 from ..core.i18n import E, S
 from .store import J, iso, now, row, rows, setting
 from ..core.web import HTTPError, Router, json_resp
@@ -343,7 +343,11 @@ def after(req, ok):
             roots = reqctx.get().get("roots")
             if roots:                               # Task 49: a committed act's root goes outside now, never before its commit
                 from ..modules.integrity import service as integrity
-                integrity.sink_roots(req.db, roots)
+                try:
+                    integrity.sink_roots(req.db, roots)
+                except (sqlite3.Error, OSError) as ex:      # the act is saved: audit.export writes the line within 30 s
+                    req.db.rollback()
+                    print(f"root not written outside yet: {req.path}: {ex}", file=sys.stderr, flush=True)
         else:
             req.db.rollback()
             _trace_refusal(req)
@@ -355,15 +359,17 @@ def after(req, ok):
 # an audit row though its transaction rolled back: who tried, in which role and session, the request's id and the answer.
 # Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
 TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
-                 "/api/lessons/", "/api/submissions/")
+                 "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/courses/", "/api/integration/")
 UNTRACED_CODES = frozenset({"step_up_required"})
+# the audit is append-only: one person's refusals are traced up to LIMITS["refusal_trace"] a minute across the workers (a
+# loop of 403s does not grow it without end); the first ones name the attempt, the rest add nothing an auditor needs
 
 
 def _trace_refusal(req) -> None:
     ex = sys.exc_info()[1]
     if not (isinstance(ex, HTTPError) and 400 <= ex.status < 500 and ex.status not in (401, 429) and ex.code not in UNTRACED_CODES
             and req.user and req.method in ("POST", "PUT", "DELETE") and req.path.startswith(TRACED_WRITES)
-            and getattr(req, "route_scope", None) != "exam"):
+            and getattr(req, "route_scope", None) != "exam") or not security.LIMITS["refusal_trace"].hit(req.user["id"]):
         return
     try:
         store.audit(req.db, req.user["id"], "refused", req.path.split("/")[2],

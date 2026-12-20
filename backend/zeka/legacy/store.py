@@ -121,7 +121,8 @@ def _forked() -> None:
     _POOL.clear()
 
 
-os.register_at_fork(after_in_child=_forked)
+if hasattr(os, "register_at_fork"):                # Unix only; Windows has no fork (its CI job imports this module)
+    os.register_at_fork(after_in_child=_forked)
 
 
 def connect_ro(path: Path | None = None, immutable: bool = False) -> sqlite3.Connection:

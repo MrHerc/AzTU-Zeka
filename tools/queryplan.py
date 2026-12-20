@@ -304,8 +304,9 @@ def bulk_integrity(db) -> dict:
     term = db.execute("SELECT term_id FROM courses WHERE id=1").fetchone()[0]
     pairs = [(co, g) for (co,) in db.execute("SELECT id FROM courses WHERE term_id=? ORDER BY id", (term,)).fetchall()
              for (g,) in db.execute("SELECT id FROM study_groups ORDER BY id LIMIT 300").fetchall()]
+    sheets = [(co, g, a) for co, g in pairs for a in (1, 2, 3)][:1500]
     db.executemany("INSERT OR IGNORE INTO grade_statements(course_id,group_id,attempt_no,term_id,status,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
-                   [(co, g, 1 + k % 2, term, ("open", "submitted", "closed")[k % 3], actor, t) for k, (co, g) in enumerate(pairs[:1500])])
+                   [(co, g, a, term, ("open", "submitted", "closed")[k % 3], actor, t) for k, (co, g, a) in enumerate(sheets)])
     db.commit()
     student = db.execute("SELECT user_id FROM grade_events WHERE user_id IS NOT NULL ORDER BY seq LIMIT 1").fetchone()[0]
     day = db.execute("SELECT substr(at, 1, 10) FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()[0]

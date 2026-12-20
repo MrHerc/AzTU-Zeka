@@ -493,6 +493,20 @@ def test_v1_a_regrade_keeps_to_the_teacher_s_own_groups_and_the_deadline(app_db,
         run("UPDATE academic_terms SET exam_end=? WHERE id=?", (end, world["term"]["id"]))
 
 
+def test_a_regrade_over_the_limit_is_an_alert_and_one_person_s_refusals_are_traced_a_bounded_number(app_db, world, rate_limits):
+    """Task 49 review: the regrade's limit is checked before the exam's lock, so the refusal's alert is kept; a loop of
+    refused writes leaves at most LIMITS["refusal_trace"] audit rows a minute (the audit is append-only)."""
+    t, eid, b = world["teacher"], world["exam"], world["ids"]["at.b"]
+    rate_limits["grade_change"].limit = 0
+    r = t.post(f"/api/exams/{eid}/scores/{b}/regrade", {"score": 26, "reason": REASON})
+    assert r.status == 429 and q("SELECT 1 FROM integrity_alerts WHERE rule='rate_limited' AND actor_id=?", (t.user["id"],))
+    student = app_db.client("student")
+    last = q("SELECT COALESCE(MAX(id), 0) n FROM audit")[0]["n"]
+    for _ in range(35):
+        assert student.post("/api/admin/import", {"kind": "users"}).status == 403
+    assert len(q("SELECT 1 FROM audit WHERE action='refused' AND user_id=? AND id>?", (student.user["id"], last))) ==         rate_limits["refusal_trace"].limit
+
+
 def test_v2_v3_after_the_close_no_component_paper_exam_mark_or_opening_changes(app_db, world):
     t, a, cid = world["teacher"], world["ids"]["at.a"], world["course"]
     before = q("SELECT * FROM grades WHERE user_id=? AND course_id=? ORDER BY component", (a, cid))

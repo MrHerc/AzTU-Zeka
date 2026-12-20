@@ -207,6 +207,10 @@ def root_sunk(c, rid: int, at: str):
     c.execute("UPDATE integrity_roots SET sink_at=? WHERE id=? AND sink_at IS NULL", (at, rid))
 
 
+def claim_sink(c, rid: int, at: str) -> bool:
+    return c.execute("UPDATE integrity_roots SET sink_at=? WHERE id=? AND sink_at IS NULL", (at, rid)).rowcount == 1
+
+
 def root_sent(c, rid: int, at: str):
     c.execute("UPDATE integrity_roots SET sent_at=? WHERE id=? AND sent_at IS NULL", (at, rid))
 

@@ -151,7 +151,8 @@ Jurnala, imtahana, akademik qeydə, bütövlük ekranına, administrasiyaya, str
 qiymətləndirilməsinə rədd edilmiş hər yazı (4xx: 403, 404, 409, 400; 401 və 429-dan başqa) sorğunun öz tranzaksiyası geri
 qaytarılandan sonra audit sətri yazır: `action='refused'`, kim, hansı rolda, sessiya izi, IP, sorğu ID-si və cavab
 (`PUT /api/journal/courses/14/grades → 403 statement_closed`). İkinci administratorun təsdiqini tələb edən 409 da belədir.
-Cavabın `X-Request-Id` başlığı sətri tapır. Ekranda: **Audit jurnalı** → Əməliyyat «Rədd edilmiş yazı cəhdi». Bir şəxsin
+Cavabın `X-Request-Id` başlığı sətri tapır. Audit yalnız əlavə olunduğu üçün bir şəxsin rədd edilmiş cəhdləri dəqiqədə ən çox
+30 sətir yazır (`LIMITS["refusal_trace"]`, bütün worker-lər üçün bir sayğac): ilk 30-u cəhdin özünü göstərir. Ekranda: **Audit jurnalı** → Əməliyyat «Rədd edilmiş yazı cəhdi». Bir şəxsin
 qısa müddətdə çoxlu rədd edilmiş cəhdi (xüsusən başqa fakültənin id-ləri ilə 404) yoxlama səbəbidir: sessiyalarına baxın
 (`/admin/audit`, IP və sorğu ID-si), lazım olsa hesabı dayandırın.
 

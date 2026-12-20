@@ -395,6 +395,33 @@ def test_where_the_backup_key_is_not_the_nightly_check_skips_and_the_backup_job_
     assert copy.execute("SELECT severity FROM integrity_alerts WHERE rule='check_backup'").fetchone()[0] == "critical"
 
 
+def test_two_writers_never_append_the_same_root_outside(world, copy, tmp_path, monkeypatch):
+    """Task 49 review: a root goes outside after its commit, claimed under the write lock: a request's after(), the job
+    runner and another worker never write it twice (a second line would break the file's chain)."""
+    sink = tmp_path / "roots-two"
+    sink.mkdir(mode=0o700)
+    monkeypatch.setenv("ZEKA_INTEGRITY_SINK", str(sink))
+    head = copy.execute("SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()
+    rid = integrity.anchor(copy, "close", head["seq"], head["mac"])
+    copy.commit()
+    other = sqlite3.connect(tmp_path / "copy.db", timeout=15)
+    other.row_factory = sqlite3.Row
+    try:
+        assert integrity.sink_roots(copy, [rid]) == 1 and integrity.sink_roots(other, [rid]) == 0
+    finally:
+        other.close()
+    assert len((sink / "roots.jsonl").read_text().splitlines()) == 1
+
+
+def test_a_comparison_that_fails_never_stops_the_day_s_backup(world, backed_up, tmp_path, monkeypatch):
+    def broken(dest, key):
+        raise OSError("disk")
+    monkeypatch.setattr(manage, "compare_previous_backup", broken)
+    dest = tmp_path / "next"
+    assert manage.run_backup(dest, os.environ["BACKUP_KEY_FILE"], "") == 6, "reported"
+    assert len(backup.sets(dest)) == 1, "and the backup is made"
+
+
 def test_the_decrypted_backup_is_read_only_and_removed_even_when_the_check_fails(world, backed_up, copy, monkeypatch):
     made = []
     real = backup.decrypt_db

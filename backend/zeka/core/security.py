@@ -158,6 +158,7 @@ LIMITS = {
     # Task 49 (I-17, N7): students' temporary passwords, address changes and provider links per administrator per hour
     # before an alert (they are not refused)
     "student_access": RateLimiter(10, 3600),
+    "refusal_trace": RateLimiter(30, 60),   # Task 49: refused writes one person leaves in the append-only audit per minute
 }
 for _name, _lim in LIMITS.items():
     _lim.name = _name

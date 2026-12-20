@@ -275,8 +275,10 @@ rather than share it between, say, a load type and a tip label.
   (`common.confirm_code`). A staff account's way in, MFA reset and SSO link are a second administrator's approval
   (`identity/requests.py`); the direct route answers 409 `second_admin_required`.
 - **Refused writes are traced (Task 49, I-28).** A raised 4xx (not 401 or 429) of a write to `TRACED_WRITES`
-  (`legacy/common.py`) is an audit row `refused` with the request id, written after the rollback; a new attack test
-  checks it with `traced()` (`tests/security/test_grade_integrity.py`). An out-of-scope id answers byte for byte like
+  (`legacy/common.py`) is an audit row `refused` with the request id, written after the rollback, at most
+  `LIMITS["refusal_trace"]` a minute per person; a new attack test checks it with `traced()`
+  (`tests/security/test_grade_integrity.py`). A root's line goes to the outside folder only after its act commits
+  (`integrity.sink_roots`, claimed under the write lock). An out-of-scope id answers byte for byte like
   one that does not exist (SA-18, parametrised there).
 - **The demo's integrity flows (Task 49, I-31).** `store.seed_integrity` runs after the ledger's genesis on a freshly
   seeded demo: the summer school before the demo term (code `YYYY-S`) with course ELM-2190 (group KM-25-1, teacher t00),

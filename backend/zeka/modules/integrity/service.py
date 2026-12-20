@@ -366,15 +366,24 @@ def anchor(c, kind: str, seq: int, mac: str) -> int:
 
 
 def sink_roots(c, ids: list[int] | None = None) -> int:
-    """The committed roots (these ``ids``, else every one) not yet in the outside folder, appended there; committed."""
+    """The committed roots (these ``ids``, else every one) not yet in the outside folder, appended there. Each is claimed
+    and written under the database's write lock, as ``anchor`` once did: a request, the job runner and another worker
+    never append the same root twice nor chain two lines to one previous line."""
     if not sink():
         return 0
-    n, t = 0, iso(now())
+    n, own = 0, not c.in_transaction            # inside a caller's write the claim rides on its transaction
     for r in repo.unsunk(c, ids):
-        if _sink_line({k: r[k] for k in ("day", "kind", "seq", "mac", "at")}):
-            repo.root_sunk(c, r["id"], t)
-            n += 1
-    c.commit()
+        if own:
+            c.execute("BEGIN IMMEDIATE")
+        try:
+            done = repo.claim_sink(c, r["id"], iso(now())) and _sink_line({k: r[k] for k in ("day", "kind", "seq", "mac", "at")})
+            if own:
+                c.commit() if done else c.rollback()
+            n += bool(done)
+        except BaseException:
+            if own:
+                c.rollback()
+            raise
     return n
 
 

@@ -230,3 +230,27 @@ def test_a_read_on_a_kept_connection_records_no_activity_event(app_db):
         assert c.execute("SELECT COUNT(*) FROM events").fetchone()[0] == before, "Task 39: a read is not an event"
     finally:
         c.close()
+
+
+def test_a_committed_act_is_never_a_500_because_its_root_could_not_go_outside_yet(app_db, monkeypatch):
+    """Task 49 review: after the commit the root's line is written; a locked database or a full disk there leaves the line
+    to audit.export and answers the act as done."""
+    import sqlite3
+    from types import SimpleNamespace
+
+    from zeka.core import reqctx
+    from zeka.legacy import store
+    from zeka.modules.integrity import service as integrity
+
+    def locked(c, ids=None):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(integrity, "sink_roots", locked)
+    req = SimpleNamespace(db=store.take(), path="/api/journal/x", user=None, changes_from=None, audit_kind=None, first_write=None,
+                          method="POST")
+    token = reqctx.start()
+    reqctx.update(roots=[1])
+    try:
+        common.after(req, ok=True)
+    finally:
+        reqctx.reset(token)
+    assert req.db is None
