@@ -154,8 +154,8 @@ def fanout_done(c, fid: int):
 
 
 def withdraw(c, link: str, uids: list[int], topics: list[str]) -> int:
-    """The users' notifications linked to ``link``, their pushes about it not sent yet (by topic: kind and link), and a
-    fan-out of it still under way; the notifications removed."""
+    """The users' notifications linked to ``link``, their pushes about it not sent yet (by topic: kind and link), their
+    e-mail copies of them not sent yet, and a fan-out of it still under way; the notifications removed."""
     n = 0
     for i in range(0, len(uids), 500):
         part = uids[i:i + 500]
@@ -164,5 +164,9 @@ def withdraw(c, link: str, uids: list[int], topics: list[str]) -> int:
         if topics:
             c.execute(f"DELETE FROM push_outbox WHERE user_id IN ({marks}) AND status = 'pending' "  # nosec B608
                       f"AND topic IN ({','.join('?' * len(topics))})", (*part, *topics))
+        mails = [r["id"] for r in rows(c, f"SELECT id, params FROM outbox WHERE user_id IN ({marks}) AND status = 'pending' "  # nosec B608
+                                          "AND template = 'notification'", tuple(part)) if (json.loads(r["params"]) or {}).get("link") == link]
+        if mails:
+            c.execute(f"DELETE FROM outbox WHERE id IN ({','.join('?' * len(mails))})", tuple(mails))  # nosec B608
     c.execute("DELETE FROM notify_fanout WHERE link = ?", (link,))
     return n

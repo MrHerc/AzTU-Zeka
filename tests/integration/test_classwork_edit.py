@@ -1,5 +1,7 @@
 """Task 50 (CW-20; SA-08, SA-22): editing an assignment by decision 16, its targets within the teacher's own units, the
 teacher's files, archiving instead of deleting work, and extensions for a student or a group. Every change is audited."""
+import json
+
 import pytest
 
 from tests.integration.classfix import assignment, build_class, due, enrol, q, run, student, uid, upload
@@ -329,7 +331,15 @@ def test_a_deleted_assignment_takes_what_its_students_were_told_with_it(app_db, 
     run("INSERT INTO push_outbox(subscription_id,user_id,kind,payload,topic,next_at,expires_at,created_at) VALUES(1,?,?,?,?,?,?,?)",
         (uid("aysel"), "assignment", "{}", push.topic("assignment", link),
          store.iso(store.now()), store.iso(store.now()), store.iso(store.now())))
+    mail = run("INSERT INTO outbox(user_id,address,kind,template,params,lang,next_at,created_at) VALUES(?,?,?,?,?,?,?,?)",
+               (uid("aysel"), "aysel@aztu.test", "assignment", "notification", json.dumps({"title": "x", "body": "y", "link": link}), "az",
+                store.iso(store.now()), store.iso(store.now())))
+    other_mail = run("INSERT INTO outbox(user_id,address,kind,template,params,lang,next_at,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                     (uid("aysel"), "aysel@aztu.test", "assignment", "notification", json.dumps({"title": "x", "body": "y", "link": link + "0"}),
+                      "az", store.iso(store.now()), store.iso(store.now())))
     assert lead.delete(f"/api/assignments/{a['id']}").json == {"deleted": True}
+    assert not q("SELECT 1 FROM outbox WHERE id=?", (mail,)) and q("SELECT 1 FROM outbox WHERE id=?", (other_mail,)), "its e-mail not sent yet"
+    run("DELETE FROM outbox WHERE id=?", (other_mail,))
     assert not q("SELECT 1 FROM notifications WHERE link=?", (link,)) and told("aysel", "Silinəcək tapşırıq") == 0
     assert q("SELECT COUNT(*) n FROM notifications WHERE link<>?", (link,))[0]["n"] == other, "nothing else"
     assert not q("SELECT 1 FROM push_outbox WHERE user_id=? AND kind='assignment' AND payload='{}'", (uid("aysel"),))
