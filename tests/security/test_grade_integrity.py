@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import pytest
 
+from tests.sylhelp import aligned
 from zeka.legacy import store
 
 COURSE = 1
@@ -622,6 +623,7 @@ def test_n1_a_syllabus_published_again_never_rewrites_a_closed_course_s_scheme(a
     d["plan"] = [{"week": 1, "topic": "Giriş mövzusu", "outcomes": ["N1"], "activity": ""}]
     d["assessment"] = [{"name": "Davamiyyət", "kind": "attendance", "weight": 10}, {"name": "Layihə işi", "kind": "component", "weight": 40},
                        {"name": "İmtahan", "kind": "exam", "weight": 50}]
+    aligned(d)                                       # the syllabus's gate (C2) passes: what is checked is the publication
     vid = t.put(f"/api/syllabi/{cid}", {"data": d}).json["latest"]["id"]
     assert t.post(f"/api/syllabi/{cid}/versions/{vid}/submit").status == 200
     assert app_db.client("dept_head").post(f"/api/syllabi/{cid}/versions/{vid}/approve").status == 200

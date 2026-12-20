@@ -415,6 +415,11 @@ def _rules(c, co: dict) -> dict:
     return schemes.term_rules(c, co.get("term_id"))
 
 
+def term_rules(c, co: dict) -> dict:
+    """``_rules`` for another module: what a course's syllabus is checked and published by (syllabus/service.py)."""
+    return _rules(c, co)
+
+
 def _attendance_limit(c, co: dict):
     snap = schemes.course_snapshot(c, co)
     return snap["attendance_limit"] if snap else co.get("attendance_limit")

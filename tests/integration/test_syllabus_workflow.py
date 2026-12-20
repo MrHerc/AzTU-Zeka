@@ -287,19 +287,33 @@ def test_a_version_with_a_block_is_not_submitted_and_the_answer_lists_what_to_fi
 
 
 def test_a_rule_changed_after_the_approval_blocks_the_publication(app_db, actors):
-    t, head, reg, admin = actors["teacher"], actors["head"], actors["registrar"], actors["admin"]
-    vid = version(actors)
-    assert step(t, actors, vid, "submit").status == 200 and step(head, actors, vid, "approve").status == 200
+    """C2 with the grade integrity program (Task 49, I-15): the gate runs again at publication with the rules of the
+    course's term. A grading change is the administrator's proposal that another academic office approves, for a term
+    without a published score: a course of that term is blocked by it, while the active term, which has published scores,
+    keeps the rules it froze and its course is not."""
+    admin, reg = actors["admin"], actors["registrar"]
     grading = admin.get("/api/admin/settings").json["grading"]
     changed = {**grading, "components": [{**grading["components"][0], "max": grading["components"][0]["max"] + 10}, *grading["components"][1:]],
                "exam": {**grading["exam"], "max": grading["exam"]["max"] - 10}}
-    assert admin.put("/api/admin/settings/grading", {"value": changed}).status == 200
+    r = admin.put("/api/admin/settings/grading", {"value": changed})
+    assert r.status == 202, r.text                                 # a proposal: nothing is in force yet
+    term = r.json["proposal"]["effective_term_id"]
+    assert term != actors["term"]["id"], "the active term has published scores"
+    now_, later = own_course(actors, "SW-130"), own_course({**actors, "term": {"id": term}}, "SW-131")
+    vids = {}
+    for local in (now_, later):
+        vids[local["course"]] = vid = version(local)
+        assert step(local["teacher"], local, vid, "submit").status == 200 and step(local["head"], local, vid, "approve").status == 200
+    assert reg.post(f"/api/academic/schemes/{r.json['proposal']['id']}/approve").status == 200
     try:
-        r = step(reg, actors, vid, "publish", override=True, note="Kafedranın qərarı")
+        r = step(reg, later, vids[later["course"]], "publish")
         assert r.status == 409 and r.json["items"][0]["id"] == "rule" and r.json["items"][0]["where"].startswith("assessment"), r.json
+        r = step(reg, now_, vids[now_["course"]], "publish")
+        assert r.status == 200, r.text
     finally:
-        assert admin.put("/api/admin/settings/grading", {"value": grading}).status == 200
-    assert step(reg, actors, vid, "return", note="Bağlanır").status == 200
+        back = admin.put("/api/admin/settings/grading", {"value": grading})
+        assert back.status == 202 and reg.post(f"/api/academic/schemes/{back.json['proposal']['id']}/approve").status == 200
+    assert step(reg, later, vids[later["course"]], "return", note="Bağlanır").status == 200
 
 
 def test_the_university_sets_the_fewest_outcomes_and_sources(app_db, actors):

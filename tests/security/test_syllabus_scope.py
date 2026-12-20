@@ -157,7 +157,8 @@ VARIANTS = {"no grant: its department": [], "the department": [("department", 1)
 
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_a_department_head_s_scope_is_the_journal_s(world, variant):
-    """S5: ``builder.covers`` over ``repo.course_scope`` answers as ``journal.repo.dept_head_covers`` for every course."""
+    """S5: ``builder.covers`` over ``repo.course_scope`` answers as ``journal.repo.dept_head_covers`` for every course. A
+    grant without a scope is one from before migration 0496 (Task 49, V9: no new one is written): it covers nothing."""
     head = q("SELECT * FROM users WHERE username='kafedra'")[0]
     courses = q("SELECT id, department_id FROM courses ORDER BY id")
     saved = q("SELECT 1 FROM role_grants WHERE user_id=? AND role='dept_head'", (head["id"],))
@@ -165,14 +166,17 @@ def test_a_department_head_s_scope_is_the_journal_s(world, variant):
     try:
         c.execute("DELETE FROM role_grants WHERE user_id=? AND role='dept_head'", (head["id"],))
         for kind, sid in VARIANTS[variant]:
+            if kind is None:                   # written before 0496's guard; the rollback below brings the guard back
+                c.execute("DROP TRIGGER role_grants_scope_insert")
             c.execute("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'dept_head',?,?,?)",
                       (head["id"], kind, sid if kind != "course" else courses[0]["id"], T))
         user = {**head, "role": "dept_head"}
         differ = [co["id"] for co in courses
                   if journal_repo.dept_head_covers(c, head["id"], co["id"], co["department_id"]) != service.covers(c, user, co["id"])]
         assert differ == [], differ
-        assert any(service.covers(c, user, co["id"]) for co in courses), "the variant covers something"
+        assert any(service.covers(c, user, co["id"]) for co in courses) is (variant != "no scope"), "only an unscoped grant covers nothing"
     finally:
         c.rollback()
         c.close()
     assert len(q("SELECT 1 FROM role_grants WHERE user_id=? AND role='dept_head'", (head["id"],))) == len(saved)
+    assert q("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='role_grants_scope_insert'"), "the guard is back"

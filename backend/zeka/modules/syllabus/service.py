@@ -11,7 +11,6 @@ import secrets
 import sqlite3
 from datetime import date
 
-from ...core import tenant
 from ...core.i18n import E, S, S_, T3, Lit
 from ...legacy.store import J, audit, iso, notify, now, set_setting, setting
 from ..integration.domain import csv_cell, norm
@@ -24,8 +23,9 @@ VERSIONS_SHOWN = 50                                        # the newest versions
 
 def covers(c, user, cid: int) -> bool:
     """The session's role covers the course: its scope as the timetable builder reads it (a grant of the course's faculty,
-    department or the course, or none: the whole university). One rule for reading a syllabus, deciding a step and
-    «Cədvəlim», the same for a department head, the dean's office and the academic office (S5, SA-3)."""
+    department or the course; an academic office's grant without one: the whole university, a department head's or dean's
+    office's: nothing, Task 49). One rule for reading a syllabus, deciding a step and «Cədvəlim», the same for a
+    department head, the dean's office and the academic office (S5, SA-3)."""
     sc = repo.course_scope(c, cid)
     if not sc:
         return False
@@ -45,6 +45,14 @@ def may_read(c, user, cid: int) -> bool:
 def may_write(user, co: dict) -> bool:
     """The syllabus is the course head's: one author per course, the department head approves it (Task 25)."""
     return user["role"] == "teacher" and co["teacher_id"] == user["id"]
+
+
+def _rules(c, co: dict) -> dict:
+    """The university's rules a course's syllabus is checked and published by: its term's frozen grading and attendance
+    rules once the term has a published score (Task 49, I-15: a later change reaches only a term without one), the
+    settings as they are until then. The gate and the editor read the same rules (C2)."""
+    from ..journal import service as journal     # here: journal imports the legacy layer this module is loaded from
+    return journal.term_rules(c, co)
 
 
 def _prereq(c, co: dict) -> list:
@@ -102,7 +110,7 @@ def state(c, user, cid: int) -> dict | None:
     co = repo.course(c, cid)
     if not co or not may_read(c, user, cid):
         return None
-    row, forma3, rules = repo.latest(c, cid), imported(c, cid), tenant.load(c)
+    row, forma3, rules = repo.latest(c, cid), imported(c, cid), _rules(c, co)
     latest, waits = _version(c, row), repo.waiting(c, cid)
     from . import frameworks                     # here: frameworks imports this module
     return {"checks": _noted(c, cid, domain.checks(latest["data"], frameworks.outcome_items(c, cid), co["credits"], rules, forma3) if latest else None),
@@ -136,7 +144,7 @@ def draft(c, user, cid: int) -> dict | None:
     if not isinstance(gen, dict):
         from ...legacy import r_academy         # the assistant stays as the first fill (Task 23)
         gen = r_academy.build_syllabus(c, co)
-    return named(c, domain.initial(gen, tenant.load(c), imported(c, cid), _prereq(c, co)))
+    return named(c, domain.initial(gen, _rules(c, co), imported(c, cid), _prereq(c, co)))
 
 
 def _store(c, user, co: dict, clean: dict, source: dict | None = None) -> tuple[str, object]:
@@ -156,7 +164,7 @@ def save(c, user, cid: int, body) -> tuple[str, object]:
     base, latest = body.get("base"), repo.latest(c, cid)
     if isinstance(base, int) and not isinstance(base, bool) and (latest["version"] if latest else 0) != base:
         return "stale", E("Bu müddətdə sillabusun yeni versiyası saxlanıb: səhifəni yeniləyin")
-    clean, problem, where = domain.validate_where(body.get("data"), tenant.load(c))
+    clean, problem, where = domain.validate_where(body.get("data"), _rules(c, co))
     if not problem and (problem := _registry_problem(c, co, clean)):
         where = "prerequisites"
     if problem:
@@ -179,7 +187,7 @@ def version(c, user, cid: int, vid: int) -> dict | None:
     out, co = _version(c, v) or {}, repo.course(c, cid)
     tags = frameworks.outcome_items(c, cid, [o["id"] for o in out["data"].get("outcomes", [])], v["tags"])
     return out | {"tags": tags, "steps": repo.steps(c, vid),
-                  "checks": _noted(c, cid, domain.checks(out["data"], tags, co["credits"], tenant.load(c), imported(c, cid)))}
+                  "checks": _noted(c, cid, domain.checks(out["data"], tags, co["credits"], _rules(c, co), imported(c, cid)))}
 
 
 def print_view(c, user, cid: int, vid: int | None) -> tuple[str, object]:
@@ -201,7 +209,7 @@ def print_view(c, user, cid: int, vid: int | None) -> tuple[str, object]:
         v = repo.latest(c, cid)
     teacher = repo.user(c, co["teacher_id"]) if co["teacher_id"] else None
     view = {"course": co, "teacher": teacher["full_name"] if teacher else "", "header": repo.print_header(c, cid), "version": None,
-            "steps": {}, "verify": None, "replaced_by": None, "exam_min": tenant.load(c)["grading"]["exam"]["min"]}
+            "steps": {}, "verify": None, "replaced_by": None, "exam_min": _rules(c, co)["grading"]["exam"]["min"]}
     if not v:
         if user["role"] == "student" or not may_write(user, co):
             return "missing", E("Sillabus hələ hazırlanmayıb")
@@ -210,7 +218,7 @@ def print_view(c, user, cid: int, vid: int | None) -> tuple[str, object]:
         if not isinstance(gen, dict):
             from ...legacy import r_academy
             gen = r_academy.build_syllabus(c, co)
-        data = named(c, domain.initial(gen, tenant.load(c), imported(c, cid), _prereq(c, co)))
+        data = named(c, domain.initial(gen, _rules(c, co), imported(c, cid), _prereq(c, co)))
         from . import frameworks
         return "ok", view | {"data": data, "mark": "unsaved", "tags": frameworks.outcome_items(c, cid, [o["id"] for o in data.get("outcomes", [])], None)}
     data = named(c, J(v["data"], {}))
@@ -267,7 +275,7 @@ def gate(c, co: dict, v) -> dict:
     save is a block, ``rule``): submit, approve and publish stop on a block (C2, K16). Only the stored data and tags are
     read, nothing the request sends (SA-12)."""
     from . import frameworks
-    rules, data = tenant.load(c), J(v["data"], {})
+    rules, data = _rules(c, co), J(v["data"], {})
     _, problem, where = domain.validate_where(data, rules)
     tags = frameworks.outcome_items(c, co["id"], [o["id"] for o in data.get("outcomes", [])], v["tags"])
     out = domain.checks(data, tags, co["credits"], rules, imported(c, co["id"]))
@@ -432,8 +440,9 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
     from ..journal import service as journal     # here: journal imports the legacy layer this module is loaded from
     changed = graded = False
     if action == "publish":
-        grading, limit = domain.course_grading(data, tenant.load(c)["grading"]), data["rules"]["attendance_limit"]
-        changed = _rescheme(co, data, tenant.load(c))
+        rules = _rules(c, co)
+        grading, limit = domain.course_grading(data, rules["grading"]), data["rules"]["attendance_limit"]
+        changed = _rescheme(co, data, rules)
         graded = changed and journal.has_scores(c, cid)
         if graded and body.get("override") is True and len(note) < 3:      # the box is ticked: only the reason is missing (D7)
             return "blocked", E("Xüsusi icazənin səbəbini şərhdə yazın")
@@ -563,12 +572,14 @@ def queue(c, user, page: int = 1, course: int | None = None) -> dict:
     for u in repo.units_of(c, cids):
         units.setdefault(u["course_id"], []).append(u)
     from ..journal import service as journal
-    graded, today, rules = journal.graded_of(c, cids), now().date(), tenant.load(c)
+    graded, today, terms = journal.graded_of(c, cids), now().date(), {}
     items = []
     for v in part:
         d, pub, back = data[v["id"]], pubs.get(v["course_id"]), backs[v["id"]]
         # SYL-W1: the publication's permission is asked only for a course with scores whose scheme it changes (SA-13)
-        over = v["status"] == "approved" and v["course_id"] in graded and _rescheme(v, d, rules)
+        if v["term_id"] not in terms:                    # the rules of each term on the page, read once
+            terms[v["term_id"]] = _rules(c, v)
+        over = v["status"] == "approved" and v["course_id"] in graded and _rescheme(v, d, terms[v["term_id"]])
         current = not any(x["version"] > v["version"] and x["status"] in ("submitted", "approved", "published") for x in decided.get(v["course_id"], []))
         items.append({k: v[k] for k in ("id", "course_id", "version", "status", "created_at", "code", "name", "author")} |
                      {"actions": _actions(user, {"id": v["course_id"], "teacher_id": v["teacher_id"]}, v, current, True),
@@ -715,7 +726,7 @@ def _copy(c, teacher, co: dict, found: dict, rules: dict | None = None) -> tuple
     contact hours from this course's Forma №3; the source's frozen tags, its working map only for a course the author
     reads (SEC-8D5-1, SA-11). ``rules``: what the copy is validated with (a batch draft's, ``_batch_draft``)."""
     v = repo.version(c, found["course_id"], found["version_id"])
-    rules = rules or tenant.load(c)
+    rules = rules or _rules(c, co)
     data = domain.copied(J(v["data"], {}), imported(c, co["id"]), float(rules["attendance"]["limit_percent"]))
     data["prerequisites"] = [x for x in data.get("prerequisites", []) if x != {"code": co["code"]}]   # the course itself is not its own
     clean, problem = domain.validate(data, rules)
@@ -921,7 +932,7 @@ def _batch_draft(c, teacher, co: dict) -> tuple[dict | None, list[tuple[str, int
     the assistant's draft. The university's minimum numbers of outcomes and sources (C4) do not refuse a draft: it is
     saved and the gate's ``rule`` block names the shortfall at submission (S10, SYL-R1). Reads only: the job computes it
     outside the write lock (S10)."""
-    rules = tenant.load(c)
+    rules = _rules(c, co)
     lax = rules | {"syllabus": (rules.get("syllabus") or {}) | {"min_outcomes": 1, "min_literature": 0}}
     start = repo.term_start(c, co["term_id"])
     src = repo.earlier_published(c, co["id"], co["code"], start) if start else None

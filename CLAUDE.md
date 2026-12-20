@@ -38,7 +38,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 2426 tests, about 13 min; uses a temp database, never touches data/
+python -m pytest -q                               # 2841 tests, about 20 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -210,10 +210,12 @@ rather than share it between, say, a load type and a tip label.
     draft does not hide the waiting version: the state's `pending_id`/`pending_actions` and the overview read it.
   - *Scope.* `syllabus.service.covers` (= `builder.scope_of`): a department head its grants or department; a dean's
     office its faculty; an academic office all, or its faculties with a scoped grant. Anything outside is 404.
-  - *The gate (C2, `service.gate`).* It runs at submit and publish against today's university rules and answers 409
-    with `checks.items`. Blocks: an outcome taught in no week, assessed by no component, a placeholder week topic, a
-    broken university rule. Warnings: hours ≠ credits × `tenant.syllabus.hours_per_credit`, an unmeasurable or double
-    Bloom verb. Each item's `where` is a field path (`^[a-z_]+(\.\d+(\.[a-z_]+)?)?$`) the editor focuses.
+  - *The gate (C2, `service.gate`).* It runs at submit and publish against today's university rules for the course's term
+    (`journal.term_rules`: a term with a published score keeps the grading and attendance rules it froze, Task 49) and
+    answers 409 with `checks.items`; the editor's checks and a publication read the same rules. Blocks: an outcome
+    taught in no week, assessed by no component, a placeholder week topic, a broken university rule. Warnings: hours ≠
+    credits × `tenant.syllabus.hours_per_credit`, an unmeasurable or double Bloom verb. Each item's `where` is a field
+    path (`^[a-z_]+(\.\d+(\.[a-z_]+)?)?$`) the editor focuses.
     `tenant.syllabus` (`hours_per_credit` 1–60, `min_outcomes` 1–20, `min_literature` 0–50) changes through the admin
     route only, audited with the old and new value.
   - *Review notes (`syllabus_notes`, 0251).* The department head, dean's office and academic office write a note on a
@@ -222,7 +224,8 @@ rather than share it between, say, a load type and a tip label.
   - *Approval.* Optional `protocol_no`/`protocol_date` (0252), printed in the approval block. Approving one's own
     syllabus needs the protocol; nobody publishes a version they wrote. A publication over a recorded score needs
     `override` and a reason only when it changes the scheme or the limit (the queue's `override`): the audit
-    `syllabus_publish_override` holds both schemes' SHA-256, and `refresh_finals` runs only if the scheme changed.
+    `syllabus_publish_override` holds both schemes' SHA-256, and `journal.rescheme` (Task 49: the frozen scheme and the
+    final grades follow, 409 `statement_closed` once a statement of the course is closed) runs only if the scheme changed.
   - *Publication.* It seals a `digest` and a 12-character Crockford `verify_code`. 0251's triggers keep a published
     version's text, tags, code and digest unchanged, 0253's its decision (tests lift them with `sylhelp.tamper`); the
     public check dates it by its `publish` step. A failed seal is audited (`syllabus_integrity`) and `ops.check` tells
