@@ -104,7 +104,7 @@ def world(app_db):
     demo = app_db.client("student").user["id"]
     c = store.connect()
     try:
-        doc = store.issue_document(c, "transcript", demo, "Transkript", {"type": "transcript"}, admin.user["id"], "TR")
+        doc = store.issue_document(c, "request", demo, "Transkript", {"type": "transcript"}, admin.user["id"], "TR")   # as r_services issues it
         c.commit()
     finally:
         c.close()
@@ -291,6 +291,42 @@ def test_a_removed_lock_of_a_closed_statement_is_found(world, copy):
     hit = [f for f in found(check.run(copy), "state") if f["problem"] == "lock_missing"]
     assert hit == [{"problem": "lock_missing", "user_id": world["ids"]["ic.a"], "course_id": world["course"], "component": "final",
                     "statement_id": world["sheet"]}]
+
+
+def test_a_closed_statement_set_back_to_open_with_its_locks_removed_is_found(world, copy):
+    """SEC-INT-1 (SA-09, SA-10): the statement's state and its locks are replayed from the ledger's own events, so the
+    reopening is found even with every trigger made again byte for byte; a lock with no event is found too."""
+    sid = world["sheet"]
+    behind(copy, "UPDATE grade_statements SET status='open', closed_at=NULL, closed_by=NULL, submitted_at=NULL, submitted_by=NULL "
+                 "WHERE id=?", (sid,), ("grade_statements",))
+    behind(copy, "DELETE FROM grade_locks WHERE statement_id=?", (sid,), ("grade_locks",))
+    behind(copy, "INSERT INTO grade_locks(user_id,course_id,component,statement_id,locked_at) VALUES(?,?,'İmtahan',?,'x')",
+           (world["ids"]["ic.a"], world["exam_course"], sid), ("grade_locks",))
+    r = check.run(copy)
+    state = found(r, "state")
+    assert r["status"] == "findings" and r["checks"]["chain"]["status"] == "ok"
+    reopened = [f for f in state if f["problem"] == "statement_reopened"]
+    assert len(reopened) == 1 and reopened[0]["statement_id"] == sid and reopened[0]["event_seq"], "the close event: who and when"
+    assert len([f for f in state if f["problem"] == "lock_missing" and f["statement_id"] == sid]) == 3 * (len(KEYS) + 2)
+    assert [f["component"] for f in state if f["problem"] == "lock_unknown"] == ["İmtahan"]
+
+
+def test_a_closed_term_reopened_or_a_term_closed_without_its_event_is_found(world, copy):
+    """SEC-INT-1: academic_terms.closed_at against the ledger's ``term_close`` events."""
+    from zeka.modules.journal import statements
+    office = store.row(copy, "SELECT u.* FROM users u JOIN role_grants g ON g.user_id=u.id WHERE g.role='academic_office' AND g.scope_id IS NULL "
+                             "LIMIT 1")
+    office = {**office, "role": "academic_office"}
+    term = store.row(copy, "SELECT id FROM academic_terms WHERE teaching_start>(SELECT teaching_start FROM academic_terms WHERE active=1) "
+                           "ORDER BY teaching_start LIMIT 1")["id"]
+    assert statements.close_term(copy, office, term)[0] == "ok"
+    copy.commit()
+    assert not [f for f in found(check.run(copy), "state") if f["problem"].startswith("term")]
+    behind(copy, "UPDATE academic_terms SET closed_at=NULL, closed_by=NULL WHERE id=?", (term,), ("academic_terms",))
+    other = store.row(copy, "SELECT id FROM academic_terms WHERE closed_at IS NULL AND id<>? LIMIT 1", (term,))["id"]
+    behind(copy, "UPDATE academic_terms SET closed_at='2026-01-01T00:00:00' WHERE id=?", (other,), ("academic_terms",))
+    hit = {(f["problem"], f["term_id"]) for f in found(check.run(copy), "state") if f["problem"].startswith("term")}
+    assert hit == {("term_reopened", term), ("term_close_unknown", other)}
 
 
 # ---------------------------------------------------------------- 4. the final grades

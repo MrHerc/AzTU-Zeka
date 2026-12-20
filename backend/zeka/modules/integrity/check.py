@@ -10,13 +10,16 @@ the result; ``manage.py integrity-check`` runs it on a read-only connection and 
    ``--root``) is an event of the chain with the same MAC; an anchor beyond the head is a cut tail. A range lost to a
    recorded restore (``manage.py integrity-restore``) is listed apart, never as clean.
 3. ``state``: the ledger replayed (scores, final grades, attendance marks, opening balances) equals the tables; a row
-   changed, added or removed without its event is named with its key, its last writer and time; every cell a closed
-   statement locks has its lock.
+   changed, added or removed without its event is named with its key, its last writer and time; each statement's state,
+   each later sheet's students, each closed term and every lock equal what the ledger's own events made them (a
+   statement set back to open or a lock removed behind the triggers is found even when the triggers are made again).
 4. ``finals``: an open final grade equals the one computed now from the published scores and attendance; a closed one
-   equals the statement's frozen row.
+   equals the frozen row of the student's latest statement that gave a result (an absence from a retake leaves the
+   earlier result in force).
 5. ``exams``: an online exam's score in the journal equals what the exam's own chain released, regraded or corrected.
-6. ``documents``: each QR statement and transcript hashes to its stored payload; a statement still in force shows its
-   statement's rows, a transcript its student's final grades (one a later correction outdated is listed, not failed).
+6. ``documents``: each QR statement and transcript (a request's document of the transcript type) hashes to its stored
+   payload; a statement still in force shows its statement's rows, a transcript in force its student's final grades (a
+   correction replaces the transcripts it outdates; one outdated before that rule is listed, not failed).
 7. ``backup``: the latest backup set, decrypted into a private temporary folder outside the data directory and opened
    read-only, holds a prefix of the live chain and the same closed statement rows; the folder is removed whatever happens.
 """
@@ -44,6 +47,8 @@ CELL_KINDS = frozenset({"baseline", "draft", "publish", "change", "exam", "regra
 FINAL_KINDS = frozenset({"baseline", "final", "final_drop", "import"})
 OPENING_KINDS = frozenset({"baseline", "opening", "import"})
 NOT_CELLS = ("final", "attendance", "opening")
+STATEMENT_KINDS = {"submit": "submitted", "return": "open", "close": "closed", "retake": "open"}
+LOCK_KINDS = frozenset({"close", "unlock", "lock"})
 
 # SA-09: the SHA-256 of each guarding trigger's and each protected table's text in sqlite_master, as the migrations made
 # them. A new migration that adds or changes one updates this map in the same change (tests/unit/test_integrity_check.py
@@ -190,7 +195,7 @@ def run(c, *, root: str | None = None, backup_set: Path | None = None, backup_ke
 # ---------------------------------------------------------------- 1. the chain and its guards
 def _chain(c, part: dict) -> tuple[dict | None, dict]:
     expect, prev, last = 1, GENESIS, None
-    replay: dict = {"cells": {}, "finals": {}, "history": {}, "openings": {}}
+    replay: dict = {"cells": {}, "finals": {}, "history": {}, "openings": {}, "statements": {}, "members": {}, "terms": {}, "locks": []}
     for r in repo.events(c):
         r = dict(r)
         if r["seq"] != expect:
@@ -220,6 +225,16 @@ def _chain(c, part: dict) -> tuple[dict | None, dict]:
 def _replay(state: dict, e: dict) -> None:
     """One event into the replayed records (``_state`` compares them with the tables)."""
     kind, comp, mark = e["kind"], e["component"], (e["new"], e["seq"], e["at"], e["actor_id"])
+    ref = e["ref"] or ""
+    if kind in STATEMENT_KINDS and ref.startswith("statement#"):
+        sid = int(ref.split("#")[1])
+        state["statements"][sid] = (STATEMENT_KINDS[kind], e["seq"], e["at"], e["actor_id"])
+        if kind == "retake":
+            state["members"][sid] = (sorted(json.loads(e["new"] or "{}").get("students") or []), e["seq"], e["at"], e["actor_id"])
+    if kind in LOCK_KINDS and e["course_id"] is not None:
+        state["locks"].append({k: e[k] for k in ("kind", "course_id", "user_id", "new", "ref", "seq", "at", "actor_id")})
+    if kind == "term_close" and ref.startswith("term#"):
+        state["terms"][int(ref.split("#")[1])] = mark
     if comp == "final" and kind in FINAL_KINDS:
         if e["course_id"] is not None:
             state["finals"][(e["user_id"], e["course_id"])] = mark
@@ -369,7 +384,8 @@ def _state(c, part: dict, replay: dict) -> None:
     for oid, mark in openings.items():
         _add(part, _finding("row_missing", {"table": "attendance_opening", "id": oid}, mark))
     _marks(c, part)
-    _locks(c, part)
+    _statements(c, part, replay)
+    _locks(c, part, replay)
 
 
 def _marks(c, part: dict) -> None:
@@ -396,17 +412,80 @@ def _marks(c, part: dict) -> None:
                 _add(part, _finding(problem, {"table": "attendance", "lesson_id": lesson, "user_id": int(uid)}, mark))
 
 
-def _locks(c, part: dict) -> None:
-    """SA-10: every cell a closed statement locks has its lock (a later sheet still open reopens the exam cell and final)."""
-    have, reopened = repo.locks(c), repo.open_sheet_members(c)
-    for r in repo.closed_rows(c):
-        uid, cid = r["user_id"], r["course_id"]
-        keys = [r["exam_component"], "final"] if r["attempt_no"] > 1 else [*json.loads(r["cells"] or "{}"), "final", "attendance"]
-        for k in keys:
-            if (uid, cid) in reopened and k in (r["exam_component"], "final"):
-                continue
-            if (uid, cid, k) not in have:
-                _add(part, {"problem": "lock_missing", "user_id": uid, "course_id": cid, "component": k, "statement_id": r["statement_id"]})
+def _statements(c, part: dict, replay: dict) -> None:
+    """SA-09, SA-10 (SEC-INT-1): each statement's state, each later sheet's students and each closed term as the ledger's
+    submit, return, close, retake and term_close events made them."""
+    seen = dict(replay["statements"])
+    for st in repo.statement_states(c):
+        mark = seen.pop(st["id"], None)
+        if not mark:
+            _add(part, {"problem": "sheet_unknown", "table": "grade_statements", "statement_id": st["id"], "status": st["status"]})
+        elif mark[0] != st["status"]:
+            _add(part, _finding("statement_reopened" if mark[0] == "closed" else "statement_differs",
+                                {"table": "grade_statements", "statement_id": st["id"], "status": st["status"], "ledger": mark[0]}, mark))
+    for sid, mark in seen.items():
+        _add(part, _finding("statement_missing", {"table": "grade_statements", "statement_id": sid}, mark))
+    members = repo.later_sheet_students(c)
+    for sid, mark in replay["members"].items():
+        if members.pop(sid, []) != mark[0]:
+            _add(part, _finding("sheet_members_differ", {"table": "grade_statement_students", "statement_id": sid}, mark))
+    for sid in members:
+        _add(part, {"problem": "sheet_unknown", "table": "grade_statement_students", "statement_id": sid})
+    closed = repo.closed_terms(c)
+    for tid, mark in replay["terms"].items():
+        if tid not in closed:
+            _add(part, _finding("term_reopened", {"table": "academic_terms", "term_id": tid}, mark))
+    for tid in sorted(closed - set(replay["terms"])):
+        _add(part, {"problem": "term_close_unknown", "table": "academic_terms", "term_id": tid})
+
+
+def _locks(c, part: dict, replay: dict) -> None:
+    """SA-10 (SEC-INT-1): the locks replayed from the ledger (a close locks its students' components, a retake or a
+    correction lifts some, a correction locks them back) against ``grade_locks``: one missing or one with no event."""
+    expect: dict[int, dict[int, dict[str, int | None]]] = {}
+    lifted: dict[tuple[int, int, str], int | None] = {}       # what a correction lifts it locks back to the same statement
+    for op in replay["locks"]:
+        cid = op["course_id"]
+        course = expect.setdefault(cid, {})
+        data = json.loads(op["new"] or "{}")
+        if op["kind"] == "close":
+            sid = int(op["ref"].split("#")[1]) if (op["ref"] or "").startswith("statement#") else None
+            every = data.get("components") or [*_course_keys(c, cid), "final", "attendance"]
+            if "retake" in data:
+                retaken = set(data["retake"])
+            else:                                    # a close recorded before its components were: a retake's are its locked students
+                retaken = {u for u, held in course.items() if held} if data.get("attempt", 1) > 1 else set()
+            partial = data.get("retake_components") or [_exam_component(c, op["ref"]), "final"]
+            for uid in data.get("students") or []:
+                held = course.setdefault(uid, {})
+                for k in partial if uid in retaken else every:
+                    held.setdefault(k, sid)           # one already locked keeps the statement that locked it (repo.lock)
+        elif op["user_id"] is not None:
+            uid, held = op["user_id"], course.setdefault(op["user_id"], {})
+            for k in data.get("components") or []:
+                if op["kind"] == "unlock":
+                    if k in held:
+                        lifted[(cid, uid, k)] = held.pop(k)
+                else:
+                    held.setdefault(k, lifted.pop((cid, uid, k), None))
+    have = repo.lock_rows(c)
+    for cid, users in expect.items():
+        for uid, held in users.items():
+            for k, sid in sorted(held.items()):
+                if have.pop((uid, cid, k), None) is None:
+                    _add(part, {"problem": "lock_missing", "user_id": uid, "course_id": cid, "component": k, "statement_id": sid})
+    for (uid, cid, k), sid in sorted(have.items()):
+        _add(part, {"problem": "lock_unknown", "user_id": uid, "course_id": cid, "component": k, "statement_id": sid})
+
+
+def _course_keys(c, course_id: int) -> list[str]:
+    co = repo.course(c, course_id)
+    return [x["key"] for x in journal.columns(c, co) if x["kind"] != "attendance"] if co else []
+
+
+def _exam_component(c, ref: str | None) -> str | None:
+    st = repo.statement_row(c, int(ref.split("#")[1])) if ref and ref.startswith("statement#") else None
+    return st["exam_component"] if st else None
 
 
 # ---------------------------------------------------------------- 4. the final grades
@@ -416,9 +495,10 @@ def _final_of_row(r) -> str | None:
 
 def _finals(c, part: dict) -> None:
     frozen: dict[tuple[int, int], dict] = {}
+    rank = lambda r: (r["total"] is not None, r["attempt_no"], r["statement_id"])    # noqa: E731  the latest that gave a result
     for r in repo.closed_rows(c):
         key = (r["user_id"], r["course_id"])
-        if key not in frozen or (r["attempt_no"], r["statement_id"]) > (frozen[key]["attempt_no"], frozen[key]["statement_id"]):
+        if key not in frozen or rank(r) > rank(frozen[key]):
             frozen[key] = r
     have = repo.locks(c)
     live: dict[int, dict[int, str | None]] = {}
@@ -454,7 +534,7 @@ def _same(a, b) -> bool:
 
 def _documents(c, part: dict) -> None:
     outdated = 0
-    for d in repo.documents(c, ("exam_statement", "transcript")):
+    for d in repo.documents(c):
         if d["status"] != "valid":
             continue
         state = store.payload_state(d)
@@ -473,7 +553,7 @@ def _documents(c, part: dict) -> None:
                 if not want or not all(_same(x.get(k), v) for k, v in want.items()):
                     _add(part, {"problem": "statement_differs", "document_id": d["id"], "reg_no": d["reg_no"],
                                 "statement_id": data["statement_id"], "student_no": x.get("student_no")})
-        elif d["kind"] == "transcript" and p.get("transcript"):
+        elif d["kind"] == "request" and p.get("transcript"):
             finals = repo.finals_by_name(c, d["holder_id"])
             corrected = repo.corrected_after(c, d["holder_id"], d["issued_at"])
             for term in p["transcript"]:

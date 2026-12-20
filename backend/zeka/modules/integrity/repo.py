@@ -311,10 +311,33 @@ def locks(c) -> set[tuple[int, int, str]]:
     return {(r[0], r[1], r[2]) for r in c.execute("SELECT user_id, course_id, component FROM grade_locks")}
 
 
-def open_sheet_members(c) -> set[tuple[int, int]]:
-    """(student, course) named on a later sheet not yet closed: its exam cell and final are open on purpose."""
-    return {(r[0], r[1]) for r in c.execute("SELECT m.user_id, s.course_id FROM grade_statement_students m JOIN grade_statements s "
-                                             "ON s.id=m.statement_id WHERE s.status<>'closed'")}
+def lock_rows(c) -> dict[tuple[int, int, str], int]:
+    """{(student, course, component): the statement that locked it} of every lock."""
+    return {(r[0], r[1], r[2]): r[3] for r in c.execute("SELECT user_id, course_id, component, statement_id FROM grade_locks")}
+
+
+def statement_states(c) -> list[dict]:
+    return rows(c, "SELECT id, status FROM grade_statements ORDER BY id")
+
+
+def statement_row(c, sid: int):
+    return row(c, "SELECT * FROM grade_statements WHERE id=?", (sid,))
+
+
+def later_sheet_students(c) -> dict[int, list[int]]:
+    """{later sheet: its students, sorted} (a first sheet names none)."""
+    out: dict[int, list[int]] = {}
+    for r in c.execute("SELECT statement_id, user_id FROM grade_statement_students ORDER BY statement_id, user_id"):
+        out.setdefault(r[0], []).append(r[1])
+    return out
+
+
+def closed_terms(c) -> set[int]:
+    return {r[0] for r in c.execute("SELECT id FROM academic_terms WHERE closed_at IS NOT NULL")}
+
+
+def course(c, cid: int):
+    return row(c, "SELECT * FROM courses WHERE id=?", (cid,))
 
 
 def courses_with_finals_or_scores(c) -> list[int]:
@@ -322,10 +345,10 @@ def courses_with_finals_or_scores(c) -> list[int]:
                                     "WHERE course_id IS NOT NULL ORDER BY 1")]
 
 
-def documents(c, kinds: tuple[str, ...]) -> list[dict]:
-    marks = ",".join("?" * len(kinds))
-    return rows(c, f"SELECT id, kind, holder_id, reg_no, issued_at, status, payload, hash, superseded_doc FROM documents "  # nosec B608
-                   f"WHERE kind IN ({marks}) ORDER BY id", kinds)
+def documents(c) -> list[dict]:
+    """The QR statements and the transcripts (a request's document of the transcript type, Task 45)."""
+    return rows(c, "SELECT id, kind, holder_id, reg_no, issued_at, status, payload, hash, superseded_doc FROM documents "
+                   "WHERE kind='exam_statement' OR (kind='request' AND json_extract(data, '$.type')='transcript') ORDER BY id")
 
 
 def statement_rows_of(c, statement_id: int) -> list[dict]:

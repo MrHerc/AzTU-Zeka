@@ -494,6 +494,50 @@ def statement_rows(c, sid: int) -> list[dict]:
                    "AND x.user_id=r.user_id) ORDER BY u.full_name, u.id", (sid,))
 
 
+LATEST_ROW = "r.rev=(SELECT MAX(x.rev) FROM grade_statement_rows x WHERE x.statement_id=r.statement_id AND x.user_id=r.user_id)"
+
+
+def frozen_attendance(c, course_id: int, uid: int | None = None) -> dict[int, float | None]:
+    """{student: the attendance points frozen on the closed statement that locks their attendance} (Task 49 review, INT-R4)."""
+    extra, args = ("AND l.user_id=?", (course_id, uid)) if uid else ("", (course_id,))
+    return {r["user_id"]: r["attendance"] for r in rows(
+        c, "SELECT l.user_id, r.attendance FROM grade_locks l JOIN grade_statement_rows r ON r.statement_id=l.statement_id AND r.user_id=l.user_id "
+           f"WHERE l.course_id=? AND l.component='attendance' {extra} AND {LATEST_ROW}", args)}  # nosec B608 - constants
+
+
+def frozen_exams(c, course_id: int, uid: int | None = None) -> dict[int, float]:
+    """{student: the exam points of their latest closed statement row that has one} (by attempt): the result in force while a
+    retake gives none (Task 49 review, INT-R1)."""
+    extra, args = ("AND r.user_id=?", (course_id, uid)) if uid else ("", (course_id,))
+    out: dict[int, float] = {}
+    for r in rows(c, "SELECT r.user_id, r.exam FROM grade_statements s JOIN grade_statement_rows r ON r.statement_id=s.id "
+                     f"WHERE s.course_id=? AND s.status='closed' AND r.exam IS NOT NULL {extra} AND {LATEST_ROW} "  # nosec B608 - constants
+                     "ORDER BY s.attempt_no, s.id", args):
+        out[r["user_id"]] = r["exam"]
+    return out
+
+
+def statements_with_row(c, course_id: int, uid: int) -> list[dict]:
+    """The closed statements of the course that hold a row of the student, by attempt."""
+    return rows(c, f"{STATEMENT} WHERE s.course_id=? AND s.status='closed' AND EXISTS (SELECT 1 FROM grade_statement_rows r "  # nosec B608
+                   "WHERE r.statement_id=s.id AND r.user_id=?) ORDER BY s.attempt_no, s.id", (course_id, uid))
+
+
+def latest_row(c, sid: int, uid: int):
+    return row(c, f"SELECT r.* FROM grade_statement_rows r WHERE r.statement_id=? AND r.user_id=? AND {LATEST_ROW}", (sid, uid))  # nosec B608
+
+
+def transcripts_in_force(c, uid: int) -> list[dict]:
+    """The student's transcripts that are valid and not replaced (kind ``request`` of the transcript type, Task 45)."""
+    return rows(c, "SELECT * FROM documents WHERE holder_id=? AND kind='request' AND status='valid' AND superseded_doc IS NULL "
+                   "AND json_extract(data, '$.type')='transcript' ORDER BY id", (uid,))
+
+
+def request_prefix(c, code: str) -> str | None:
+    r = row(c, "SELECT prefix FROM request_types WHERE code=?", (code,))
+    return r["prefix"] if r else None
+
+
 def has_closed_statement(c, course_id: int) -> bool:
     return row(c, "SELECT 1 FROM grade_statements WHERE course_id=? AND status='closed' LIMIT 1", (course_id,)) is not None
 

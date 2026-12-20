@@ -110,36 +110,50 @@ def members(c, co: dict, sheet: dict | None, group_id: int) -> list[dict]:
     return [s for s in every if group_of(s) == group_id]
 
 
-def problems(c, co: dict, students: list[dict], absent: set[int], exam_only: bool) -> list[dict]:
-    """The students a statement cannot be submitted or closed with: a draft score, or no exam result."""
+def has_result(g: dict | None, attempt: int) -> bool:
+    """A published exam score of this attempt or a later one: a later sheet's result is never an earlier attempt's cell
+    (Task 49 review, INT-R1)."""
+    return bool(g and g["status"] == "published" and g["score"] is not None and (g["attempt_no"] or 1) >= attempt)
+
+
+def problems(c, co: dict, students: list[dict], absent: set[int], attempt: int = 1, earlier: set[int] | frozenset = frozenset()) -> list[dict]:
+    """The students a statement cannot be submitted or closed with: a draft score, or no exam result of the sheet's attempt.
+    A student whose other cells an earlier statement locks (a retake) is checked on the exam cell alone; one enrolled
+    after the close, on every cell (INT-R6)."""
     cols = service.columns(c, co)
     exam_key = next(x["key"] for x in cols if x["kind"] == "exam")
-    keys = [exam_key] if exam_only else [x["key"] for x in cols if x["kind"] != "attendance"]
+    every = [x["key"] for x in cols if x["kind"] != "attendance"]
     grades = repo.grade_rows(c, co["id"])
     standing = {x["student_id"]: x["status"] for x in service.course_standing(c, co["id"])}
     out = []
     for s in students:
-        cells = {k: grades.get((s["id"], k)) for k in keys}
-        exam = grades.get((s["id"], exam_key))
+        cells = {k: grades.get((s["id"], k)) for k in ([exam_key] if s["id"] in earlier else every)}
         if any(r and r["status"] == "draft" for r in cells.values()):
             out.append({"student_id": s["id"], "full_name": s["full_name"], "problem": "draft"})
-        elif not (exam and exam["status"] == "published" and exam["score"] is not None) and s["id"] not in absent \
-                and standing.get(s["id"]) != "not_admitted":
+        elif not has_result(grades.get((s["id"], exam_key)), attempt) and s["id"] not in absent and standing.get(s["id"]) != "not_admitted":
             out.append({"student_id": s["id"], "full_name": s["full_name"], "problem": "no_result"})
     return out
 
 
-def frozen(c, co: dict, students: list[dict], absent: set[int]) -> list[dict]:
-    """Each student's row as it is now: the published cells, the attendance points, the totals and the result."""
+def frozen(c, co: dict, students: list[dict], absent: set[int], attempt: int = 1, exams: dict[int, float | None] | None = None) -> list[dict]:
+    """Each student's row as it is now: the published cells, the attendance points, the totals and the result. On a later
+    sheet an exam cell of an earlier attempt is no result of this one (INT-R1); ``exams`` ({student: points}) stands for
+    the exam cell (a correction's new revision of an earlier attempt's row keeps the exam that row froze, INT-R3)."""
     cols = service.columns(c, co)
+    exam_key = next(x["key"] for x in cols if x["kind"] == "exam")
     grades = repo.grade_rows(c, co["id"])
+    own = dict(exams or {})
+    if attempt > 1:
+        own |= {s["id"]: None for s in students if s["id"] not in own and not has_result(grades.get((s["id"], exam_key)), attempt)}
     standing = {x["student_id"]: x["status"] for x in service.course_standing(c, co["id"])}
-    results = service.published_results(c, co, [s["id"] for s in students])
+    results = service.published_results(c, co, [s["id"] for s in students], own)
     out = []
     for s in students:
         att, res = results[s["id"]]
         cells = {x["key"]: ledger.num(grades[(s["id"], x["key"])]["score"]) if (s["id"], x["key"]) in grades else None
                  for x in cols if x["kind"] != "attendance"}
+        if s["id"] in own:
+            cells[exam_key] = ledger.num(own[s["id"]])
         out.append({"user_id": s["id"], "full_name": s["full_name"], "student_no": s["student_no"], "group_id": group_of(s),
                     "cells": ledger.canonical(cells), "attendance": att, "semester": res["semester"], "exam": res["exam"],
                     "total": res["total"], "letter": res["letter"], "passed": None if res["passed"] is None else int(bool(res["passed"])),
@@ -199,12 +213,13 @@ def submit(c, user, course_id: int, group_id: int, body) -> tuple[str, object]:
     if not isinstance(raw, list) or not all(isinstance(x, int) and not isinstance(x, bool) and x in ids for x in raw):
         return "invalid", E("«Gəlmədi» siyahısında bu cədvəlin tələbələri olmalıdır")
     absent = set(raw)
-    later = bool(sheet and sheet["attempt_no"] > 1)
+    attempt = sheet["attempt_no"] if sheet else 1
+    earlier = {uid for uid, _ in repo.locks_of(c, course_id)} if attempt > 1 else set()   # a retake's students
     grades = repo.grade_rows(c, course_id)
     exam_key = service.exam_column(c, course_id)["key"]
-    if any((r := grades.get((uid, exam_key))) and r["status"] == "published" and r["score"] is not None for uid in absent):
+    if any(has_result(grades.get((uid, exam_key)), attempt) for uid in absent):
         return "invalid", E("İmtahan balı olan tələbə «gəlmədi» kimi göstərilmir")
-    wrong = problems(c, co, students, absent, later)
+    wrong = problems(c, co, students, absent, attempt, earlier)
     if wrong:
         return "conflict", {"error": E("Cədvəl təhvil verilmədi: qaralama bal və ya imtahan nəticəsi olmayan tələbə var"), "students": wrong}
     at = iso(now())
@@ -244,27 +259,30 @@ def close(c, user, sid: int) -> tuple[str, object]:
     if st["status"] != "submitted":
         return "conflict", {"error": E("Yalnız təhvil verilmiş cədvəl bağlanır") if st["status"] == "open" else E("Bu qrupun cədvəli artıq bağlanıb")}
     co = repo.course(c, st["course_id"])
-    later = st["attempt_no"] > 1
     students = members(c, co, st, st["group_id"])
     absent = set(json.loads(st["absent"] or "[]"))
-    wrong = problems(c, co, students, absent, later)
+    # a retake's students: their other cells stay locked (a student enrolled after the close holds no lock yet)
+    on_earlier = {uid for uid, _ in repo.locks_of(c, co["id"])} if st["attempt_no"] > 1 else set()
+    wrong = problems(c, co, students, absent, st["attempt_no"], on_earlier)
     if wrong:                                                   # a submitted statement takes no writes: never reached
         return "conflict", {"error": E("Cədvəl təhvil verilmədi: qaralama bal və ya imtahan nəticəsi olmayan tələbə var"), "students": wrong}
     schemes.ensure(c, co, user["id"])
     at = iso(now())
-    items = frozen(c, co, students, absent)
-    keys = [x["key"] for x in service.columns(c, co) if x["kind"] != "attendance"]
-    on_earlier = {uid for uid, _ in repo.locks_of(c, co["id"])}  # a retake's students: their other cells stay locked
+    items = frozen(c, co, students, absent, st["attempt_no"])
+    every = [*(x["key"] for x in service.columns(c, co) if x["kind"] != "attendance"), "final", "attendance"]
+    retaken = sorted(s["id"] for s in students if s["id"] in on_earlier)
     locks = []
     for s in students:
-        mine = [st["exam_component"], "final"] if later and s["id"] in on_earlier else [*keys, "final", "attendance"]
+        mine = [st["exam_component"], "final"] if s["id"] in on_earlier else every
         locks += [(s["id"], co["id"], k, sid) for k in mine]
     repo.lock(c, locks, at)
     repo.add_rows(c, [{**{k: r[k] for k in ("user_id", "group_id", "cells", "attendance", "semester", "exam", "total", "letter", "passed", "result")},
                        "statement_id": sid, "rev": 1, "ref": None, "at": at} for r in items])
+    # the components each student's lock covers are in the event: the nightly check replays the locks from the ledger (SEC-INT-1)
     service._events(c, [{"kind": "close", "course_id": co["id"], "ref": f"statement#{sid}",
                          "new": ledger.canonical({"group": st["group_id"], "attempt": st["attempt_no"], "students": [s["id"] for s in students],
-                                                  "locks": len(locks)})}])
+                                                  "locks": len(locks), "components": every, "retake": retaken,
+                                                  "retake_components": [st["exam_component"], "final"] if retaken else []})}])
     from ..exam import service as exam                          # here: the exam module reads the journal
     exams = exam.statement_exams(c, co["id"], st["group_id"], st["attempt_no"])
     doc = issue(c, user, st, co, items, exams)
@@ -380,7 +398,7 @@ def view(c, user, sid: int) -> dict | None:
         items = [dict(r) for r in repo.statement_rows(c, sid)]
     else:
         absent = set(json.loads(st["absent"] or "[]"))
-        items = frozen(c, co, members(c, co, st, st["group_id"]), absent)
+        items = frozen(c, co, members(c, co, st, st["group_id"]), absent, st["attempt_no"])
     if isinstance(scope, set):
         items = [r for r in items if r["user_id"] in scope]
         if not items:

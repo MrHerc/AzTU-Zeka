@@ -79,7 +79,9 @@ route("/journal", async (el, p, q) => {
   };
   const submitSheet = (gid) => {
     const exam = grid.columns.find((c) => c.kind === "exam");
-    const missing = grid.students.filter((s) => s.group_id === gid && !(s.cells[exam.key] && s.cells[exam.key].status === "published" && s.cells[exam.key].score != null));
+    // a later sheet's own students only (the others' exam cell is locked); a retake's earlier score is no result of it (INT-R1)
+    const missing = grid.students.filter((s) => s.group_id === gid && !(s.blocked && s.blocked[exam.key])
+      && (s.retake || !(s.cells[exam.key] && s.cells[exam.key].status === "published" && s.cells[exam.key].score != null)));
     modal({ title: t("Cədvəli təhvil ver"), size: "sm", body: html`<div class="stack"><p class="muted" style="margin:0">${t("Təhvildən sonra bal dəyişmir: cədvəli dekanlıq bağlayır və ya qaytarır.")}</p>
       ${missing.length ? html`<fieldset class="stack"><legend class="label">${t("İmtahana gəlməyənlər")}</legend>
         ${missing.map((s) => html`<label class="check"><input type="checkbox" data-absent="${s.id}"> ${s.full_name}</label>`)}</fieldset>` : ""}</div>`,

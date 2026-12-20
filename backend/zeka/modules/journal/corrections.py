@@ -194,6 +194,10 @@ def apply(c, user, k: dict) -> tuple[str, object]:
         return "stale", E("Bal sorğudan sonra dəyişib: düzəliş köhnəlib, yeni sorğu lazımdır")
     t = iso(now())
     o = repo.order(c, k["order_id"])
+    exam_key = service.exam_column(c, cid)["key"]
+    # INT-R3: the final and the exam cell may be a later attempt's (a retake): their locks stay with that statement, and
+    # stay lifted while that sheet is open
+    holder = {"final": repo.locked(c, uid, cid, "final"), "exam": repo.locked(c, uid, cid, exam_key)}
     repo.unlock(c, uid, cid, [comp, "final"])                   # the trigger allows it for this office_ok correction only
     events = [{"kind": "unlock", "user_id": uid, "course_id": cid, "component": comp, "ref": f"correction#{kid}",
                "new": ledger.canonical({"components": [comp, "final"]})}]
@@ -208,17 +212,24 @@ def apply(c, user, k: dict) -> tuple[str, object]:
     if cur and cur["exam_id"]:                                   # the online exam's chain hears of it too (as an appeal did)
         from ..exam import service as exam
         exam.score_corrected(c, user, cur["exam_id"], uid, k["new"], k["reason"], kid)
-    absent = set(json.loads(st["absent"] or "[]"))
     student = next(iter(repo.enrolments(c, cid, uid)), None) or {"id": uid, "full_name": k["student"], "student_no": k["student_no"],
                                                                    "group_id": st["group_id"]}
-    item = statements.frozen(c, co, [student], absent)[0]
-    rev = max(r["rev"] for r in repo.statement_rows(c, st["id"]) if r["user_id"] == uid) + 1
-    repo.add_rows(c, [{**{x: item[x] for x in ("user_id", "cells", "attendance", "semester", "exam", "total", "letter", "passed", "result")},
-                       "group_id": st["group_id"], "statement_id": st["id"], "rev": rev, "ref": f"correction#{kid}", "at": t}])
-    repo.lock(c, [(uid, cid, comp, st["id"]), (uid, cid, "final", st["id"])], t)
+    # each closed statement with the student's row gets its next revision; one whose exam cell has moved on to a later
+    # attempt keeps the exam it froze, never the later attempt's (I-12: attempt 1's row stays attempt 1's)
+    sheets = repo.statements_with_row(c, cid, uid)
+    for sheet in sheets:
+        last = repo.latest_row(c, sheet["id"], uid)
+        own = None if sheet["id"] == holder["exam"] else {uid: last["exam"]}
+        item = statements.frozen(c, co, [student], set(json.loads(sheet["absent"] or "[]")), sheet["attempt_no"], own)[0]
+        repo.add_rows(c, [{**{x: item[x] for x in ("user_id", "cells", "attendance", "semester", "exam", "total", "letter", "passed", "result")},
+                           "group_id": last["group_id"], "statement_id": sheet["id"], "rev": last["rev"] + 1, "ref": f"correction#{kid}", "at": t}])
+    relock = [comp, *(["final"] if holder["final"] else [])]
+    repo.lock(c, [(uid, cid, comp, st["id"]), *([(uid, cid, "final", holder["final"])] if holder["final"] else [])], t)
     service._events(c, [{"kind": "lock", "user_id": uid, "course_id": cid, "component": comp, "ref": f"correction#{kid}",
-                         "new": ledger.canonical({"components": [comp, "final"]})}])
-    doc = _reissue(c, user, st, co)
+                         "new": ledger.canonical({"components": relock})}])
+    docs = {sheet["id"]: _reissue(c, user, sheet, co) for sheet in sheets}
+    doc = docs.get(st["id"]) or _reissue(c, user, st, co)
+    _reissue_transcripts(c, user, uid, t)
     if not repo.move_correction(c, kid, ("office_ok",), status="applied", applied_by=user["id"], applied_at=t, document_id=doc["id"]):
         raise HTTPError(409, E("Bu düzəliş artıq bu addımdan keçib"))       # rolls the whole application back
     head = repo.event_head(c)
@@ -242,6 +253,20 @@ def _reissue(c, user, st: dict, co: dict) -> dict:
         repo.supersede(c, st["document_id"], doc["id"], iso(now()))
     repo.set_statement(c, st["id"], document_id=doc["id"])
     return doc
+
+
+def _reissue_transcripts(c, user, uid: int, at: str) -> None:
+    """INT-R5 (E10, B3): a transcript in force that no longer shows the student's final grades is replaced by one issued
+    now, for the same request; /verify of the old one says «əvəz olunub» with the new one's number."""
+    from ...legacy.store import issue_document
+    old = [d for d in repo.transcripts_in_force(c, uid) if (json.loads(d["payload"] or "{}").get("transcript")) != service.transcript(c, uid)]
+    if not old:
+        return
+    last = old[-1]
+    data = json.loads(last["data"] or "{}")
+    new = issue_document(c, "request", uid, last["title"], data, user["id"], repo.request_prefix(c, "transcript") or "TR", last["request_id"])
+    for d in old:
+        repo.supersede(c, d["id"], new["id"], at)
 
 
 def apply_many(c, user, ids) -> tuple[str, object]:

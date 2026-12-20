@@ -65,6 +65,11 @@ def signed_in(app_db, key: str, username: str):
 
 @pytest.fixture(scope="module")
 def world(app_db):
+    return build_world(app_db)
+
+
+def build_world(app_db):
+    """The module's course, groups, students and lessons (test_statements_review.py builds its own the same way)."""
     admin, teacher, office = app_db.client("admin"), app_db.client("teacher"), app_db.client("office")
     term = q("SELECT * FROM academic_terms WHERE active=1")[0]
     fac = q("SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty' LIMIT 1",

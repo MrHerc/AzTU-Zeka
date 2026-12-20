@@ -490,6 +490,7 @@ def grade_table(c, user, course_id: int) -> dict | None:
     students = [s for s in repo.enrolments(c, course_id) if scope is None or s["id"] in scope]      # S1: a seminar's own group
     rows_ = {k: v for k, v in repo.grade_rows(c, course_id).items() if scope is None or k[0] in scope}
     stand = {x["student_id"]: x for x in course_standing(c, course_id)}
+    frozen_att = repo.frozen_attendance(c, course_id)
     writable = _writable(c, user, co, students)
     rules = _rules(c, co)
     st = statements.state(c, course_id)
@@ -497,7 +498,7 @@ def grade_table(c, user, course_id: int) -> dict | None:
     out = []
     for s in students:
         cells = {x["key"]: rows_.get((s["id"], x["key"])) for x in cols if x["kind"] != "attendance"}
-        att = _attendance_cell(c, co, cols, stand.get(s["id"]), rules)
+        att = frozen_att[s["id"]] if s["id"] in frozen_att else _attendance_cell(c, co, cols, stand.get(s["id"]), rules)
         # Task 49: why a cell is not written now (closed, submitted, enrolled after the close), and an online exam's cell
         # is changed on the exam's page (V1) unless an open retake sheet names the student
         locks = {k: statements.blocked(st, s, k) for k in cells}
@@ -711,11 +712,14 @@ def import_grade(c, rid: int | None, v: dict, by: int | None, reason: str, as_of
     prior = repo.grade_rows(c, v["course_id"], v["user_id"]).get((v["user_id"], v["component"]))
     status = prior["status"] if prior and prior["status"] != "published" else "published"
     rid = repo.import_grade(c, v, status, by, reason, as_of, at)
-    if prior and prior["status"] == "published" and prior["score"] != v["score"]:
+    changed = prior is not None and prior["status"] == "published" and prior["score"] != v["score"]
+    if prior is not None and changed:
         repo.add_change(c, v["user_id"], v["course_id"], str(v["component"]), prior["score"], v["score"], by, reason, at)
     _events(c, [{"kind": "import", "by": by, "user_id": v["user_id"], "course_id": v["course_id"], "component": v["component"],
                  "old": _cell_of(prior), "new": _cell(v["score"], status, prior and prior["exam_id"], prior and prior["attempt_no"]),
                  "reason": reason}])          # the row keeps an exam's reference it had (repo.import_grade): so does the event
+    if changed:                                                 # I-16 (INT-R7): an import's overwrite is told like the table's own
+        tell_students(c, repo.course(c, v["course_id"]), [v["user_id"]])
     return rid
 
 
@@ -793,23 +797,35 @@ def refresh_finals(c, course_id: int, uids) -> list[int]:
     return sorted(who for e in events if isinstance(who := e["user_id"], int))
 
 
-def published_results(c, co: dict, uids) -> dict[int, tuple[float | None, dict]]:
+def published_results(c, co: dict, uids, exams: dict[int, float | None] | None = None) -> dict[int, tuple[float | None, dict]]:
     """(attendance cell, result) of each student from the published scores, as ``student_grades`` gives one student's,
-    in a fixed number of queries for any number of students (Checkpoint D, AR-4)."""
+    in a fixed number of queries for any number of students (Checkpoint D, AR-4). Task 49 review: the attendance a closed
+    statement locks is that statement's frozen value, never today's lessons (INT-R4); a student with no published exam
+    score keeps the exam of their latest closed statement row (a retake not sat or not yet published leaves the earlier
+    result in force, INT-R1); ``exams`` ({student: points}) stands for the exam cell (a sheet's own attempt)."""
     uids = set(uids)
     if not uids:
         return {}
     cols, rules = columns(c, co), _rules(c, co)
+    exam_key = next(x["key"] for x in cols if x["kind"] == "exam")
     one = next(iter(uids)) if len(uids) == 1 else None
     published: dict[int, dict] = {}
     for (uid, key), r in repo.grade_rows(c, co["id"], one).items():
         if uid in uids and r["status"] == "published":
             published.setdefault(uid, {})[key] = r["score"]
     stand = {x["student_id"]: x for x in course_standing(c, co["id"], one)}
+    frozen_att = repo.frozen_attendance(c, co["id"], one)
+    exams = exams or {}
+    earlier = repo.frozen_exams(c, co["id"], one) if any(u not in exams and published.get(u, {}).get(exam_key) is None for u in uids) else {}
     out = {}
     for uid in uids:
-        att = _attendance_cell(c, co, cols, stand.get(uid), rules)
-        out[uid] = (att, _result(c, cols, published.get(uid, {}), att, rules))
+        att = frozen_att[uid] if uid in frozen_att else _attendance_cell(c, co, cols, stand.get(uid), rules)
+        cells = published.get(uid, {})
+        if uid in exams:
+            cells = {**cells, exam_key: exams[uid]}
+        elif cells.get(exam_key) is None and uid in earlier:
+            cells = {**cells, exam_key: earlier[uid]}
+        out[uid] = (att, _result(c, cols, cells, att, rules))
     return out
 
 
@@ -850,7 +866,8 @@ def student_grades(c, uid: int, course: dict) -> dict:
     cols = columns(c, course)
     rows_ = {k[1]: r for k, r in repo.grade_rows(c, course["id"], uid).items() if r["status"] == "published"}
     st = next(iter(course_standing(c, course["id"], uid)), None)
-    att = _attendance_cell(c, course, cols, st)
+    frozen_att = repo.frozen_attendance(c, course["id"], uid)
+    att = frozen_att[uid] if uid in frozen_att else _attendance_cell(c, course, cols, st)
     items = []
     for x in cols:
         if x["kind"] == "exam":
