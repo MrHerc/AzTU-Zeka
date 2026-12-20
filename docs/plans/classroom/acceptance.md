@@ -80,6 +80,14 @@ Düzəliş istiqaməti: classwork marşrutlarında `req.raw_i18n` qoyulsun, ya d
 Hər iki halda vəziyyət və etiket kodlarının lokallaşdırılması saxlanmalıdır. Bu düzəlişi ayrıca agentlə təkzib etməyə
 cəhd edilmədi: qüsur canlı HTTP cavabı ilə təkrarlandı.
 
+Düzəliş (2026-12-20, qəbulun 1-ci dövrü). `SKIP_KEYS` seçilmədi: `title` və `body` başqa marşrutlarda server mətnidir
+(bildirişin JSON başlığı, xəbərlər). Classwork-un hər marşrutu cavabı `routes.as_typed`-dən keçirir. `TYPED` açarlarındakı
+mətn `i18n.lit3` olur: hər dildə eyni mətn. Fənn və komponent adları, termin və T3 etiketləri əvvəlki kimi tərcümə olunur.
+`store.notify` və `comms.notify_many` çılpaq `Lit` başlığı və mətni `lit3` kimi saxlayır; e-poçt, push və toplu göndəriş
+də onu dəyişmir. Testlər: `tests/integration/test_classwork_typed.py` (düzəlişsiz HEAD-də 13-dən 12-si yıxılır),
+`test_classwork_page.py` və `test_classes_page.py`-nin `typed/*` brauzer yoxlamaları (az/en/ru, 1440x900 və 390x844).
+Köhnə bildiriş sətirləri (düz mətnlə saxlanmış) miqrasiya ilə dəyişdirilmədi.
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - O-1. Eyni fənnin seminar müəllimi (elcin) başqa qrupa verilmiş tapşırığın səhifəsini açır: başlıq, mətn, fayllar

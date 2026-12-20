@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ...core import clock, config, jobs, mail, webpush
-from ...core.i18n import LANGS, T3, Lit, S, S_, localize
+from ...core.i18n import LANGS, T3, Lit, S, S_, lit3, localize
 from ...core.security import LIMITS
 from ...legacy import store
 from ...legacy.store import J
@@ -708,6 +708,7 @@ def notify_many(c, uids, kind: str, title, body, link: str, email: bool = True, 
     only writes its intent, so a post to a lecture stream of 300 never holds the write lock for all of them). Returns
     how many are told."""
     ids = list(dict.fromkeys(uids))
+    title, body = (lit3(v) if isinstance(v, Lit) else v for v in (title, body))    # kept as written through the job (CR-ACC-1)
     if len(ids) <= FANOUT_NOW:
         if ids:
             store.notify(c, ids, kind, title, body, link, email=email, push=push)

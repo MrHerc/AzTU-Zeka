@@ -1,13 +1,15 @@
 // «Siniflərim» in a real browser (Task 50, CW-23; SA-19, SA-42), driven by tests/integration/test_classes_page.py:
 //   node tests/e2e/classes.js <base url> '{"course": <id>, "group": <id>, "students": [<username>, <username>], "big": <assignment of the whole course>,
-//                                          "component": "<a component of the course>"}'
+//                                          "component": "<a component of the course>", "typed": {"id": <a returned assignment with a rubric>, "student": <id>}}'
 // The flow, at 1280 px: the teacher opens the class from its card and sets an assignment in the form (a title with markup,
 // a file, the class as its target); the dialog closed with Escape gives the focus back to its button; two students hand in
 // (through the API); on the grading page the teacher scores both with J/K and Ctrl+Enter only; «Hamısını qaytar» returns
 // them; a student sees the score; «Xatırlat» reminds the one student ticked on the whole stream's status page and the
 // next dialog starts with that student unticked. Then each screen at 1280 and 390 px in the light and the dark theme: no horizontal scroll
-// (the 120-student status page too), every scrolling table a named, focusable region, no page error. SHOTS=<folder>
-// keeps a screenshot of each. Prints one JSON line: { <check>: {...} | {error} }.
+// (the 120-student status page too), every scrolling table a named, focusable region, no page error. CR-ACC-1
+// ("typed"): the grading page of a returned work whose title, rubric, text, feedback and comments are spelled like
+// catalogue keys, in az, en and ru at 1440x900 and 390x844: the text as typed, the labels in the reader's language, the
+// boxes inside the window. SHOTS=<folder> keeps a screenshot of each. Prints one JSON line: { <check>: {...} | {error} }.
 const path = require("path");
 const { chromium } = require("playwright");
 
@@ -17,17 +19,18 @@ const SHOTS = process.env.SHOTS || "";
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const VIEWS = { "1280/light": { viewport: { width: 1280, height: 900 } }, "1280/dark": { viewport: { width: 1280, height: 900 }, colorScheme: "dark" },
   "390/light": phone, "390/dark": { ...phone, colorScheme: "dark" } };
+const SIZES = { 1440: { viewport: { width: 1440, height: 900 } }, 390: { ...phone, viewport: { width: 390, height: 844 } } };
 const TITLE = "<b>Om</b> qanunu & <img src=x onerror=window.__pwned=1>";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 10000) { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(100); } }
 
 let browser;
 const errors = [];
-async function signIn(view, role, user) {
-  const ctx = await browser.newContext({ ...VIEWS[view] });
-  await ctx.addInitScript((dark) => {
-    try { localStorage.setItem("zeka-lang", "az"); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
-  }, view.endsWith("dark"));
+async function signIn(view, role, user, lang = "az") {
+  const ctx = await browser.newContext({ ...(VIEWS[view] || SIZES[view]) });
+  await ctx.addInitScript(([dark, lg]) => {
+    try { localStorage.setItem("zeka-lang", lg); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
+  }, [String(view).endsWith("dark"), lang]);
   for (let i = 0; i < 30; i++) {                             // the demo login allows 30 a minute per client
     const r = await ctx.request.post(base + "/api/auth/demo", { data: { role, ...(user ? { user } : {}) } });
     if (r.ok()) break;
@@ -216,12 +219,57 @@ async function screens(view) {
   return out;
 }
 
+// CR-ACC-1: the returned work's grading page and the assignment's status page in one language at one size
+async function typed(size, lang) {
+  const { ctx, p } = await signIn(size, "teacher", null, lang);
+  const out = {};
+  try {
+    await p.goto(`${base}/#/teacher/assignment/${X.typed.id}`);
+    await p.waitForSelector(".cls-columns");
+    out.statusTitle = await p.$eval(".page-head h1", (h) => h.textContent.trim());
+    await p.goto(`${base}/#/teacher/grade/${X.typed.id}?student=${X.typed.student}`);
+    await p.waitForSelector("#gr-rub");
+    await p.waitForSelector("#gr-work .thread .comment");
+    await sleep(300);
+    await shot(p, `typed-grade-${lang}-${size}`);
+    Object.assign(out, await p.evaluate(() => {
+      const box = (x) => { const r = x.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const text = (x) => x.textContent.trim();
+      const own = (label) => [...label.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("").trim();
+      const work = document.querySelector("#gr-work");
+      return {
+        subtitle: text(document.querySelector(".page-head")),
+        criteria: [...work.querySelectorAll("#gr-rub legend")].map(text),
+        levels: [...work.querySelectorAll("#gr-rub fieldset")].map((f) => [...f.querySelectorAll("label.check")].map(own)),
+        checked: [...work.querySelectorAll("#gr-rub fieldset")].map((f) => [...f.querySelectorAll("input")].findIndex((x) => x.checked)),
+        text: text(work.querySelector(".cls-text")),
+        feedback: work.querySelector("#gr-fb").value,
+        comments: [...work.querySelectorAll(".thread .comment p")].map(text),
+        state: text(work.querySelector(".card-h .badge")),
+        feedbackLabel: text(work.querySelector("label[for=gr-fb]")),
+        vw: document.documentElement.clientWidth,
+        scrolls: document.documentElement.scrollWidth > window.innerWidth + 1,
+        boxes: { work: box(work), rubric: box(work.querySelector("#gr-rub")), feedback: box(work.querySelector("#gr-fb")), thread: box(work.querySelector(".thread")) },
+        levelBoxes: [...work.querySelectorAll("#gr-rub label.check")].map(box),
+      };
+    }));
+  } finally { await ctx.close(); }
+  return out;
+}
+
 (async () => {
   browser = await chromium.launch();
   const out = {};
   try { out.flow = await flow(); } catch (e) { out.flow = { error: String((e && e.stack) || e) }; }
   for (const name of Object.keys(VIEWS)) {
     try { out[name] = await screens(name); } catch (e) { out[name] = { error: String((e && e.stack) || e) }; }
+  }
+  if (X.typed) {
+    for (const lang of ["az", "en", "ru"]) {
+      for (const size of Object.keys(SIZES)) {
+        try { out[`typed/${lang}/${size}`] = await typed(size, lang); } catch (e) { out[`typed/${lang}/${size}`] = { error: String((e && e.stack) || e) }; }
+      }
+    }
   }
   out.errors = errors;
   await browser.close();

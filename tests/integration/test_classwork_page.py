@@ -1,8 +1,10 @@
 """Task 50 (CW-13; SA-15, SA-19, SA-42): "My work" in a browser (tests/e2e/classwork.js), at 1280 and 390 px in the light
 and the dark theme: the menu entry, this week's deadlines on the home page and the schedule, the list, two files
 uploaded and handed in with their "not scanned" label, no horizontal scroll on a phone; a title with markup stays text;
-a classwork file is neither a service worker nor a page in a frame. The static rules of work.js are checked without a
-browser."""
+a classwork file is neither a service worker nor a page in a frame. CR-ACC-1: a returned assignment whose title,
+rubric, feedback and comments are spelled like catalogue keys shows them as typed on the student's page in az, en and ru
+at 1440x900 and 390x844, its own labels in the reader's language, every part's box inside the window. The static rules
+of work.js are checked without a browser."""
 import json
 import re
 import shutil
@@ -11,13 +13,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.classfix import assignment, due, q, student, upload
+from tests.integration.classfix import assignment, due, q, student, typed_work, upload
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tests" / "e2e" / "classwork.js"
 WORK = ROOT / "frontend" / "js" / "work.js"
 TITLE = "Om qanunu: laboratoriya hesabatı"
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
+TYPED = [f"typed/{lang}/{size}" for lang in ("az", "en", "ru") for size in (1440, 390)]
 
 
 def test_work_js_puts_no_user_text_into_raw_markup():
@@ -45,8 +48,9 @@ def seen(app_db):
     xss = assignment(teacher, course, title="<img src=x onerror=window.__pwned=1>", body="[x](javascript:window.__pwned=1)")["id"]
     assert s.post(f"/api/assignments/{xss}/comments", {"body": "<img src=x onerror=window.__pwned=1>"}).status == 200
     f = upload(s, "sinaq.txt", b"<html><body><script>window.top.__pwned=1</script>salam</body></html>").json["id"]
+    typed = typed_work(teacher, s, course, q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"])
     n0 = len(app_db.errors)
-    out = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, json.dumps({"work": work, "xss": xss, "file": f, "title": TITLE})],
+    out = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, json.dumps({"work": work, "xss": xss, "file": f, "title": TITLE, "typed": typed})],
                          capture_output=True, text=True, timeout=600)
     assert not app_db.errors[n0:], "the server logged an exception during the browser run:\n" + "\n".join(app_db.errors[n0:])
     assert out.stdout.strip(), out.stderr
@@ -95,3 +99,28 @@ def test_markup_stays_text_and_a_file_never_runs_in_the_portal(seen):
 @browser
 def test_the_browser_run_had_no_error(seen):
     assert seen["errors"] == []
+
+
+def label(text: str, lang: str) -> str:
+    """The page's own label as the interface catalogue gives it."""
+    return text if lang == "az" else json.loads((ROOT / "frontend" / "locales" / f"{lang}.json").read_text(encoding="utf-8"))[text]
+
+
+def inside(b: dict, vw: float) -> bool:
+    return b["width"] > 0 and b["height"] > 0 and b["left"] >= -0.5 and b["right"] <= vw + 0.5
+
+
+@browser
+@pytest.mark.parametrize("view", TYPED)
+def test_the_typed_rubric_feedback_and_comments_read_as_written_in_every_language(seen, view):
+    """CR-ACC-1: «Tam / Qismən / Yoxdur» stay so in en and ru (the catalogue has «Complete / None», «Полностью / Нет»)."""
+    v, lang = got(seen, view), view.split("/")[1]
+    assert v["title"] == "Referat" and v["body"] == "Bəli" and v["feedback"] == "Əla" and v["comments"] == ["Bəli", "Əla"]
+    assert v["criteria"] == ["Tam", "Referat"] and v["criterionText"] == ["Bəli"]
+    assert v["levels"] == [["Tam", "Qismən", "Yoxdur"], ["Yaxşı", "Yoxdur"]]
+    assert v["chosen"] == [label("seçilib", lang)] * 2 and v["state"] == label("Qaytarılıb", lang), "the page's labels are the reader's"
+    assert v["rubricHead"] == label("Rubrika", lang)
+    assert not v["scrolls"] and all(inside(b, v["vw"]) for b in v["boxes"].values()), v["boxes"]
+    assert not v["wrapScrolls"] or (v["region"]["tab"] == "0" and v["region"]["role"] == "region" and v["region"]["name"])
+    for levels in v["levelBoxes"]:                    # one under the other, none on top of the next
+        assert all(b["height"] > 0 for b in levels) and all(a["bottom"] <= b["top"] + 0.5 for a, b in zip(levels, levels[1:], strict=False)), levels

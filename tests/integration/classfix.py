@@ -100,3 +100,20 @@ def assignment(client, course: int, **kw) -> dict:
     r = client.post(f"/api/courses/{course}/assignments", body)
     assert r.status == 200, r.text
     return r.json
+
+
+TYPED_RUBRIC = {"criteria": [{"title": "Tam", "text": "Bəli", "levels": [{"title": "Tam", "points": 2}, {"title": "Qismən", "points": 1},
+                                                                          {"title": "Yoxdur", "points": 0}]},
+                             {"title": "Referat", "levels": [{"title": "Yaxşı", "points": 1}, {"title": "Yoxdur", "points": 0}]}]}
+
+
+def typed_work(lead, s, course: int, group: int) -> int:
+    """CR-ACC-1: an assignment whose title, text, rubric, work, feedback and comments are spelled like catalogue keys,
+    handed in, graded by its levels (the second of each criterion) and returned: the browser tests read them in az/en/ru."""
+    a = assignment(lead, course, title="Referat", body="Bəli", rubric=TYPED_RUBRIC, due_at=due(9), targets=[{"group_id": group}])["id"]
+    sid = s.post(f"/api/assignments/{a}/submit", {"text": "Tam"}).json["id"]
+    assert s.post(f"/api/assignments/{a}/comments", {"body": "Bəli"}).status == 200
+    assert lead.post(f"/api/assignments/{a}/comments?student={s.user['id']}", {"body": "Əla"}).status == 200
+    assert lead.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "rubric_marks": [1, 1], "feedback": "Əla"}).status == 200
+    assert lead.post(f"/api/submissions/{sid}/return").status == 200
+    return a

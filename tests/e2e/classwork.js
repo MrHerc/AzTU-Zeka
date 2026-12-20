@@ -1,11 +1,15 @@
 // "My work" in a real browser (Task 50, CW-13; SA-15, SA-19, SA-42), driven by tests/integration/test_classwork_page.py:
-//   node tests/e2e/classwork.js <base url> '{"work": <assignment>, "xss": <assignment>, "file": <a classwork file of the student>, "title": "..."}'
+//   node tests/e2e/classwork.js <base url> '{"work": <assignment>, "xss": <assignment>, "file": <a classwork file of the student>, "title": "...",
+//                                            "typed": <a returned assignment with a rubric>}'
 // (title: an open assignment due this week, never handed in here; work: the one the browser hands in)
 // At 1280 and 390 px, in the light and the dark theme: the menu (and the phone's bottom bar) has «İşlərim»; the home page
 // shows this week's deadlines; the schedule shows a deadline under its day; the list shows the assignment; on its page
 // two files are uploaded with their progress, labelled "not scanned" and handed in, and the version shows them; no
 // horizontal scroll at 390 px. Then: a title with markup is shown as text; a classwork file can be neither a service
-// worker nor a page in a frame. SHOTS=<folder> keeps a screenshot of each page. Prints one JSON line: { <check>: {...} | {error} }.
+// worker nor a page in a frame. CR-ACC-1 ("typed": a returned assignment whose title, rubric, feedback and comments are
+// spelled like catalogue keys): its page in az, en and ru at 1440x900 and 390x844 shows that text as typed, its labels in
+// the reader's language, and the boxes of the page's parts inside the window. SHOTS=<folder> keeps a screenshot of each
+// page. Prints one JSON line: { <check>: {...} | {error} }.
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -17,16 +21,17 @@ const SHOTS = process.env.SHOTS || "";
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const VIEWS = { "1280/light": { viewport: { width: 1280, height: 900 } }, "1280/dark": { viewport: { width: 1280, height: 900 }, colorScheme: "dark" },
   "390/light": phone, "390/dark": { ...phone, colorScheme: "dark" } };
+const SIZES = { 1440: { viewport: { width: 1440, height: 900 } }, 390: { ...phone, viewport: { width: 390, height: 844 } } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 10000) { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(100); } }
 
 let browser;
 const errors = [];
-async function student(view) {
-  const ctx = await browser.newContext({ ...VIEWS[view] });
-  await ctx.addInitScript((dark) => {
-    try { localStorage.setItem("zeka-lang", "az"); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
-  }, view.endsWith("dark"));
+async function student(view, lang = "az") {
+  const ctx = await browser.newContext({ ...(VIEWS[view] || SIZES[view]) });
+  await ctx.addInitScript(([dark, lg]) => {
+    try { localStorage.setItem("zeka-lang", lg); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
+  }, [String(view).endsWith("dark"), lang]);
   const r = await ctx.request.post(base + "/api/auth/demo", { data: { role: "student" } });
   if (!r.ok()) throw new Error("login " + r.status());
   await ctx.request.put(base + "/api/me/prefs", { data: { tours: ["student"] } });
@@ -136,6 +141,43 @@ async function safety() {
   return out;
 }
 
+// CR-ACC-1: the returned assignment's page in one language at one size: what is shown and where (boxes in CSS px)
+async function typed(size, lang) {
+  const { ctx, p } = await student(size, lang);
+  try {
+    await p.goto(base + `/#/student/work/${X.typed}`);
+    await p.waitForSelector(".rub-table");
+    await p.waitForSelector("#thread .comment");
+    await sleep(300);
+    await shot(p, `typed-${lang}-${size}`);
+    return await p.evaluate(() => {
+      const box = (x) => { const r = x.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const text = (x) => x.textContent.trim();
+      const wrap = document.querySelector(".rub-table").closest(".table-wrap");
+      const result = document.querySelector("#res-h").closest("section");
+      return {
+        title: text(document.querySelector(".page-head h1")),
+        criteria: [...document.querySelectorAll(".rub-table tbody th[scope=row] > span.small")].map(text),
+        criterionText: [...document.querySelectorAll(".rub-table tbody th[scope=row] > .tiny")].map(text),
+        levels: [...document.querySelectorAll(".rub-levels")].map((ul) => [...ul.children].map((li) => text(li.querySelector(":scope > span.small")))),
+        feedback: text(result.querySelector("p.small.pre-wrap")),
+        body: text(document.querySelector("#as-h").closest("section").querySelector("p.pre-wrap")),
+        comments: [...document.querySelectorAll("#thread .comment p")].map(text),
+        chosen: [...document.querySelectorAll(".rub-chosen .badge")].map(text),
+        state: text(document.querySelector(".page-head .badge")),
+        rubricHead: text(document.querySelector("#rub-h")),
+        vw: document.documentElement.clientWidth,
+        scrolls: document.documentElement.scrollWidth > window.innerWidth + 1,
+        boxes: { title: box(document.querySelector(".page-head h1")), rubric: box(document.querySelector("#rub-h").closest("section")), wrap: box(wrap),
+          result: box(result), thread: box(document.querySelector("#th-h").closest("section")) },
+        wrapScrolls: wrap.scrollWidth > wrap.clientWidth + 1,
+        region: { tab: wrap.getAttribute("tabindex"), role: wrap.getAttribute("role"), name: wrap.getAttribute("aria-label") || "" },
+        levelBoxes: [...document.querySelectorAll(".rub-levels")].map((ul) => [...ul.children].map(box)),
+      };
+    });
+  } finally { await ctx.close(); }
+}
+
 (async () => {
   browser = await chromium.launch();
   const out = {};
@@ -143,6 +185,13 @@ async function safety() {
     try { out[name] = await view(name); } catch (e) { out[name] = { error: String((e && e.stack) || e) }; }
   }
   try { out.safety = await safety(); } catch (e) { out.safety = { error: String((e && e.stack) || e) }; }
+  if (X.typed) {
+    for (const lang of ["az", "en", "ru"]) {
+      for (const size of Object.keys(SIZES)) {
+        try { out[`typed/${lang}/${size}`] = await typed(size, lang); } catch (e) { out[`typed/${lang}/${size}`] = { error: String((e && e.stack) || e) }; }
+      }
+    }
+  }
   out.errors = errors;
   await browser.close();
   process.stdout.write(JSON.stringify(out) + "\n");

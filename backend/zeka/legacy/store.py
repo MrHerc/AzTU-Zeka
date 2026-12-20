@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import engine
 from ..core import clock, config, migrate, security, tenant
-from ..core.i18n import T3, tr3
+from ..core.i18n import T3, Lit, lit3, tr3
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/zeka/legacy/ -> repo
 DATA = Path(os.environ.get("ZEKA_DATA") or ROOT / "data")   # database and uploads; a volume in Docker
@@ -111,7 +111,9 @@ def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, em
     """An in-app notification, and its e-mail and push copies in the same transaction (Task 36; Task 50). ``email`` /
     ``push`` False: that channel is not used for this one (the person's own choice per kind still applies when True).
     ``push_until`` (the wall clock, like now()): a push not delivered by then is dropped. The link is a path inside the
-    portal: one to another site is left out (SA-33)."""
+    portal: one to another site is left out (SA-33). A bare ``Lit`` title or body (a course name, a post's text) is kept
+    as written in every language: stored, e-mailed or pushed, it is never looked up in the catalogue (CR-ACC-1)."""
+    title, body = (lit3(v) if isinstance(v, Lit) else v for v in (title, body))
     if link and not internal_link(link):
         link = ""
     t = iso(office_hours(when, now()) if when else now())       # explicit times come from the demo seed only

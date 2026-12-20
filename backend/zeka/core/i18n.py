@@ -66,6 +66,12 @@ class Lit(str):
     («Fizika» in a Forma №3 cell is that cell's text, not the catalogue's course name; Checkpoint F, L2)."""
 
 
+def lit3(text):
+    """A text shown as written in every language: what a person typed, carried as an i18n dict, so neither localize()
+    nor the reader of a stored notification looks it up in the catalogue (CR-ACC-1). Anything but a str is unchanged."""
+    return dict.fromkeys(LANGS, str(text)) if isinstance(text, str) else text
+
+
 def date3(d, time: bool = False) -> dict:
     """A date (and time) as each interface language writes it: dd.mm.yyyy in az and ru, dd/mm/yyyy in en (L15)."""
     t = d.strftime(" %H:%M") if time else ""

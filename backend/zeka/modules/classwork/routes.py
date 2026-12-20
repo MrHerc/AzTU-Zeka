@@ -3,19 +3,42 @@ them: the offices, the leadership and the administrator are refused by role befo
 object outside the caller's reach is the same 404 (SA-03)."""
 from __future__ import annotations
 
+import functools
 import math
 import urllib.parse
 
 from ...core.security import LIMITS
-from ...core.i18n import E
+from ...core.i18n import E, lit3
 from ...core.web import HTTPError, Response, Upload
-from ...legacy import store
-from ...legacy.common import R
+from ...legacy import common, store
 from . import filecheck, service
 
 STUDENT, TEACHERS = ("student",), service.TEACHERS
 BOTH = STUDENT + TEACHERS
 GONE, GONE_WORK, GONE_FILE = "Tapşırıq tapılmadı", "Göndəriş tapılmadı", "Fayl tapılmadı"
+# CR-ACC-1: the keys of an answer that hold what a teacher or a student typed: an assignment's title, text and topic, a
+# rubric, a work's text, feedback, notes and file names, a comment, a post. Everything else (course and component
+# names, terms, T3 labels) is localised as usual; state codes are never translated anyway.
+TYPED = frozenset({"title", "body", "text", "feedback", "note", "revision_note", "score_reason", "topic", "filename", "rubric"})
+
+
+def as_typed(v, key: str = ""):
+    """The answer with each typed text as the same text in every language: shown as written, never from the catalogue."""
+    if isinstance(v, dict):
+        return {k: as_typed(x, k) for k, x in v.items()}
+    if isinstance(v, list):
+        return [as_typed(x, key) for x in v]
+    return lit3(v) if key in TYPED else v
+
+
+def R(method: str, pattern: str, **kw):
+    """The legacy router's decorator, the handler's answer passed through ``as_typed`` first."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def handler(req):
+            return as_typed(fn(req))
+        return common.R(method, pattern, **kw)(handler)
+    return deco
 
 
 def _answer(status, value, missing=GONE):

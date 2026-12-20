@@ -3,6 +3,7 @@ who is told and who is not, its kind, its channels (in the portal always; push f
 says so by default) and a link that opens a page the recipient can read. No channel ever carries a score, a feedback, a
 comment, a revision note or a file name; a push stays under 3 KB. An unpublished (scheduled or draft) assignment tells
 nobody: not its extension, its new due time, a comment, a reminder or the teacher's «Xatırlat»."""
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -134,7 +135,7 @@ def test_an_announcement_tells_its_readers_with_a_short_text(k):
     assert r.status == 200
     got = sent(m)
     assert got == {"to": ["s002"], "kinds": {"announcement"}, "links": {f"/student/course/{k['course']}"}, "mail": [], "push": ["s002"]}
-    assert len(q("SELECT body FROM notifications WHERE kind='announcement' ORDER BY id DESC LIMIT 1")[0]["body"]) <= 140
+    assert len(json.loads(q("SELECT body FROM notifications WHERE kind='announcement' ORDER BY id DESC LIMIT 1")[0]["body"])["ru"]) <= 140
 
 
 def test_a_due_time_reminder_and_the_teacher_s_remind(k, monkeypatch):

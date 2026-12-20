@@ -2,6 +2,8 @@
 them), with their files; students only read the posts that are for them today; a file goes only to the students a post
 is for and the course's teachers, checked at each download; a deleted post leaves the feed; the readers are told once,
 with the post's first 140 characters, a crowd of them by the fan-out job."""
+import json
+
 import pytest
 
 from tests.integration.classfix import build_class, q, run, student, uid, upload
@@ -43,7 +45,8 @@ def test_the_notification_carries_at_most_140_characters_of_the_post(k):
     long = "Bu həftə laboratoriya işinin hesabatı üçün şablon əlavə olundu. " * 5
     k["lead"].post(f"/api/courses/{k['course']}/posts", {"body": long, "targets": [{"group_id": k["groups"][2]}]})
     got = told("s003", k["course"])[-1]
-    assert len(got["body"]) <= 140 and got["body"].endswith("…") and "Yeni elan" in got["title"]
+    body = json.loads(got["body"])                      # the post's text as written in every language (CR-ACC-1)
+    assert len(body["az"]) <= 140 and body["az"].endswith("…") and body["az"] == body["en"] == body["ru"] and "Yeni elan" in got["title"]
 
 
 def test_a_teacher_s_targets_stay_within_their_units(k):
