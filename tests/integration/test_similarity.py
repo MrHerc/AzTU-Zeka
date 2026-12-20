@@ -6,7 +6,9 @@ computed on a request, and a hostile file costs the job nothing but its own chil
 import hashlib
 import io
 import json
-import resource
+import os
+import subprocess
+import sys
 import zipfile
 
 import pytest
@@ -187,13 +189,27 @@ def test_hostile_files_cost_the_job_nothing(k):
         c.commit()
     finally:
         c.close()
-    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    try:
+        import resource
+    except ImportError:                       # Windows: no rusage; the parent's timeout still bounds the child
+        resource = None                       # type: ignore[assignment]
+    kb = 1024 * 1024 if sys.platform == "darwin" else 1024
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss if resource else 0
     assert job().startswith("compared 1")
-    grown_mb = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024
-    assert grown_mb < 64, f"the job process grew {grown_mb:.0f} MB"
-    assert resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024 < 400, "a child stays within its limit"
+    if resource:
+        grown_mb = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / kb
+        assert grown_mb < 64, f"the job process grew {grown_mb:.0f} MB"
     got = q("SELECT state, chars FROM submission_texts WHERE version_id=?", (vid,))[0]
     assert got == {"state": "done", "chars": 0}
+    if hasattr(os, "wait4"):                  # this one child's own peak (RUSAGE_CHILDREN mixes every earlier child)
+        p = subprocess.Popen([sys.executable, "-I", str(service.TEXTX), "docx"], stdin=subprocess.PIPE,  # nosec B603
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        assert p.stdin is not None
+        p.stdin.write(files["bomba.docx"])
+        p.stdin.close()
+        _, status, usage = os.wait4(p.pid, 0)
+        p.returncode = os.waitstatus_to_exitcode(status)
+        assert p.returncode != 0 and usage.ru_maxrss / kb < 400, (p.returncode, usage.ru_maxrss / kb)
 
 
 def _blob(data: bytes) -> str:

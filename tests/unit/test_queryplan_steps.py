@@ -16,7 +16,7 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
                "/api/auth/demo": ("zeka_sid=leader; Path=/", b"{}"), "/api/me/role": ("zeka_sid=ao; Path=/", b"{}")}
     tt = {"term": 1, "version": 2, "group": 3, "teacher": 4, "room": 5, "placement": {"id": 6, "weekday": 1, "period": 2, "room_id": 5},
           "programme": 8, "course": 9, "department": 10, "work_role": "DD-WRL-001",
-          "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13}}
+          "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14}}
     steps, answer, seen = queryplan._routes("zeka_sid=student", [7], (3, ["zeka_sid=entry"], "zeka_sid=proctor"), tt, "zeka_sid=other"), None, []
     while True:
         try:
@@ -52,7 +52,10 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         ("classwork", "POST", "/api/auth/demo", "")] + [("classwork", "GET", x, "zeka_sid=leader") for x in (     # Task 50: the teacher
         "/api/classes", "/api/classes/review", "/api/classes/review?page=N", "/api/classes/N/N", "/api/assignments/N/status",
         "/api/assignments/N/status?group=N", "/api/assignments/N", "/api/courses/N/assignments", "/api/courses/N/posts",
-        "/api/courses/N/posts?before=N")] + [("classwork", "GET", x, "zeka_sid=other") for x in (                      # and a student
+        "/api/courses/N/posts?before=N", "/api/submissions/N", "/api/courses/N/weeks", "/api/courses/N/assignments/sources")] + [
+        ("classwork", "GET", x, "zeka_sid=other") for x in (                                                         # and a student
         "/api/me/work", "/api/me/work?days=N", "/api/me/work?status=returned", "/api/courses/N/posts", "/api/courses/N/assignments",
-        "/api/assignments/N", "/api/assignments/N/comments")]
-    assert len(seen) - len(later) == 5, "the mixed scenario's read and write routes"
+        "/api/assignments/N", "/api/assignments/N/comments")] + [
+        ("classwork", "POST", "/api/auth/demo", ""), ("classwork", "GET", "/api/classes/department", "zeka_sid=leader"),   # the head
+        ("classwork", "GET", "/api/classes/department/N", "zeka_sid=leader")]
+    assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"

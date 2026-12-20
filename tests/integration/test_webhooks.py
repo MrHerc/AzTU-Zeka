@@ -72,8 +72,9 @@ def test_only_the_administrator_adds_a_webhook_and_its_address_and_events_are_ch
 
 def test_a_published_grade_is_delivered_signed_retried_after_a_failure_and_logged(app_db, recv):
     admin, teacher = app_db.client("admin"), app_db.client("teacher")
-    hook = admin.post("/api/integration/webhooks", {"url": recv.url, "events": ["grade.published"]}).json
     cid = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    assert teacher.post(f"/api/journal/courses/{cid}/grades/publish").status == 200    # the demo's classwork drafts (CW-53) first
+    hook = admin.post("/api/integration/webhooks", {"url": recv.url, "events": ["grade.published"]}).json
     table = teacher.get(f"/api/journal/courses/{cid}/grades").json
     col = next(x["key"] for x in table["columns"] if x["kind"] == "component")
     sid = table["students"][0]["id"]

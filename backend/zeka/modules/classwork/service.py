@@ -1820,8 +1820,7 @@ def purge_old(c, keep_years: int) -> tuple[int, int]:
     university sets ``classwork_keep_years`` (0 keeps them), the files of the work handed in to assignments due more than
     that many years ago: their bytes go, their rows stay marked 'purged' (a version's text, receipt and file list are
     append-only, and the receipt stays checkable), and a download answers as for no such file. (hints, files) deleted."""
-    flags = store.purge(c, "submission_flags", "assignment_id IN (SELECT id FROM assignments WHERE due_at < ?)",
-                        ((now() - KEEP_FLAGS).strftime(MIN),))
+    flags = repo.purge_flags(c, (now() - KEEP_FLAGS).strftime(MIN))
     files = 0
     if keep_years > 0:
         before = (now() - timedelta(days=365 * keep_years)).strftime(MIN)

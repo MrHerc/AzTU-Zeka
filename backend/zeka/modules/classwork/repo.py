@@ -1,7 +1,7 @@
 """SQL of classwork (Task 22; Task 50, classroom)."""
 from __future__ import annotations
 
-from ...legacy.store import row, rows
+from ...legacy.store import purge, row, rows
 
 
 def lock(c):
@@ -784,3 +784,8 @@ def published_courses(c, course_ids: list[int]) -> set[int]:
 def person(c, uid: int):
     """A user's row as a session would carry it (the demo seed grades as the course's teacher)."""
     return row(c, "SELECT * FROM users WHERE id = ?", (uid,))
+
+
+def purge_flags(c, before: str) -> int:
+    """The similarity hints of assignments due before ``before``, in batches (store.purge commits each)."""
+    return purge(c, "submission_flags", "assignment_id IN (SELECT id FROM assignments WHERE due_at < ?)", (before,))
