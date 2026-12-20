@@ -136,6 +136,9 @@ def _screens(tt: dict):
     steps += [("admin", "/api/admin/audit" + f) for f in ("", "?page=3", f"?user={i['actor']}", "?action=probe", "?object=probe",
                                                          f"?from={i['day']}&to={i['day']}", "?ip=10.0.0.7", f"?request={i['request']}",
                                                          "?action=probe&format=csv")]
+    # Task 49 (I-29, SA-32): the term's statements, as the dean's office, the academic office, a teacher and a department head list them
+    steps += [(role, "/api/journal/statements" + f) for role in ("office", "academic_office") for f in ("", "?status=closed", "?page=2")]
+    steps += [("teacher", "/api/journal/statements"), ("dept_head", "/api/journal/statements")]
     for role, path in steps:
         yield f"screens:{role}", "GET", path, cookies[role], None
 
@@ -297,6 +300,12 @@ def bulk_integrity(db) -> dict:
                    "VALUES(?,?,?,NULL,'x',?,1,?,?,?,?,?)",
                    [("bulk" if k % 2 else "staff_account", "high" if k % 2 else "info", actor, f"2026-09-{1 + k // 24:02d}T{k % 24:02d}", t, t,
                      actor if k % 2 else None, t if k % 2 else None, "yoxlanıldı" if k % 2 else None) for k in range(2000)])
+    # the demo term's statements: a course x group x attempt row each, a third of them open, submitted and closed (SA-32)
+    term = db.execute("SELECT term_id FROM courses WHERE id=1").fetchone()[0]
+    pairs = [(co, g) for (co,) in db.execute("SELECT id FROM courses WHERE term_id=? ORDER BY id", (term,)).fetchall()
+             for (g,) in db.execute("SELECT id FROM study_groups ORDER BY id LIMIT 300").fetchall()]
+    db.executemany("INSERT OR IGNORE INTO grade_statements(course_id,group_id,attempt_no,term_id,status,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
+                   [(co, g, 1 + k % 2, term, ("open", "submitted", "closed")[k % 3], actor, t) for k, (co, g) in enumerate(pairs[:1500])])
     db.commit()
     student = db.execute("SELECT user_id FROM grade_events WHERE user_id IS NOT NULL ORDER BY seq LIMIT 1").fetchone()[0]
     day = db.execute("SELECT substr(at, 1, 10) FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()[0]
@@ -338,6 +347,7 @@ def main(argv=None) -> int:
             return c
 
         store.connect = traced                          # the read routes never search: no BM25 build needed
+        store.take = traced                             # every request's own connection, never a kept one (Task 49, I-31)
         srv = web.make_server(0, api.R, ROOT / "frontend", api.before, api.after, lambda _msg: None)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         port = srv.server_address[1]
@@ -384,7 +394,7 @@ def main(argv=None) -> int:
                       "exam_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("exam")},
                       "tt_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("tt_")},
                       "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions")}, "scans": bad, "slowest": timing[:8],
-                      "integrity_rows": {t: sizes[t] for t in ("grade_events", "integrity_alerts", "audit")},
+                      "integrity_rows": {t: sizes[t] for t in ("grade_events", "integrity_alerts", "audit", "grade_statements")},
                       "screens": screens},
                      ensure_ascii=False, indent=1))
     return 1 if any(k != "leader" for k in bad) else 0

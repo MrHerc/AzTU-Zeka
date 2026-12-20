@@ -21,7 +21,9 @@ PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
-           "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit")
+           "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit",
+           "office-statements", "office-statement", "office-corrections", "journal-corrections", "academic-records", "academic-orders",
+           "academic-term", "step-up", "password-forgot")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}

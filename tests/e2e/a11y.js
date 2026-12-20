@@ -31,6 +31,22 @@ const PAGES = [
 const picker = async (p) => { await p.click('[data-o-tags="N1"]'); await p.waitForSelector("#fw-list .list-item"); };
 const review = async (p) => { await p.click(`[data-open="${X.version}"]`); await p.waitForSelector(".modal #sv-note"); };
 const tab = (k, sel) => async (p) => { await p.click(`[data-tab="${k}"]`); await p.waitForSelector(sel); };
+// Task 49 (I-29): a statement's window; the second factor's dialog as prod opens it on a 403 step_up_required (the demo asks
+// none, so the answer is made here); the sign-in page as prod draws it, with the password reset's dialog open
+const sheet = async (p) => { await p.click("[data-st]"); await p.waitForSelector(".modal table"); };
+const stepUp = async (p) => {
+  await p.route("**/api/journal/step-up-probe", (r) => r.fulfill({ status: 403, contentType: "application/json",
+    body: JSON.stringify({ error: "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir", code: "step_up_required" }) }));
+  await p.evaluate(() => import("/static/js/core.js").then((m) => { m.api.post("/api/journal/step-up-probe", {}).catch(() => {}); }));
+  await p.waitForSelector(".modal #step-up-code");
+};
+const asProd = (p) => p.route("**/api/bootstrap", async (r) => {
+  const res = await r.fetch();
+  const b = await res.json();
+  b.app.mode = "prod";
+  await r.fulfill({ response: res, json: b });
+});
+const forgot = async (p) => { await p.click("#forgot-open"); await p.waitForSelector(".modal #forgot-login"); };
 const SCREENS = X ? [
   ["login", null, "/#/login"],
   ["syllabus-picker", "teacher", `/#/teacher/syllabus?course=${X.editor}`, null, picker],
@@ -50,6 +66,15 @@ const SCREENS = X ? [
   ["integrity-ledger", "office", "/#/academic/integrity", "academic_office", tab("ledger", "#int-box table")],
   ["course-ledger", "teacher", `/#/ledger?course=${course}`],                          // a teacher's course ledger
   ["admin-audit", "admin", "/#/admin/audit"],                                          // Task 49 (I-26): the filters
+  ["office-statements", "office", "/#/office/statements"],                             // Task 49 (I-29): E3, the demo's closed statement
+  ["office-statement", "office", "/#/office/statements", null, sheet],
+  ["office-corrections", "office", "/#/office/corrections"],                           // E4, the dean's office's queue
+  ["journal-corrections", "teacher", "/#/journal/corrections"],                        // E4, the teacher's requests
+  ["academic-records", "academic_office", "/#/academic/records"],                      // E5: a correction to apply
+  ["academic-orders", "academic_office", "/#/academic/records?tab=orders"],            // E5: the registry of orders
+  ["academic-term", "academic_office", "/#/academic/records?tab=term"],                // E5: the term's close
+  ["step-up", "teacher", "/#/journal", null, stepUp],                                  // E8: the second factor again
+  ["password-forgot", null, "/#/login", null, forgot, asProd],                         // E8: «Parolu unutmuşam»
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
@@ -74,10 +99,11 @@ async function signedIn(browser, role, granted, view) {
   return ctx;
 }
 
-async function check(browser, [name, role, path, granted, state], view) {
+async function check(browser, [name, role, path, granted, state, prep], view) {
   const ctx = await signedIn(browser, role, granted, view);
   try {
     const p = await ctx.newPage();
+    if (prep) await prep(p);
     await p.goto(base + path, { waitUntil: "networkidle" });
     await p.waitForSelector(!path.startsWith("/#") ? "body" : role ? "#page:not(:has([aria-busy='true']))" : ".login-card");
     if (state) await state(p);

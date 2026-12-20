@@ -369,5 +369,15 @@
       {"building": "LB", "code": "LB-209", "number": "209", "name": "Dəzgahlar və alətlər laboratoriyası", "floor": 2, "kind": "lab", "capacity": 20, "accessible": 0},
       {"building": "LB", "code": "LB-211", "number": "211", "name": "Avtomatika laboratoriyası", "floor": 2, "kind": "lab", "capacity": 15, "accessible": 0}
     ]
+  },
+  "integrity_demo": {
+    "course": {"code": "ELM-2190", "name": "Elektrik ölçmələri (intensiv kurs)", "credits": 2, "teacher": "t00", "group": "KM-25-1",
+               "weeks": 6, "weekday": 3, "start": "13:10", "end": "14:30", "color": "#0e7490", "room": "EK-214",
+               "topics": ["Ölçmə xətaları və onların qiymətləndirilməsi", "Cərəyan və gərginliyin ölçülməsi", "Müqavimətin ölçülməsi: körpü sxemləri",
+                          "Rəqəmsal multimetrlər", "Osiloqrafla ölçmələr", "Ölçmə nəticələrinin işlənməsi"]},
+    "orders": [{"no": "198/Ü", "kind": "other", "days_ago": 12, "subject": "İntensiv kursların yekun qiymət cədvəllərinin qəbulu haqqında"},
+               {"no": "214/A", "kind": "appeal", "days_ago": 4, "subject": "Apellyasiya komissiyasının qərarlarının təsdiqi haqqında"}],
+    "correction": {"component": "İmtahan", "new": 24, "order": "214/A",
+                   "reason": "Apellyasiya komissiyası imtahan işini yenidən yoxladı: iki məsələnin həlli düzgün qiymətləndirilməyib"}
   }
 }

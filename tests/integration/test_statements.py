@@ -361,11 +361,12 @@ def test_two_approvals_at_once_apply_once_and_a_changed_score_makes_the_request_
 
 def test_an_unapproved_request_expires_after_thirty_days(app_db, world, monkeypatch):
     kid = ask(world, key="Laboratoriya / məşğələ", new=5).json["id"]
+    waiting = q("SELECT COUNT(*) n FROM grade_corrections WHERE status IN ('requested','office_ok')")[0]["n"]   # the demo's too
     later = clock.now() + timedelta(days=31)
     monkeypatch.setattr(clock, "now", lambda: later)
     c = store.connect()
     try:
-        assert journal.expire_corrections(c) == "expired 1"
+        assert journal.expire_corrections(c) == f"expired {waiting}"
         c.commit()
     finally:
         c.close()

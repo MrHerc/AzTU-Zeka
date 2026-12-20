@@ -176,27 +176,57 @@ def test_malformed_json_bodies(student):
 
 
 # ---------------------------------------------------------------- DB connections
-def test_every_request_closes_its_database_connection(app_db, monkeypatch):
-    opened, closed = [], []
-    real = common.store.connect
-
-    class Tracked:
-        def __init__(self, conn):
-            self._c = conn
-            opened.append(self)
-
-        def __getattr__(self, name):
-            return getattr(self._c, name)
-
-        def close(self):
-            closed.append(self)
-            return self._c.close()
-
-    monkeypatch.setattr(common.store, "connect", lambda: Tracked(real()))
+def test_every_request_gives_back_its_database_connection(app_db, monkeypatch):
+    # Task 49 (I-31): a request takes a kept connection or a new one and gives it back, kept or closed
+    taken, given = [], []
+    real_take, real_give = common.store.take, common.store.give
+    monkeypatch.setattr(common.store, "take", lambda: taken.append(real_take()) or taken[-1])
+    monkeypatch.setattr(common.store, "give", lambda c: given.append(c) or real_give(c))
     anon, student = app_db.client(), app_db.client("student")
     anon.get("/api/courses")              # 401 raised in before()
     student.get("/api/analytics")         # 403 raised in before()
     student.get("/api/courses/999")       # 404 raised in the handler
     student.get("/api/courses")           # 200
     # regression: connections opened by before() were never closed when it raised 401/403
-    assert opened and len(closed) == len(opened)
+    assert taken and given == taken and not any(c.in_transaction for c in given)
+
+
+# ---------------------------------------------------------------- Task 49 (I-31): a request's connection is kept for the next
+def test_a_request_s_connection_is_kept_and_never_outlives_its_database_file(app_db, tmp_path, monkeypatch):
+    from zeka.legacy import store
+    store.drain()
+    c = store.take()
+    c.execute("BEGIN IMMEDIATE")
+    c.execute("UPDATE settings SET value=value WHERE key='university'")
+    store.give(c)                                           # an open transaction is rolled back before the connection is kept
+    again = store.take()
+    assert again is c and not again.in_transaction
+    store.give(again)
+    other = tmp_path / "other.db"
+    monkeypatch.setattr(store, "DB_PATH", other)            # another database file: the kept connection is not handed out
+    fresh = store.take()
+    assert fresh is not c and fresh.execute("PRAGMA database_list").fetchone()[2] == str(other)
+    fresh.close()
+    monkeypatch.undo()
+    store.drain()
+    last = store.take()
+    assert last is not c
+    store.give(last)
+
+
+def test_a_read_on_a_kept_connection_records_no_activity_event(app_db):
+    from zeka.legacy import store
+    student = app_db.client("student")
+    student.get("/api/courses")                             # the connection now counts the sign-in's changes
+    c = store.connect()
+    try:
+        before = c.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    finally:
+        c.close()
+    for _ in range(3):
+        assert student.get("/api/courses").status == 200
+    c = store.connect()
+    try:
+        assert c.execute("SELECT COUNT(*) FROM events").fetchone()[0] == before, "Task 39: a read is not an event"
+    finally:
+        c.close()

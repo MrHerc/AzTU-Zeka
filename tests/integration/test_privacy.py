@@ -522,6 +522,38 @@ def test_the_retention_job_follows_the_university_settings(app_db, admin):
     assert admin.put("/api/admin/settings/retention", {"value": defaults}).status == 200
 
 
+def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_old_reset_links_go(app_db, admin):
+    """Task 49 (SA-31): the shortest periods the settings allow (and the chat setting at its minimum) leave the grade ledger,
+    the alerts, the administrators' requests, the statements and the orders as they were; a password link is deleted a
+    month after it ended, a newer one stays."""
+    keep = ("grade_events", "integrity_alerts", "admin_requests", "grade_statements", "grade_statement_rows", "grade_corrections",
+            "academic_orders", "integrity_roots")
+    short = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365}
+    assert admin.put("/api/admin/settings/retention", {"value": short}).status == 200
+    limits = json.loads(q("SELECT value FROM settings WHERE key='limits'")[0]["value"])
+    run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps({**limits, "retention_days": 30}),))
+    old = store.iso(store.now() - timedelta(days=400))
+    uid = q("SELECT id FROM users WHERE username='rauf'")[0]["id"]
+    run("INSERT INTO integrity_alerts(rule,severity,actor_id,course_id,hour,count,detail,first_at,last_at) VALUES('bulk','high',?,1,?,1,'x',?,?)",
+        (uid, old[:13], old, old))
+    for expires in (store.iso(store.now() - timedelta(days=31)), store.iso(store.now() - timedelta(days=29))):
+        run("INSERT INTO password_resets(user_id,kind,status,created_at,expires_at,ip) VALUES(?,'self','used',?,?,'10.0.0.1')", (uid, expires, expires))
+    before = {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep}  # noqa: S608 - the names above
+    assert before["grade_events"] and before["grade_statements"] and before["academic_orders"], "the demo's record is there"
+    c = store.connect()
+    try:
+        periodic.retention_purge(c)
+        c.commit()
+    finally:
+        c.close()
+    assert {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep} == before  # noqa: S608
+    assert [x["expires_at"] for x in q("SELECT expires_at FROM password_resets WHERE user_id=? AND ip='10.0.0.1'", (uid,))] == \
+        [store.iso(store.now() - timedelta(days=29))]
+    run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps(limits),))
+    defaults = {k: d for k, (_, d, _, _) in privacy.RETENTION.items()}
+    assert admin.put("/api/admin/settings/retention", {"value": defaults}).status == 200
+
+
 # ---------------------------------------------------------------- the notice, three languages, bad input
 def test_the_notice_and_the_consent_texts_are_in_three_languages(app_db):
     anon = app_db.client()

@@ -638,6 +638,18 @@ def test_n9_a_cancelled_lesson_moves_no_closed_final_and_a_closed_term_s_lessons
     assert q("SELECT status FROM lessons WHERE id=?", (lid,))[0]["status"] == "scheduled"
 
 
+def test_a_department_head_lists_its_own_department_s_statements_only(app_db, world):
+    """SA-18, SA-32: the list is filtered in SQL by the head's grants, each found by its index (0499)."""
+    listed = app_db.client("dept_head").get("/api/journal/statements?status=closed").json["items"]
+    assert any(x["id"] == world["sheet"] for x in listed), "a grant of department 1 covers AT-101"
+    other = world["admin"].post("/api/directory/users", {"username": "at.head2", "full_name": "Başqa kafedra", "role": "dept_head",
+                                                         "department_id": 2}).json["id"]
+    run("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'dept_head','department',2,'x')", (other,))
+    head2 = _as(app_db, "dept_head", "at.head2")
+    assert not [x for x in head2.get("/api/journal/statements").json["items"] if x["course_id"] == world["course"]]
+    assert head2.get(f"/api/journal/statements/{world['sheet']}").status == 404
+
+
 # ---------------------------------------------------------------- SA-18: an id outside one's scope reads as one that does not exist
 @pytest.fixture(scope="module")
 def targets(app_db, world):

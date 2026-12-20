@@ -29,6 +29,8 @@ python backend/manage.py export --kind grades|attendance|oneroster|registry|stat
 python backend/manage.py export --kind timetable [--term T] [--version V] [--out F]   # a term's rows in force or a builder version's placements (Task 48)
 python backend/manage.py jobs status | run          # periodic jobs (Task 36): each job's last run; run what is due now
 python backend/manage.py exam-verify ID [--root HEX]  # an exam's hash chain, frozen answers and scores (Task 30)
+python backend/manage.py integrity-check [--json] [--root HEX] [--backup SET]   # the grade ledger's 7 checks, read-only: 0 clean, 1 findings, 2 no database or key (Task 49)
+python backend/manage.py integrity-restore --by USER --reason "..."   # record a restore from backup in the ledger (docs/runbooks/integrity.md)
 python backend/manage.py import-routes --building EK --nodes N.csv --edges E.csv   # a building's route graph (Task 31)
 python backend/manage.py forma3-check FILE.xlsx [--json]   # a department's Forma №3 before upload: controls, counts, conflicts by cell (Task 47)
 python backend/manage.py import-framework --file content/frameworks/nice-components-2.2.0.json   # NICE as NIST published it; prints file/database counts per kind; a re-run changes nothing (Task 24)
@@ -72,7 +74,10 @@ periodic job runner off) and `ZEKA_JOBS_DELAY` (seconds before its first cycle, 
 `backend/zeka/core/security.py`, `ZEKA_ACCESS_CODE`, `ZEKA_ALLOW_OPEN_DEMO`,
 `ZEKA_PROXY_HOPS`, `ZEKA_ACCESS_LOG`; `ZEKA_SECURITY_CONTACT` and `ZEKA_SECURITY_EXPIRES` (the `/.well-known/security.txt` contact and its review date, Task 41); in `backend/zeka/core/mail.py`, `ZEKA_SMTP_HOST/PORT/TLS/USER/PASSWORD/FROM`
 (Task 36: without a host nothing is e-mailed). `config.json` (git-ignored, copy from `config.example.json`) or the
-`AZTU_LLM_PROVIDER/BASE_URL/API_KEY/MODEL` env vars switch the AI from the offline engine to a real LLM.
+`AZTU_LLM_PROVIDER/BASE_URL/API_KEY/MODEL` env vars switch the AI from the offline engine to a real LLM; in prod only
+together with `ZEKA_EXTERNAL_LLM=1` (Task 49, SA-36: off at launch). Task 49: `ZEKA_INTEGRITY_KEY_FILE` (the grade ledger's
+key, `kid:hex` lines, outside `ZEKA_DATA`; the demo makes `data/integrity.key`, prod refuses it), `ZEKA_INTEGRITY_SINK` and
+`ZEKA_AUDIT_SINK` (outside append-only folders of the daily roots and the audit export), `ZEKA_AUDIT_SYSLOG` (`host:port`).
 
 ## Architecture
 
@@ -142,6 +147,10 @@ rather than share it between, say, a load type and a tip label.
   change, `_own_commit()` for bookkeeping writes in `before()` so a request stays a reader.
 - **Schema changes go through `backend/migrations/NNNN_name.sql`** (number = task × 10, a second file of the same task takes
   the next number, e.g. `0071`); never edit an applied file: the server refuses to start on a changed checksum.
+- **A request's connection is kept (Task 49, I-31).** `before()` takes one with `store.take()`, `after()` gives it back
+  (`store.give`: rolled back if needed, trace callback cleared, at most 8 kept per process); `store.init` drains them. A
+  test or tool that traces a request's SQL patches `store.take`, not `store.connect` (a kept connection would not carry its
+  callback); `total_changes` counts from earlier requests, so compare with the value taken at the start.
 - **Process memory is per worker.** State that must hold across `--workers` lives in the database: one-time keys (`doc_keys`),
   named rate limiters (`security.LIMITS` → `rate_hits`, own short transaction), search-index changes (`index_changes`).
 - **Every route is in `tests/security/matrix.json`** (who may call it, demo, slow, `perm`, `audit_read`). A new or changed
@@ -250,6 +259,29 @@ rather than share it between, say, a load type and a tip label.
 - **Ops checks (2026-11-25).** `manage.py jobs check` runs from the host's cron in the app container: it reads the
   database as it is (no `store.init()`, migration or index build; exit 2 without a database). `ops.check` tells each
   problem once a day by its mark (`periodic.ops_marks`). Workflow actions are pinned to commit SHAs (`test_workflow_pins.py`).
+- **Grade ledger (Task 49).** Every write to `grades`, `final_grades`, `attendance`, `attendance_opening` and
+  `grade_changes` goes through `journal.service` (SQL in `journal/repo.py` only, `test_layers.py`; the demo seed is the one
+  exception, before the ledger's genesis); each is a `grade_events` row chained by HMAC with the key (`core/ledger.py`).
+  A test needs no key of its own: `store.init` makes the demo key in the temporary `ZEKA_DATA`. The ledger, statements,
+  corrections, orders and snapshots are append-only or guarded by triggers (`0490`–`0492`): a test that writes behind the
+  application drops and re-creates the table's triggers in one transaction (`behind()` in `test_statements.py`), and
+  `integrity.check`'s `state` check then names the row. A closed statement's cells are locked (`grade_locks` + triggers):
+  writes answer 403 `statement_closed`; only a correction (dean's office, then the academic office, a registered order)
+  or a retake sheet reopens a cell, in the same transaction.
+- **Administrator, scopes, step-up (Task 49).** The administrator reads the academic record and never writes it, and never
+  holds an academic role (`0496`); a department head's or dean's office's grant names its scope. In prod a route marked
+  `stepup=True` asks the second factor within 5 minutes (`matrix.json` column `stepup`; `test_authz_matrix.py` fails on
+  an academic write route without it); four acts that cannot be undone also take the code in their own body
+  (`common.confirm_code`). A staff account's way in, MFA reset and SSO link are a second administrator's approval
+  (`identity/requests.py`); the direct route answers 409 `second_admin_required`.
+- **Refused writes are traced (Task 49, I-28).** A raised 4xx (not 401 or 429) of a write to `TRACED_WRITES`
+  (`legacy/common.py`) is an audit row `refused` with the request id, written after the rollback; a new attack test
+  checks it with `traced()` (`tests/security/test_grade_integrity.py`). An out-of-scope id answers byte for byte like
+  one that does not exist (SA-18, parametrised there).
+- **The demo's integrity flows (Task 49, I-31).** `store.seed_integrity` runs after the ledger's genesis on a freshly
+  seeded demo: course ELM-2190 (an intensive course of the demo term, group KM-25-1, teacher t00) with its statement
+  closed, two orders and a correction waiting for the academic office, and two `after_close` alerts (`docs/DEMO.md` §9). A
+  query over the term's courses or the ledger counts it.
 
 ## Branch state (2026-11-25)
 

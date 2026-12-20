@@ -543,11 +543,14 @@ PAIRS = ("WITH p AS (SELECT e.course_id, COALESCE(e.group_id, u.group_id, 0) gid
          "s.returned_note, s.document_id, doc.reg_no FROM x JOIN courses co ON co.id=x.course_id LEFT JOIN study_groups g ON g.id=x.group_id "
          "LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN grade_statements s ON s.id=x.id LEFT JOIN documents doc ON doc.id=s.document_id")
 TEACHES = "x.course_id IN (SELECT id FROM courses WHERE teacher_id=? UNION SELECT course_id FROM teaching_units WHERE teacher_id=? AND active=1)"
-HEADS = ("x.course_id IN (SELECT co2.id FROM courses co2 LEFT JOIN departments d2 ON d2.id=co2.department_id WHERE EXISTS (SELECT 1 "
-         "FROM role_grants g2 WHERE g2.user_id=? AND g2.role='dept_head' AND ((g2.scope_type='department' AND g2.scope_id=co2.department_id) "
-         "OR (g2.scope_type='faculty' AND g2.scope_id=d2.faculty_id) OR (g2.scope_type='course' AND g2.scope_id=co2.id))) "
-         "OR (NOT EXISTS (SELECT 1 FROM role_grants g3 WHERE g3.user_id=? AND g3.role='dept_head') "
-         "AND co2.department_id=(SELECT department_id FROM users WHERE id=?)))")
+# a department head's courses, each grant by its own index (SA-32): a grant of the department, of the faculty or of the
+# course; with no grant at all, the person's own department (as ``dept_head_covers``). Five times the user's id.
+HEADS = ("x.course_id IN (SELECT co2.id FROM role_grants g2 JOIN courses co2 ON co2.department_id=g2.scope_id WHERE g2.user_id=? "
+         "AND g2.role='dept_head' AND g2.scope_type='department' UNION SELECT co2.id FROM role_grants g2 JOIN departments d2 "
+         "ON d2.faculty_id=g2.scope_id JOIN courses co2 ON co2.department_id=d2.id WHERE g2.user_id=? AND g2.role='dept_head' "
+         "AND g2.scope_type='faculty' UNION SELECT g2.scope_id FROM role_grants g2 WHERE g2.user_id=? AND g2.role='dept_head' "
+         "AND g2.scope_type='course' UNION SELECT co2.id FROM users u2 JOIN courses co2 ON co2.department_id=u2.department_id "
+         "WHERE u2.id=? AND NOT EXISTS (SELECT 1 FROM role_grants g3 WHERE g3.user_id=? AND g3.role='dept_head'))")
 OFFICE = "COALESCE(g.faculty_id, d.faculty_id) IN (SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty')"
 
 

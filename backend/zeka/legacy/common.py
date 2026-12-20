@@ -151,8 +151,9 @@ def _note_write(req, sql: str):
 
 
 def before(req, roles, auth):
-    req.db = store.connect()
-    req.changes_from = 0 if auth else None      # Task 39: rows changed past this count make an event (signed-in routes)
+    req.db = store.take()
+    # Task 39: rows changed past this count make an event (signed-in routes); a kept connection counts from earlier requests
+    req.changes_from = req.db.total_changes if auth else None
     if _TX_GUARD:
         req.first_write = None
         req.db.set_trace_callback(lambda sql: _note_write(req, sql))
@@ -342,7 +343,7 @@ def after(req, ok):
         else:
             req.db.rollback()
             _trace_refusal(req)
-        req.db.close()
+        store.give(req.db)
         req.db = None
 
 

@@ -1,7 +1,8 @@
-# Zəka: threat model for identity and exams (STRIDE)
+# Zəka: threat model for identity, exams and the academic record (STRIDE)
 
-Scope: the two areas where a breach changes a student's record or a degree. Identity covers sign-in, sessions, roles,
-the second factor and API keys. Exams covers the exam session, answers, grading, release and the exam log. Every
+Scope: the three areas where a breach changes a student's record or a degree. Identity covers sign-in, sessions, roles,
+the second factor and API keys. Exams covers the exam session, answers, grading, release and the exam log. The academic
+record (Task 49, 2026-12) covers scores, attendance, final grades, statements, corrections and the grading rules. Every
 mitigation names its code and its test; an accepted risk says why it is accepted and what would change the decision.
 The controls are in `docs/security/nist-csf-profile.md`.
 
@@ -44,6 +45,30 @@ Actors:
 | D | The server overloaded at the exam's start | The handler gate and the queue wait (503 with Retry-After); the load test of 300 students (`docs/perf/baseline.md`; Task 42 for 500) | Medium until Task 42 measures 500 on the university dataset |
 | E | A teacher or department head of another course manages the exam | `may_manage` by the course's teachers and the department head's grant (Checkpoint D, SR-1 · `test_checkpoint_d.py`) | Low |
 
+## The academic record (Task 49)
+
+The weaknesses the audit of 2026-12-06 confirmed (V1–V9, S1) and the gaps found in the code (N1–N10) each have an attack
+test in `tests/security/test_grade_integrity.py`: the attack answers 4xx, changes nothing and leaves an audit row under
+its request id; `tests/integration/test_integrity_e2e.py` runs the whole cycle and ends with a clean integrity check.
+
+| STRIDE | Threat | Mitigation (code · test) | Residual |
+|---|---|---|---|
+| T | A score, mark or final changed in the database behind the application | The grade ledger: every write is an HMAC-chained event with a key outside the database (`core/ledger.py`, `0490`); append-only triggers; the daily root mailed and appended outside; the nightly check replays the ledger against the tables (`modules/integrity/check.py` · `test_integrity_check.py`) | Low, while the key, the database and the outside folder are held by different people |
+| T | A closed statement's score rewritten (V2, V3, V4) | Lock rows and triggers on every cell of a closed statement; a correction needs the dean's office and the academic office (two other people) and a registered order with its scan (`journal/corrections.py`, `0491` · `test_statements.py`, `test_grade_integrity.py::test_v4_…`) | Low |
+| T | An online exam's score edited by hand in the journal (V1) | The journal refuses the cell; the teacher regrades on the exam's page, written in both chains; the nightly check compares them (`test_grade_integrity.py::test_v1_n4_…`) | Low |
+| T | A partial or retroactive grading rule (V5, N1) | A whole value only, as a proposal the academic office approves; each term and course keeps a snapshot; a course with a closed statement is never recomputed (`journal/schemes.py` · `test_grade_integrity.py::test_v5_…`, `test_n1_…`) | Low |
+| T | Scores imported over published ones (V7) | No score or opening import from the screen; the command line names who imports, skips locked cells and overwrites a published score only with a reason, each an alert (`test_statements.py`, `test_grade_integrity.py::test_v7_…`) | Low |
+| T | Everyone unnamed marked present (V8) | Only the students named change; "all present" is an explicit count checked by the server (`test_grade_integrity.py::test_v8_…`) | Low |
+| E | The administrator writes the record (V6, N3) | The administrator is a technical role: it reads, never writes a score, mark, opening, exception or close, and never holds an academic role (`0496` · `test_grade_integrity.py`, `WRITES`) | Low |
+| E | A grant without a scope covers the university (V9) | A department head's or dean's office's grant names its scope; an old one covers nothing (`0496` · `test_grade_integrity.py`) | Low |
+| I | A seminar teacher reads other groups' work and scores (S1) | `journal.service.scope_students` limits the table, ledger, statements and submissions (`test_grade_integrity.py::test_a_seminar_teacher_…`) | Low |
+| I | An id outside one's scope reveals that it exists (SA-18) | The same 404 body as an id that does not exist, for another faculty's office, another course's teacher, another group's seminar teacher, a student and the administrator (`test_grade_integrity.py::test_sa18_…`) | Low |
+| S | One administrator gives a staff account a way in, links an identity or changes SSO (N2, N7, N10) | A second administrator approves with the second factor; the owner is told; a link by e-mail, never a password shown when e-mail works; no way into a student's account during an exam (`identity/requests.py` · `test_admin_requests.py`, `test_grade_integrity.py::test_n2_…`) | Medium: two administrators acting together |
+| R | Who changed a score, from where, under which request | Ledger events carry the actor, role, session and request id; the audit carries the address; refused writes are audit rows too; the audit is exported outside (`core/reqctx.py`, `integrity/export.py` · `test_request_context.py`, `test_integrity_export.py`) | Low |
+| E | A stolen staff session changes scores | Step-up: publishing, changing, submitting, closing, correcting, schemes, the term, grants and settings ask the second factor within 5 minutes; four acts that cannot be undone ask the code in their own body; a session that moved network asks again (`test_stepup_limits.py`) | Medium: within the 5-minute window an XSS acts as the user (accepted, SA-24) |
+| D | A flood of writes or resets | Write limits per account across sessions and workers; reset requests limited per account and address (`test_stepup_limits.py`, `test_password_reset.py`) | Low |
+| I | Scores or reasons sent to an external AI | Off in prod until `ZEKA_EXTERNAL_LLM=1`; no consent counts while it is off; prompts hold course material only (`test_privacy.py::test_in_prod_the_external_ai_stays_off_…`) | Low |
+
 ## Accepted risks and the risk register
 
 **R1, TOTP seeds in clear (Task 12).** A database copy holds every second-factor seed. An attacker who also holds an
@@ -64,3 +89,6 @@ application database.
 | R2 | Document hash without a key | Accepted | Product owner | Third parties verify documents at scale |
 | R3 | No append-only protection on the audit table | Fixed (`0410_audit_append_only.sql`, Task 41) | Development | — |
 | R4 | SEB 3.x not tested by hand | Open | Owner | Before the first SEB exam |
+| R5 | One person holds the ledger's key, the database and the outside folder | Accepted with controls: the daily root also goes by e-mail to the academic office and the security contact; deployment puts the key and the folder on another custodian (`docs/runbooks/integrity.md`) | Owner and AzTU IT | The custody is decided at deployment |
+| R6 | Two administrators, or a dean's office, the academic office and the order's enterer, act together | Accepted: the flow does not stop collusion; each act is an alert to leadership and the security contact and stays in the ledger and the outside roots | Owner | An incident or the pentest shows it is used |
+| R7 | An XSS acts within the 5-minute step-up window | Accepted: the four acts that cannot be undone ask the code in their own body; the CSP forbids inline scripts | Development | The pentest finds an XSS |

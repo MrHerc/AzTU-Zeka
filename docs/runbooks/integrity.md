@@ -7,7 +7,8 @@ ayrılması), `0497` (yoxlamaların nəticəsi, xəbərdarlığın yüksəldilm�
 `tests/unit/test_integrity_rules.py`, `tests/integration/test_grade_ledger.py`, `tests/integration/test_integrity_*.py`,
 `tests/security/test_grade_integrity.py`.
 
-Müdaxilə məşqinin tam ssenarisini dəst B5 əlavə edir.
+Hücum reqressiyası: `tests/security/test_grade_integrity.py` (V1–V9, S1, N1–N10, SA-18), tam dövr:
+`tests/integration/test_integrity_e2e.py`. Müdaxilə məşqi bu sənədin sonundadır.
 
 ## Qiymət dəftəri nədir
 
@@ -142,6 +143,24 @@ səhifə, CSV (hər xana cədvəl proqramı üçün təhlükəsiz). Bir şəxsin
 sətrindəki sorğu ID-si audit sətrini (IP-ni) tapır. `audit.jsonl`-in hər sətri əvvəlkinin SHA-256-sını daşıyır; hər sətir
 çatdığı audit id-sini (`cursor`) yazır, iş oradan davam edir: iki dəfə işləsə fayl dəyişmir.
 
+## Rədd edilmiş cəhdlər
+
+Jurnala, imtahana, akademik qeydə, bütövlük ekranına, administrasiyaya, struktura, sillabusa, dərsə və tapşırığın
+qiymətləndirilməsinə rədd edilmiş hər yazı (4xx: 403, 404, 409, 400; 401 və 429-dan başqa) sorğunun öz tranzaksiyası geri
+qaytarılandan sonra audit sətri yazır: `action='refused'`, kim, hansı rolda, sessiya izi, IP, sorğu ID-si və cavab
+(`PUT /api/journal/courses/14/grades → 403 statement_closed`). İkinci administratorun təsdiqini tələb edən 409 da belədir.
+Cavabın `X-Request-Id` başlığı sətri tapır. Ekranda: **Audit jurnalı** → Əməliyyat «Rədd edilmiş yazı cəhdi». Bir şəxsin
+qısa müddətdə çoxlu rədd edilmiş cəhdi (xüsusən başqa fakültənin id-ləri ilə 404) yoxlama səbəbidir: sessiyalarına baxın
+(`/admin/audit`, IP və sorğu ID-si), lazım olsa hesabı dayandırın.
+
+## Xarici süni intellekt
+
+Prod-da tutor və digər modullar xarici LLM-ə heç nə göndərmir: `config.json`-da və ya `AZTU_LLM_*`-da provayder açarı qalsa
+da. Yalnız `ZEKA_EXTERNAL_LLM=1` (operatorun ayrıca qərarı, sahibin icazəsi ilə) onu açır; onda da tələbənin cari mətnə
+razılığı və məxfilik bildirişində adı çəkilən xidmət lazımdır. Bal, dəftər, xəbərdarlıq və səbəb mətnləri heç bir sorğuya
+qoyulmur: tutor yalnız fənn materiallarını, sualı və söhbət tarixçəsini (maskalanmış) göndərir. Buraxılışda dəyişən
+qoyulmur (qərar: «buraxılışda söndürülü»).
+
 ## Bazadan bərpadan sonra
 
 Backupdan bərpa edilmiş bazanın zənciri kənar köklərdən qısadır: `integrity-check` çıxış 1 (`beyond_head`) verir. Bərpanı
@@ -172,3 +191,64 @@ Oxuyan əmrlər (`status`, `export`, `exam-verify`, `integrity-check`, `jobs sta
 | `undelivered` | 2 saatdan köhnə kök e-poçtla getməyib və ya kənar fayla yazılmayıb | SMTP və qovluğu düzəldin; növbəti `integrity.root` yenidən göndərir |
 
 Hər problem administratorlara gündə bir dəfə bildirilir. Kök məktubu hər gün gəlir: gəlməyən gün alıcı üçün siqnaldır.
+
+## Müdaxilə məşqi
+
+Hər rübdə bir dəfə və hər buraxılışdan əvvəl, prod bazasının **nüsxəsində**, ayrıca maşında. Məqsəd: bazanı əlində tutan
+şəxsin dəyişikliyinin tutulduğunu və komandanın nə edəcəyini bildiyini görmək. Aşağıdakı çıxışlar 2026-12-20-də demo
+bazasının nüsxəsində alınıb (ELM-2190, bağlanmış cədvəl).
+
+```bash
+export ZEKA_DATA=/tmp/drill ZEKA_INTEGRITY_KEY_FILE=/tmp/drill-key/integrity.key   # nüsxə və açarın nüsxəsi
+python backend/manage.py integrity-check                       # başlanğıc: CLEAN, çıxış 0
+```
+
+1. **Qoruyucu.** Bağlanmış xananı birbaşa dəyişməyə cəhd edin. Trigger rədd edir, heç nə yazılmır:
+
+   ```bash
+   sqlite3 $ZEKA_DATA/campus.db "UPDATE grades SET score=50 WHERE course_id=13 AND component='İmtahan' AND score=18"
+   # xəta: statement_closed (trigger ABORT)
+   ```
+
+2. **Triggerlərin arxasında dəyişiklik.** Faylı tutan şəxs triggerləri silir, balı dəyişir, triggerləri eyni mətnlə qaytarır.
+   Gecə yoxlaması sətri, son qanuni hadisəni və onun vaxtını göstərir (çıxış 1):
+
+   ```bash
+   sqlite3 $ZEKA_DATA/campus.db <<'SQL'
+   BEGIN IMMEDIATE;
+   -- grades cədvəlinin üç triggerinin mətnini .schema grades ilə saxlayın, sonra:
+   DROP TRIGGER grades_locked_update; DROP TRIGGER grades_locked_delete; DROP TRIGGER grades_locked_insert;
+   UPDATE grades SET score=50 WHERE course_id=13 AND component='İmtahan' AND score=18;
+   -- saxlanmış CREATE TRIGGER mətnləri burada
+   COMMIT;
+   SQL
+   python backend/manage.py integrity-check
+   #   state      findings       1
+   #       problem=differs table=grades user_id=30 course_id=13 component=İmtahan event_seq=253 ...
+   ```
+
+3. **Dəftərin də yenidən yazılması.** Eyni şəxs hadisənin `new` sahəsini dəyişdirilmiş bala uyğunlaşdırır. Açarsız MAC tutmur:
+
+   ```bash
+   #   chain      findings       1
+   #       problem=mac seq=253
+   ```
+
+   Açarla birlikdə zənciri bütöv yenidən yazan şəxsi `roots` bəndi tutur: e-poçtla və kənar qovluqla getmiş köklər yeni
+   zəncirdə yoxdur (`anchor_differs`). Buna görə açar, baza və kənar qovluq ayrı adamlarda olmalıdır.
+
+4. **Cavab (məşqdə səsli danışılır).** Xəbərdarlıq kimə gəldi (`check_state`, `check_chain`: tədris hissəsi, rəhbərlik,
+   təhlükəsizlik əlaqəsi; administratora yox)? Kim nüsxəni götürür, kim `docs/runbooks/incident.md`-ni aparır, hansı backup
+   son təmiz nüsxədir (`integrity-check --backup`)? Qanuni dəyər dəftərin hadisəsidir (`event_seq`): bərpa backupdan və ya
+   düzəliş axını ilə, heç vaxt əl ilə SQL ilə.
+5. Məşqin nüsxəsini və müvəqqəti açar nüsxəsini silin; nəticəni `docs/runbooks/restore-log.md`-yə tarix və iştirakçılarla yazın.
+
+## Açarın dəyişdirilməsi (rotasiya)
+
+İldə bir dəfə, açarı bilən şəxs işdən ayrılanda və ya açar faylının sızdığı şübhəsində:
+
+1. `echo "k2:$(openssl rand -hex 32)" >> infra/secrets/integrity.key` (köhnə sətri silməyin; fayl 0400 qalır).
+2. Tətbiqi yenidən başladın. Yeni hadisələr `k2` ilə imzalanır, köhnələr `k1` ilə yoxlanır.
+3. `python backend/manage.py integrity-check` təmizdir; yeni açarın kağız və ya şifrəli nüsxəsi seyfə qoyulur.
+4. Sızma şübhəsində: həmin gündən əvvəlki köklər kənarda olduğu üçün köhnə hadisələr hələ də sübutdur; sızmadan sonrakı
+   müddətin hadisələrini `roots` bəndi ilə gündəlik köklərə qarşı yoxlayın.

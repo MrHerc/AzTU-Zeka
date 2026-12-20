@@ -406,7 +406,7 @@ def listing(c, user, term_id: int | None, status: str | None, page: int) -> dict
         return {"items": [], "total": 0, "page": 1, "pages": 1, "term": None}
     role, uid = user["role"], user["id"]
     scope, args = {"office": (repo.OFFICE, (uid,)), "teacher": (repo.TEACHES, (uid, uid)),
-                   "dept_head": (f"({repo.TEACHES} OR {repo.HEADS})", (uid, uid, uid, uid, uid))}.get(role, ("1=1", ()))
+                   "dept_head": (f"({repo.TEACHES} OR {repo.HEADS})", (uid,) * 7)}.get(role, ("1=1", ()))
     term = repo.term(c, term["id"])
     items, total = repo.pairs(c, term["id"], scope, args, status, PAGE, (page - 1) * PAGE)
     late = now().date() > date.fromisoformat(term["exam_end"]) + timedelta(days=OVERDUE_DAYS)

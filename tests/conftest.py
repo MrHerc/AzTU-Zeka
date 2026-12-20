@@ -222,6 +222,7 @@ def server():
     finally:
         srv.shutdown()
         srv.server_close()
+        store.drain()                       # the requests' kept connections (Task 49, I-31)
 
 
 @pytest.fixture(scope="module")

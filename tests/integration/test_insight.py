@@ -187,7 +187,7 @@ def test_the_dashboard_scans_no_attendance_and_still_counts_every_mark(leader, m
         c = connect()
         c.set_trace_callback(seen.append)
         return c
-    monkeypatch.setattr(store, "connect", traced)
+    monkeypatch.setattr(store, "take", traced)                # every request's connection (Task 49: no kept one)
     monkeypatch.setattr(common, "_TX_GUARD", False)           # the guard puts its own trace callback on the connection
     a = leader.get("/api/analytics").json
     monkeypatch.undo()
