@@ -211,6 +211,12 @@ def root_sent(c, rid: int, at: str):
     c.execute("UPDATE integrity_roots SET sent_at=? WHERE id=? AND sent_at IS NULL", (at, rid))
 
 
+def unsunk(c, ids: list[int] | None = None, limit: int = 200) -> list[dict]:
+    if ids is not None:
+        return [r for r in (root(c, i) for i in ids) if r and not r["sink_at"]]
+    return rows(c, "SELECT * FROM integrity_roots WHERE sink_at IS NULL ORDER BY id LIMIT ?", (limit,))
+
+
 def undelivered(c, limit: int = 200) -> list[dict]:
     return rows(c, "SELECT * FROM integrity_roots WHERE sent_at IS NULL OR sink_at IS NULL ORDER BY id LIMIT ?", (limit,))
 

@@ -622,6 +622,14 @@ def _limit(c, user, name: str, cells: int, course_id: int) -> None:
     raise HTTPError(429, LIMITED, headers=[("Retry-After", str(int(lim.window)))])
 
 
+def guard_published_change(c, user, course_id: int, cells: int) -> None:
+    """What a published score's change passes outside the grade table too (an online exam's regrade, Task 49 review):
+    past the term's end plus OVERDUE_DAYS it waits for a correction (SA-15), and it counts on the account's limit (I-20)."""
+    if statements.overdue(c, repo.course(c, course_id)):
+        raise HTTPError(403, statements.OVERDUE, code="statement_overdue")
+    _limit(c, user, "grade_change", cells, course_id)
+
+
 def tell_students(c, co: dict, uids: list[int]) -> None:
     """A published score of the course changed (Task 49, I-16): each student is told in the portal and by e-mail, once an
     hour per course; a later change that hour only raises the count of that notice. The notice names the course's code

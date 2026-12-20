@@ -500,8 +500,10 @@ def _backup(c, part: dict, set_path: Path | None, key_file: str | None) -> None:
         except OSError:
             found = {}
         set_path = ops.backup_dir() / f"{found[max(found)]}.enc" if found else None
-    if set_path is None or not key_file:
-        part["status"], part["note"] = "skipped", "no backup set" if set_path is None else "no BACKUP_KEY_FILE"
+    if set_path is None or not key_file or not os.access(key_file, os.R_OK):
+        # the web container never holds the backup key (infra/compose.yml): there the set is compared where the key is
+        part["status"], part["note"] = "skipped", ("no backup set" if set_path is None else "no BACKUP_KEY_FILE" if not key_file
+                                                   else "BACKUP_KEY_FILE is not readable here")
         return
     data = store.DATA.resolve()
     tmp = Path(tempfile.mkdtemp(prefix="zeka-check-"))         # 0700 (SA-35), never inside the data directory
@@ -517,6 +519,25 @@ def _backup(c, part: dict, set_path: Path | None, key_file: str | None) -> None:
         part["note"] = set_path.name
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def backup_part(c, set_path: Path | None, key_file: str) -> dict:
+    """Check 7 alone, where the backup key is (the backup container, before it makes the next set: Task 49 review): the
+    newest set against the live database in one reading; no ledger key is needed (the MACs are compared, not computed)."""
+    part = _part()
+    own = not c.in_transaction
+    if own:
+        c.execute("BEGIN")
+    try:
+        _backup(c, part, set_path, key_file)
+    except Exception as ex:                     # noqa: BLE001  a set that cannot be read is a finding, as in run()
+        _add(part, {"problem": "check_error", "detail": f"{type(ex).__name__}: {ex}"[:300]})
+    finally:
+        if own:
+            c.rollback()
+    if part["status"] != "skipped":
+        part["status"] = "findings" if part["count"] else "ok"
+    return part
 
 
 def _compare_backup(c, b, part: dict) -> None:

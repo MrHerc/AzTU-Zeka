@@ -266,6 +266,7 @@ def integrity_restore(by: str, reason: str) -> int:
                                os_user())
         integrity.alert(c, "restore", actor_id=uid, detail=f"from seq {head} · lost to seq {last['seq']} · {len(beyond)} root(s)")
         c.commit()
+        integrity.sink_roots(c)                      # the restore's root outside, once it is committed
     finally:
         c.close()
     print(f"recorded: the chain continues from seq {head}; {len(beyond)} outside root(s) up to seq {last['seq']} belong to the lost range")
@@ -513,7 +514,36 @@ def _check_jobs(periodic) -> int:
     return 1 if bad else 0
 
 
+def compare_previous_backup(dest: Path, key_file: str) -> int:
+    """Task 49 (I-24, check 7): before the next set is made, the newest one against the live grade ledger, here where the
+    backup key is (the web container never holds it). A set that is no longer a prefix of the live chain, or whose closed
+    statements differ, is a critical alert (the academic office, leadership, the security contact). 0 clean or no set."""
+    from zeka.modules.integrity import check
+    from zeka.modules.integrity import service as integrity
+    found = backup.sets(dest) if dest.is_dir() else {}
+    if not found or not store.DB_PATH.exists():
+        return 0
+    ro = store.connect_ro()
+    try:
+        part = check.backup_part(ro, dest / f"{found[max(found)]}.enc", key_file)
+    finally:
+        ro.close()
+    print(f"backup vs live: {part['status']} {part.get('note') or ''}".rstrip())
+    if part["status"] != "findings":
+        return 0
+    for f in part["findings"][:20]:
+        print("  " + " ".join(f"{k}={v}" for k, v in f.items()), file=sys.stderr)
+    c = store.connect()
+    try:
+        integrity.alert(c, "check_backup", detail=f"{found[max(found)]} · {part['findings'][0].get('problem')}")
+        c.commit()
+    finally:
+        c.close()
+    return 6
+
+
 def run_backup(dest: Path, key_file: str, remote: str) -> int:
+    compared = compare_previous_backup(dest, key_file)
     try:
         m = backup.create(store.DB_PATH, store.UPLOADS, dest, key_file)
     except (backup.BackupError, sqlite3.Error, OSError) as ex:
@@ -525,14 +555,14 @@ def run_backup(dest: Path, key_file: str, remote: str) -> int:
             print("error: BACKUP_REMOTE is empty: in prod every backup must also be on a second host", file=sys.stderr)
             return 4
         print("BACKUP_REMOTE is not set: the backup stays on this host only")
-        return _damaged(m)
+        return _damaged(m) or compared
     try:
         r = backup.send(dest, remote)
     except (backup.BackupError, OSError, subprocess.TimeoutExpired) as ex:
         print(f"error: sending to the second host failed: {ex}", file=sys.stderr)
         return 3
     print(f"second host: {r['sent']} file(s) sent and their SHA-256 checked there, {r['removed']} old file(s) removed")
-    return _damaged(m)
+    return _damaged(m) or compared
 
 
 def _damaged(m: dict) -> int:

@@ -643,12 +643,20 @@ def _seed_next_term(c, nt: dict, sem0: date, today: date, uid: dict, gids: dict,
                   "VALUES(?,?,?,?,?,?,?,?)", (tid, uid[name], stamp, uid[name], dean, stamp, stamp, dean))
 
 
-def _seed_block_course(c, co: dict, grading: dict, term_id: int, sem0: date, gids: dict, stamp: str):
-    """Task 49 (I-31): a short course of the demo term that ended in its first weeks, for the integrity flows of the demo
-    (docs/DEMO.md §9): one group, its weekly lectures marked and every score published as its teacher wrote them. Its
-    statement, the orders and a correction are made through the application once the grade ledger has begun
-    (``seed_integrity``). The fourth student failed the exam by a few points: the correction raises it."""
+def _seed_block_course(c, d: dict, grading: dict, sem0: date, gids: dict, stamp: str):
+    """Task 49 (I-31): the summer school before the demo term, with one intensive course, for the integrity flows of the
+    demo (docs/DEMO.md §9): one group, its weekly lectures marked and every score published as its teacher wrote them.
+    Its statement, the orders and a correction are made through the application once the grade ledger has begun
+    (``seed_integrity``); closing it freezes the summer term's rules, never the demo term's. The fourth student failed the
+    exam by a few points: the correction raises it."""
     rng = random.Random(4931)
+    co, start = d["course"], date(sem0.year if sem0.month >= 8 else sem0.year - 1, 7, 1)
+    end = start + timedelta(weeks=co["weeks"]) - timedelta(days=1)
+    term_id = c.execute("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,updated_at) "
+                        "VALUES(?,?,?,?,?,?,1,?,?)", (f"{start.year}-{d['term']['letter']}", d["term"]["name"], start.isoformat(), end.isoformat(),
+                                                     (end + timedelta(days=2)).isoformat(), (end + timedelta(days=12)).isoformat(),
+                                                     stamp, stamp)).lastrowid
+    sem0 = start                                                    # the course's own weeks
     teacher = row(c, "SELECT id, department_id FROM users WHERE username=?", (co["teacher"],))
     cid = c.execute("INSERT INTO courses(code,name,teacher_id,credits,color,description,suggestions,tutor_modes,tutor_rules,term_id,"
                     "department_id,created_at,updated_at) VALUES(?,?,?,?,?,'','[]',?,'',?,?,?,?)",
@@ -674,7 +682,7 @@ def _seed_block_course(c, co: dict, grading: dict, term_id: int, sem0: date, gid
         skill = 0.5 if x == failed else rng.uniform(0.62, 0.97)
         for k in comps:
             score = 18 if x == failed and k is grading["exam"] else round(k["max"] * min(1, max(0.3, rng.gauss(skill, 0.08))) * 2) / 2
-            gr.append((x, cid, k["name"], score, k["max"], "published", iso(datetime.combine(sem0 + timedelta(weeks=co["weeks"] + 1), time(12)))))
+            gr.append((x, cid, k["name"], score, k["max"], "published", iso(datetime.combine(end + timedelta(days=5), time(12)))))
     c.executemany("INSERT INTO grades(user_id,course_id,component,score,max,status,updated_at) VALUES(?,?,?,?,?,?,?)", gr)
 
 
@@ -883,7 +891,7 @@ def seed(c):
             gr.append((st, cid, "Laboratoriya / məşğələ", round(min(10, max(4, rng.gauss(10 * skill, 1.1))), 1), 10, iso(t0 - timedelta(days=2))))
     c.executemany("INSERT INTO grades(user_id,course_id,component,score,max,updated_at) VALUES(?,?,?,?,?,?)", gr)
     _seed_history(c, students, uid["aysel"], s["past_semesters"], sem0, stamp)
-    _seed_block_course(c, s["integrity_demo"]["course"], s["tenant"]["grading"], term_id, sem0, gids, stamp)
+    _seed_block_course(c, s["integrity_demo"], s["tenant"]["grading"], sem0, gids, stamp)
 
     # ---- question bank & quizzes
     qids = []
@@ -1175,6 +1183,8 @@ def init(reset: bool = False):
         _ensure_baseline(c)
         if seeded:
             seed_integrity(c)
+        from ..modules.integrity import service as integrity
+        integrity.sink_roots(c)                     # the start's roots, once committed (prod: the genesis root outside)
         purge_expired(c)
         c.commit()
         build_indexes(c)

@@ -68,7 +68,7 @@ yenidən başlatmır: qiymət, davamiyyət və açılış saatı yazıları 503 
 | `ZEKA_AUDIT_SYSLOG` | İstəyə görə `host:port` (UDP syslog) | Xətası işi dayandırmır, saatda bir dəfə auditə yazılır |
 | `ZEKA_SECURITY_CONTACT` | Təhlükəsizlik əlaqəsinin e-poçtu | Kritik xəbərdarlıqlar və gündəlik kök ona gedir |
 | `ZEKA_SMTP_*` | E-poçt | Olmasa kök və xəbərdarlıq e-poçtla getmir: `status` və `ops.check` bunu yazır |
-| `BACKUP_DIR`, `BACKUP_KEY_FILE` | Gecə yoxlamasının 7-ci bəndi ən son backup dəstini açır | Açılış 0700 müvəqqəti qovluğa, işdən sonra silinir |
+| `BACKUP_DIR`, `BACKUP_KEY_FILE` | 7-ci bənd: ən son backup dəsti canlı dəftərlə tutuşdurulur. Veb konteynerində backup açarı yoxdur (`infra/compose.yml`): orada gecə yoxlaması bu bəndi `skipped` yazır. Müqayisəni backup işi özü aparır: hər yeni dəstdən əvvəl ən son dəsti açır; dəst artıq canlı zəncirin prefiksi deyilsə çıxış 6 və kritik `check_backup` xəbərdarlığı | Açılış 0700 müvəqqəti qovluğa, işdən sonra silinir |
 
 Baza faylı (`campus.db`) 0600 və ya 0640 olmalıdır (backup qrupu oxuya bilər). Kənar qovluqları başqa host yazırsa yaxşıdır;
 eyni hostdadırsa fayla `chattr +a` qoyun (yalnız əlavə): kökləri silmək üçün root lazım olur.
@@ -86,9 +86,11 @@ chattr +a /srv/zeka-roots/roots.jsonl /srv/zeka-audit/audit.jsonl  # yalnız əl
 | `integrity.check` | Hər gecə 03:00 (Bakı). Açıq imtahan varsa 30 dəqiqədən bir yenidən | Açıq yekunları təqvimə görə yeniləyir (keçirilmiş dərslər), sonra 7 yoxlama; nəticə `integrity_checks`-də, hər uyğunsuzluq xəbərdarlıq |
 | `integrity.root` | Hər gün 00:10 | Dünənki kök: `integrity_roots`, `roots.jsonl`, tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçt. Dəyişiklik olmayan gün də. Əvvəl çatdırılmayan kökləri yenidən göndərir |
 | `integrity.alerts` | Saatda bir | 3 gün qəbul edilməyən yüksək xəbərdarlıq rəhbərliyə; saat ərzində həddən artıq olan xəbərdarlıq e-poçtlarının icmalı |
-| `audit.export` | 30 saniyədən bir | Yeni audit sətirləri və dəftərin başı `audit.jsonl`-ə (və syslog-a) |
+| `audit.export` | 30 saniyədən bir | Yeni audit sətirləri və dəftərin başı `audit.jsonl`-ə (və syslog-a); hələ kənara yazılmamış köklər `roots.jsonl`-ə |
 
-Cədvəlin bağlanması, düzəlişin tətbiqi, semestrin bağlanması, dəftərin başlanğıcı və bərpa ayrıca kök verir. Aşkarlanmayan
+Cədvəlin bağlanması, düzəlişin tətbiqi, semestrin bağlanması, dəftərin başlanğıcı və bərpa ayrıca kök verir. Kökün sətri
+kənar qovluğa yalnız əməlin tranzaksiyası yazılandan sonra gedir (sorğunun sonunda; qalmışsa `audit.export`): geri qaytarılmış
+əməlin kökü heç vaxt kənarda qalmır. Aşkarlanmayan
 pəncərə: ən çox 30 saniyə və işin gecikməsi (audit ixracındakı baş).
 
 ## Gecə yoxlaması

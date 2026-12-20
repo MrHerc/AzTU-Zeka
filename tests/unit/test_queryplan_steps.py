@@ -30,7 +30,7 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
     # the screens of 2026-11-23/24: each role signs in as a step of its own, then each GET carries that role's session
     assert [x[:2] for x in screens[:6]] == [("screens:login", "POST")] * 6 and all(m == "GET" for _, m, _, _ in screens[6:]), screens
     assert {n.split(":")[1] for n, *_ in screens[6:]} == {"academic_office", "office", "leader", "dept_head", "admin", "teacher"}
-    assert any(p.startswith("/api/syllabi/9/prerequisites?q=") for _, _, p, _ in screens) and len(screens) == 6 + 44 + 25, len(screens)
+    assert any(p.startswith("/api/syllabi/9/prerequisites?q=") for _, _, p, _ in screens) and len(screens) == 6 + 44 + 25 + 8, len(screens)       # Task 49: the statements list (I-29)
     # Task 49: the grade ledger (11 reads), the alerts (5) and the audit log (9), each with its role's session
     assert sum(p.startswith(("/api/integrity/", "/api/admin/audit")) for _, _, p, _ in screens) == 25
     later = [(name, method, re.sub(r"\d+", "N", path), cookie) for name, method, path, cookie, _ in seen if name != "mixed"]

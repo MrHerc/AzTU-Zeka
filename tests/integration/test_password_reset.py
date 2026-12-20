@@ -149,6 +149,19 @@ def test_a_staff_account_without_a_second_factor_is_sent_to_the_administrators(a
     assert not q("SELECT 1 FROM password_resets WHERE user_id=? AND status='sent'", (uid(name),)), "no link to use"
 
 
+def test_anyone_s_self_service_request_never_ends_the_link_two_administrators_approved(app_db, sent):
+    """Task 49 review: a staff member whose second factor was reset has only the administrators' link; a «forgot» typed by
+    anyone with the username (no factor: no link of its own is made) must not void it, nor a self link of a factor holder."""
+    name = demo_login("teacher")
+    run("UPDATE users SET totp_secret=NULL, totp_enabled_at=NULL, email='muellim@aztu.edu.az', email_changed_at=NULL WHERE username=?", (name,))
+    t = store.iso(store.now())
+    admin_link = run("INSERT INTO password_resets(user_id,kind,status,created_at,expires_at,token_hash) VALUES(?,'admin','sent',?,?,?)",
+                     (uid(name), t, store.iso(store.now() + __import__("datetime").timedelta(hours=24)), "a" * 64))
+    forgot(app_db, name)
+    assert job().startswith("sent 1")
+    assert q("SELECT status FROM password_resets WHERE id=?", (admin_link,))[0]["status"] == "sent"
+
+
 def test_another_site_cannot_ask_or_use_a_link(app_db):
     bad = {"Origin": "http://evil.example"}
     assert app_db.client().post("/api/auth/forgot", {"login": "x"}, headers=bad).status == 403

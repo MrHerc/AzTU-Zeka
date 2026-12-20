@@ -352,14 +352,30 @@ def _mail_root(c, r: dict) -> bool:
 
 
 def anchor(c, kind: str, seq: int, mac: str) -> int:
-    """A root of the ledger at this event: a row of ``integrity_roots``, a line in the outside folder and the e-mail."""
+    """A root of the ledger at this event: a row of ``integrity_roots`` and the e-mail (an outbox row), both in the act's
+    own transaction. The line in the outside folder cannot be rolled back, so it is written only once that transaction
+    committed (``sink_roots``: the request's ``after()``, the command, the start, else ``audit.export`` within 30 s)."""
     t = now()
     rid = repo.add_root(c, t.date().isoformat(), kind, seq, mac, iso(t))
-    if _sink_line({"day": t.date().isoformat(), "kind": kind, "seq": seq, "mac": mac, "at": iso(t)}):
-        repo.root_sunk(c, rid, iso(t))
     if _mail_root(c, {"day": t.date().isoformat(), "kind": kind, "seq": seq, "mac": mac}):
         repo.root_sent(c, rid, iso(t))
+    x = reqctx.get()
+    if x is not reqctx.SYSTEM:
+        x.setdefault("roots", []).append(rid)
     return rid
+
+
+def sink_roots(c, ids: list[int] | None = None) -> int:
+    """The committed roots (these ``ids``, else every one) not yet in the outside folder, appended there; committed."""
+    if not sink():
+        return 0
+    n, t = 0, iso(now())
+    for r in repo.unsunk(c, ids):
+        if _sink_line({k: r[k] for k in ("day", "kind", "seq", "mac", "at")}):
+            repo.root_sunk(c, r["id"], t)
+            n += 1
+    c.commit()
+    return n
 
 
 def daily_root(c) -> str:

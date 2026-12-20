@@ -340,6 +340,10 @@ def after(req, ok):
                         f"#{req.read_object} · sahibi #{req.read_owner}")
         if ok:
             req.db.commit()
+            roots = reqctx.get().get("roots")
+            if roots:                               # Task 49: a committed act's root goes outside now, never before its commit
+                from ..modules.integrity import service as integrity
+                integrity.sink_roots(req.db, roots)
         else:
             req.db.rollback()
             _trace_refusal(req)

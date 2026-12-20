@@ -279,9 +279,9 @@ rather than share it between, say, a load type and a tip label.
   checks it with `traced()` (`tests/security/test_grade_integrity.py`). An out-of-scope id answers byte for byte like
   one that does not exist (SA-18, parametrised there).
 - **The demo's integrity flows (Task 49, I-31).** `store.seed_integrity` runs after the ledger's genesis on a freshly
-  seeded demo: course ELM-2190 (an intensive course of the demo term, group KM-25-1, teacher t00) with its statement
-  closed, two orders and a correction waiting for the academic office, and two `after_close` alerts (`docs/DEMO.md` §9). A
-  query over the term's courses or the ledger counts it.
+  seeded demo: the summer school before the demo term (code `YYYY-S`) with course ELM-2190 (group KM-25-1, teacher t00),
+  its statement closed, two orders, a correction waiting for the academic office and two `after_close` alerts
+  (`docs/DEMO.md` §9). The demo term stays unfrozen (no snapshot); a query over every course or the ledger counts it.
 
 ## Branch state (2026-11-25)
 

@@ -274,10 +274,11 @@ def set_reset(c, rid: int, status: str, token_hash: str | None = None, sent_at: 
               (status, token_hash, sent_at, rid))
 
 
-def void_resets(c, uid: int, keep: int | None = None) -> int:
-    """Every other link of the account stops working (a newer one is sent, or the password changed)."""
-    return c.execute("UPDATE password_resets SET status='void' WHERE user_id=? AND status IN ('queued','sending','sent') AND id IS NOT ?",
-                     (uid, keep)).rowcount
+def void_resets(c, uid: int, keep: int | None = None, spare_admin: bool = False) -> int:
+    """Every other link of the account stops working (a newer one is sent, or the password changed); ``spare_admin``: a
+    link two administrators approved stays (a self-service request anyone can make for the account never ends it)."""
+    return c.execute("UPDATE password_resets SET status='void' WHERE user_id=? AND status IN ('queued','sending','sent') AND id IS NOT ? "
+                     "AND (? = 0 OR kind <> 'admin')", (uid, keep, int(spare_admin))).rowcount
 
 
 def reset_by_hash(c, token_hash: str):

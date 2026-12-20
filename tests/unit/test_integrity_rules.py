@@ -32,6 +32,9 @@ def test_admin_actor_is_any_act_of_an_account_holding_the_administrator_role():
     assert rules([ev("final")], admins=[7]) == ["admin_actor"]
     assert rules([ev("scheme"), ev("final")], admins=[7]) == ["admin_actor"], "one alert per rule, actor and course"
     assert rules([ev("final")], admins=[8]) == []
+    # finals an administrator's setting moved in many courses: one alert (the alert's hour row counts the courses)
+    moved = domain.event_alerts([ev("final", course=k) for k in (3, 4, 5)], admins={7}, outside=set(), hour=10, in_hour={})
+    assert [(x["rule"], x["course_id"], x["n"]) for x in moved] == [("admin_actor", None, 3)]
     assert rules([ev("baseline")], admins=[7]) == [], "the ledger's start is nobody's act"
 
 

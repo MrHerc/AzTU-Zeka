@@ -74,6 +74,8 @@ PUBLISHED_CHANGE = frozenset({"change", "regrade", "correct"})
 # the kinds a person writes a cell with: who wrote it must teach or cover the course (out_of_scope)
 SCORE_WRITES = frozenset({"draft", "publish", "change", "exam", "regrade"})
 MARK_WRITES = frozenset({"attendance", "opening"})
+# the kinds a recomputation writes after another act (a setting, a lesson, a syllabus)
+RECOMPUTED = frozenset({"final", "final_drop"})
 # the kinds no person writes (the ledger's start)
 SYSTEM_KINDS = frozenset({"genesis", "baseline"})
 # every kind of the ledger (journal.service writes them; the screen filters by them)
@@ -133,7 +135,12 @@ def event_alerts(events: list[dict], *, admins: set, outside: set, hour: int, in
         if kind in SYSTEM_KINDS:
             continue
         if actor in admins:
-            add("admin_actor", ev, kind)
+            if kind in RECOMPUTED and ("admin_actor", actor, ev.get("course_id")) not in out:
+                # final grades an administrator's act moved (a setting, a cancelled lesson): one alert an hour across the
+                # courses, its count the courses, not one critical e-mail per course (Task 49 review)
+                add("admin_actor", {**ev, "course_id": None}, kind)
+            else:
+                add("admin_actor", ev, kind)
         elif actor is not None and kind in (SCORE_WRITES | MARK_WRITES) and (actor, ev.get("course_id")) in outside:
             add("out_of_scope", ev, kind)
         if kind in PUBLISHED_CHANGE:

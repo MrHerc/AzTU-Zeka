@@ -101,7 +101,8 @@ def send_links(c, t: datetime | None = None) -> str:
                 continue
             no_factor = r["kind"] == "self" and service.has_staff_role(c, u) and not u["totp_enabled_at"]
             token = None if no_factor else domain.reset_token()
-            repo.void_resets(c, u["id"], keep=r["id"])
+            if token:                                         # a link that sends nothing ends none; a self link never ends
+                repo.void_resets(c, u["id"], keep=r["id"], spare_admin=r["kind"] == "self")     # the two administrators' one
             repo.set_reset(c, r["id"], "void" if no_factor else "sending", domain.token_hash(token) if token else None)
             c.commit()                                        # no write transaction while the relay is talked to
             subject, text = letter(r["kind"], token, _lang(u), BASE_URL["value"])

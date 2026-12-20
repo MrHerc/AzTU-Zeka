@@ -371,6 +371,7 @@
     ]
   },
   "integrity_demo": {
+    "term": {"name": "2025/2026 tədris ili · yay məktəbi", "letter": "S"},
     "course": {"code": "ELM-2190", "name": "Elektrik ölçmələri (intensiv kurs)", "credits": 2, "teacher": "t00", "group": "KM-25-1",
                "weeks": 6, "weekday": 3, "start": "13:10", "end": "14:30", "color": "#0e7490", "room": "EK-214",
                "topics": ["Ölçmə xətaları və onların qiymətləndirilməsi", "Cərəyan və gərginliyin ölçülməsi", "Müqavimətin ölçülməsi: körpü sxemləri",

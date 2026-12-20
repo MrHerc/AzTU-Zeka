@@ -237,7 +237,7 @@ def test_one_form_per_student_and_course(world):
         opening = importer.run(c, "attendance-opening", SOURCE, "o.csv", b"termSourcedId,courseSourcedId,userSourcedId,heldHours,"
                                b"unexcusedHours,excusedHours\nT-2026,ETL-C1,ETL-S1,10,2,0\n", as_of=AS_OF, user_id=entered_by(c))
         lesson = importer.run(c, "attendance", SOURCE, "l.csv", b"classSourcedId,userSourcedId,date,start,status\n"
-                              b"ETL-K2,ETL-S1,2026-11-03,09:00,absent\n", as_of=AS_OF)
+                              b"ETL-K2,ETL-S1,2026-11-03,09:00,absent\n", as_of=AS_OF, user_id=entered_by(c))
     finally:
         c.close()
     assert "ayrı-ayrı dərslərin qeydləri idxal olunub" in opening["errors"][0]["reason"]["az"]
@@ -294,7 +294,7 @@ def test_a_load_over_the_file_limit_goes_in_files_each_one_atomic(world, monkeyp
     m["files"] = [f for f in m["files"] if f["kind"] == "attendance"]
     one = tmp_path / "lessons.json"
     one.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
-    assert etl.run(one, FIX, 9, AS_OF, EXPORTED, tmp_path / "w9", False, False) == 0
+    assert etl.run(one, FIX, 9, AS_OF, EXPORTED, tmp_path / "w9", False, False, admin_id()) == 0     # who enters it (Task 49)
     names = [f["filename"] for f in q("SELECT filename FROM migration_files WHERE wave=9 ORDER BY id")]
     assert names == [f"attendance_lessons.attendance.{i:03d}.csv" for i in range(1, 6)], "30 rows in files of 7"
     assert reconcile(9, tmp_path / "w9")["ok"]
@@ -302,7 +302,7 @@ def test_a_load_over_the_file_limit_goes_in_files_each_one_atomic(world, monkeyp
     try:
         with pytest.raises(tables.TableError, match="200 000"):
             importer.run(c, "attendance", SOURCE, "big.csv", (tmp_path / "w9" / names[0]).read_bytes()
-                         + b"ETL-K1,ETL-S1,2026-11-02,09:00,present\n", as_of=AS_OF)
+                         + b"ETL-K1,ETL-S1,2026-11-02,09:00,present\n", as_of=AS_OF, user_id=entered_by(c))
     finally:
         c.close()
 

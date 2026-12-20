@@ -189,6 +189,7 @@ def restored(app_db, tmp_path, monkeypatch):
     h = c.execute("SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()
     integrity.anchor(c, "close", h["seq"], h["mac"])
     c.commit()
+    integrity.sink_roots(c)                         # the committed roots outside (the request's after() does it in the app)
     guards = [dict(r) for r in c.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('grade_events','integrity_roots')")]
     for g in guards:
         c.execute(f'DROP TRIGGER "{g["name"]}"')

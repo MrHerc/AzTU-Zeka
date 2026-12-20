@@ -89,7 +89,7 @@ KINDS = (*COLUMNS, "teaching-load")
 # orders stay with the registry office (perm students.status) and the journal's history with a named operator (SEC-F1)
 # Task 49 (V7): every kind that writes the academic record comes in through manage.py import only, with --by
 CLI_KINDS = ("attendance", "results", "status-events", "grades", "attendance-opening")
-BY_KINDS = ("status-events", "grades", "attendance-opening")         # a writing import of these names its account (--by)
+BY_KINDS = CLI_KINDS            # a writing import of every one of these names its account (--by): never the administrator (SA-05)
 JOURNAL_KINDS = ("attendance", "attendance-opening", "grades")      # their rows carry the export's cut-over date (as_of)
 MARKS = {"present": "present", "iştirak": "present", "+": "present", "absent": "absent", "qayıb": "absent", "-": "absent",
          "late": "late", "gecikmə": "late", "excused": "excused", "üzrlü": "excused"}

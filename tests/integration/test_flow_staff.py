@@ -96,7 +96,7 @@ def test_feedback(student, leader):
 # ---------------------------------------------------------------- leadership & admin
 def test_analytics(leader):
     an = leader.get("/api/analytics").json
-    assert len(an["kpis"]) == 8 and len(an["courses"]) == 6 and an["requests_by_type"] and len(an["labels"]) == 8
+    assert len(an["kpis"]) == 8 and len(an["courses"]) == 7 and an["requests_by_type"] and len(an["labels"]) == 8   # + the summer school's (Task 49)
     assert an["totals"]["students"] == 120 and an["totals"]["teachers"] == 24 and an["insights"]
     assert 0 < an["attendance"]["rate"] <= 100 and 0 <= an["ai"]["cited_rate"] <= 100
     assert an["labels"][:3] == ["1-ci h.", "2-ci h.", "3-cü h."]

@@ -267,7 +267,9 @@ def integrity_alerts(c) -> str:
 
 def audit_export(c) -> str:
     from ..modules.integrity import export
-    return export.run(c)
+    from ..modules.integrity import service as integrity
+    sunk = integrity.sink_roots(c)                  # a root whose act committed but whose line never went out (a crash)
+    return export.run(c) + (f" · roots outside {sunk}" if sunk else "")
 
 
 jobs.periodic("integrity.check", DAY, integrity_check, at=dt_time(3, 0))

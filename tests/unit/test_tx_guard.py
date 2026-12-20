@@ -30,6 +30,7 @@ def req(wall_ago: float, cpu_ago: float):
 @pytest.fixture(autouse=True)
 def guard(monkeypatch):
     monkeypatch.setattr(common, "_TX_GUARD", True)
+    monkeypatch.setattr(common.store, "give", lambda c: c.close())     # a stand-in connection is never kept (Task 49, I-31)
 
 
 def test_time_the_thread_did_not_run_is_not_a_held_lock():

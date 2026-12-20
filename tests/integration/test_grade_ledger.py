@@ -92,16 +92,19 @@ def test_a_fresh_database_starts_its_ledger_with_one_genesis_and_a_baseline_of_e
     first = store.rows(c, "SELECT * FROM grade_events ORDER BY seq LIMIT 1")[0]
     assert first["kind"] == "genesis" and first["prev"] == journal.GENESIS and first["actor_role"] == "system"
     counts = store.J(first["new"])["counts"]
+    # the demo's integrity flows run after the genesis (store.seed_integrity, Task 49 I-31): the finals they computed are events
+    later = {"final_grades": store.row(c, "SELECT COUNT(*) n FROM grade_events WHERE kind='final' AND old IS NULL")["n"]}
     for table in journal_repo.STATE:
-        assert counts[table] == store.row(c, f"SELECT COUNT(*) n FROM {table}")["n"], table   # nosec B608 - constants
+        assert counts[table] == store.row(c, f"SELECT COUNT(*) n FROM {table}")["n"] - later.get(table, 0), table   # nosec B608 - constants
     base = {r["component"]: r["n"] for r in store.rows(c, "SELECT component, COUNT(*) n FROM grade_events WHERE kind='baseline' "
                                                           "GROUP BY component")}
     assert base.get("final", 0) == counts["final_grades"] and base.get("opening", 0) == counts["attendance_opening"]
     assert sum(n for k, n in base.items() if k not in ("final", "opening", "attendance")) == counts["grades"]
     assert base["attendance"] == store.row(c, "SELECT COUNT(DISTINCT lesson_id) n FROM attendance")["n"], "one event per lesson"
-    root = store.rows(c, "SELECT * FROM integrity_roots")
-    last = store.row(c, "SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1")
-    assert [(r["kind"], r["seq"], r["mac"]) for r in root] == [("genesis", last["seq"], last["mac"])]
+    root = store.rows(c, "SELECT * FROM integrity_roots ORDER BY id")
+    last = store.row(c, "SELECT seq, mac FROM grade_events WHERE kind IN ('genesis','baseline') ORDER BY seq DESC LIMIT 1")
+    assert (root[0]["kind"], root[0]["seq"], root[0]["mac"]) == ("genesis", last["seq"], last["mac"])
+    assert [r["kind"] for r in root[1:]] == ["close"], "then the demo's closed statement (its own root)"
     assert chain_problems(c) == []
     assert "ip" not in {r["name"] for r in store.rows(c, "PRAGMA table_info(grade_events)")}, "SA-11: no address in the chain"
 

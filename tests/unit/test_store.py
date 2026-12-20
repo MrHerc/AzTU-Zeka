@@ -185,6 +185,12 @@ def test_seed_creates_the_demo_world(db):
     q = lambda sql: store.row(db, sql)["n"]  # noqa: E731
     assert q("SELECT COUNT(*) n FROM users WHERE role='student'") == 120
     assert q("SELECT COUNT(*) n FROM courses WHERE term_id=1") == 6 and q("SELECT COUNT(*) n FROM request_types") == 14
+    # the summer school's intensive course for the integrity flows (Task 49, I-31: docs/DEMO.md §9); the demo term stays open
+    assert q("SELECT COUNT(*) n FROM courses co JOIN academic_terms t ON t.id=co.term_id WHERE t.code LIKE '%-S'") == 1
+    assert not q("SELECT COUNT(*) n FROM grading_snapshots WHERE term_id=1")
+    assert q("SELECT COUNT(*) n FROM grade_statements WHERE status='closed'") == 1 and q("SELECT COUNT(*) n FROM academic_orders") == 2
+    assert q("SELECT COUNT(*) n FROM grade_corrections WHERE status='office_ok'") == 1
+    assert q("SELECT COUNT(*) n FROM integrity_alerts WHERE rule='after_close' AND ack_at IS NULL") == 2
     # the next term (the timetable builder's demo): its courses and units only, no row, no lesson, no enrolment
     assert q("SELECT COUNT(*) n FROM courses WHERE term_id=2") == 6
     assert q("SELECT COUNT(*) n FROM teaching_units u JOIN courses co ON co.id=u.course_id WHERE co.term_id=2") == 46

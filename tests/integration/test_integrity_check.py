@@ -6,6 +6,7 @@ The world, all written through the application: course IC-101 (group IC-1: ic.a,
 an opening balance, published scores and its statement closed by the dean's office (a QR document, locks, frozen rows);
 course IC-102, whose online exam ic.a and ic.b sat and the teacher released; a transcript of the demo student."""
 import json
+import os
 import sqlite3
 from datetime import timedelta
 from pathlib import Path
@@ -245,9 +246,10 @@ def test_the_outside_roots_file_is_chained_and_a_changed_line_is_found(world, co
     sink.mkdir(mode=0o700)
     monkeypatch.setenv("ZEKA_INTEGRITY_SINK", str(sink))
     head = copy.execute("SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()
-    for _ in range(3):
-        integrity.anchor(copy, "close", head["seq"], head["mac"])
+    made = [integrity.anchor(copy, "close", head["seq"], head["mac"]) for _ in range(3)]
+    assert not (sink / "roots.jsonl").exists(), "a root goes outside only once its act committed (Task 49 review)"
     copy.commit()
+    assert integrity.sink_roots(copy, made) == 3
     assert check.run(copy)["checks"]["roots"]["status"] == "ok"
     lines = (sink / "roots.jsonl").read_text().splitlines()
     assert len(lines) == 3 and (sink / "roots.jsonl").stat().st_mode & 0o777 == 0o600
@@ -375,6 +377,22 @@ def test_the_latest_backup_is_a_prefix_of_the_live_chain_and_holds_the_same_clos
     folder, conn = seen[-1]
     assert not folder.exists(), "SA-35: the decrypted copy is removed"
     assert store.DATA.resolve() not in folder.resolve().parents
+
+
+def test_where_the_backup_key_is_not_the_nightly_check_skips_and_the_backup_job_compares(world, backed_up, copy, tmp_path, monkeypatch,
+                                                                                         capsys):
+    """Task 49 review: the web container never holds the backup key (infra/compose.yml): its nightly check skips check 7
+    with a note (no false critical alert); the backup job, which holds it, compares the newest set with the live ledger
+    before it makes the next, and a set that is no longer a prefix is a critical alert."""
+    key = os.environ["BACKUP_KEY_FILE"]
+    monkeypatch.setenv("BACKUP_KEY_FILE", str(tmp_path / "not-here.key"))
+    part = check.run(copy)["checks"]["backup"]
+    assert (part["status"], part["note"]) == ("skipped", "BACKUP_KEY_FILE is not readable here")
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "copy.db")
+    assert manage.compare_previous_backup(backed_up, key) == 0 and "backup vs live: ok" in capsys.readouterr().out
+    behind(copy, "DELETE FROM grade_events WHERE seq>(SELECT MAX(seq)-2 FROM grade_events)", (), ("grade_events",))
+    assert manage.compare_previous_backup(backed_up, key) == 6
+    assert copy.execute("SELECT severity FROM integrity_alerts WHERE rule='check_backup'").fetchone()[0] == "critical"
 
 
 def test_the_decrypted_backup_is_read_only_and_removed_even_when_the_check_fails(world, backed_up, copy, monkeypatch):

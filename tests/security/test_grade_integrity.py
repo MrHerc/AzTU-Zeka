@@ -476,6 +476,23 @@ def test_v1_n4_an_online_exam_score_changes_on_the_exam_s_page_only_with_both_ch
     assert (ev["reason"], ev["actor_id"], ev["request_id"]) == (REASON, t.user["id"], r.headers["X-Request-Id"])
 
 
+def test_v1_a_regrade_keeps_to_the_teacher_s_own_groups_and_the_deadline(app_db, world):
+    """Task 49 review: the exam page's regrade passes what a published change passes in the grade table: S1 (a unit's
+    teacher, only its own groups' students), SA-15 (past the term's end plus 14 days it waits for a correction)."""
+    admin, cid, eid, b = world["admin"], world["exam_course"], world["exam"], world["ids"]["at.b"]
+    sem = admin.post("/api/directory/units", {"course_id": cid, "kind": "seminar", "teacher_id": uid("t00")}).json["id"]
+    admin.put(f"/api/directory/units/{sem}/groups", {"group_ids": [world["g2"]]})
+    t00, t = world["t00"], world["teacher"]
+    traced(t00, t00.post(f"/api/exams/{eid}/scores/{b}/regrade", {"score": 25, "reason": REASON}), 404)
+    end = world["term"]["exam_end"]
+    run("UPDATE academic_terms SET exam_end=? WHERE id=?", ((store.now().date() - timedelta(days=15)).isoformat(), world["term"]["id"]))
+    try:
+        r = t.post(f"/api/exams/{eid}/scores/{b}/regrade", {"score": 25, "reason": REASON})
+        assert traced(t, r, 403)["detail"].endswith("statement_overdue")
+    finally:
+        run("UPDATE academic_terms SET exam_end=? WHERE id=?", (end, world["term"]["id"]))
+
+
 def test_v2_v3_after_the_close_no_component_paper_exam_mark_or_opening_changes(app_db, world):
     t, a, cid = world["teacher"], world["ids"]["at.a"], world["course"]
     before = q("SELECT * FROM grades WHERE user_id=? AND course_id=? ORDER BY component", (a, cid))
@@ -529,7 +546,7 @@ def test_v5_a_partial_grading_rule_is_refused_and_a_whole_one_waits_for_the_acad
     assert q("SELECT status FROM scheme_proposals WHERE id=?", (world["proposal"],))[0]["status"] == "pending"
 
 
-def test_v7_scores_and_opening_balances_are_never_imported_from_the_screen(app_db, world):
+def test_v7_scores_and_opening_balances_are_never_imported_from_the_screen(app_db, world, tmp_path):
     admin = world["admin"]
     seq = q("SELECT MAX(seq) n FROM grade_events")[0]["n"]
     csv = b"student_no,course_code,component,score\nAT.A,AT-101,Kollokvium 2,1\n"
@@ -538,6 +555,12 @@ def test_v7_scores_and_opening_balances_are_never_imported_from_the_screen(app_d
                                              "dry_run": False})
         traced(admin, r, 400)
     assert q("SELECT MAX(seq) n FROM grade_events")[0]["n"] == seq
+    # Task 49 review: from the command line too, every kind that writes the record names who enters it (SA-05)
+    import manage
+    f = tmp_path / "a.csv"
+    f.write_bytes(b"classSourcedId,userSourcedId,date,start,status\nK,S,2026-11-01,09:00,absent\n")
+    for kind in ("attendance", "results"):
+        assert manage.main(["import", "--kind", kind, "--source", "old-sis", "--file", str(f), "--as-of", "2026-11-01"]) == 2, kind
 
 
 def test_v8_attendance_changes_only_the_students_named(app_db, course):

@@ -1,6 +1,6 @@
 // axe-core on the ten main pages (tasks/todo.md, Task 42: WCAG 2.2 AA) and on the screens added since Checkpoint F,
 // driven by tests/integration/test_a11y.py:
-//   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>}'
+//   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>, "summer": <term>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
@@ -66,13 +66,13 @@ const SCREENS = X ? [
   ["integrity-ledger", "office", "/#/academic/integrity", "academic_office", tab("ledger", "#int-box table")],
   ["course-ledger", "teacher", `/#/ledger?course=${course}`],                          // a teacher's course ledger
   ["admin-audit", "admin", "/#/admin/audit"],                                          // Task 49 (I-26): the filters
-  ["office-statements", "office", "/#/office/statements"],                             // Task 49 (I-29): E3, the demo's closed statement
-  ["office-statement", "office", "/#/office/statements", null, sheet],
+  ["office-statements", "office", `/#/office/statements?term=${X.summer}`],            // Task 49 (I-29): E3, the summer school's closed statement
+  ["office-statement", "office", `/#/office/statements?term=${X.summer}`, null, sheet],
   ["office-corrections", "office", "/#/office/corrections"],                           // E4, the dean's office's queue
   ["journal-corrections", "teacher", "/#/journal/corrections"],                        // E4, the teacher's requests
   ["academic-records", "academic_office", "/#/academic/records"],                      // E5: a correction to apply
   ["academic-orders", "academic_office", "/#/academic/records?tab=orders"],            // E5: the registry of orders
-  ["academic-term", "academic_office", "/#/academic/records?tab=term"],                // E5: the term's close
+  ["academic-term", "academic_office", `/#/academic/records?tab=term&term=${X.summer}`],   // E5: the term's close (all closed)
   ["step-up", "teacher", "/#/journal", null, stepUp],                                  // E8: the second factor again
   ["password-forgot", null, "/#/login", null, forgot, asProd],                         // E8: «Parolu unutmuşam»
 ] : [];

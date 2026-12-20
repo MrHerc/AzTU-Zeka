@@ -68,14 +68,23 @@ function retake(id, eligible, after) {
     } }] });
 }
 
+// the terms a list may show (newest first) and the one shown: ?term=, else the server's current one (Task 49: a summer
+// school's or the last term's statements are closed while the next term runs)
+async function termsList() {
+  try { return await api.all("/api/directory/terms?active=1"); } catch { return []; }
+}
+const termPick = (terms, shown, id) => (terms.length > 1 ? html`<label class="sr-only" for="${id}">${t("Semestr")}</label>
+  <select class="input input-sm" id="${id}" style="max-width:280px">${terms.map((x) => html`<option value="${x.id}" ${shown && x.id === shown.id ? "selected" : ""}>${x.name}</option>`)}</select>` : "");
+
 // ---------------------------------------------------------------- the dean's office: the term's statements (E3)
 route("/office/statements", async (el, p, q) => {
-  let status = q.status || "", page = 1;
+  let status = q.status || "", page = 1, term = /^\d+$/.test(q.term || "") ? q.term : "";
+  const terms = await termsList();
   const draw = async () => {
     let r;
-    try { r = await api.get(`/api/journal/statements?page=${page}${status ? `&status=${status}` : ""}`); } catch (err) { mount(el, failed(err.message)); return; }
+    try { r = await api.get(`/api/journal/statements?page=${page}${status ? `&status=${status}` : ""}${term ? `&term=${term}` : ""}`); } catch (err) { mount(el, failed(err.message)); return; }
     mount(el, html`${pageHead(t("Qiymət cədvəlləri"), t("Fənn, qrup və cəhd üzrə cədvəllər: müəllim təhvil verir, dekanlıq bağlayır və ya qaytarır."), "", crumbs(t("Qiymət cədvəlləri")))}
-      <div class="card"><div class="card-h wrap"><h3>${r.term ? r.term.name : "—"}</h3>
+      <div class="card"><div class="card-h wrap"><h3>${r.term ? r.term.name : "—"}</h3>${termPick(terms, r.term, "st-term")}
         <label class="sr-only" for="st-status">${t("Vəziyyət")}</label><select class="input input-sm" id="st-status" style="max-width:220px">
           ${[["", t("Hamısı")], ["open", t("Açıq")], ["submitted", t("Təhvil verilib")], ["closed", t("Bağlanıb")]].map(([k, l]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}</select></div>
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymət cədvəlləri")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Qrup")}</th>
@@ -86,6 +95,7 @@ route("/office/statements", async (el, p, q) => {
         : html`<div class="card-b">${empty("list", t("Cədvəl yoxdur"), t("Bu semestrdə sizin əhatənizdə cədvəl tapılmadı."))}</div>`}</div>`);
   };
   on(el, "change", "#st-status", (e, s) => { status = s.value; page = 1; draw(); });
+  on(el, "change", "#st-term", (e, s) => { term = s.value; page = 1; draw(); });
   on(el, "click", "[data-page]", (e, b) => { page = Number(b.dataset.page); draw(); });
   on(el, "click", "[data-st]", (e, b) => statementModal(Number(b.dataset.st), draw));
   mount(el, loading());
@@ -209,12 +219,15 @@ route("/academic/records", async (el, p, q) => {
           <button class="btn btn-sm btn-ghost" data-sno="${x.id}">${t("Rədd et")}</button>` : html`<span class="badge b-gray">${STATE[x.status] || x.status}</span>`}</div>`)}</div>`
         : html`<div class="card-b">${empty("check", t("Təklif yoxdur"), t("Administrator ayarlarda qiymətləndirmə və ya davamiyyət qaydasını dəyişəndə təklif burada görünür."))}</div>`}</div>`);
   };
+  let terms = null, termId = /^\d+$/.test(q.term || "") ? q.term : "";
   const term = async () => {
     let r, open;
-    try { [r, open] = await Promise.all([api.get("/api/journal/statements"), api.get("/api/journal/statements?status=open")]); }
+    const of = termId ? `&term=${termId}` : "";
+    try { [r, open] = await Promise.all([api.get(`/api/journal/statements?page=1${of}`), api.get(`/api/journal/statements?status=open${of}`)]); }
     catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
+    terms = terms || await termsList();
     tm = r.term;
-    mount(el, html`${head()}<div class="card"><div class="card-h"><h3>${tm ? tm.name : "—"}</h3></div><div class="card-b stack">
+    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${tm ? tm.name : "—"}</h3>${termPick(terms, tm, "t-term")}</div><div class="card-b stack">
       ${tm && tm.closed_at ? html`<p style="margin:0">${sheetBadge("closed")} ${t("Semestr bağlanıb: {d}", { d: tm.closed_at.slice(0, 10) })}</p>`
         : html`<p class="small muted" style="margin:0">${t("Semestr yalnız bütün cədvəllər bağlandıqdan sonra bağlanır. Bundan sonra onun balları, davamiyyəti və dərsləri dəyişmir.")}</p>
           <p class="small" style="margin:0">${t("Bağlanmamış cədvəl: {n}", { n: open.total })}</p>
@@ -251,6 +264,7 @@ route("/academic/records", async (el, p, q) => {
     catch (err) { toast(err.message, "err"); }
   });
   on(el, "click", "[data-tab]", (e, b) => { tab = b.dataset.tab; draw(); });
+  on(el, "change", "#t-term", (e, s) => { termId = s.value; term(); });
   on(el, "click", "[data-apply]", async (e, b) => {
     const code = await askCode(t("Düzəlişin tətbiqi"));
     if (code === null) return;

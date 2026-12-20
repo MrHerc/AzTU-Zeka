@@ -145,7 +145,12 @@ def seen(app_db):
     editor, _ = _syllabus(teacher, "ELM-2105", submit=False)          # the teacher's next draft, open in the editor
     office = app_db.client("office")
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
-    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office)}
+    c = store.connect()
+    try:
+        summer = store.row(c, "SELECT id FROM academic_terms WHERE code LIKE '%-S'")["id"]          # the demo's closed statement
+    finally:
+        c.close()
+    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "summer": summer}
     _admin_request(app_db)
     _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
