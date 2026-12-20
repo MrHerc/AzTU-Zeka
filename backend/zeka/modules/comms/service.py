@@ -83,7 +83,7 @@ def render(template: str, params: dict, lang: str, base: str) -> tuple[str, str]
         lines = [title] + (["", body] if body else [])
         if params.get("link"):
             lines += ["", S("Portalda açın: {url}", lang, url=f"{base}/#{params['link']}")]
-        lines += ["", "—", S("Bu məktubu Zəka platformasındakı bildiriş ayarlarınıza görə alırsınız. Ayarları dəyişmək üçün: {url}", lang, url=f"{base}/#/profile")]
+        lines += ["", "—", S("Bu məktubu Zəka platformasındakı bildiriş ayarlarınıza görə alırsınız. Ayarları dəyişmək üçün: {url}", lang, url=f"{base}/#/profile/notifications")]
         return title, "\n".join(lines)
     if template == "exam.root":
         subject = S("İmtahan protokolu: {title}", lang, title=params["title"])
@@ -715,6 +715,12 @@ def notify_many(c, uids, kind: str, title, body, link: str, email: bool = True, 
     repo.fanout_add(c, kind, json.dumps(title, ensure_ascii=False), json.dumps(body, ensure_ascii=False), link, ids, email, push,
                     store.iso(store.now()))
     return len(ids)
+
+
+def withdraw(c, link: str, uids: list[int], kinds: tuple[str, ...]) -> int:
+    """What was said about a page that no longer exists (a deleted assignment, whose id a new one may take): the
+    recipients' notifications linked to it, their pushes of ``kinds`` not sent yet and a fan-out still under way."""
+    return repo.withdraw(c, link, list(dict.fromkeys(uids)), [t for k in kinds if (t := domain.topic(k, link))])
 
 
 def fanout(c) -> str:

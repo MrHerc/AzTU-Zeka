@@ -74,6 +74,10 @@ etməlidir. Real cihazlarla yoxlama (CI bunu sübut edə bilmir): Android Chrome
 Admin: `GET /api/admin/push` (açar vəziyyəti, abunə sayı, son sutkanın sayları), `PUT /api/admin/push {"enabled": false}`
 kanalı yenidən yerləşdirmədən söndürür (auditdə): abunə 503 verir, job heç nə göndərmir, portal bildirişləri davam edir.
 
+Sinif işlərinin faylları (SA-60): `GET /api/admin/classwork`, `PUT /api/admin/classwork {"uploads": false}` tələbə və müəllim
+yükləməsini bütün işçilərdə dərhal dayandırır (auditdə `classwork_uploads_off`): `POST /api/classwork/files` sorğunun gövdəsini
+oxumadan 503 qaytarır; artıq yüklənmiş faylların endirilməsi və mətnlə təhvil davam edir. Hadisə bitəndə `{"uploads": true}`.
+
 ## Xəbərdarlıqlar (`ops.check`)
 
 | İşarə | Mənası | Nə etməli |

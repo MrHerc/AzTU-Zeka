@@ -1005,6 +1005,18 @@ def _rebuild_reason() -> str | None:
     return None
 
 
+def _private(*folders: Path):
+    """The data and upload folders for this account only (0700, Task 50 SA-62), whatever the umask and wherever the VAPID
+    key comes from; a folder this account does not own keeps its mode (its files' own modes still hold)."""
+    if os.name != "posix":
+        return
+    for d in folders:
+        try:
+            os.chmod(d, 0o700)
+        except OSError:
+            pass
+
+
 def init(reset: bool = False):
     """Open or create the database: migrate the schema, seed an empty database, rebuild the search indexes.
 
@@ -1012,7 +1024,8 @@ def init(reset: bool = False):
     Only ``reset`` (``run.py --reset``), a file that is not a database or a demo database older than the migration
     engine is recreated. Raises ``migrate.MigrationError`` when the files and the database disagree.
     """
-    DATA.mkdir(exist_ok=True)
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    _private(DATA, UPLOADS)
     reason = DB_PATH.exists() and ("reset" if reset else _rebuild_reason())
     if reason and config.prod():
         raise migrate.MigrationError(f"{DB_PATH}: {reason}; prod mode never deletes the database (restore a backup instead)")

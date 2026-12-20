@@ -244,3 +244,31 @@ def test_a_hand_in_and_a_grade_at_once_never_score_an_unseen_version(app_db, k):
     statuses = {k_: v.status for k_, v in out.items()}
     assert sorted(statuses.values()) in ([200, 400], [200, 409]), statuses
     assert row in ({"version_no": 1, "score": 2.0}, {"version_no": 2, "score": None}), row
+
+
+def test_a_revision_of_work_that_refuses_late_hand_ins_after_its_due_time_needs_a_new_one(k):
+    """CW-R2, SEC-CW-3 (decision 15: the student hands in a new version): once the due time has passed, a return for
+    revision of an assignment that refuses late work needs a new due time, so the student is never asked for a version
+    they cannot hand in; a new due time is later than the one in force, and the grading page says so before the dialog."""
+    lead, s1 = k["lead"], k["s1"]
+    a = assignment(lead, k["course"], title="Gecikməni qəbul etmir", late_rule="refuse", max_score=2)
+    sid = s1.post(f"/api/assignments/{a['id']}/submit", {"text": "vaxtında"}).json["id"]
+    assert lead.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2}).status == 200
+    assert lead.post(f"/api/submissions/{sid}/return").status == 200
+    assert lead.get(f"/api/submissions/{sid}").json["revision_needs_due"] is False
+    run("UPDATE assignments SET due_at=? WHERE id=?", (due(-1), a["id"]))
+    seen = lead.get(f"/api/submissions/{sid}").json
+    assert seen["revision_needs_due"] is True and seen["revision_floor"] == due(-1)
+    r = lead.post(f"/api/submissions/{sid}/revision", {"version_no": 1, "note": "Yenidən işlə"})
+    assert r.status == 400 and "yeni son tarix" in r.json["error"]
+    assert q("SELECT score, revision_at FROM submissions WHERE id=?", (sid,))[0] == {"score": 2, "revision_at": None}, "nothing changed"
+    assert cell(k["course"], "aysel") is not None
+    r = lead.post(f"/api/submissions/{sid}/revision", {"version_no": 1, "note": "Yenidən işlə", "due_at": due(2)})
+    assert r.status == 200 and r.json["due_at"] == due(2)
+    assert s1.post(f"/api/assignments/{a['id']}/submit", {"text": "ikinci versiya"}).status == 200, "the student hands in a new version"
+    b = assignment(lead, k["course"], title="Yeni son tarix sonra olmalıdır", due_at=due(5))
+    sid = s1.post(f"/api/assignments/{b['id']}/submit", {"text": "cavab"}).json["id"]
+    assert lead.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 1}).status == 200
+    r = lead.post(f"/api/submissions/{sid}/revision", {"version_no": 1, "note": "Düzəlt", "due_at": due(4)})
+    assert r.status == 400, "it would take time away: the assignment's own due time is later"
+    assert lead.post(f"/api/submissions/{sid}/revision", {"version_no": 1, "note": "Düzəlt"}).status == 200, "none needed before it"

@@ -15,7 +15,7 @@ import urllib.request
 
 import pytest
 
-from tests.integration.classfix import assignment, q, run, student, uid, upload
+from tests.integration.classfix import assignment, build_class, q, run, student, uid, upload
 from zeka.core import security
 from zeka.legacy import periodic, store
 from zeka.modules.classwork import service
@@ -322,3 +322,58 @@ def test_a_get_route_of_classwork_writes_nothing_but_the_bookkeeping(app_db, s1,
         assert who.get(path).status == 200, path
     bookkeeping = ("sessions", "audit", "events", "active_days", "rate_hits")
     assert [w for w in written if not any(f" {t}" in w.split("(")[0] or f'"{t}"' in w for t in bookkeeping)] == []
+
+
+def test_the_administrator_stops_uploads_at_once_and_downloads_go_on(app_db, s1):
+    """SA-60 (SEC-CW-2): an incident stops classwork uploads without a redeploy: 503 before a byte of the body, in every
+    worker (a setting), audited; a file already there is still downloaded, and the uploads come back on."""
+    admin, teacher = app_db.client("admin"), app_db.client("teacher")
+    kept = upload(s1, "qalır.pdf", pdf(100)).json["id"]
+    assert s1.get("/api/admin/classwork").status == 403 and s1.put("/api/admin/classwork", {"uploads": False}).status == 403
+    assert admin.get("/api/admin/classwork").json == {"uploads": True}
+    assert admin.put("/api/admin/classwork", {"uploads": "no"}).status == 400
+    try:
+        assert admin.put("/api/admin/classwork", {"uploads": False}).json == {"uploads": False}
+        s = opened(app_db, {"Cookie": f"zeka_sid={sid(s1)}"})
+        status, headers, body = answer(s)
+        s.close()
+        assert status == 503 and headers.get("Connection") == "close" and "dayandırılıb" in json.loads(body)["error"], body
+        assert parts() == [] and upload(teacher, "şərt.pdf", pdf(100)).status == 503, "a teacher's file too"
+        assert s1.get(f"/api/classwork/files/{kept}").status == 200
+        assert q("SELECT 1 FROM audit WHERE action='classwork_uploads_off'")
+    finally:
+        assert admin.put("/api/admin/classwork", {"uploads": True}).json == {"uploads": True}
+    assert upload(s1, "yenə.pdf", pdf(100)).status == 200 and q("SELECT 1 FROM audit WHERE action='classwork_uploads_on'")
+
+
+def test_handing_in_versions_has_a_limit(app_db, rate_limits):
+    """SA-12 (SEC-CW-4): the versions of a work are append-only rows, so a student hands in at most 20 an hour to one
+    assignment; a refused hand-in does not count, and another assignment has its own count."""
+    k = build_class(app_db, "CW-603")
+    s = k["s3"]
+    a, b = (assignment(k["lead"], k["course"], title=f"Hədd {x}")["id"] for x in "AB")
+    assert s.post(f"/api/assignments/{a}/submit", {"text": ""}).status == 400
+    codes = [s.post(f"/api/assignments/{a}/submit", {"text": f"versiya {i}"}).status for i in range(21)]
+    assert codes == [200] * 20 + [429]
+    assert q("SELECT version_no FROM submissions WHERE assignment_id=? AND student_id=?", (a, uid("s003")))[0]["version_no"] == 20
+    assert s.post(f"/api/assignments/{b}/submit", {"text": "başqa iş"}).status == 200
+
+
+@pytest.mark.skipif(os.name != "posix", reason="file modes")
+def test_the_data_and_upload_folders_are_this_account_s_only_with_the_key_from_the_environment(tmp_path):
+    """SA-62 (SEC-CW-6): whatever the umask and wherever the VAPID key comes from, a first start leaves the data and the
+    upload folders at 0700 (with the key from ZEKA_VAPID_PRIVATE no key file is written to make them so)."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from zeka.core import webpush
+    root = Path(__file__).resolve().parents[2]
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("ZEKA_")}, "ZEKA_DATA": str(tmp_path / "data"), "ZEKA_JOBS": "0",
+           "ZEKA_MODE": "prod", "ZEKA_VAPID_PRIVATE": webpush.b64u(webpush.generate_key().to_bytes(32, "big")), "PYTHONIOENCODING": "utf-8"}
+    code = ("import os, sys; os.umask(0o022); sys.path.insert(0, sys.argv[1]); from zeka.legacy import store; store.init(); "
+            "print(oct(store.DATA.stat().st_mode & 0o777), oct(store.UPLOADS.stat().st_mode & 0o777), (store.DATA / 'vapid.json').exists())")
+    run_ = subprocess.run([sys.executable, "-c", code, str(root / "backend")], env=env, capture_output=True, text=True, encoding="utf-8",
+                          timeout=300)
+    assert run_.returncode == 0, run_.stderr[-2000:]
+    assert run_.stdout.split() == ["0o700", "0o700", "False"]

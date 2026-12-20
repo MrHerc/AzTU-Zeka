@@ -8,7 +8,7 @@ import threading
 
 import pytest
 
-from tests.integration.classfix import assignment, due, q, run, student, uid, upload
+from tests.integration.classfix import assignment, build_class, due, q, run, student, uid, upload
 from zeka.legacy import store
 
 
@@ -88,6 +88,44 @@ def test_an_unreturned_score_reaches_the_student_in_no_answer(app_db, course, te
     page = s.get(f"/api/assignments/{a}").json
     assert page["state"] == "returned" and page["submission"]["score"] == 2.75 and page["submission"]["feedback"] == "Gizli rəy mətni"
     assert s.post(f"/api/assignments/{a}/submit", {"text": "dəyişdim"}).status == 400, "a returned work does not change"
+
+
+def test_an_unreturned_score_never_reaches_a_published_journal_cell(app_db, monkeypatch):
+    """SA-06 (SEC-CW-1): once the teacher publishes the component's column, the student reads that cell in /api/grades (and
+    the grades webhook hears it): a score graded and not returned stays out of it until it is returned; a draft cell
+    still holds every graded work (the teacher's own view)."""
+    from zeka.modules.integration import webhooks
+    k = build_class(app_db, "CW-602")
+    lead, s1, cid = k["lead"], k["s1"], k["course"]
+    heard: list = []
+    monkeypatch.setattr(webhooks, "emit", lambda c, event, data: heard.append(event))
+
+    def published() -> float | None:
+        course = next(x for x in s1.get("/api/grades").json["courses"] if x["id"] == cid)
+        return next(i["score"] for i in course["items"] if i["name"] == "Sərbəst iş 2")
+
+    first = assignment(lead, cid, title="Birinci iş", max_score=3)["id"]
+    w1 = s1.post(f"/api/assignments/{first}/submit", {"text": "v"}).json["id"]
+    assert lead.post(f"/api/submissions/{w1}/grade", {"version_no": 1, "score": 1}).status == 200
+    assert lead.post(f"/api/submissions/{w1}/return").status == 200
+    assert lead.post(f"/api/journal/courses/{cid}/grades/publish", {}).status == 200
+    assert published() == 1
+    second = assignment(lead, cid, title="İkinci iş", max_score=3)["id"]
+    w2 = s1.post(f"/api/assignments/{second}/submit", {"text": "v"}).json["id"]
+    heard.clear()
+    assert lead.post(f"/api/submissions/{w2}/grade", {"version_no": 1, "score": 1.75}).status == 200
+    assert published() == 1 and "1.75" not in s1.get("/api/grades").text and "2.75" not in s1.get("/api/grades").text
+    assert not heard and not q("SELECT 1 FROM grade_changes WHERE user_id=? AND course_id=? AND new_score=2.75", (uid("aysel"), cid))
+    s2 = k["s2"]
+    w3 = s2.post(f"/api/assignments/{second}/submit", {"text": "v"}).json["id"]
+    assert lead.post(f"/api/submissions/{w3}/grade", {"version_no": 1, "score": 2}).status == 200
+    assert q("SELECT score, status FROM grades WHERE user_id=? AND course_id=? AND component='Sərbəst iş 2'", (uid("s002"), cid))[0] == \
+        {"score": 2, "status": "draft"}, "a draft cell holds the graded work"
+    assert lead.post(f"/api/assignments/{second}/grades", {"grades": [{"student_id": uid("aysel"), "version_no": 1, "score": 2}]}).status == 200
+    assert published() == 1, "the bulk score too"
+    assert lead.post(f"/api/submissions/{w2}/return").status == 200
+    assert published() == 3 and heard == ["grade.published"], "the published total moves at the return"
+    assert q("SELECT 1 FROM grade_changes WHERE user_id=? AND course_id=? AND old_score=1 AND new_score=3", (uid("aysel"), cid))
 
 
 def test_an_extension_moves_the_due_time_of_late_and_refuse(app_db, course, teacher):

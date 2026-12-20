@@ -5,6 +5,7 @@ import pytest
 from tests.integration.classfix import assignment, build_class, due, enrol, q, run, student, uid, upload
 from tests.integration.test_classwork_files import answer, opened, sid
 from zeka.legacy import store
+from zeka.modules.comms import domain as push
 
 
 @pytest.fixture(scope="module")
@@ -187,3 +188,148 @@ def test_setting_assignments_is_rate_limited(k, rate_limits):
     codes = [t.post(f"/api/courses/{k['course']}/assignments", {"title": f"Hədd {i}", "body": "x", "due_at": due(3), "max_score": 1,
                                                                 "component": "Sərbəst iş 2"}).status for i in range(31)]
     assert codes == [200] * 30 + [429]
+
+
+def _graded_and_sent_back(k, title: str, revision_due: str, **kw) -> tuple[dict, int]:
+    """An assignment whose work aysel handed in and the lead sent back for revision with ``revision_due``."""
+    a = assignment(k["lead"], k["course"], title=title, due_at=due(1), **kw)
+    work = k["s1"].post(f"/api/assignments/{a['id']}/submit", {"text": "v1"}).json["id"]
+    assert k["lead"].post(f"/api/submissions/{work}/grade", {"version_no": 1, "score": 1}).status == 200
+    assert k["lead"].post(f"/api/submissions/{work}/revision", {"version_no": 1, "note": "Düzəlt", "due_at": revision_due}).status == 200
+    return a, work
+
+
+def test_an_extension_counts_for_a_work_sent_back_and_starts_from_the_due_time_in_force(k):
+    """CW-R3: a student's extension is judged against their own due time in force (a revision's and their group's
+    included); whom it moves is told the date that is now theirs, and the audit names the time it replaced."""
+    lead, ta, s1 = k["lead"], k["ta"], k["s1"]
+    a, work = _graded_and_sent_back(k, "Yenidən, sonra uzatma", due(2), late_rule="refuse")
+    run("UPDATE assignments SET due_at=? WHERE id=?", (due(-2), a["id"]))
+    run("UPDATE submissions SET revision_due=? WHERE id=?", (due(-1), work))        # the revision's due time has passed
+    assert s1.post(f"/api/assignments/{a['id']}/submit", {"text": "v2"}).status == 409
+    before = told("aysel", "Son tarix uzadıldı: Yenidən, sonra uzatma")
+    assert ta.post(f"/api/assignments/{a['id']}/extend", {"student_id": uid("aysel"), "due_at": due(2)}).status == 200
+    assert told("aysel", "Son tarix uzadıldı: Yenidən, sonra uzatma") == before + 1
+    assert s1.get(f"/api/assignments/{a['id']}").json["due_at"] == due(2), "the date she was told is the one in force"
+    assert s1.post(f"/api/assignments/{a['id']}/submit", {"text": "v2"}).status == 200
+    g1 = k["groups"][0]
+    b = assignment(lead, k["course"], title="Qrup, sonra tələbə", due_at=due(1))
+    assert lead.post(f"/api/assignments/{b['id']}/extend", {"group_id": g1, "due_at": due(6)}).status == 200
+    r = ta.post(f"/api/assignments/{b['id']}/extend", {"student_id": uid("aysel"), "due_at": due(4)})
+    assert r.status == 400, "her group's extension is later: this one would change nothing"
+    assert ta.post(f"/api/assignments/{b['id']}/extend", {"student_id": uid("aysel"), "due_at": due(7)}).status == 200
+    assert any(d.endswith(f"student #{uid('aysel')} · {due(6)} → {due(7)}") for d in audits("assignment_extend", b["id"])), \
+        "SA-22: the old value is the one that was in force"
+
+
+def test_a_later_due_time_counts_for_a_work_sent_back_and_is_told_as_theirs(k):
+    """CW-R3: an edit that moves the due time tells each student the due time that is theirs now, and nobody whose own
+    (a later revision's) does not move."""
+    lead, s1 = k["lead"], k["s1"]
+    a, _ = _graded_and_sent_back(k, "Yenidən, sonra redaktə", due(2))
+    before = told("aysel", "Son tarix dəyişdi: Yenidən, sonra redaktə")
+    assert lead.put(f"/api/assignments/{a['id']}", {"due_at": due(8)}).status == 200
+    assert s1.get(f"/api/assignments/{a['id']}").json["due_at"] == due(8), "a revision's due time never takes time away"
+    assert told("aysel", "Son tarix dəyişdi: Yenidən, sonra redaktə") == before + 1
+    b, _ = _graded_and_sent_back(k, "Uzun yenidən işləmə", due(9))
+    before = told("aysel", "Son tarix dəyişdi: Uzun yenidən işləmə")
+    assert lead.put(f"/api/assignments/{b['id']}", {"due_at": due(5)}).status == 200
+    assert s1.get(f"/api/assignments/{b['id']}").json["due_at"] == due(9)
+    assert told("aysel", "Son tarix dəyişdi: Uzun yenidən işləmə") == before, "her own due time did not move"
+    assert told("s002", "Son tarix dəyişdi: Uzun yenidən işləmə") == 1
+
+
+def test_students_a_new_target_adds_are_told_of_the_assignment(k):
+    """CW-R5: «Yeni tapşırıq» reaches the students an edit adds to the targets, once, and not «Son tarix dəyişdi» too."""
+    g1, g2, _ = k["groups"]
+    a = assignment(k["lead"], k["course"], title="Sonra genişlənir", targets=[{"group_id": g1}])
+    assert told("s002", "Yeni tapşırıq: Sonra genişlənir") == 0
+    r = k["lead"].put(f"/api/assignments/{a['id']}", {"targets": [{"group_id": g1}, {"group_id": g2}], "due_at": due(5)})
+    assert r.status == 200 and r.json["students"] == 2
+    assert told("s002", "Yeni tapşırıq: Sonra genişlənir") == 1 and told("s002", "Son tarix dəyişdi: Sonra genişlənir") == 0
+    assert told("aysel", "Yeni tapşırıq: Sonra genişlənir") == 1 and told("aysel", "Son tarix dəyişdi: Sonra genişlənir") == 1
+    draft = assignment(k["lead"], k["course"], title="Qaralama genişlənir", targets=[{"group_id": g1}], draft=True)
+    assert k["lead"].put(f"/api/assignments/{draft['id']}", {"targets": [{"group_id": g1}, {"group_id": g2}]}).status == 200
+    assert told("s002", "Qaralama genişlənir") == 0, "SA-07: a draft tells nobody"
+
+
+def test_an_extension_after_a_late_hand_in_clears_the_late_mark(k):
+    """CW-R6, SA-22: late is read from the due time in force, wherever it is shown; the version keeps its own mark."""
+    lead, ta, s1, s2 = k["lead"], k["ta"], k["s1"], k["s2"]
+    a = assignment(lead, k["course"], title="Gec, sonra uzadılır", due_at=due(-1))
+    assert s1.post(f"/api/assignments/{a['id']}/submit", {"text": "gec"}).json["late"] == 1
+    assert s2.post(f"/api/assignments/{a['id']}/submit", {"text": "gec"}).json["late"] == 1
+    assert ta.post(f"/api/assignments/{a['id']}/extend", {"student_id": uid("aysel"), "due_at": due(2)}).status == 200
+    rows = {r["student_id"]: r for r in lead.get(f"/api/assignments/{a['id']}/status").json["rows"]}
+    assert rows[uid("aysel")]["late"] == 0 and rows[uid("aysel")]["due_at"] == due(2) and rows[uid("s002")]["late"] == 1
+    mine = s1.get(f"/api/assignments/{a['id']}").json
+    assert mine["submission"]["late"] == 0 and mine["versions"][0]["late"] == 1, "the version keeps the mark it was handed in with"
+    assert {x["id"]: x for x in s1.get("/api/me/work").json["items"]}[a["id"]]["submission"]["late"] == 0
+    cells = lead.get(f"/api/classes/{k['course']}/{k['groups'][0]}").json["assignments"]
+    assert next(x for x in cells if x["id"] == a["id"])["cells"][str(uid("aysel"))]["late"] is False
+    sub = lead.get(f"/api/assignments/{a['id']}/submissions").json
+    assert {x["student_id"]: x["late"] for x in sub} == {uid("aysel"): 0, uid("s002"): 1}
+    assert lead.put(f"/api/assignments/{a['id']}", {"due_at": due(3)}).status == 200
+    rows = {r["student_id"]: r for r in lead.get(f"/api/assignments/{a['id']}/status").json["rows"]}
+    assert rows[uid("s002")]["late"] == 0, "the whole assignment moved past the hand-in"
+
+
+def test_a_stored_rubric_with_whole_points_stays_editable_once_graded(k):
+    """CW-R7: a rubric stored with whole points (the demo's seed, a copy of it) is the same rubric as the one a teacher
+    sends back, so a graded assignment's title and due time still change; a real change of it stays refused."""
+    lead = k["lead"]
+    rubric = {"criteria": [{"title": "Həll", "levels": [{"title": "Tam", "points": 2}, {"title": "Yox", "points": 0}]},
+                           {"title": "Yazı", "levels": [{"title": "Aydın", "points": 1}, {"title": "Yox", "points": 0}]}]}
+    a = assignment(lead, k["course"], title="Tam ədədli rubrika", max_score=3, rubric=rubric)
+    run("UPDATE assignments SET rubric=? WHERE id=?", ('{"criteria":[{"title":"Həll","levels":[{"title":"Tam","points":2},{"title":"Yox",'
+                                                       '"points":0}]},{"title":"Yazı","levels":[{"title":"Aydın","points":1},'
+                                                       '{"title":"Yox","points":0}]}]}', a["id"]))
+    work = k["s1"].post(f"/api/assignments/{a['id']}/submit", {"text": "cavab"}).json["id"]
+    assert lead.post(f"/api/submissions/{work}/grade", {"version_no": 1, "rubric_marks": [0, 0]}).status == 200
+    assert lead.put(f"/api/assignments/{a['id']}", {"title": "Tam ədədli rubrika (yeni ad)"}).status == 200
+    assert lead.put(f"/api/assignments/{a['id']}", {"due_at": due(6)}).status == 200
+    assert not any(d.endswith("rubric") or " · rubric" in d for d in audits("assignment_edit", a["id"]))
+    copied = lead.post(f"/api/courses/{k['course']}/assignments/copy", {"source_id": a["id"], "due_at": due(4)}).json
+    assert '"points":2.0' in q("SELECT rubric FROM assignments WHERE id=?", (copied["id"],))[0]["rubric"], "a copy stores it as a new one"
+    rubric["criteria"][1]["levels"][0]["points"] = 0.5
+    rubric["criteria"][0]["levels"][0]["points"] = 2.5
+    assert lead.put(f"/api/assignments/{a['id']}", {"rubric": rubric}).status == 409
+
+
+def test_an_archived_assignment_s_files_and_threads_stay_with_its_teachers(k, pdf_bytes):
+    """CW-R4, SEC-CW-5: archiving keeps the work readable to the teachers who cover it: its files, the assignment's own
+    files and the private threads; a thread is written only while the assignment is active, and its students no longer
+    reach the assignment's files."""
+    lead, ta, s1 = k["lead"], k["ta"], k["s1"]
+    material = upload(lead, "şərt.pdf", pdf_bytes).json["id"]
+    a = assignment(lead, k["course"], title="Arxivdə oxunur", file_ids=[material])
+    work = upload(s1, "hesabat.pdf", pdf_bytes).json["id"]
+    assert s1.post(f"/api/assignments/{a['id']}/submit", {"text": "iş", "file_ids": [work]}).status == 200
+    assert s1.post(f"/api/assignments/{a['id']}/comments", {"body": "Sualım var"}).status == 200
+    assert lead.delete(f"/api/assignments/{a['id']}").json == {"archived": True}
+    assert lead.get(f"/api/classwork/files/{work}").status == 200 and ta.get(f"/api/classwork/files/{work}").status == 200
+    assert lead.get(f"/api/classwork/files/{material}").status == 200 and ta.get(f"/api/classwork/files/{material}").status == 200
+    assert k["tb"].get(f"/api/classwork/files/{work}").status == 404, "a teacher who does not cover the student"
+    thread = lead.get(f"/api/assignments/{a['id']}/comments?student={uid('aysel')}")
+    assert thread.status == 200 and [x["body"] for x in thread.json["comments"]] == ["Sualım var"]
+    assert lead.post(f"/api/assignments/{a['id']}/comments?student={uid('aysel')}", {"body": "Cavab"}).status == 404, "written while active only"
+    assert s1.get(f"/api/assignments/{a['id']}/comments").status == 404
+    assert s1.get(f"/api/classwork/files/{material}").status == 404, "the students no longer reach it"
+    assert s1.get(f"/api/classwork/files/{work}").status == 200, "a student's own file stays theirs"
+
+
+def test_a_deleted_assignment_takes_what_its_students_were_told_with_it(app_db, k):
+    """WALK-5: «Yeni tapşırıq» and its pushes not sent yet go with a deleted assignment, so no notification leads to a
+    missing page, or to another assignment that takes the id."""
+    lead = k["lead"]
+    a = assignment(lead, k["course"], title="Silinəcək tapşırıq")
+    assert told("aysel", "Yeni tapşırıq: Silinəcək tapşırıq") == 1
+    link = f"/student/work/{a['id']}"
+    other = q("SELECT COUNT(*) n FROM notifications WHERE link<>?", (link,))[0]["n"]
+    run("INSERT INTO push_outbox(subscription_id,user_id,kind,payload,topic,next_at,expires_at,created_at) VALUES(1,?,?,?,?,?,?,?)",
+        (uid("aysel"), "assignment", "{}", push.topic("assignment", link),
+         store.iso(store.now()), store.iso(store.now()), store.iso(store.now())))
+    assert lead.delete(f"/api/assignments/{a['id']}").json == {"deleted": True}
+    assert not q("SELECT 1 FROM notifications WHERE link=?", (link,)) and told("aysel", "Silinəcək tapşırıq") == 0
+    assert q("SELECT COUNT(*) n FROM notifications WHERE link<>?", (link,))[0]["n"] == other, "nothing else"
+    assert not q("SELECT 1 FROM push_outbox WHERE user_id=? AND kind='assignment' AND payload='{}'", (uid("aysel"),))

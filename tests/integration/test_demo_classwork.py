@@ -51,6 +51,8 @@ def test_the_demo_teacher_has_classes_with_counters_a_draft_and_a_hint(demo):
     assert any(a["published_at"] is None and a["publish_at"] for a in mine), "a scheduled draft"
     rubric = next(a for a in mine if a["rubric"])
     assert json.loads(rubric["rubric"])["criteria"]
+    assert teacher.put(f"/api/assignments/{rubric['id']}", {"title": rubric["title"], "due_at": rubric["due_at"]}).status == 200, \
+        "CW-R7: the seeded rubric, graded, is the one an edit sends back"
     c = store.connect()
     try:
         flagged = store.row(c, "SELECT submission_id FROM submission_flags LIMIT 1")

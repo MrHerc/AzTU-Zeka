@@ -43,6 +43,11 @@ def enrolment(c, course_id: int, student_id: int):
                   "WHERE e.course_id = ? AND e.user_id = ? AND u.role = 'student'", (course_id, student_id))
 
 
+def enrolled_ever(c, course_id: int) -> list[int]:
+    """Everyone ever enrolled in the course, whatever the dates and the account's state."""
+    return [r["user_id"] for r in rows(c, "SELECT DISTINCT user_id FROM enrollments WHERE course_id = ?", (course_id,))]
+
+
 def students_ever(c, course_id: int, uids: list[int]) -> list[dict]:
     """``enrolment`` of many students at once."""
     out: list[dict] = []
@@ -277,14 +282,15 @@ def grade(c, sid: int, score: float, feedback: str | None, marks: str | None, re
               (score, feedback, marks, reason, by, at, sid))
 
 
-def component_scores(c, course_id: int, component: str, uids: list[int]) -> dict[int, list[float]]:
-    """The scores of the students' graded assignments of one component; an archived assignment's still count (archiving
-    hides it from the students, it does not take back a score the journal holds)."""
+def component_scores(c, course_id: int, component: str, uids: list[int], returned: bool = False) -> dict[int, list[float]]:
+    """The scores of the students' graded assignments of one component (``returned``: of those returned only); an archived
+    assignment's still count (archiving hides it from the students, it does not take back a score the journal holds)."""
     out: dict[int, list[float]] = {u: [] for u in uids}
+    only = " AND s.returned_at IS NOT NULL" if returned else ""
     for i in range(0, len(uids), 500):
         part = uids[i:i + 500]
         for r in rows(c, "SELECT s.student_id, s.score FROM submissions s JOIN assignments a ON a.id = s.assignment_id "  # nosec B608
-                         f"WHERE a.course_id = ? AND a.component = ? AND s.score IS NOT NULL AND s.student_id IN ({','.join('?' * len(part))})",
+                         f"WHERE a.course_id = ? AND a.component = ? AND s.score IS NOT NULL{only} AND s.student_id IN ({','.join('?' * len(part))})",
                       (course_id, component, *part)):
             out[r["student_id"]].append(r["score"])
     return out
@@ -393,9 +399,9 @@ def add_file(c, owner: int, name: str, mime: str, size: int, sha: str, path: str
 
 
 def file_assignments(c, fid: int) -> list[dict]:
-    """The active assignments that hold a teacher's file."""
-    return rows(c, "SELECT a.id, a.course_id, a.published_at FROM assignment_files x JOIN assignments a ON a.id = x.assignment_id "
-                   "WHERE x.file_id = ? AND a.active = 1", (fid,))
+    """The assignments that hold a teacher's file, archived ones too (their teachers still read them)."""
+    return rows(c, "SELECT a.id, a.course_id, a.published_at, a.active FROM assignment_files x JOIN assignments a ON a.id = x.assignment_id "
+                   "WHERE x.file_id = ?", (fid,))
 
 
 def file_posts(c, fid: int) -> list[dict]:
@@ -403,10 +409,11 @@ def file_posts(c, fid: int) -> list[dict]:
 
 
 def file_submissions(c, fid: int) -> list[dict]:
-    """The submissions whose versions hold the file: its assignment, course and student."""
+    """The submissions whose versions hold the file: its assignment, course and student (an archived assignment's too:
+    its teachers still read the work)."""
     return rows(c, "SELECT DISTINCT s.id, s.assignment_id, s.student_id, a.course_id FROM submission_files x "
                    "JOIN submission_versions v ON v.id = x.version_id JOIN submissions s ON s.id = v.submission_id "
-                   "JOIN assignments a ON a.id = s.assignment_id WHERE x.file_id = ? AND a.active = 1", (fid,))
+                   "JOIN assignments a ON a.id = s.assignment_id WHERE x.file_id = ?", (fid,))
 
 
 def orphan_files(c, purpose: str, before: str, limit: int) -> list[dict]:

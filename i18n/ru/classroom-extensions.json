@@ -83,5 +83,8 @@
   "many": "{n} лет"
  },
  "universitet müddət təyin edənədək saxlanılır": "хранятся, пока университет не установит срок",
- "saxlama müddəti bitib": "срок хранения истёк"
+ "saxlama müddəti bitib": "срок хранения истёк",
+ "Yeni son tarix tələbənin indiki son tarixindən ({due}) gec olmalıdır": "Новый срок должен быть позже текущего срока студента ({due})",
+ "Son tarix keçib və tapşırıq gecikmiş işi qəbul etmir: tələbəyə yeni son tarix verin": "Срок прошёл, а задание не принимает работы с опозданием: назначьте студенту новый срок",
+ "Fayl yükləmə müvəqqəti dayandırılıb. Bir az sonra yenidən cəhd edin.": "Загрузка файлов временно приостановлена. Повторите попытку позже."
 }

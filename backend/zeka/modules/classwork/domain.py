@@ -7,8 +7,8 @@ component: the sum of the student's graded assignments of the component, never a
 A student's work moves through the states of ``state`` (docs/plans/classroom/final-plan.md §2): assigned, missing (the
 effective due time passed without a submission), submitted (marked late when after it), graded (the teacher's view
 only: the student still sees "submitted"), returned (the score and the feedback are open to the student) and revision
-(sent back for another version). The effective due time is the revision's own one, else the student's extension, else
-the group's, else the assignment's. Every answer a student receives about their work goes through ``student_view``
+(sent back for another version). The effective due time is the latest of the assignment's, the group's extension, the
+student's own and the revision's own: a later due time never takes time away. Every answer a student receives about their work goes through ``student_view``
 (SA-06): the score and the feedback are not in it until the work is returned.
 """
 from __future__ import annotations
@@ -89,9 +89,17 @@ def component_total(scores: list[float], maximum: float) -> float | None:
 
 
 def effective_due(due_at: str, group_due: str | None = None, student_due: str | None = None, revision_due: str | None = None) -> str:
-    """The due time that counts for one student: a revision's own, else the latest of the assignment's, the group's
-    extension and the student's own (an extension never takes time away when the assignment's due time moves later)."""
-    return revision_due or max(x for x in (due_at, group_due, student_due) if x)
+    """The due time that counts for one student: the latest of the assignment's, the group's extension, the student's
+    own and a return for revision's own. None takes time away: an extension or a later due time granted while a work is
+    sent back for revision counts for it too, and a revision's due time is only ever a later one."""
+    return max(x for x in (due_at, group_due, student_due, revision_due) if x)
+
+
+def late(sub: dict | None, due: str) -> bool:
+    """Whether a work's latest hand-in is after the effective due time ``due``: the one rule (SA-22), read wherever the
+    mark is shown, so an extension or a later due time granted after the hand-in clears it. A version's own stored mark
+    stays as it was when that version was handed in."""
+    return bool(sub and sub.get("submitted_at") and is_late(sub["submitted_at"], due))
 
 
 def state(sub: dict | None, due: str, now: str) -> str:
@@ -119,6 +127,7 @@ def student_view(sub: dict | None, due: str, now: str) -> dict | None:
     if not sub:
         return None
     out = {k: sub.get(k) for k in STUDENT_KEYS}
+    out["late"] = int(late(sub, due))
     if sub.get("returned_at") and not sub.get("revision_at"):
         out.update({k: sub[k] for k in RETURNED_ONLY if k in sub})
         if "rubric_marks" in out:
@@ -215,7 +224,7 @@ def edit_problem(old: dict, new: dict, handed_in: bool, ever_graded: bool, now: 
             return E("Son tarixi qısaltmaq olar yalnız yeni tarixə ən azı 24 saat qalırsa")
     if ever_graded and (new["max_score"] != old["max_score"] or new["component"] != old["component"]):
         return E("Qiymət verildikdən sonra maksimum bal və komponent dəyişmir")
-    if ever_graded and new.get("rubric", old.get("rubric")) != old.get("rubric"):
+    if ever_graded and rubric_of(new.get("rubric", old.get("rubric"))) != rubric_of(old.get("rubric")):   # 2 and 2.0 are one points
         return E("Qiymət verildikdən sonra rubrika dəyişmir")
     if handed_in and old["late_rule"] == "mark" and new["late_rule"] == "refuse":
         return E("Təhvil verən var: gecikmiş göndərişi qəbul etməmək qaydası indi qoyula bilməz")

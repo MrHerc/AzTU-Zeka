@@ -117,3 +117,15 @@ def test_graded_tests_and_exams_are_listed_to_read(k):
 def test_the_badge_counts_what_is_still_to_hand_in(k):
     w = mine(k["s1"])
     assert k["s1"].get("/api/badges").json["work"] == w["counts"]["todo"]
+
+
+def test_the_work_is_ordered_by_the_student_s_own_due_time(k):
+    """WALK-4: an extension moves a work after one due sooner, in «İşlərim», the week's card and the course's list."""
+    lead, s1, cid = k["lead"], k["s1"], k["course"]
+    early = assignment(lead, cid, title="Uzadılan iş", due_at=due(1))["id"]
+    later = assignment(lead, cid, title="Daha tez bitən iş", due_at=due(2))["id"]
+    assert k["ta"].post(f"/api/assignments/{early}/extend", {"student_id": uid("aysel"), "due_at": due(4)}).status == 200
+    for items in (mine(s1)["items"], mine(s1, days=7)["items"], s1.get(f"/api/courses/{cid}/assignments").json):
+        ids = [x["id"] for x in items]
+        assert ids.index(later) < ids.index(early), "the extended one comes after"
+        assert [x["due_at"] for x in items] == sorted(x["due_at"] for x in items)

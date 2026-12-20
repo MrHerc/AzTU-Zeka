@@ -81,5 +81,8 @@
   "other": "{n} years"
  },
  "universitet müddət təyin edənədək saxlanılır": "kept until the university sets a period",
- "saxlama müddəti bitib": "retention period over"
+ "saxlama müddəti bitib": "retention period over",
+ "Yeni son tarix tələbənin indiki son tarixindən ({due}) gec olmalıdır": "The new due date must be later than the student's current one ({due})",
+ "Son tarix keçib və tapşırıq gecikmiş işi qəbul etmir: tələbəyə yeni son tarix verin": "The due date has passed and this assignment does not accept late work: give the student a new due date",
+ "Fayl yükləmə müvəqqəti dayandırılıb. Bir az sonra yenidən cəhd edin.": "File uploads are paused for now. Please try again later."
 }

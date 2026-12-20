@@ -74,7 +74,9 @@ def assignment(req):
 
 @R("POST", "/api/assignments/{id:int}/submit", roles=STUDENT)
 def submit(req):
-    return _answer(*service.submit(req.db, req.user, req.params["id"], req.json()))
+    """A new version; at most LIMITS['cw_submit'] an hour per assignment, counted for a valid one only (its rows stay)."""
+    key = f"u{req.user['id']}a{req.params['id']}"
+    return _answer(*service.submit(req.db, req.user, req.params["id"], req.json(), gate=lambda: _limit("cw_submit", key)))
 
 
 @R("GET", "/api/assignments/{id:int}/submissions", roles=TEACHERS, audit_read="class_list")
@@ -264,7 +266,10 @@ def my_work(req):
 
 # ---------------------------------------------------------------- files (CW-10)
 def _admit(req):
-    """Before a byte of the body is read (SA-10, SA-12): the name's type, the count and size limits, free disk space."""
+    """Before a byte of the body is read (SA-10, SA-12): the administrator's switch (SA-60), the name's type, the count
+    and size limits, free disk space."""
+    if not service.uploads_on(req.db):
+        raise HTTPError(503, "Fayl yükləmə müvəqqəti dayandırılıb. Bir az sonra yenidən cəhd edin.")
     name = store.clean_name(req.query.get("name") or "")
     kind, problem = filecheck.name_problem(name)
     if problem:
@@ -298,6 +303,21 @@ def upload(req):
     """The raw body of one file (application/octet-stream, ?name=), checked: a student's work file until handed in, a
     teacher's file until attached to an assignment or a post."""
     return service.keep_upload(req.db, req.user, req.upload)
+
+
+@R("GET", "/api/admin/classwork", roles=("admin",))
+def admin_classwork(req):
+    """SA-60: whether students and teachers may upload classwork files."""
+    return {"uploads": service.uploads_on(req.db)}
+
+
+@R("PUT", "/api/admin/classwork", roles=("admin",))
+def set_admin_classwork(req):
+    """SA-60: the uploads off (an incident) or on again, at once in every worker, audited; downloads go on."""
+    on = req.json().get("uploads")
+    if not isinstance(on, bool):
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="uploads"))
+    return {"uploads": service.set_uploads(req.db, req.user, on)}
 
 
 @R("GET", "/api/classwork/files/{id:int}", roles=BOTH, audit_read="file")

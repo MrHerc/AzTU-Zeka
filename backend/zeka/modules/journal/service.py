@@ -522,6 +522,13 @@ def debts(c, scope: str = "1=1", args: tuple = (), page: int | None = None) -> d
     return {"items": items, "total": total, "page": page or 1, "pages": max(1, -(-total // DEBT_PAGE)) if page else 1}
 
 
+def published_cells(c, course_id: int, component: str, uids: list[int]) -> set[int]:
+    """The students among ``uids`` whose score of ``component`` is published (classwork writes only what the student may
+    see into such a cell: SA-06 of Task 50)."""
+    want = set(uids)
+    return {u for (u, key), r in repo.grade_rows(c, course_id).items() if key == component and u in want and r["status"] == "published"}
+
+
 def write_cell(c, user, course_id: int, student_id: int, component: str, value: float | None, reason: str) -> tuple[str, object]:
     """One score from another module (an assignment, Task 22), by the table's rules: the student must be on the user's
     units, a new score is a draft, a change of a published one is logged with ``reason``."""

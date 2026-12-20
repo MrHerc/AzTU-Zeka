@@ -138,6 +138,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/admin/classwork": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/admin/push": {
   "access": [
    "admin"
@@ -3259,6 +3268,15 @@
  "PUT /api/academy/assessment": {
   "access": [
    "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/admin/classwork": {
+  "access": [
+   "admin"
   ],
   "audit_read": null,
   "demo": false,

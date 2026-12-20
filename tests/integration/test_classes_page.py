@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.classfix import assignment, due, q
+from tests.integration.classfix import assignment, build_class, due, q
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tests" / "e2e" / "classes.js"
@@ -93,3 +93,14 @@ def test_every_screen_fits_a_phone_and_names_its_scrolling_tables(seen, view):
 @browser
 def test_no_page_error(seen):
     assert seen["errors"] == [], seen["errors"]
+
+
+def test_the_components_are_named_in_the_reader_s_language(app_db):
+    """WALK-2: a class page and a status page name each component as the grade journal does (its key stays the value a
+    form sends back), so English and Russian readers never see the Azerbaijani key."""
+    k = build_class(app_db, "CW-604")
+    a = assignment(k["lead"], k["course"], title="Komponentin adı")
+    for path in (f"/api/classes/{k['course']}/{k['groups'][0]}", f"/api/assignments/{a['id']}/status"):
+        en = {x["key"]: x["name"] for x in k["lead"].get(path, lang="en").json["components"]}
+        ru = {x["key"]: x["name"] for x in k["lead"].get(path, lang="ru").json["components"]}
+        assert en["Sərbəst iş 2"] == "Independent work 2" and ru["Sərbəst iş 2"] == "Самостоятельная работа 2", path

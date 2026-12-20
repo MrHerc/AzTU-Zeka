@@ -151,3 +151,18 @@ def fanout_sent(c, fid: int, sent: int):
 
 def fanout_done(c, fid: int):
     c.execute("DELETE FROM notify_fanout WHERE id=?", (fid,))
+
+
+def withdraw(c, link: str, uids: list[int], topics: list[str]) -> int:
+    """The users' notifications linked to ``link``, their pushes about it not sent yet (by topic: kind and link), and a
+    fan-out of it still under way; the notifications removed."""
+    n = 0
+    for i in range(0, len(uids), 500):
+        part = uids[i:i + 500]
+        marks = ",".join("?" * len(part))
+        n += c.execute(f"DELETE FROM notifications WHERE user_id IN ({marks}) AND link = ?", (*part, link)).rowcount  # nosec B608
+        if topics:
+            c.execute(f"DELETE FROM push_outbox WHERE user_id IN ({marks}) AND status = 'pending' "  # nosec B608
+                      f"AND topic IN ({','.join('?' * len(topics))})", (*part, *topics))
+    c.execute("DELETE FROM notify_fanout WHERE link = ?", (link,))
+    return n
