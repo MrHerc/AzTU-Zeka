@@ -205,6 +205,18 @@ def test_the_dean_s_office_writes_a_note_from_the_overview_and_the_teacher_resol
     assert s["nav"] == 1 and not s["ran"], s
 
 
+def test_the_note_form_s_example_is_a_whole_hint_read_with_its_field_in_every_language(seen):
+    # Q-2 (the acceptance of 2026-12-20): the «Bənd» field's example was a placeholder cut at 1440 px (ru: «Например:»)
+    from zeka.core import i18n
+    s = got(seen, "noteHint")
+    assert set(s) == {f"{lg}@{w}" for lg in ("az", "en", "ru") for w in (1440, 390)}, s
+    for key, x in s.items():
+        lang = key.split("@")[0]
+        assert x["hint"] == i18n.S("Məsələn: N2, həftə 3", lang) and x["lang"] == lang, (key, x)
+        assert x["whole"] and x["placeholder"] == "" and x["pageScroll"] <= 0 and not x["errors"], (key, x)
+    assert len({x["hint"] for x in s.values()}) == 3, "each language its own text"
+
+
 def test_the_reviewers_window_fits_a_phone(seen):
     # F2: at 390 px the window was 431 px wide; its close button, the comment box and «Təsdiqlə» were cut off
     s = got(seen, "narrow")

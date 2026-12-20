@@ -391,7 +391,7 @@ def codes(r):
 def test_the_overview_counts_a_term_s_courses_by_the_state_of_their_syllabus(world, overview):
     reg = world["registrar"]
     r = reg.get(f"/api/syllabi/overview?term={overview['term']}&q=OV-")
-    assert r.status == 200 and r.json["counts"] == {"none": 3, "draft": 2, "submitted": 1, "approved": 1, "published": 1, "revising": 0}, r.json["counts"]
+    assert r.status == 200 and r.json["counts"] == {"none": 3, "content": 0, "draft": 2, "submitted": 1, "approved": 1, "published": 1, "revising": 0}, r.json["counts"]
     assert codes(reg.get(f"/api/syllabi/overview?term={overview['term']}&q=ov-&state=none")) == ["OV-1", "OV-7", "OV-X"]
     assert codes(reg.get(f"/api/syllabi/overview?term={overview['term']}&q=OV-&department={overview['far']}")) == ["OV-X"]
     six = next(x for x in r.json["items"] if x["code"] == "OV-6")

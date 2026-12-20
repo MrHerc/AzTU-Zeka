@@ -1,0 +1,11 @@
+{
+ "{term}: hazırlanmış layihələr: {n}.": "{term}: подготовлено проектов: {n}.",
+ "{text} Məzmun gözləyən fənlər: {n}. Onların rəhbər müəllimlərinə layihə üçün mühazirə materiallarının və ya fənnin təsvirinin lazım olduğu bildirilib.": "{text} Дисциплины, ожидающие содержания: {n}. Их ведущим преподавателям сообщено, что для проекта нужны материалы лекций или описание дисциплины.",
+ "{text} Layihəsi universitetin qaydalarına uyğun gəlməyən fənlər: {n}. Onların rəhbər müəllimlərinə bildirilib.": "{text} Дисциплины, проект которых не соответствует правилам университета: {n}. Их ведущим преподавателям сообщено.",
+ "Sillabus layihələrinin hazırlanması başa çatdı": "Подготовка проектов силлабусов завершена",
+ "Məzmun gözlənilir": "Ожидается содержание",
+ "Əvvəlki sillabusdan, materiallardan və ya təsvirdən layihə hazırlanacaq fənlər: {n}.": "Дисциплины, для которых проект будет подготовлен по прежнему силлабусу, материалам или описанию: {n}.",
+ "Əvvəlki sillabusu, materialı və təsviri olmayan fənlər: {n}. Onlar üçün layihə hazırlanmayacaq: rəhbər müəllimlərindən məzmun istəniləcək.": "Дисциплины без прежнего силлабуса, материалов и описания: {n}. Проект для них подготовлен не будет: у ведущих преподавателей запросят содержание.",
+ "Hazırlıq başa çatdıqda nəticə sizə bildiriləcək.": "Когда подготовка завершится, вы получите уведомление о результате.",
+ "Məzmun gözləyən fənlər ({n}) yenidən növbəyə yazılmadı: rəhbər müəllimlərinə bildirilib, yeni məzmun əlavə olunmayıb.": "Дисциплины, ожидающие содержания ({n}), повторно в очередь не поставлены: ведущим преподавателям уже сообщено, нового содержания не добавлено."
+}

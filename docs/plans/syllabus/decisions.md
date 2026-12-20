@@ -22,6 +22,7 @@
 | C14 | Təsdiqlənməmiş vaxtlar | Bloklamır; icmal və «Cədvəlim» göstərir | Saatlar və sillabus paralel hazırlana bilər; blok axını dondurar |
 | C15 | Felin siyahısı | Ölçülməyən fel və bir nəticədə ikinci Bloom feli: xəbərdarlıq; siyahı `domain.py`-dadır, tədris şöbəsi təsdiq edənə qədər blok olmur | Azərbaycan dilində felin ölçülə bilməsi mübahisəlidir; yanlış blok zərərlidir |
 | C16 | Prod damğası | Prod: «Elektron imza ilə təsdiqlənməyib»; demo: «DEMO». `docs.py` və sillabus eyni funksiyadan | Prod-da «DEMO» yalan olardı, imza yoxdur |
+| C17 | Məzmunu olmayan fənn (Q-1, qəbul 2026-12-20) | Batch cavabı layihə alacaq və məzmun gözləyən fənləri ayrıca sayır. İş bitəndə batch-ı başladan şəxsə nəticə bildirilir. Fənn icmalda «Məzmun gözlənilir» olur. Material, əvvəlki dərc və ya baş müəllim dəyişməyincə təkrar növbəyə düşmür, kimsə yenidən xəbər almır (`syllabus_draft_waits`, 0255) | Tədris hissəsi vəd olunmayan layihəni gözləməməlidir; eyni xəbərdarlığın təkrarı müəllim üçün səs-küydür |
 
 Planın özündən qalan açıq qərarlar:
 
@@ -39,7 +40,7 @@ Planın özündən qalan açıq qərarlar:
 | Fənnin `references` | «Əlavə ədəbiyyat» kimi təklif olunur | Mənbəlidir |
 | Rəy bildirişi | `return` bildirişi qeydi saxlayır, `publish` saxlamır | Yuxarıdakı məxfilik |
 | i18n | `i18n/en|ru/syllabus-*.json`; mövcud mətn yalnız `rename` ilə | CLAUDE.md |
-| Miqrasiyalar | 0251 (şərhlər + `verify_code`), 0252 (`syllabus_versions.protocol_no/protocol_date`), 0253 (dərc olunmuş versiyanın qərarı — `decided_at/decided_by/note` — triggerlə, SEC-SYL-1) | 0251–0259 aralığı |
+| Miqrasiyalar | 0251 (şərhlər + `verify_code`), 0252 (`syllabus_versions.protocol_no/protocol_date`), 0253 (dərc olunmuş versiyanın qərarı — `decided_at/decided_by/note` — triggerlə, SEC-SYL-1), 0255 (məzmun gözləyən fənlər, C17) | 0251–0259 aralığı |
 
 ## 2. Aktorlar və əhatə
 

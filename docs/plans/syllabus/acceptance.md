@@ -88,6 +88,11 @@ en və ru-da qeyd olunan 5 sətir (hər biri iki ölçüdə) müəllimin yazdı�
 - **Q-1 (kiçik, real praktika).** Batch hazırlıq məzmunu olmayan fənlər üçün də «Köməkçi 6 fənn üçün ilk layihəni hazırlayır: layihələr hazır olduqda müəllimlərə bildiriş göndəriləcək» deyir. Amma layihə yazılmır (`drafts 0`). Tədris hissəsinə heç nə demir: bildiriş yoxdur, icmalda qeyd yoxdur. Fənlər «Sillabus yoxdur» kimi qalır. «Layihələri hazırla» düyməsi yenə görünür və eyni fənləri təkrar növbəyə yazır. Yalnız baş müəllimlər «məzmun lazımdır» bildirişi alır. Yaz semestrində, üç dildə görüldü.
 - **Q-2 (kosmetik).** Şərh formasında «Bənd (istəyə görə)» sahəsinin nümunə mətni («Məsələn: N2, həftə 3») 1440 px-də kəsilir. ru-da yalnız «Например:» görünür. Hər üç dildə oxu ekranında görüldü.
 
+Düzəliş (2026-12-20, qəbuldan sonra; gəzinti təkrarlanmayıb):
+
+- Q-1. Cavab iki say verir: layihə alacaq fənlər və məzmunu olmayan fənlər. Məzmunu dəyişməyən fənn yenidən növbəyə yazılmır, bu da cavabda deyilir. İş bitəndə batch-ı başladan şəxs nəticə bildirişi alır. İcmalda belə fənn «Məzmun gözlənilir» vəziyyətindədir (C17, 0255). Test: `test_syllabus_drafts::test_a_batch_says_what_it_will_do_tells_its_starter_the_outcome_and_repeats_nothing_unchanged`.
+- Q-2. Nümunə artıq placeholder deyil: sahənin altında ipucu sətridir, `aria-describedby` ilə bağlıdır. Test: `test_syllabus_pages::test_the_note_form_s_example_is_a_whole_hint_read_with_its_field_in_every_language` (az/en/ru, 1440 və 390 px).
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - Generatorun mətni S13-ün qəbul şərtlərini ödəyir. Plan bəndi 17-nin hamısı düzəlib: düstur çərçivəsi, mövzu prefiksi, təsvirə yapışan cümlə, «Saxladıqdan sonra», «Yeni layihə», «Cədvəlim» mətni və həftə günü. Nəticə cümlələri qaydalı şablon olaraq qalır, məs. «Sinusoidal cərəyan dövrələri üzrə alınan nəticələri yoxlayır». İngilis dili fənnində də belədir: ««Describing components and functions» mövzusunu izah edir». N1/N3 və N2/N4 eyni mövzuya düşür. Müəllim redaktə edir, amma sahib bunu «qalan şablon ifadəsi» sayırsa, açıq qalır.

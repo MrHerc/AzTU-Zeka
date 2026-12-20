@@ -296,7 +296,9 @@ def test_a_published_syllabus_with_a_new_draft_is_in_force_and_revising():
     assert domain.overview_state(None) == "none" and domain.overview_state("draft") == "draft"
     assert domain.overview_state("returned") == "draft" and domain.overview_state("returned", 2) == "revising"
     assert domain.overview_state("draft", 1) == "revising" and domain.overview_state("submitted", 1) == "submitted"
-    assert set(domain.OVERVIEW) == {"none", "draft", "submitted", "approved", "published", "revising"}
+    assert set(domain.OVERVIEW) == {"none", "content", "draft", "submitted", "approved", "published", "revising"}
+    # Q-1: a course whose head was told it needs content, nothing new since, waits; any version wins over the wait
+    assert domain.overview_state(None, None, True) == "content" and domain.overview_state("draft", None, True) == "draft"
 
 
 def test_a_publication_asks_the_score_permission_only_for_a_changed_scheme_or_limit():

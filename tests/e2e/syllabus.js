@@ -348,6 +348,34 @@ async function run(id, fn, out) {
     return r;
   }, out);
 
+  // Q-2: the note form's «Bənd» example was a placeholder cut at 1440 px (ru: «Например:»); it is a hint under the field,
+  // read with it (aria-describedby), whole in every language at 1440 and 390 px
+  await run("noteHint", async () => {
+    const seen = {};
+    for (const lang of ["az", "en", "ru"]) {
+      for (const [w, h] of [[1440, 900], [390, 844]]) {
+        const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+        await ctx.addInitScript((lg) => { try { localStorage.setItem("zeka-lang", lg); } catch { /* default language */ } }, lang);
+        const p = await ctx.newPage();
+        const errors = [];
+        p.on("pageerror", (e) => errors.push(String(e)));
+        await ctx.request.post(base + "/api/auth/demo", { data: { role: "office" } });
+        await ctx.request.put(base + "/api/me/prefs", { data: { tours: ["office"] } });
+        await open(p, `/syllabi/course/${course}`);
+        await p.waitForSelector("#nt-item");
+        seen[`${lang}@${w}`] = { ...await p.evaluate(() => {
+          const i = document.querySelector("#nt-item"), n = document.getElementById(i.getAttribute("aria-describedby") || "-");
+          if (!n) return { hint: null };
+          const b = n.getBoundingClientRect();
+          return { hint: n.innerText.trim(), whole: n.scrollWidth <= n.clientWidth && b.left >= 0 && b.right <= innerWidth && b.height > 0,
+            placeholder: i.placeholder, lang: document.documentElement.lang, pageScroll: document.documentElement.scrollWidth - innerWidth };
+        }), errors };
+        await ctx.close();
+      }
+    }
+    return seen;
+  }, out);
+
   // F1: «Çıxış» below the 720 px screen; F5: a one-item «Rolu dəyiş» for the head; SYL-T3: the demo's own-role switcher
   await run("menu", async () => {
     const seen = {};

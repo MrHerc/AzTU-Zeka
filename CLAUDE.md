@@ -223,11 +223,14 @@ rather than share it between, say, a load type and a tip label.
     `/verify/syllabus/{code}` on the deployment's address, and the stamp «Elektron imza ilə təsdiqlənməyib» in prod
     («DEMO» in the demo). The check is public: status and metadata only, never the text or a person, behind
     `LIMITS["verify"]`.
-  - *Batch drafts.* «Layihələri hazırla» queues a term's courses with no syllabus. The job `syllabus.drafts` (5 per
-    30 s) copies the same code's latest earlier published syllabus (C5), else the assistant's draft. The C4 minimums
-    never refuse a batch draft (the gate names them at submission); a draft still refused is audited
-    (`syllabus_draft_refused`). A course with nothing to draft from gets no draft. Either way its head is told once
-    until they read it.
+  - *Batch drafts.* «Layihələri hazırla» queues a term's courses with no syllabus and answers how many get a draft and
+    how many have nothing to draft from. The job `syllabus.drafts` (5 per 30 s) copies the same code's latest earlier
+    published syllabus (C5), else the assistant's draft. The C4 minimums never refuse a batch draft (the gate names them
+    at submission); a draft still refused is audited (`syllabus_draft_refused`). A course with nothing to draft from
+    gets no draft. Either way its head is told once until they read it. Q-1: such a course's content mark (newest
+    material, the code's newest earlier publication, the head) is kept in `syllabus_draft_waits` (0255); while it is
+    unchanged no batch or import queues the course again and the overview shows it as `content` («Məzmun gözlənilir»).
+    The person who started a batch is told its outcome when the job has worked it (setting `syllabus_draft_batches`).
 - **Accessibility (Task 42).** A screen built since Checkpoint F is in `SCREENS` of `tests/integration/test_a11y.py`
   and `tests/e2e/a11y.js`: axe at 1280 and 390 px, light and dark, no violation of any impact (`EXCLUDED` is empty); the
   10 core pages allow none serious or critical. Dark-theme text colours are tokens checked to 4.5:1; a table that

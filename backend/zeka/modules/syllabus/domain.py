@@ -262,14 +262,15 @@ def exam_defaults(data: dict) -> dict:
 
 # the overview of a term (the academic office, the dean's office, a department head, leadership): a course's state is
 # its latest version's; a published syllabus whose author works on a new version is still in force (``revising``)
-OVERVIEW = ("none", "draft", "submitted", "approved", "published", "revising")
+OVERVIEW = ("none", "content", "draft", "submitted", "approved", "published", "revising")
 
 
-def overview_state(latest_status: str | None, published: int | None = None) -> str:
-    """A course with no version has none; a returned version is back with its author, as a draft is; a draft or a return
-    after a publication is ``revising``: the published version is still the course's."""
+def overview_state(latest_status: str | None, published: int | None = None, waits: bool = False) -> str:
+    """A course with no version has none, or ``content`` while its head, told it needs content for a draft, has added
+    none (Q-1); a returned version is back with its author, as a draft is; a draft or a return after a publication is
+    ``revising``: the published version is still the course's."""
     if not latest_status:
-        return "none"
+        return "content" if waits else "none"
     if latest_status in ("draft", "returned"):
         return "revising" if published else "draft"
     return latest_status

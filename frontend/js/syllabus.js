@@ -177,7 +177,8 @@ function notesCard(n, form = "") {
 }
 const noteForm = () => html`<form id="note-form" class="stack sm"><div class="row wrap">
     <div class="field"><label class="label" for="nt-sec">${t("Bölmə")}</label><select class="select" id="nt-sec">${Object.entries(SECTION()).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></div>
-    <div class="field grow"><label class="label" for="nt-item">${t("Bənd (istəyə görə)")}</label><input class="input" id="nt-item" maxlength="100" placeholder="${t("Məsələn: N2, həftə 3")}"></div></div>
+    <div class="field grow"><label class="label" for="nt-item">${t("Bənd (istəyə görə)")}</label><input class="input" id="nt-item" maxlength="100" aria-describedby="nt-item-hint">
+      <div class="tiny muted" id="nt-item-hint">${t("Məsələn: N2, həftə 3")}</div></div></div>
   <div class="field"><label class="label" for="nt-text">${t("Şərh")}</label><textarea class="textarea" id="nt-text" maxlength="1000" required style="min-height:70px"></textarea></div>
   <div class="tiny muted">${t("Şərh barədə müəllimə bildiriş göndərilir; mətni yalnız fənnin rəhbər müəllimi dəyişir.")}</div>
   <button class="btn btn-primary btn-sm" type="submit" style="align-self:flex-start">${ic("message", 14)} ${t("Şərh yaz")}</button></form>`;
@@ -835,9 +836,10 @@ route("/syllabi/course/:id", async (el, p, qs) => {
 // department head within their scope, leadership read only. Counts, filters and a CSV of the filtered courses; a row opens
 // the course's read screen, a version waiting for a step says for how many days (C7), a head teacher whose hours the dean's
 // office has not approved is shown, never blocked (C14).
-const OV_STATE = () => ({ none: [t("Sillabus yoxdur"), "b-red"], draft: [t("Qaralama"), "b-gray"], submitted: [t("Təqdim olunub"), "b-blue"],
+const OV_STATE = () => ({ none: [t("Sillabus yoxdur"), "b-red"], content: [t("Məzmun gözlənilir"), "b-amber"], draft: [t("Qaralama"), "b-gray"], submitted: [t("Təqdim olunub"), "b-blue"],
   approved: [t("Kafedra təsdiqləyib"), "b-amber"], published: [t("Dərc olunub"), "b-green"],
   revising: [t("Dərc olunub, yeni versiya hazırlanır"), "b-green"] });
+let ovSaid = "";             // a batch's answer, kept on the overview it reloads: a toast is gone before it is read (Q-1)
 route("/syllabi/overview", async (el, p, qs) => {
   mount(el, loading());
   const query = (patch = {}) => new URLSearchParams(Object.entries({ term: qs.term || "", state: qs.state || "", department: qs.department || "",
@@ -848,10 +850,13 @@ route("/syllabi/overview", async (el, p, qs) => {
   const to = (patch) => go(`/syllabi/overview?${query({ term: r.term.id, ...patch })}`);
   const all = Object.values(r.counts).reduce((a, n) => a + n, 0);
   const drafts = ["academic_office", "dept_head"].includes(S.user.role);
+  const answer = ovSaid;
+  ovSaid = "";
   mount(el, html`${pageHead(t("Sillabus icmalı"), t("Semestrin fənləri sillabusun vəziyyətinə görə: sillabusu olmayan, qaralama, təqdim olunmuş, kafedranın təsdiqlədiyi və dərc olunmuş."),
       html`${drafts && r.drafts_pending ? html`<span class="badge b-blue" id="ov-pending">${t("hazırlanır: {n}", { n: r.drafts_pending })}</span>` : ""}
         ${drafts && r.counts.none ? html`<button class="btn" id="ov-drafts">${ic("wand", 15)} ${t("Layihələri hazırla")}</button>` : ""}
         <a class="btn" href="/api/syllabi/overview?${query({ term: r.term.id, format: "csv", lang: LANG })}" download>${ic("download", 15)} CSV</a>`, crumbs)}
+    ${answer ? html`<div class="notice info mb" id="ov-said">${ic("info", 16)}<div class="small">${answer}</div></div>` : ""}
     <div class="row wrap mb">
       <select class="select" id="ov-term" style="width:auto" aria-label="${t("Semestr")}">${r.terms.map((x) => html`<option value="${x.id}" ${x.id === r.term.id ? "selected" : ""}>${x.name}</option>`)}</select>
       <select class="select" id="ov-dep" style="width:auto" aria-label="${t("Kafedra")}"><option value="">${t("Bütün kafedralar")}</option>
@@ -877,9 +882,14 @@ route("/syllabi/overview", async (el, p, qs) => {
     b.disabled = true;
     try {
       const x = await api.post("/api/syllabi/drafts", { term: r.term.id });
-      toast(x.queued ? t("Köməkçi {n} fənn üçün ilk layihəni hazırlayır: layihələr hazır olduqda müəllimlərə bildiriş göndəriləcək.", { n: x.queued })
-        : t("Sillabussuz fənlərin hamısı artıq növbədədir və ya rəhbər müəllimi yoxdur."), "ok");
-      if (x.queued) { to({}); return; }
+      // what will happen, never a draft the assistant cannot make (Q-1): a course with nothing to start from gets none
+      const parts = [x.drafts ? t("Əvvəlki sillabusdan, materiallardan və ya təsvirdən layihə hazırlanacaq fənlər: {n}.", { n: x.drafts }) : "",
+        x.content ? t("Əvvəlki sillabusu, materialı və təsviri olmayan fənlər: {n}. Onlar üçün layihə hazırlanmayacaq: rəhbər müəllimlərindən məzmun istəniləcək.", { n: x.content }) : "",
+        x.queued ? t("Hazırlıq başa çatdıqda nəticə sizə bildiriləcək.") : "",
+        x.unchanged ? t("Məzmun gözləyən fənlər ({n}) yenidən növbəyə yazılmadı: rəhbər müəllimlərinə bildirilib, yeni məzmun əlavə olunmayıb.", { n: x.unchanged }) : ""].filter(Boolean);
+      const msg = parts.join(" ") || t("Sillabussuz fənlərin hamısı artıq növbədədir və ya rəhbər müəllimi yoxdur.");
+      toast(msg, "ok");
+      if (x.queued) { ovSaid = msg; to({}); return; }
     } catch (err) { toast(err.message, "err"); }
     b.disabled = false;
   });

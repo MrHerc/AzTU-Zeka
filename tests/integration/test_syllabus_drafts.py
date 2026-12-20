@@ -92,31 +92,41 @@ def test_a_course_with_nothing_to_draft_from_gets_no_invented_draft_and_its_head
         if q("SELECT 1 FROM audit WHERE action='syllabus_draft_needs_content' AND entity LIKE ?", ("%SD-102%",)):
             break
     assert not q("SELECT 1 FROM syllabus_versions WHERE course_id=?", (cid,)), "no outcome is invented for an empty course"
-    told = q("SELECT 1 FROM notifications WHERE user_id=? AND link=?", (teacher.user["id"], f"/teacher/syllabus?course={cid}"))
+    link = f"/teacher/syllabus?course={cid}"
+    told = q("SELECT 1 FROM notifications WHERE user_id=? AND link=?", (teacher.user["id"], link))
     assert len(told) == 1
 
-    def batch():                                     # the overview's button again, the course still empty
+    def again():                                     # an import or the overview's button again, nothing new to draft from
         c = store.connect()
         try:
-            assert service.queue_drafts(c, [cid]) == 1
+            n = service.queue_drafts(c, [cid])
             c.commit()
+            return n
         finally:
             c.close()
-        for _ in range(40):
-            work()
-            c = store.connect()
-            try:
-                if cid not in service._queued(c):
-                    break
-            finally:
-                c.close()
-        return q("SELECT read_at FROM notifications WHERE user_id=? AND link=? ORDER BY id", (teacher.user["id"], f"/teacher/syllabus?course={cid}"))
-    assert len(batch()) == 1, "an unread notice is not repeated (nor e-mailed again)"
+    assert again() == 0, "nothing changed since its head was told: not queued again (Q-1)"
     c = store.connect()
-    c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND link=?", (T, teacher.user["id"], f"/teacher/syllabus?course={cid}"))
+    c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND link=?", (T, teacher.user["id"], link))
     c.commit()
     c.close()
-    assert [n["read_at"] for n in batch()] == [T, None], "once read, a later batch reminds the head"
+    assert again() == 0 and len(q("SELECT 1 FROM notifications WHERE link=?", (link,))) == 1, "nor once its notice was read"
+    # a new head teacher changes what there is: the course is queued again and the new head is told
+    other = q("SELECT id FROM users WHERE role='teacher' AND id<>? AND status='active' ORDER BY id LIMIT 1", (teacher.user["id"],))[0]["id"]
+    c = store.connect()
+    c.execute("UPDATE courses SET teacher_id=? WHERE id=?", (other, cid))
+    c.commit()
+    c.close()
+    assert again() == 1
+    for _ in range(40):
+        work()
+        c = store.connect()
+        try:
+            if cid not in service._queued(c):
+                break
+        finally:
+            c.close()
+    assert [n["user_id"] for n in q("SELECT user_id FROM notifications WHERE link=? ORDER BY id", (link,))] == [teacher.user["id"], other]
+    assert not q("SELECT 1 FROM syllabus_versions WHERE course_id=?", (cid,))
 
 
 # ---------------------------------------------------------------- S10 and SA-11: the source of a batch draft
@@ -313,3 +323,63 @@ def test_a_raised_minimum_never_drops_a_batch_draft_and_a_refused_one_is_told(ap
         assert len(told) == 1 and "Sillabus layihəsi hazırlanmadı" in told[0]["title"] and "10" in told[0]["body"], told
     finally:
         assert admin.put("/api/admin/settings/syllabus", {"value": {"hours_per_credit": 30, "min_outcomes": 1, "min_literature": 0}}).status == 200
+
+
+def test_a_batch_says_what_it_will_do_tells_its_starter_the_outcome_and_repeats_nothing_unchanged(app_db):
+    """Q-1 (the acceptance of 2026-12-20): the academic office's «Layihələri hazırla» promised drafts for courses with
+    nothing to draft from and then told the office nothing. The answer counts the courses that get a draft and those that
+    wait for content; the starter is told the outcome when the job has worked the batch; the overview shows a waiting
+    course as such to every role that reads it; a second batch queues and tells nobody while nothing changed; a material
+    queues the course again."""
+    office = app_db.client("academic_office")
+    me = app_db.client("teacher").user["id"]
+    other = q("SELECT id FROM users WHERE role='teacher' AND id<>? AND status='active' ORDER BY id LIMIT 1", (me,))[0]["id"]
+    src = course("Q1-101", term("Q1-2025", "2025-09-15"), other)
+    published(src, OLD)
+    now = term("Q1-2027", "2027-02-15")
+    copyable, empty = course("Q1-101", now, me, units=(("lecture", 30),)), course("Q1-102", now, me, units=(("lecture", 30),))
+    r = office.post("/api/syllabi/drafts", {"term": now})
+    assert r.status == 200 and r.json == {"queued": 2, "drafts": 1, "content": 1, "unchanged": 0}, r.json
+    assert q("SELECT 1 FROM audit WHERE action='syllabus_drafts_queued' AND user_id=? AND detail=?", (office.user["id"], f"{now} · 2"))
+    mine = ("SELECT title, body, link FROM notifications WHERE user_id=? AND title LIKE '%Sillabus layihələrinin hazırlanması%' "
+            f"AND link LIKE '/syllabi/overview?term={now}%' ORDER BY id")     # this term's batches (another test's batch tells its own)
+    drain(copyable)
+    drain(empty)
+    assert json.loads(q("SELECT source FROM syllabus_versions WHERE course_id=?", (copyable,))[0]["source"])["kind"] == "copy"
+    assert not q("SELECT 1 FROM syllabus_versions WHERE course_id=?", (empty,)), "nothing is invented (C5)"
+    link = f"/teacher/syllabus?course={empty}"
+    assert len(q("SELECT 1 FROM notifications WHERE user_id=? AND link=? AND title LIKE '%məzmun lazımdır%'", (me, link))) == 1
+    told = q(mine, (office.user["id"],))
+    assert len(told) == 1 and told[0]["link"] == f"/syllabi/overview?term={now}&state=content", told
+    assert "Q1-2027 semestri: hazırlanmış layihələr: 1." in told[0]["body"] and "Məzmun gözləyən fənlər: 1." in told[0]["body"], told
+    # the overview, for each role that reads it, shows the course as waiting for content; the CSV says so too
+    for role in ("academic_office", "office", "leader", "dept_head"):
+        ov = app_db.client(role).get(f"/api/syllabi/overview?term={now}")
+        assert ov.status == 200, role
+        rows = {x["id"]: x["state"] for x in ov.json["items"]}
+        if role == "dept_head" and empty not in rows:
+            continue                                     # a head of another department reads no row of it
+        assert rows[empty] == "content" and ov.json["counts"]["content"] == 1 and ov.json["counts"]["none"] == 0, (role, ov.json)
+    csv = office.get(f"/api/syllabi/overview?term={now}&format=csv&state=content")
+    assert csv.status == 200 and "Q1-102" in csv.text and "Məzmun gözlənilir" in csv.text and "Q1-101" not in csv.text
+    # a second batch, the head's notice read: nothing is queued again and nobody is told again
+    run("UPDATE notifications SET read_at=? WHERE user_id=? AND link=?", (T, me, link))
+    r = office.post("/api/syllabi/drafts", {"term": now})
+    assert r.json == {"queued": 0, "drafts": 0, "content": 0, "unchanged": 1}, r.json
+    assert empty not in json.loads(q("SELECT value FROM settings WHERE key=?", (service.DRAFT_QUEUE,))[0]["value"])
+    for _ in range(40):                              # the demo's own queued courses, if any, go first
+        if work() == "drafts 0":
+            break
+    assert len(q(mine, (office.user["id"],))) == 1 and len(q("SELECT 1 FROM notifications WHERE link=?", (link,))) == 1, "nobody is told again"
+    # a lecture uploaded: the course no longer waits, a batch queues it and drafts it from the material
+    run("INSERT INTO materials(course_id,title,filename,text,chunk_count,term_count,uploaded_by,created_at) VALUES(?,?,?,?,0,0,?,?)",
+        (empty, "Elektrik dövrələri: Kirxhof qanunları", "l1.txt", "Kirxhof qanunları. Düyün və kontur tənlikləri, dövrənin hesablanması.", me, T))
+    ov = office.get(f"/api/syllabi/overview?term={now}").json
+    assert {x["id"]: x["state"] for x in ov["items"]}[empty] == "none" and ov["counts"]["content"] == 0, ov
+    r = office.post("/api/syllabi/drafts", {"term": now})
+    assert r.json == {"queued": 1, "drafts": 1, "content": 0, "unchanged": 0}, r.json
+    drain(empty)
+    assert json.loads(q("SELECT source FROM syllabus_versions WHERE course_id=?", (empty,))[0]["source"]) == service.DRAFT_SOURCE
+    told = q(mine, (office.user["id"],))
+    assert len(told) == 2 and "hazırlanmış layihələr: 1." in told[1]["body"] and "Məzmun gözləyən" not in told[1]["body"], told
+    assert told[1]["link"] == f"/syllabi/overview?term={now}"

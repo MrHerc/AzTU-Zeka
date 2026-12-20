@@ -752,7 +752,7 @@ def copy_from(c, user, cid: int, body) -> tuple[str, object]:
 # ---------------------------------------------------------------- the overview of a term
 OVERVIEW_ROLES = ("office", "academic_office", "dept_head", "leader")
 OVERVIEW_PAGE = 100
-STATE_LABEL = {"none": S_("Sillabus yoxdur"), "draft": S_("Qaralama"), "submitted": S_("Təqdim olunub"),
+STATE_LABEL = {"none": S_("Sillabus yoxdur"), "content": S_("Məzmun gözlənilir"), "draft": S_("Qaralama"), "submitted": S_("Təqdim olunub"),
                "approved": S_("Kafedra təsdiqləyib"), "published": S_("Dərc olunub"), "revising": S_("Dərc olunub, yeni versiya hazırlanır")}
 OVERVIEW_CSV = (S_("Kafedra"), S_("Fənnin kodu"), S_("Fənn"), S_("Müəllim"), S_("Vəziyyət"), S_("Son versiya"), S_("Dərc olunmuş versiya"))
 
@@ -784,7 +784,7 @@ def _overview(c, user, term_id: int | None, state_: str | None, department_id: i
         found = [r for r in found if needle in norm(r["code"]) or needle in norm(r["name"])]
     counts = dict.fromkeys(domain.OVERVIEW, 0)
     for r in found:
-        r["state"] = domain.overview_state(r["status"], r["published"])
+        r["state"] = domain.overview_state(r["status"], r["published"], r["told"] is not None and r["told"] == r["mark"])
         counts[r["state"]] += 1
     if state_ in domain.OVERVIEW:
         found = [r for r in found if r["state"] == state_]
@@ -829,6 +829,7 @@ def overview_csv(c, user, term_id: int | None, state_: str | None, department_id
 # head names on the overview, and has no syllabus yet gets a draft saved for its head teacher by the job syllabus.drafts,
 # one course per short transaction: no request computes them.
 DRAFT_QUEUE = "syllabus_draft_queue"
+DRAFT_BATCHES = "syllabus_draft_batches"                 # who started which batch and its courses still queued (Q-1)
 DRAFT_CHUNK = 5
 DRAFT_SOURCE = {"kind": "assistant", "from": "forma3"}
 DRAFT_ROLES = ("academic_office", "dept_head")
@@ -838,24 +839,78 @@ def _queued(c) -> list[int]:
     return [x for x in setting(c, DRAFT_QUEUE, []) or [] if isinstance(x, int)]
 
 
-def queue_drafts(c, cids) -> int:
-    """Queue the courses of ``cids`` that have a head teacher and no syllabus version; the number newly queued."""
+def _queue(c, cids) -> dict[int, bool]:
+    """Queue the courses of ``cids`` that have a head teacher and no syllabus version, except one whose head was told it
+    needs content while nothing a draft starts from changed since (Q-1): {newly queued course: has something to draft
+    from (an earlier term's syllabus of its code, a material, a description or a syllabus saved before Task 23)}."""
+    from ...legacy.syllabus_gen import _phrases
     waiting = _queued(c)
-    new = [x for x in repo.draftless(c, sorted({int(x) for x in cids})) if x not in waiting]
+    ids = [x for x in repo.draftless(c, sorted({int(x) for x in cids})) if x not in waiting]
+    new = {}
+    for r in repo.contents(c, ids):
+        if r["told"] != r["mark"]:
+            material, earlier, _ = r["mark"].split(":")
+            new[r["id"]] = bool(r["legacy"] or material != "0" or earlier != "0" or _phrases(r["description"] or ""))
     if new:
-        set_setting(c, DRAFT_QUEUE, waiting + new)
-    return len(new)
+        set_setting(c, DRAFT_QUEUE, waiting + list(new))
+    return new
+
+
+def queue_drafts(c, cids) -> int:
+    """The number of ``cids`` newly queued (``_queue``): a Forma №3 import's courses."""
+    return len(_queue(c, cids))
 
 
 def prepare_term(c, user, term_id: int | None) -> dict | None:
-    """The overview's "Layihələri hazırla": queue every course of the term the caller covers that has no syllabus."""
+    """The overview's "Layihələri hazırla": queue every course of the term the caller covers that has no syllabus. The
+    answer says what will happen (Q-1): ``drafts`` get one from an earlier syllabus or material, ``content`` have nothing
+    to start from and their heads will be asked for it, ``unchanged`` already wait for content with nothing new since and
+    are neither queued nor told again. The job tells the caller the outcome once it has worked every queued course."""
     got = _overview(c, user, term_id, "none", None, None)
     if got is None:
         return None
-    term, found = got[0], got[4]
-    n = queue_drafts(c, [r["id"] for r in found])
-    audit(c, user["id"], "syllabus_drafts_queued", "term", f"{term['id']} · {n}")
-    return {"queued": n}
+    term, counts, found = got[0], got[3], got[4]
+    new = _queue(c, [r["id"] for r in found])
+    if new:
+        set_setting(c, DRAFT_BATCHES, _batches(c) + [{"by": user["id"], "term": term["id"], "name": term["name"], "left": list(new),
+                                                       "made": 0, "content": 0, "refused": 0}])
+    audit(c, user["id"], "syllabus_drafts_queued", "term", f"{term['id']} · {len(new)}")
+    drafts = sum(new.values())
+    return {"queued": len(new), "drafts": drafts, "content": len(new) - drafts, "unchanged": counts["content"]}
+
+
+def _batches(c) -> list[dict]:
+    return [b for b in setting(c, DRAFT_BATCHES, []) or [] if isinstance(b, dict) and isinstance(b.get("left"), list)]
+
+
+def _settle(c, cid: int, outcome: str | None):
+    """The course left the queue with ``outcome`` (``made``, ``content``, ``refused``, or None: it needed no draft any
+    more). Each batch that held it counts it; a batch with no course left tells the person who started it (Q-1)."""
+    batches = _batches(c)
+    if not any(cid in b["left"] for b in batches):
+        return
+    keep = []
+    for b in batches:
+        if cid in b["left"]:
+            b["left"].remove(cid)
+            if outcome:
+                b[outcome] = b.get(outcome, 0) + 1
+            if not b["left"]:
+                _report(c, b)
+                continue
+        keep.append(b)
+    set_setting(c, DRAFT_BATCHES, keep)
+
+
+def _report(c, b: dict):
+    body = T3("{term}: hazırlanmış layihələr: {n}.", term=Lit(b.get("name") or ""), n=b.get("made", 0))
+    if b.get("content"):
+        body = T3("{text} Məzmun gözləyən fənlər: {n}. Onların rəhbər müəllimlərinə layihə üçün mühazirə materiallarının və ya fənnin təsvirinin lazım olduğu bildirilib.",
+                  text=body, n=b["content"])
+    if b.get("refused"):
+        body = T3("{text} Layihəsi universitetin qaydalarına uyğun gəlməyən fənlər: {n}. Onların rəhbər müəllimlərinə bildirilib.", text=body, n=b["refused"])
+    notify(c, [b["by"]], "syllabus", T3("Sillabus layihələrinin hazırlanması başa çatdı"), body,
+           f"/syllabi/overview?term={b['term']}" + ("&state=content" if b.get("content") else ""))
 
 
 def _batch_draft(c, teacher, co: dict) -> tuple[dict | None, list[tuple[str, int]], dict | None, bool, dict | None]:
@@ -894,6 +949,8 @@ def drafts_work(c) -> str:
         cid = waiting[0]
         co = repo.course(c, cid)
         teacher = repo.user(c, co["teacher_id"]) if co and co["teacher_id"] and repo.draftless(c, [cid]) else None
+        # what there is to draft from, read before the draft: content added after it changes the mark (Q-1)
+        mark = next((r["mark"] for r in repo.contents(c, [cid])), "") if teacher and co else ""
         clean, pairs, source, empty, refused = _batch_draft(c, teacher, co) if teacher and co else (None, [], None, False, None)
         c.execute("BEGIN IMMEDIATE")
         waiting = _queued(c)
@@ -903,8 +960,10 @@ def drafts_work(c) -> str:
         set_setting(c, DRAFT_QUEUE, [x for x in waiting if x != cid])
         fresh = bool(co and teacher and repo.draftless(c, [cid]) and (repo.course(c, cid) or {}).get("teacher_id") == teacher["id"])
         if not (co and teacher and fresh):
+            _settle(c, cid, None)
             c.commit()
             continue
+        outcome = None
         if clean and source and _store(c, teacher, co, clean, source)[0] == "ok":
             copied = source["kind"] == "copy"
             if pairs:
@@ -916,10 +975,13 @@ def drafts_work(c) -> str:
                    T3("{course}: əvvəlki semestrin dərc olunmuş sillabusundan köçürüldü. Yoxlayın və yeniləyin.", course=course) if copied else
                    T3("{course}: köməkçi nəticələr, plan və qiymətləndirmə ilə ilk layihəni hazırladı. Yoxlayın və tamamlayın.", course=course),
                    f"/teacher/syllabus?course={cid}")
-            made += 1
+            made, outcome = made + 1, "made"
         elif empty:
             # nothing to draft from (no lectures, no description): the assistant invents no outcome; the teacher is told,
-            # again by a later batch only once the earlier notice was read (a draftless course's only notices are these)
+            # never twice while the notice is unread, and a later batch queues the course again only once what there is to
+            # draft from changed (Q-1: the overview shows it waiting for content meanwhile)
+            outcome = "content"
+            repo.wait_for_content(c, cid, mark)
             audit(c, None, "syllabus_draft_needs_content", "course", co["code"])
             if not repo.unread_notice(c, teacher["id"], f"/teacher/syllabus?course={cid}"):
                 notify(c, [teacher["id"]], "syllabus", T3("Sillabus üçün məzmun lazımdır"),
@@ -927,10 +989,12 @@ def drafts_work(c) -> str:
                           course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
         elif refused:
             # a draft the university's rules refuse is never dropped silently (SYL-R1): audited, its head told as above
+            outcome = "refused"
             audit(c, None, "syllabus_draft_refused", "course", f"{co['code']} · {refused.get('az', '')}")
             if not repo.unread_notice(c, teacher["id"], f"/teacher/syllabus?course={cid}"):
                 notify(c, [teacher["id"]], "syllabus", T3("Sillabus layihəsi hazırlanmadı"),
                        T3("{course}: köməkçinin layihəsi universitetin qaydalarına uyğun gəlmədi ({reason}). Sillabusu redaktorda hazırlayın.",
                           course=Lit(f"{co['code']} · {co['name']}"), reason=refused), f"/teacher/syllabus?course={cid}")
+        _settle(c, cid, outcome)
         c.commit()
     return f"drafts {made}"

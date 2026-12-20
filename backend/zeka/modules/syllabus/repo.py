@@ -186,8 +186,19 @@ def terms(c) -> list[dict]:
     return rows(c, "SELECT id, code, name FROM academic_terms ORDER BY teaching_start DESC, id DESC")
 
 
+# What a batch draft of a course could start from, as one value (Q-1): its newest material, the newest syllabus of its
+# code published in an earlier term (C5) and its head teacher (a new head must be told). A course told it needs content
+# waits while this is unchanged. The description is not in it: no route or import writes one (only the demo seed).
+# CROSS JOIN keeps the code's few courses outside: the planner would otherwise walk every published version.
+CONTENT_MARK = ("(IFNULL((SELECT MAX(m.id) FROM materials m WHERE m.course_id=co.id), 0) || ':' || "
+                "IFNULL((SELECT MAX(v.id) FROM courses x CROSS JOIN syllabus_versions v JOIN academic_terms t ON t.id=x.term_id "
+                "WHERE x.code=co.code AND x.id<>co.id AND v.course_id=x.id AND v.status='published' "
+                "AND t.teaching_start<(SELECT s.teaching_start FROM academic_terms s WHERE s.id=co.term_id)), 0) || ':' || IFNULL(co.teacher_id, 0))")
+
+
 def term_courses(c, term_id: int) -> list[dict]:
-    """Every active course of a term with its department, head and the state of its syllabus (indexed lookups per course)."""
+    """Every active course of a term with its department, head and the state of its syllabus (indexed lookups per course);
+    ``told``/``mark``: the content its head was told the course needs and what there is now (Q-1)."""
     # the waiting version (submitted or approved) first, then the latest: a newer draft does not hide a version that
     # waits for a decision, nor its waiting days (SYL-W2, C7)
     first = "ORDER BY v.status IN ('submitted','approved') DESC, v.version DESC LIMIT 1"
@@ -195,8 +206,10 @@ def term_courses(c, term_id: int) -> list[dict]:
                    f"u.full_name teacher, (SELECT v.status FROM syllabus_versions v WHERE v.course_id=co.id {first}) status, "
                    f"(SELECT v.decided_at FROM syllabus_versions v WHERE v.course_id=co.id {first}) decided_at, "
                    "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id) latest, "
-                   "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id AND v.status='published') published "
+                   "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id AND v.status='published') published, "
+                   f"w.mark told, CASE WHEN w.mark IS NOT NULL THEN {CONTENT_MARK} END mark "     # only a course told it needs content
                    "FROM courses co LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN users u ON u.id=co.teacher_id "
+                   "LEFT JOIN syllabus_draft_waits w ON w.course_id=co.id "
                    "WHERE co.term_id=? AND co.active=1 ORDER BY co.code, co.id", (term_id,))
 
 
@@ -548,6 +561,20 @@ def unread_notice(c, user_id: int, link: str) -> bool:
     """The user has an unread syllabus notification leading to ``link`` (idx_notif_user)."""
     return bool(row(c, "SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='syllabus' AND link=? LIMIT 1",
                     (user_id, link)))
+
+
+def contents(c, cids: list[int]) -> list[dict]:
+    """Of these courses, the ``mark`` of what a batch draft could start from, the mark its head was last told it needs
+    content with (``told``), the registry's ``description`` and whether a syllabus saved before Task 23 is there (``legacy``)."""
+    if not cids:
+        return []
+    return rows(c, f"SELECT co.id, co.description, {CONTENT_MARK} mark, w.mark told, "  # nosec B608
+                   "EXISTS(SELECT 1 FROM syllabi s WHERE s.course_id=co.id) legacy "
+                   f"FROM courses co LEFT JOIN syllabus_draft_waits w ON w.course_id=co.id WHERE co.id IN ({_marks(len(cids))}) ORDER BY co.id", tuple(cids))
+
+
+def wait_for_content(c, cid: int, mark: str):
+    c.execute("INSERT INTO syllabus_draft_waits(course_id, mark) VALUES(?,?) ON CONFLICT(course_id) DO UPDATE SET mark=excluded.mark", (cid, mark))
 
 
 def draftless(c, cids: list[int]) -> list[int]:
