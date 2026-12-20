@@ -692,3 +692,50 @@ def flagged_of(c, aid: int) -> set[int]:
     return {r["sid"] for r in rows(c, "SELECT submission_id AS sid FROM submission_flags WHERE assignment_id = ? UNION "
                                       "SELECT f.other_submission_id FROM submissions s JOIN submission_flags f ON f.other_submission_id = s.id "
                                       "WHERE s.assignment_id = ?", (aid, aid))}
+
+
+# ---------------------------------------------------------------- a department head's counts (CW-45)
+def head_grants(c, uid: int) -> list[dict]:
+    return rows(c, "SELECT scope_type, scope_id FROM role_grants WHERE user_id = ? AND role = 'dept_head'", (uid,))
+
+
+def own_department(c, uid: int) -> int | None:
+    r = row(c, "SELECT department_id FROM users WHERE id = ?", (uid,))
+    return r["department_id"] if r else None
+
+
+def departments_of(c, faculty_ids: list[int] | None) -> list[int]:
+    """The departments of these faculties; every department with None."""
+    if faculty_ids is None:
+        return [r["id"] for r in rows(c, "SELECT id FROM departments")]
+    marks, args = _named(faculty_ids, "f")
+    return [r["id"] for r in rows(c, f"SELECT id FROM departments WHERE faculty_id IN ({marks})", args)] if faculty_ids else []  # nosec B608
+
+
+def active_courses(c, department_ids: list[int], course_ids: list[int]) -> list[int]:
+    out: set[int] = set()
+    for col, ids in (("department_id", department_ids), ("id", course_ids)):
+        for i in range(0, len(ids), 500):
+            marks, args = _named(ids[i:i + 500], "x")
+            out |= {r["id"] for r in rows(c, f"SELECT id FROM courses WHERE {col} IN ({marks}) AND active = 1", args)}  # nosec B608
+    return sorted(out)
+
+
+def unit_teachers(c, course_ids: list[int]) -> dict[int, list[str]]:
+    """The names of each course's teachers: its head and its active units' teachers."""
+    out: dict[int, list[str]] = {}
+    if not course_ids:
+        return out
+    marks, args = _named(course_ids, "c")
+    for r in rows(c, f"SELECT DISTINCT x.course_id, u.full_name FROM (SELECT id AS course_id, teacher_id FROM courses WHERE id IN ({marks}) "  # nosec B608
+                     f"UNION SELECT course_id, teacher_id FROM teaching_units WHERE course_id IN ({marks}) AND active = 1) x "
+                     "JOIN users u ON u.id = x.teacher_id ORDER BY u.full_name", args):
+        out.setdefault(r["course_id"], []).append(r["full_name"])
+    return out
+
+
+def users_named(c, ids: list[int]) -> list[dict]:
+    if not ids:
+        return []
+    marks, args = _named(ids, "u")
+    return rows(c, f"SELECT id, full_name FROM users WHERE id IN ({marks})", args)  # nosec B608

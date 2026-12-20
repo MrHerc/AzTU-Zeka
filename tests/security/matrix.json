@@ -321,6 +321,24 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/classes/department": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/classes/department/{course:int}": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/classes/review": {
   "access": [
    "dept_head",

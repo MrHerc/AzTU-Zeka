@@ -53,6 +53,8 @@ const SCREENS = X ? [
   ["teacher-grading", "teacher", `/#/teacher/grade/${X.work}`, null, async (p) => { await p.waitForSelector("#gr-score"); }],
   ["class-stream", "teacher", `/#/teacher/class/${X.cw_course}/${X.cw_group}?tab=stream`],
   ["student-stream", "student", `/#/student/course/${X.cw_course}`],
+  ["dept-classes", "dept_head", "/#/dept/classes"],
+  ["dept-class", "dept_head", `/#/dept/classes/${X.cw_course}`],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

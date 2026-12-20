@@ -61,6 +61,40 @@ route("/teacher/review", async (el, p, q) => {
       ${rv.page < rv.pages ? html`<a class="btn btn-sm" href="#/teacher/review?page=${rv.page + 1}">${t("Növbəti")} ${ic("arrow", 14)}</a>` : ""}</nav>` : ""}`);
 });
 
+// ---------------------------------------------------------------- a department head's counts (CW-45): numbers only, read-only
+const deptCrumbs = (...more) => [[t("Əsas"), "/office"], [t("Kafedranın sinifləri"), "/dept/classes"], ...more];
+const HEAD_NOTE = () => t("Yalnız saylar: tələbələrin işləri, balları və rəyləri onların müəllimlərindədir.");
+
+route("/dept/classes", async (el) => {
+  mount(el, loading());
+  let d;
+  try { d = await api.get("/api/classes/department"); } catch (e) { return mount(el, failed(e.message)); }
+  mount(el, html`${pageHead(t("Kafedranın sinifləri"), t("Kafedranın fənləri üzrə dərc olunmuş tapşırıqlar və işlərin sayları"), "", deptCrumbs(),
+      { info: HEAD_NOTE() })}
+    ${d.courses.length ? html`<div class="grid g-auto cls-cards">${d.courses.map((c) => html`<a class="card cls-card" href="#/dept/classes/${c.course_id}">
+      <div class="card-b"><b>${c.course}</b><div class="tiny muted">${c.code} · ${t("{n} tələbə", { n: c.students })} · ${t("{n} tapşırıq", { n: c.assignments })}</div>
+        ${c.teachers.length ? html`<div class="tiny mt-sm">${c.teachers.join(", ")}</div>` : ""}
+        <div class="cls-counts mt">${COUNTERS().map(([k, l, cls]) => html`<span class="cls-count ${c[k] ? cls : ""}"><b>${c[k]}</b> <span>${l}</span></span>`)}</div>
+        <div class="tiny muted mt-sm">${c.next_due ? t("Ən yaxın son tarix: {d}", { d: fmtDateTime(c.next_due) }) : t("Qarşıda son tarix yoxdur")}</div></div></a>`)}</div>`
+      : html`<div class="card">${empty("users", t("Kafedranın bu gün tələbəsi olan fənni yoxdur"))}</div>`}`);
+});
+
+route("/dept/classes/:course", async (el, p) => {
+  mount(el, loading());
+  let d;
+  try { d = await api.get(`/api/classes/department/${encodeURIComponent(p.course)}`); } catch (e) { return mount(el, failed(e.message)); }
+  const cols = [["submitted", t("Yoxlanılmamış")], ["graded", t("Qaytarılmamış")], ["returned", t("Qaytarılıb")], ["missing", t("Çatışmır")],
+    ["late", t("Gecikmiş")], ["revision", t("Yenidən işləmədə")], ["assigned", t("Gözləyir")]];
+  mount(el, html`${pageHead(d.course, html`${d.code} · ${t("{n} tələbə", { n: d.students })}${d.teachers.length ? ` · ${d.teachers.join(", ")}` : ""}`, "",
+      deptCrumbs([d.code]), { info: HEAD_NOTE() })}
+    <div class="card">${d.assignments.length ? region(t("Tapşırıqlar"), html`<table class="table cls-table"><thead><tr><th scope="col">${t("Tapşırıq")}</th>
+        <th scope="col">${t("Son tarix")}</th><th scope="col">${t("Tələbə")}</th>${cols.map(([, l]) => html`<th scope="col">${l}</th>`)}</tr></thead><tbody>
+      ${d.assignments.map((a) => html`<tr><th scope="row"><span class="small">${a.title}</span><div class="tiny muted">${a.component} · ${t("maks. {n}", { n: num(a.max_score, 2) })}
+          ${a.author ? ` · ${a.author}` : ""}${a.week ? ` · ${t("Həftə {n}", { n: a.week })}` : ""}</div></th>
+        <td class="nowrap small">${fmtDateTime(a.due_at)}</td><td>${a.students}</td>${cols.map(([k]) => html`<td>${a[k]}</td>`)}</tr>`)}</tbody></table>`)
+      : empty("file", t("Bu fənndə dərc olunmuş tapşırıq yoxdur"))}</div>`);
+});
+
 // ---------------------------------------------------------------- a class
 route("/teacher/class/:course/:group", async (el, p, q) => {
   const sub = /^\d$/.test((q && q.sub) || "") ? Number(q.sub) : null;

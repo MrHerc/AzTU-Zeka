@@ -23,7 +23,7 @@ PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
            "notification-settings", "student-work", "student-assignment", "teacher-classes", "teacher-class", "assignment-status",
-           "teacher-grading", "class-stream", "student-stream")
+           "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}

@@ -27,7 +27,7 @@ export const NAV = {
             [t("Xidmətlər"), [["grid", t("E-xidmətlər"), "/student/services"], ["inbox", t("Müraciətlərim"), "/student/requests", "requests"], ["help", t("Kampus köməkçisi"), "/student/campus"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   dept_head: [[t("Kafedra"), [["inbox", t("Müraciətlər"), "/office"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["calcheck", t("Elektron jurnal"), "/journal"],
-              ["users", t("Siniflərim"), "/teacher/classes"], ["calendar", t("Kafedra cədvəli"), "/dept/timetable"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
+              ["users", t("Siniflərim"), "/teacher/classes"], ["layers", t("Kafedranın sinifləri"), "/dept/classes"], ["calendar", t("Kafedra cədvəli"), "/dept/timetable"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   proctor: [[t("İmtahan"), [["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
   teacher: [[t("Əsas"), [["home", t("Əsas səhifə"), "/teacher"], ["calendar", t("Dərs cədvəli"), "/teacher/schedule"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"]]],
             [t("Tədris"), [["users", t("Siniflərim"), "/teacher/classes"], ["calcheck", t("Elektron jurnal"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["book", t("Fənlərim"), "/teacher/courses"], ["layers", t("Sillabus"), "/teacher/syllabus"], ["wand", t("Test studiyası"), "/teacher/studio"], ["inbox", t("Tələbə sualları"), "/qa", "questions"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]],
@@ -333,7 +333,7 @@ document.addEventListener("keydown", (e) => {
 // Detail pages light up the menu section they were opened from, not the role's home page ("/student/course/1" -> "Fənlərim").
 const NAV_ALIAS = [[/^\/student\/course\//, "/student/courses"], [/^\/student\/apply\//, "/student/services"], [/^\/student\/work\//, "/student/work"],
   [/^\/student\/(quiz|attempt)\//, "/student/quizzes"], [/^\/teacher\/course\//, "/teacher/courses"],
-  [/^\/teacher\/(class|assignment|grade)\/|^\/teacher\/review$/, "/teacher/classes"]];
+  [/^\/teacher\/(class|assignment|grade)\/|^\/teacher\/review$/, "/teacher/classes"], [/^\/dept\/classes\//, "/dept/classes"]];
 export function setActiveNav(path) {
   const alias = NAV_ALIAS.find(([rx]) => rx.test(path));
   if (alias) path = alias[1];

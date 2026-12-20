@@ -177,6 +177,17 @@ def classes(req):
     return service.classes(req.db, req.user)
 
 
+@R("GET", "/api/classes/department", roles=("dept_head",))
+def department(req):
+    """A department head's read-only view: the department's courses with the counts of their work only (CW-45)."""
+    return service.department(req.db, req.user)
+
+
+@R("GET", "/api/classes/department/{course:int}", roles=("dept_head",))
+def department_course(req):
+    return _found(service.department_course(req.db, req.user, req.params["course"]), "Fənn tapılmadı")
+
+
 @R("GET", "/api/classes/review", roles=TEACHERS, audit_read="class_list")
 def review(req):
     out = service.review_queue(req.db, req.user, req.qint("page", 1, 1, 10 ** 6))

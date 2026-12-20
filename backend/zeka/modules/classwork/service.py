@@ -1279,13 +1279,17 @@ def _load(c, user) -> dict | None:
     units, aud, sc_by = _unit_scopes(c, user)
     if not sc_by:
         return None
+    return _gather(c, sc_by, units, aud)
+
+
+def _gather(c, sc_by: dict[int, list], units: list[dict] | None = None, aud: dict | None = None) -> dict:
     cids = sorted(sc_by)
     students = [s for s in repo.students_of(c, cids, _today()) if covers(sc_by[s["course_id"]], s)]
     assignments = [a for a in repo.assignments_of(c, cids) if a["published_at"]]
     aids = [a["id"] for a in assignments]
     return {"scopes": sc_by, "courses": {co["id"]: co for co in repo.courses(c, cids)}, "students": students,
             "assignments": assignments, "targets": repo.targets_of(c, aids), "exts": repo.extensions_of(c, aids),
-            "work": repo.work_of_assignments(c, aids), "units": units, "aud": aud}
+            "work": repo.work_of_assignments(c, aids), "units": units or [], "aud": aud or {}}
 
 
 def _states(d: dict, t_now: str):
@@ -1438,6 +1442,73 @@ def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dic
                          | {"submission_id": w["id"], "flagged": w["id"] in flagged} if w else {"submission_id": None, "version_no": 0, "score": None})})
     return {**view, "rows": rows_, "group_extensions": [x for x in exts if x["group_id"]], "counts": domain.counts([r["state"] for r in rows_]),
             "components": [{"key": k, "max": v} for k, v in _components(c, co).items()]}
+
+
+# ---------------------------------------------------------------- a department head's counts (CW-45; SA-04)
+def head_courses(c, user) -> list[int]:
+    """The active courses a department head covers, by the journal's rule (``journal.head_covers``): a grant of the
+    course, its department, its faculty or one without a scope; with no grant, the head's own department."""
+    if user["role"] != "dept_head":
+        return []
+    grants = repo.head_grants(c, user["id"])
+    if not grants:
+        own = repo.own_department(c, user["id"])
+        return repo.active_courses(c, [own] if own else [], [])
+    if any(g["scope_type"] is None for g in grants):
+        deps = repo.departments_of(c, None)
+    else:
+        deps = [g["scope_id"] for g in grants if g["scope_type"] == "department"]
+        deps += repo.departments_of(c, [g["scope_id"] for g in grants if g["scope_type"] == "faculty"])
+    return repo.active_courses(c, deps, [g["scope_id"] for g in grants if g["scope_type"] == "course"])
+
+
+HEAD_COUNTS = {"submitted": "ungraded", "missing": "missing", "graded": "unreturned", "returned": "returned"}   # as a teacher's cards
+
+
+def department(c, user) -> dict:
+    """GET /api/classes/department: one card per course of the head's department with students today: its teachers, its
+    published assignments and the counts of their work; numbers only, no student, text, file, score or hint (SA-04)."""
+    cids = head_courses(c, user)
+    d = _gather(c, {cid: [([], None)] for cid in cids}) if cids else None
+    if not d:
+        return {"courses": []}
+    t_now = iso(now())
+    cards = {cid: {"course_id": cid, "course": co["name"], "code": co["code"], "students": 0, "assignments": 0, "late": 0,
+                   **dict.fromkeys(HEAD_COUNTS.values(), 0), "next_due": None} for cid, co in d["courses"].items()}
+    for s in d["students"]:
+        cards[s["course_id"]]["students"] += 1
+    for a in d["assignments"]:
+        cards[a["course_id"]]["assignments"] += 1
+    for a, _, w, _, st in _states(d, t_now):
+        x = cards[a["course_id"]]
+        if st in HEAD_COUNTS:
+            x[HEAD_COUNTS[st]] += 1
+        x["late"] += bool(w and w["submitted_at"] and w["late"] and st != "revision")
+        if a["due_at"] > t_now[:16] and (not x["next_due"] or a["due_at"] < x["next_due"]):
+            x["next_due"] = a["due_at"]
+    names = repo.unit_teachers(c, [x["course_id"] for x in cards.values() if x["students"]])
+    out = [{**x, "teachers": names.get(x["course_id"], [])} for x in cards.values() if x["students"]]
+    return {"courses": sorted(out, key=lambda x: (x["course"], x["code"]))}
+
+
+def department_course(c, user, course_id: int) -> dict | None:
+    """GET /api/classes/department/{course}: the course's published assignments with the counts of their work by state
+    (numbers only); None for a course the head does not cover."""
+    if course_id not in head_courses(c, user):
+        return None
+    d = _gather(c, {course_id: [([], None)]})
+    co, t_now = d["courses"][course_id], iso(now())
+    names = {u["id"]: u["full_name"] for u in repo.users_named(c, sorted({a["created_by"] for a in d["assignments"]}))}
+    out = {a["id"]: {"id": a["id"], "title": a["title"], "due_at": a["due_at"], "component": a["component"], "max_score": a["max_score"],
+                     "week": a["week"], "author": names.get(a["created_by"]), "students": 0, "late": 0, **dict.fromkeys(domain.STATES, 0)}
+           for a in d["assignments"]}
+    for a, _, w, _, st in _states(d, t_now):
+        x = out[a["id"]]
+        x["students"] += 1
+        x[st] += 1
+        x["late"] += bool(w and w["submitted_at"] and w["late"] and st != "revision")
+    return {"course_id": course_id, "course": co["name"], "code": co["code"], "students": len(d["students"]),
+            "teachers": repo.unit_teachers(c, [course_id]).get(course_id, []), "assignments": list(out.values())}
 
 
 # ---------------------------------------------------------------- class posts (CW-24)
