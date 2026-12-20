@@ -13,7 +13,9 @@ the syllabus approval queue and the term overview over large syllabus and course
 the screens of 2026-11-23/24 as each of their callers (``_screens``, scenario ``screens:<role>``, over ``bulk_screens``'s
 programme, NICE map and copy sources), each GET sent --repeat times: their p50/p95 are the report's ``screens``; and
 the classroom's screens (Task 50, scenario ``classwork``: the teacher's classes, review queue, class, an assignment's
-status and the feed; the student's «İşlərim» and feed) over ``bulk_classwork``'s tables. Records each SQL statement the handlers run and prints, as
+status, a work with its hints, the syllabus weeks, the copy sources and the feed; the student's «İşlərim» and feed; the
+department head's counts) over ``bulk_classwork``'s tables, then the classroom's and the push channel's jobs (scenario
+``jobs``: classwork.remind, .digest, .publish, .similarity, .files, push.send, the retention of hints and work files). Records each SQL statement the handlers run and prints, as
 JSON, every statement whose EXPLAIN QUERY PLAN scans a table that has more than --min-rows rows, by scenario, and the
 slowest routes. Exit 1 when a read, mixed or exam route scans one; the leader's routes are reported, not failed: the
 dashboard counts every course's rows and the Radar page reads every student's records by design (docs/perf/task42.md).
@@ -40,14 +42,22 @@ ALIAS = re.compile(r"\b(?:FROM|JOIN)\s+(\w+)(?:\s+(?:AS\s+)?(?!ON\b|WHERE\b|JOIN
 
 
 def scans(db: sqlite3.Connection, sql: str, sizes: dict[str, int], min_rows: int) -> list[str]:
-    """The plan lines of ``sql`` that walk a whole table (or a whole index of it) with more than ``min_rows`` rows."""
+    """The plan lines of ``sql`` that walk a whole table (or a whole index of it) with more than ``min_rows`` rows. A walk
+    of a partial index is not one: it holds only the rows of its WHERE (a work queue: the queued texts, the work to check)."""
     alias = {(a or t).lower(): t.lower() for t, a in ALIAS.findall(sql)}
     out = []
     for *_, detail in db.execute("EXPLAIN QUERY PLAN " + sql):
-        m = re.match(r"SCAN (\w+)", detail)
+        m = re.match(r"SCAN (\w+)(?: USING (?:COVERING )?INDEX (\w+))?", detail)
+        if m and m.group(2) and _partial(db, m.group(2)):
+            continue
         if m and sizes.get(alias.get(m.group(1).lower(), m.group(1).lower()), 0) > min_rows:
             out.append(detail)
     return out
+
+
+def _partial(db: sqlite3.Connection, index: str) -> bool:
+    r = db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name=?", (index,)).fetchone()
+    return bool(r and r[0] and re.search(r"\)\s*WHERE\b", r[0], re.I))
 
 
 def _send(port: int, method: str, path: str, cookie: str, body=None) -> tuple[int, str, bytes]:
@@ -73,8 +83,9 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
     """(scenario, method, path, cookie, body) in order. The caller sends each step and passes its answer back with
     ``send((set_cookie, body))``: the exam's steps need the session and the questions of the earlier ones. Every request
     is a step, so each one is timed and its statements carry its scenario (Checkpoint F, PY-F5)."""
-    for _, method, path in loadtest.READ + loadtest.WRITE:
-        yield "mixed", method, path.format(news=news[0]), student, None if method == "GET" else ({"theme": "dark"} if path.endswith("prefs") else {})
+    for _, method, path, who in loadtest.READ + loadtest.WRITE:
+        if who != "t":                     # a teacher's route of the mix (/api/classes) runs in the classwork scenario
+            yield "mixed", method, path.format(news=news[0]), student, None if method == "GET" else ({"theme": "dark"} if path.endswith("prefs") else {})
     eid, cookies, proctor = exam
     back, _ = yield "exam", "POST", f"/api/exams/{eid}/enter", cookies[0], {}
     sitting = _sid(back, "exam: enter")
@@ -119,9 +130,33 @@ def _classwork(student: str, cw: dict):
                  f"/api/assignments/{aid}/status", f"/api/assignments/{aid}/status?group={g}", f"/api/assignments/{aid}",
                  f"/api/courses/{cid}/assignments", f"/api/courses/{cid}/posts", f"/api/courses/{cid}/posts?before={cw['post']}"):
         yield "classwork", "GET", path, teacher, None
+    # batch E: a work with its rubric levels and similarity hints, the syllabus weeks, the copy sources
+    for path in (f"/api/submissions/{cw['submission']}", f"/api/courses/{cid}/weeks", f"/api/courses/{cid}/assignments/sources"):
+        yield "classwork", "GET", path, teacher, None
     for path in ("/api/me/work", "/api/me/work?days=7", "/api/me/work?status=returned", f"/api/courses/{cid}/posts",
                  f"/api/courses/{cid}/assignments", f"/api/assignments/{aid}", f"/api/assignments/{aid}/comments"):
         yield "classwork", "GET", path, student, None
+    back, _ = yield "classwork", "POST", "/api/auth/demo", "", {"role": "dept_head"}       # CW-45: the department's counts
+    head = _sid(back, "classwork: department head")
+    for path in ("/api/classes/department", f"/api/classes/department/{cid}"):
+        yield "classwork", "GET", path, head, None
+
+
+def _jobs(c) -> None:
+    """SA-61: the classroom's and the push channel's periodic jobs over the same tables, in this process."""
+    from zeka.modules.classwork import service as classwork
+    from zeka.modules.comms import service as comms
+    from zeka.legacy import store
+    exam_open = classwork.exam.open_count
+    classwork.exam.open_count = lambda c: 0           # the open exam of the exam scenario would make the similarity job wait
+    try:
+        for job in (classwork.remind, classwork.publish_due, classwork.similarity, classwork.clean_files, comms.send_push):
+            job(c)
+            c.commit()
+        classwork.digest(c, store.now().replace(hour=classwork.DIGEST_HOUR + 1))      # the digest runs from 8 o'clock on
+        classwork.purge_old(c, 1)
+    finally:
+        classwork.exam.open_count = exam_open
 
 
 def _screens(tt: dict):
@@ -333,9 +368,31 @@ def bulk_classwork(data: Path, n: int = 1500) -> dict:
         posts = [db.execute("INSERT INTO class_posts(course_id,author_id,body,created_at) VALUES(?,?,'Elan',?)",
                             (cid if i % 10 == 0 else others[i % len(others)], teacher, t)).lastrowid for i in range(n)]
         db.executemany("INSERT INTO class_post_targets(post_id,group_id) VALUES(?,?)", [(p, group) for p in posts[::2]])
+        # batch E and the jobs (SA-61): the similarity job's terms (a few still queued) and hints, push subscriptions and their
+        # sent rows, reminder tiers, scheduled drafts; a rubric on the assignment the status page opens
+        subs = [r[0] for r in db.execute("SELECT s.id FROM submissions s WHERE s.assignment_id IN (?,?,?) ORDER BY s.id", tuple(own))]
+        db.execute("INSERT INTO submission_texts(version_id,submission_id,assignment_id,student_id,state,chars,terms,files,queued_at,done_at) "
+                   "SELECT v.id, s.id, s.assignment_id, s.student_id, 'done', 300, '[1,2,3]', '[]', v.submitted_at, v.submitted_at "
+                   "FROM submissions s JOIN submission_versions v ON v.submission_id = s.id WHERE s.assignment_id IN (?,?,?)", tuple(own))
+        db.execute("UPDATE submission_texts SET state='queued', terms=NULL WHERE submission_id IN (SELECT id FROM submissions "
+                   "WHERE assignment_id=? ORDER BY id LIMIT 20)", (own[1],))
+        db.executemany("INSERT OR IGNORE INTO submission_flags(assignment_id,submission_id,other_submission_id,kind,score,created_at) "
+                       "VALUES(?,?,?,'text',0.9,?)", [(own[0], subs[i], subs[i + 1], t) for i in range(0, min(len(subs) - 1, 4000), 2)])
+        db.execute("UPDATE assignments SET rubric=? WHERE id=?",
+                   (json.dumps({"criteria": [{"title": "Həll", "levels": [{"title": "Tam", "points": 3}, {"title": "Yox", "points": 0}]}]}), own[1]))
+        users = [r[0] for r in db.execute("SELECT id FROM users WHERE role='student' ORDER BY id LIMIT ?", (n,))]
+        db.executemany("INSERT INTO push_subscriptions(user_id,endpoint,host,p256dh,auth,agent,created_at) VALUES(?,?,?,'k','a','',?)",
+                       [(u, f"https://fcm.googleapis.com/fcm/send/qp-{u}", "fcm.googleapis.com", t) for u in users])
+        db.execute("INSERT INTO push_outbox(subscription_id,user_id,kind,status,next_at,expires_at,created_at,sent_at) "
+                   "SELECT id, user_id, 'assignment', 'sent', ?, ?, ?, ? FROM push_subscriptions", (t, t, t, t))
+        db.executemany("INSERT OR IGNORE INTO classwork_reminders(assignment_id,student_id,tier,due_at,sent_at) VALUES(?,?,?,?,?)",
+                       [(rest[i], people[i % len(people)], "24h", "2026-12-10T23:59", t) for i in range(n)])
+        db.executemany("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,updated_at,"
+                       "publish_at) VALUES(?,?,'Planlı','2027-01-20T23:59',3,'Sərbəst iş 2','mark',?,?,?,'2027-01-10T09:00')",
+                       [(others[i % len(others)], f"Planlı {i}", teacher, t, t) for i in range(20)])
         db.commit()
         mine = [p for i, p in enumerate(posts) if i % 10 == 0]
-        return {"course": cid, "assignment": own[1], "group": group, "post": mine[len(mine) // 2]}
+        return {"course": cid, "assignment": own[1], "group": group, "post": mine[len(mine) // 2], "submission": subs[0]}
     finally:
         db.close()
 
@@ -403,6 +460,13 @@ def main(argv=None) -> int:
                         ms.append((time.perf_counter() - t) * 1000)
                     screens.append({"role": name.split(":", 1)[1], "route": timing[-1]["route"], "bytes": len(raw),
                                     "statements": timing[-1]["statements"], "p50": _pct(ms, 0.5), "p95": _pct(ms, 0.95)})
+            first = len(seen)
+            c = store.connect()
+            try:
+                _jobs(c)
+            finally:
+                c.close()
+            origin.update({sql: "jobs" for sql in seen[first:] if sql not in origin})
         finally:
             srv.shutdown()
             srv.server_close()
@@ -418,13 +482,15 @@ def main(argv=None) -> int:
         finally:
             db.close()
     timing.sort(key=lambda r: -r["ms"])
-    print(json.dumps({"dataset": args.dataset, "statements": len(set(seen)), "scenarios": sorted({r["scenario"] for r in timing}),
+    print(json.dumps({"dataset": args.dataset, "statements": len(set(seen)), "scenarios": sorted({r["scenario"] for r in timing} | set(origin.values())),
                       "exam_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("exam")},
                       "tt_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("tt_")},
                       "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions")},
                       "classwork_rows": {t: sizes[t] for t in ("assignments", "submissions", "submission_versions", "assignment_targets",
                                                                  "assignment_extensions", "work_comments", "class_posts", "class_post_targets",
-                                                                 "enrollments")},
+                                                                 "enrollments", "submission_texts", "submission_flags", "push_subscriptions",
+                                                                 "push_outbox", "classwork_reminders")},
+                      "classwork_routes": sorted({r["route"] for r in timing if r["scenario"] == "classwork"}),
                       "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))

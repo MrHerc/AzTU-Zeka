@@ -17,8 +17,9 @@ def _audience(aid: str, targets: str = "assignment_targets", key: str = "assignm
     enrolment in force that day (begin_date <= day < end_date), the effective group (the enrolment's, else the student's
     own) and subgroup, and the assignment's targets (none: the whole course). ``aid`` is the SQL of the assignment's id;
     NULL gives the whole course. Lists, submissions, "My work", counts and reminders all read through it; a class post's
-    readers too (``targets``/``key``: its own target table). ``domain.in_targets`` is the same rule in Python."""
-    return ("u.status = 'active' AND u.role = 'student' AND (e.begin_date IS NULL OR e.begin_date <= :day) "
+    readers too (``targets``/``key``: its own target table). ``domain.in_targets`` is the same rule in Python. The role is
+    ``+u.role``: SQLite would otherwise walk every student by the role index before the course's enrolments (CW-51)."""
+    return ("u.status = 'active' AND +u.role = 'student' AND (e.begin_date IS NULL OR e.begin_date <= :day) "
             f"AND (e.end_date IS NULL OR e.end_date > :day) AND (NOT EXISTS (SELECT 1 FROM {targets} t "
             f"WHERE t.{key} = {aid}) OR EXISTS (SELECT 1 FROM {targets} t WHERE t.{key} = {aid} "
             "AND t.group_id = COALESCE(e.group_id, u.group_id) AND (t.subgroup IS NULL OR t.subgroup = e.subgroup)))")
@@ -747,3 +748,24 @@ def old_work_files(c, before: str, limit: int) -> list[dict]:
     return rows(c, "SELECT DISTINCT f.id, f.path FROM assignments a JOIN submissions s ON s.assignment_id = a.id "
                    "JOIN submission_versions v ON v.submission_id = s.id JOIN submission_files x ON x.version_id = v.id "
                    "JOIN files f ON f.id = x.file_id WHERE a.due_at < ? LIMIT ?", (before, limit))
+
+
+def count_students(c, course_ids: list[int], day: str) -> dict[int, int]:
+    """How many students each course has on ``day`` (``audience`` of the whole course), counted in SQL."""
+    out: dict[int, int] = {}
+    for i in range(0, len(course_ids), 500):
+        marks, args = _named(course_ids[i:i + 500], "c")
+        out.update({r["course_id"]: r["n"] for r in rows(c, f"SELECT e.course_id, COUNT(*) AS n FROM enrollments e JOIN users u ON u.id = e.user_id "  # nosec B608
+                                                            f"WHERE e.course_id IN ({marks}) AND {_audience('NULL')} GROUP BY e.course_id",
+                                                         {**args, "day": day})})
+    return out
+
+
+def published_courses(c, course_ids: list[int]) -> set[int]:
+    """The courses of these that have an active published assignment."""
+    out: set[int] = set()
+    for i in range(0, len(course_ids), 500):
+        marks, args = _named(course_ids[i:i + 500], "c")
+        out |= {r["course_id"] for r in rows(c, f"SELECT DISTINCT course_id FROM assignments WHERE course_id IN ({marks}) "  # nosec B608
+                                                "AND active = 1 AND published_at IS NOT NULL", args)}
+    return out

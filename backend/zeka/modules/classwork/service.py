@@ -95,10 +95,12 @@ def _for_student(c, user, aid: int):
 
 
 def _due(a: dict, student: dict, sub: dict | None, exts: list[dict] | None = None) -> str:
-    exts = exts if exts is not None else []
+    revision = sub.get("revision_due") if sub else None
+    if not exts:                                    # the common case, once per student and assignment on the cards
+        return revision or a["due_at"]
     own = next((x["due_at"] for x in exts if x["student_id"] == student["id"]), None)
     grp = next((x["due_at"] for x in exts if x["student_id"] is None and x["group_id"] == student["group_id"]), None)
-    return domain.effective_due(a["due_at"], grp, own, sub.get("revision_due") if sub else None)
+    return domain.effective_due(a["due_at"], grp, own, revision)
 
 
 PUBLIC = ("id", "course_id", "course", "course_code", "title", "body", "due_at", "max_score", "component", "late_rule", "week", "topic",
@@ -1327,9 +1329,12 @@ def classes(c, user) -> dict:
             for g in groups_of[cid]:
                 cover.setdefault((cid, g), set()).add(None)
     cards: dict[tuple, dict] = {}
+    by_class: dict[tuple[int, int], list[dict]] = {}
+    for s in d["students"]:
+        by_class.setdefault((s["course_id"], s["group_id"]), []).append(s)
     for (cid, g), subs in cover.items():
         for sub in ([None] if None in subs else sorted(subs)):
-            mine = [s for s in d["students"] if s["course_id"] == cid and s["group_id"] == g and (sub is None or s["subgroup"] == sub)]
+            mine = [s for s in by_class.get((cid, g), ()) if sub is None or s["subgroup"] == sub]
             if mine:
                 co = d["courses"][cid]
                 cards[(cid, g, sub)] = {"course_id": cid, "course": co["name"], "code": co["code"], "group_id": g, "group": mine[0]["grp"],
@@ -1469,12 +1474,16 @@ def department(c, user) -> dict:
     """GET /api/classes/department: one card per course of the head's department with students today: its teachers, its
     published assignments and the counts of their work; numbers only, no student, text, file, score or hint (SA-04)."""
     cids = head_courses(c, user)
-    d = _gather(c, {cid: [([], None)] for cid in cids}) if cids else None
-    if not d:
+    if not cids:
         return {"courses": []}
+    # the students of a course without published work are only counted; the others' work is read as a teacher's cards
+    with_work = repo.published_courses(c, cids)
+    d = _gather(c, {cid: [([], None)] for cid in cids if cid in with_work})
     t_now = iso(now())
-    cards = {cid: {"course_id": cid, "course": co["name"], "code": co["code"], "students": 0, "assignments": 0, "late": 0,
-                   **dict.fromkeys(HEAD_COUNTS.values(), 0), "next_due": None} for cid, co in d["courses"].items()}
+    cards = {co["id"]: {"course_id": co["id"], "course": co["name"], "code": co["code"], "students": 0, "assignments": 0, "late": 0,
+                        **dict.fromkeys(HEAD_COUNTS.values(), 0), "next_due": None} for co in repo.courses(c, cids)}
+    for cid, n in repo.count_students(c, [x for x in cids if x not in with_work], _today()).items():
+        cards[cid]["students"] = n
     for s in d["students"]:
         cards[s["course_id"]]["students"] += 1
     for a in d["assignments"]:
