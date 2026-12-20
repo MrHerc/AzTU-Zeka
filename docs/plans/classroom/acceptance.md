@@ -103,6 +103,15 @@ təsdiqləndi və düzəldildi:
   göstərdi və ikisi düzəldildi: rəhbər panelindəki bildirişin «Aç» keçidi və sillabus redaktorundakı «Məşğulluq
   vaxtlarım» keçidi mətnin içində yalnız rənglə seçilirdi (`link-in-text-block`); indi altından xətt çəkilir.
 
+Qəbulun 3-cü dövrü (2026-12-20). Müstəqil yoxlama 2-ci dövrün üç düzəlişini təkzib edə bilmədi və bir köhnə qüsur
+tapdı (reqressiya deyil); kodda təsdiqləndi və düzəldildi:
+- Qaranlıq temada `.badge.b-coral`-ın yazısı 3,34:1 idi (`--coral-700` #c94b4e `--coral-50` #3a1c26 üzərində):
+  tələbənin ana səhifəsində «Sabitlənib», testlərdə «Qiymətli», rəhbər panelində «43 qeydiyyat». `--coral-700`
+  açılmadı: qaranlıq temada o, ağ yazının fonudur (düymə, say, tarix qutusu; 4,57:1). Qaranlıq temada mərcan rəngli
+  yazı `--coral`-dır (#ee7c7e: çalarda 5,69:1, səthdə 6,38:1), `.b-navy` və `.b-blue` kimi; formadakı məcburi sahə
+  ulduzu (`.label .req`, səthdə 3,76:1 idi) da. Test: `tests/e2e/a11y.js` və `test_a11y.py` 10 əsas səhifəni indi
+  qaranlıq temada da yoxlayır (düzəlişsiz ana səhifə və rəhbər paneli `color-contrast serious` ilə yıxılır).
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - O-1. Eyni fənnin seminar müəllimi (elcin) başqa qrupa verilmiş tapşırığın səhifəsini açır: başlıq, mətn, fayllar

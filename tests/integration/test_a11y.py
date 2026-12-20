@@ -1,5 +1,5 @@
 """axe-core on the ten main pages (tasks/todo.md, Task 42): no WCAG 2.2 AA violation of impact "serious" or "critical",
-on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
+on a desktop and on a phone, in the light and the dark theme (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
 report, the timetable hours report, the builder's pages and the notification settings) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
 the light and the dark theme; the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
@@ -174,7 +174,7 @@ def _lines(got: dict, bad: list) -> str:
 
 @pytest.mark.parametrize("page", PAGES)
 def test_no_serious_or_critical_violation(seen, page):
-    for view in ("desktop", "mobile"):
+    for view in ("desktop", "mobile", "desktop/dark", "mobile/dark"):    # dark: the coral badges were 3.3:1 (2026-12-20)
         got = seen[f"{page}/{view}"]
         assert "error" not in got, got["error"]
         bad = [v for v in got["violations"] if v["impact"] in ("serious", "critical")]

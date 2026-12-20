@@ -34,7 +34,7 @@
   --text: #e8ecf8; --text-2: #c7cfe4; --muted: #8f9abb; --faint: #848eb0;
   --navy-50: #18214a; --navy-100: #1f2a5c; --blue-50: #13284a; --blue-100: #183460; --coral-50: #3a1c26;
   --green-50: #09211a; --amber-50: #2f2410; --red-50: #35161b; --violet-50: #221d4a; --teal-50: #0d2a33; --link: #8fbde8; --focus: #8fbde8;
-  --green: #0e9f6e; --amber: #ce9335; --red: #e07074; --teal: #22a6c4; --violet: #9d8ff0; --coral-700: #c94b4e;     /* the light theme's darker ones are too dark here (4.5:1 on their 50 tints) */
+  --green: #0e9f6e; --amber: #ce9335; --red: #e07074; --teal: #22a6c4; --violet: #9d8ff0; --coral-700: #c94b4e;     /* the light theme's darker ones are too dark here (4.5:1 on their 50 tints); coral-700 is the fill under white text (4.57:1), coral text on the tint is --coral */
   /* text colours reach 4.5:1 on the page, on surface-3 and on their own -50 background here too (axe at 1280 and 390 px, 2026-11-24) */
   --shadow: 0 1px 3px rgba(0, 0, 0, .3), 0 12px 30px -12px rgba(0, 0, 0, .55);
 }
@@ -157,7 +157,7 @@ button { font: inherit; color: inherit; }
 .btn-sm { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; } .btn-lg { padding: 12px 20px; font-size: 15px; border-radius: 12px; }
 .btn-icon { padding: 7px; width: 34px; height: 34px; } .btn-block { width: 100%; }
 .field { display: flex; flex-direction: column; gap: 6px; }
-.label { font-size: 12.5px; font-weight: 650; color: var(--text-2); } .label .req { color: var(--coral-700); }
+.label { font-size: 12.5px; font-weight: 650; color: var(--text-2); } .label .req { color: var(--coral-700); } [data-theme="dark"] .label .req { color: var(--coral); }
 .hint { font-size: 12px; color: var(--muted); }
 .input, .select, .textarea { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-2); background: var(--surface); color: var(--text);
   font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
@@ -190,7 +190,7 @@ button { font: inherit; color: inherit; }
 .b-blue { background: var(--blue-50); color: var(--blue-700); } .b-navy { background: var(--navy-50); color: var(--navy); } .b-coral { background: var(--coral-50); color: var(--coral-700); }
 .b-green { background: var(--green-50); color: var(--green); } .b-amber { background: var(--amber-50); color: var(--amber); } .b-red { background: var(--red-50); color: var(--red); }
 .b-violet { background: var(--violet-50); color: var(--violet); } .b-gray { background: var(--surface-3); color: var(--muted); } .b-teal { background: var(--teal-50); color: var(--teal); }
-[data-theme="dark"] .b-navy { color: #c3cbef; } [data-theme="dark"] .b-blue { color: var(--link); }
+[data-theme="dark"] .b-navy { color: #c3cbef; } [data-theme="dark"] .b-blue { color: var(--link); } [data-theme="dark"] .b-coral { color: var(--coral); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 99px; border: 1px solid var(--border-2); background: var(--surface);
   font-size: 13px; cursor: pointer; transition: all .15s; color: var(--text-2); font-weight: 550; }

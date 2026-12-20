@@ -5,8 +5,8 @@
 //                                                          "cw_course": <the demo teacher's ELM-2105>, "cw_group": <the demo student's group>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
-// phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
-// (the picker or the reviewer's window open). Then the keyboard: the user menu and the picker open with Enter, show
+// phone, a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, the screen in the
+// state named (the picker or the reviewer's window open). Then the keyboard: the user menu and the picker open with Enter, show
 // where the focus is, close with Escape and give the focus back to the button that opened them.
 // Prints one JSON line: { "<page>/<view>": { url, violations: [{ id, impact, help, count, targets }] }, "keys/<view>": {...} }
 // or { fatal }.
@@ -61,6 +61,7 @@ const SCREENS = X ? [
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
+  "desktop/dark": { viewport: { width: 1366, height: 820 }, colorScheme: "dark" }, "mobile/dark": { ...devices["Pixel 7"], colorScheme: "dark" },
   "1280/light": { viewport: { width: 1280, height: 900 } }, "1280/dark": { viewport: { width: 1280, height: 900 }, colorScheme: "dark" },
   "390/light": phone, "390/dark": { ...phone, colorScheme: "dark" } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -143,7 +144,7 @@ async function keys(browser, view) {
   const browser = await chromium.launch();
   const each = async (key, fn) => { try { out[key] = await fn(); } catch (e) { out[key] = { error: String((e && e.stack) || e) }; } };
   try {
-    for (const pg of PAGES) for (const view of ["desktop", "mobile"]) await each(`${pg[0]}/${view}`, () => check(browser, pg, view));
+    for (const pg of PAGES) for (const view of ["desktop", "mobile", "desktop/dark", "mobile/dark"]) await each(`${pg[0]}/${view}`, () => check(browser, pg, view));
     for (const pg of SCREENS) for (const view of ["1280/light", "1280/dark", "390/light", "390/dark"]) await each(`${pg[0]}/${view}`, () => check(browser, pg, view));
     if (X) for (const view of ["1280/light", "1280/dark"]) await each(`keys/${view}`, () => keys(browser, view));
   } finally {
