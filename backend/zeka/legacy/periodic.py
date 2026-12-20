@@ -19,8 +19,10 @@
 
 Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` and Task 50 ``push.send`` (every 30 seconds)
 from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies), ``classwork.remind``
-(every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it) and ``classwork.digest`` (hourly, once a
-day per teacher: the work to check) from classwork.
+(every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it), ``classwork.digest`` (hourly, once a
+day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
+``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork. ``retention.purge`` also drops
+the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
 
@@ -35,7 +37,7 @@ from .store import J, iso, notify, now, rows
 from ..modules.identity import domain as identity
 from ..modules.identity import privacy
 from ..modules.comms import service as _comms  # noqa: F401  registers outbox.send (Task 36, slice 2)
-from ..modules.classwork import service as _classwork  # noqa: F401  registers classwork.files, .remind and .digest (Task 50)
+from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
 
 DAY = timedelta(days=1)
 
@@ -59,12 +61,14 @@ def retention_purge(c) -> str:
     hooks = purge(c, "webhook_deliveries", "status IN ('sent','failed') AND created_at<?", (iso(t - logs),))   # Checkpoint E (AR-E7)
     pushes = purge(c, "push_outbox", "created_at<?", ((clock.now() - KEEP_PUSHES).isoformat(timespec="seconds"),))
     planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
+    hints, work_files = _classwork.purge_old(c, keep["classwork_years"])     # Task 50 (CW-50): hints after a year, files by the setting
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
-            f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · notifications {notes} · audit {logged} · events {events}")
+            f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · similarity hints {hints}"
+            f" · work files {work_files} · notifications {notes} · audit {logged} · events {events}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence

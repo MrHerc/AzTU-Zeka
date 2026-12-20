@@ -72,5 +72,13 @@
  "Yalnız saylar: tələbələrin işləri, balları və rəyləri onların müəllimlərindədir.": "Counts only: students' work, scores and feedback stay with their teachers.",
  "Kafedranın fənləri üzrə dərc olunmuş tapşırıqlar və işlərin sayları": "Published assignments of the department's courses and the counts of their work",
  "Kafedranın bu gün tələbəsi olan fənni yoxdur": "The department has no course with students today",
- "Bu fənndə dərc olunmuş tapşırıq yoxdur": "This course has no published assignments"
+ "Bu fənndə dərc olunmuş tapşırıq yoxdur": "This course has no published assignments",
+ "Təhvil verilmiş işlərin faylları 0–30 il saxlanılır (0: universitet müddət təyin edənədək)": "The files of work handed in are kept 0–30 years (0: until the university sets a period)",
+ "Təhvil verilmiş işlərin faylları, il (0: müddətsiz)": "Files of work handed in, years (0: no limit)",
+ "Təhvil verilmiş işlərin faylları": "Files of work handed in",
+ "{n} il": {
+  "one": "{n} year",
+  "other": "{n} years"
+ },
+ "universitet müddət təyin edənədək saxlanılır": "kept until the university sets a period"
 }

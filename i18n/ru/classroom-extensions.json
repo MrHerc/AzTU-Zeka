@@ -73,5 +73,14 @@
  "Yalnız saylar: tələbələrin işləri, balları və rəyləri onların müəllimlərindədir.": "Только количества: работы, баллы и отзывы студентов остаются у их преподавателей.",
  "Kafedranın fənləri üzrə dərc olunmuş tapşırıqlar və işlərin sayları": "Опубликованные задания по дисциплинам кафедры и количество работ",
  "Kafedranın bu gün tələbəsi olan fənni yoxdur": "У кафедры сегодня нет дисциплин со студентами",
- "Bu fənndə dərc olunmuş tapşırıq yoxdur": "В этой дисциплине нет опубликованных заданий"
+ "Bu fənndə dərc olunmuş tapşırıq yoxdur": "В этой дисциплине нет опубликованных заданий",
+ "Təhvil verilmiş işlərin faylları 0–30 il saxlanılır (0: universitet müddət təyin edənədək)": "Файлы сданных работ хранятся 0–30 лет (0: пока университет не установит срок)",
+ "Təhvil verilmiş işlərin faylları, il (0: müddətsiz)": "Файлы сданных работ, лет (0: без срока)",
+ "Təhvil verilmiş işlərin faylları": "Файлы сданных работ",
+ "{n} il": {
+  "one": "{n} год",
+  "few": "{n} года",
+  "many": "{n} лет"
+ },
+ "universitet müddət təyin edənədək saxlanılır": "хранятся, пока университет не установит срок"
 }

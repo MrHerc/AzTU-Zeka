@@ -739,3 +739,11 @@ def users_named(c, ids: list[int]) -> list[dict]:
         return []
     marks, args = _named(ids, "u")
     return rows(c, f"SELECT id, full_name FROM users WHERE id IN ({marks})", args)  # nosec B608
+
+
+# ---------------------------------------------------------------- retention (CW-50; SA-50)
+def old_work_files(c, before: str, limit: int) -> list[dict]:
+    """The files of works handed in to assignments due before ``before`` (from the due-time index down)."""
+    return rows(c, "SELECT DISTINCT f.id, f.path FROM assignments a JOIN submissions s ON s.assignment_id = a.id "
+                   "JOIN submission_versions v ON v.submission_id = s.id JOIN submission_files x ON x.version_id = v.id "
+                   "JOIN files f ON f.id = x.file_id WHERE a.due_at < ? LIMIT ?", (before, limit))

@@ -1713,6 +1713,34 @@ def clean_files(c) -> str:
     return f"files {rows_} · blobs {blobs} · parts {parts}"
 
 
+KEEP_FLAGS = timedelta(days=365)        # a similarity hint, from its assignment's due time (SA-50)
+
+
+def purge_old(c, keep_years: int) -> tuple[int, int]:
+    """retention.purge (CW-50, SA-50): the similarity hints of assignments due more than KEEP_FLAGS ago, and, once the
+    university sets ``classwork_keep_years`` (0 keeps them), the files of the work handed in to assignments due more than
+    that many years ago. A version's text, receipt and file list stay (they are append-only): a file gone is no longer
+    listed. (hints, files) deleted."""
+    flags = store.purge(c, "submission_flags", "assignment_id IN (SELECT id FROM assignments WHERE due_at < ?)",
+                        ((now() - KEEP_FLAGS).strftime(MIN),))
+    files = 0
+    if keep_years > 0:
+        before = (now() - timedelta(days=365 * keep_years)).strftime(MIN)
+        while True:
+            batch = repo.old_work_files(c, before, 500)       # read outside the write lock: the walk can be long
+            repo.lock(c)
+            for f in batch:
+                repo.drop_file(c, f["id"])
+                p = store.UPLOADS / f["path"] if f["path"] else None
+                if p and not repo.path_used(c, f["path"]) and p.is_file():
+                    p.unlink()
+            c.commit()
+            files += len(batch)
+            if len(batch) < 500:
+                break
+    return flags, files
+
+
 jobs.periodic("classwork.files", timedelta(hours=1), clean_files)
 jobs.periodic("classwork.remind", timedelta(minutes=5), remind)
 jobs.periodic("classwork.digest", timedelta(hours=1), digest)

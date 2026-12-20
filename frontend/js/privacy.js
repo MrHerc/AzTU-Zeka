@@ -27,6 +27,8 @@ export async function privacyNotice() {
       <li>${ic("clock", 15)} <span>${t("Bildirişlər")}: ${days(r.notifications_days)}</span></li>
       <li>${ic("clock", 15)} <span>${t("Texniki jurnallar")}: ${days(r.logs_days)}</span></li>
       <li>${ic("clock", 15)} <span>${t("Audit jurnalı")}: ${days(r.audit_days)}</span></li>
+      <li>${ic("clock", 15)} <span>${t("Təhvil verilmiş işlərin faylları")}: ${r.classwork_years ? t("{n} il", { n: r.classwork_years })
+        : t("universitet müddət təyin edənədək saxlanılır")}</span></li>
       <li>${ic("lock", 15)} <span>${t("Qiymətlər, davamiyyət, imtahan qeydləri və verilmiş sənədlər: qanunun tələb etdiyi müddət.")}</span></li></ul>`)}
     ${sec(t("Hüquqlarınız"), html`<p style="margin:0">${t("Profil səhifəsində məlumatlarınızın surətini yükləyə, razılığı geri götürə və məlumatlarınızın silinməsini istəyə bilərsiniz. AI tutor və kampus köməkçisi üçün razılığı geri götürdükdə bu köməkçilərlə söhbətləriniz silinir. Qanunla saxlanmalı qeydlər (qiymətlər, davamiyyət, imtahan qeydləri, verilmiş sənədlər) silinmir; hesabınızdan ad və əlaqə məlumatları silinir.")}</p>
       <p class="small muted" style="margin:0">${t("İmtahan variantları, imtahan sualları və açıqlanmamış imtahan balları ixraca daxil edilmir. Nəticə açıqlandıqdan sonra ixraca yalnız öz cavablarınız və balınız daxil edilir.")}</p>`)}
