@@ -109,8 +109,8 @@ def _alert(**kw):
 
 def test_the_same_alert_twice_in_an_hour_is_one_row_counted_and_told_once(app_db, office_ids):
     before = q("SELECT COUNT(*) n FROM notifications WHERE kind='integrity'")[0]["n"]
-    first = _alert(rule="admin_actor", severity="high", actor_id=12, course_id=1, detail="sınaq")
-    again = _alert(rule="admin_actor", severity="high", actor_id=12, course_id=1, detail="sınaq")
+    first = _alert(rule="out_of_scope", severity="high", actor_id=12, course_id=1, detail="sınaq")
+    again = _alert(rule="out_of_scope", severity="high", actor_id=12, course_id=1, detail="sınaq")
     assert first and again is None
     rows = q("SELECT * FROM integrity_alerts WHERE id=?", (first,))
     assert rows[0]["count"] == 2 and rows[0]["severity"] == "high"
@@ -119,7 +119,7 @@ def test_the_same_alert_twice_in_an_hour_is_one_row_counted_and_told_once(app_db
     assert {t["user_id"] for t in told} == office_ids and len(told) == len(office_ids), "once each, the office only"
     assert all("sınaq" not in (t["title"] + (t["body"] or "")) and "ELM-2105" in t["body"] for t in told), \
         "the rule and the course's code, never the detail (SA-28)"
-    other = _alert(rule="admin_actor", severity="high", actor_id=12, course_id=2)
+    other = _alert(rule="out_of_scope", severity="high", actor_id=12, course_id=2)
     assert other and other != first, "another course is another row"
 
 
@@ -138,7 +138,7 @@ def test_an_alert_about_the_academic_office_or_a_critical_one_also_reaches_leade
     c.close()
     try:
         start = q("SELECT COALESCE(MAX(id), 0) n FROM notifications")[0]["n"]
-        _alert(rule="step_up_locked", severity="critical", actor_id=None, course_id=None)
+        _alert(rule="oversight_account", severity="critical", actor_id=None, course_id=None)
         told = {r["user_id"] for r in q("SELECT user_id FROM notifications WHERE kind='integrity' AND id>?", (start,))}
         assert office_ids | leaders <= told and not told & admins
     finally:
@@ -150,7 +150,7 @@ def test_an_alert_about_the_academic_office_or_a_critical_one_also_reaches_leade
 
 def test_an_alert_is_never_deleted_nor_rewritten_and_is_acknowledged_once(app_db):
     import sqlite3
-    aid = _alert(rule="admin_actor", severity="high", actor_id=12, course_id=4)
+    aid = _alert(rule="out_of_scope", severity="high", actor_id=12, course_id=4)
     c = store.connect()
     try:
         for bad in ("DELETE FROM integrity_alerts WHERE id=?", "UPDATE integrity_alerts SET detail='x' WHERE id=?",
@@ -180,7 +180,7 @@ def test_with_no_academic_office_to_tell_leadership_and_the_security_contact_hea
         c.execute("UPDATE users SET status='inactive' WHERE role='academic_office' OR id IN (SELECT user_id FROM role_grants WHERE role='academic_office')")
         start = c.execute("SELECT COALESCE(MAX(id), 0) FROM notifications").fetchone()[0]
         mail = c.execute("SELECT COALESCE(MAX(id), 0) FROM outbox").fetchone()[0]
-        integrity.alert(c, "admin_actor", "high", actor_id=12, course_id=5)
+        integrity.alert(c, "out_of_scope", "high", actor_id=12, course_id=5)
         told = {r[0] for r in c.execute("SELECT user_id FROM notifications WHERE kind='integrity' AND id>?", (start,))}
         to = [r[0] for r in c.execute("SELECT address FROM outbox WHERE id>?", (mail,))]
         c.rollback()
