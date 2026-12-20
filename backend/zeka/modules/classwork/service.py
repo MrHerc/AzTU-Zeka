@@ -1734,7 +1734,7 @@ def file_for(c, user, fid: int) -> dict | None:
     of an assignment or a post to the course's teachers and to the students it is for today, checked at every download
     (SA-08: an ended enrolment or another group reads nothing)."""
     f = repo.file(c, fid)
-    if not f:
+    if not f or f["scan"] == "purged":                  # its retention period is over (CW-50): as no such file
         return None
     if f["owner_id"] == user["id"]:
         return f
@@ -1818,8 +1818,8 @@ KEEP_FLAGS = timedelta(days=365)        # a similarity hint, from its assignment
 def purge_old(c, keep_years: int) -> tuple[int, int]:
     """retention.purge (CW-50, SA-50): the similarity hints of assignments due more than KEEP_FLAGS ago, and, once the
     university sets ``classwork_keep_years`` (0 keeps them), the files of the work handed in to assignments due more than
-    that many years ago. A version's text, receipt and file list stay (they are append-only): a file gone is no longer
-    listed. (hints, files) deleted."""
+    that many years ago: their bytes go, their rows stay marked 'purged' (a version's text, receipt and file list are
+    append-only, and the receipt stays checkable), and a download answers as for no such file. (hints, files) deleted."""
     flags = store.purge(c, "submission_flags", "assignment_id IN (SELECT id FROM assignments WHERE due_at < ?)",
                         ((now() - KEEP_FLAGS).strftime(MIN),))
     files = 0
@@ -1829,9 +1829,9 @@ def purge_old(c, keep_years: int) -> tuple[int, int]:
             batch = repo.old_work_files(c, before, 500)       # read outside the write lock: the walk can be long
             repo.lock(c)
             for f in batch:
-                repo.drop_file(c, f["id"])
+                repo.purge_file(c, f["id"])
                 p = store.UPLOADS / f["path"] if f["path"] else None
-                if p and not repo.path_used(c, f["path"]) and p.is_file():
+                if p and not repo.blob_kept(c, f["path"]) and p.is_file():
                     p.unlink()
             c.commit()
             files += len(batch)

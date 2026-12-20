@@ -82,5 +82,6 @@
   "few": "{n} года",
   "many": "{n} лет"
  },
- "universitet müddət təyin edənədək saxlanılır": "хранятся, пока университет не установит срок"
+ "universitet müddət təyin edənədək saxlanılır": "хранятся, пока университет не установит срок",
+ "saxlama müddəti bitib": "срок хранения истёк"
 }

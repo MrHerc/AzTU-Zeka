@@ -767,6 +767,7 @@ def test_an_erasure_drops_the_person_s_push_rows_terms_and_hints_and_keeps_the_w
 def test_old_hints_and_work_files_follow_the_retention(app_db, admin):
     """SA-50: a hint a year after its due time; a work's file once the university sets classwork_keep_years (0 keeps it)."""
     import hashlib
+    from zeka.modules.classwork import service as classwork
     t, uid = store.now(), q("SELECT id FROM users WHERE role='student' AND status='active' ORDER BY id LIMIT 1")[0]["id"]
     made = {}
     for name, days in (("old", 3 * 365 + 5), ("year", 400), ("fresh", 10)):
@@ -793,13 +794,18 @@ def test_old_hints_and_work_files_follow_the_retention(app_db, admin):
     _classwork_job(periodic.retention_purge)
     flags = {n for n, (aid, _, _) in made.items() if q("SELECT 1 FROM submission_flags WHERE assignment_id=?", (aid,))}
     assert flags == {"fresh"}, "a hint goes a year after the due time"
-    assert all(q("SELECT 1 FROM files WHERE id=?", (fid,)) for _, fid, _ in made.values()), "0: the files are kept"
+    assert all(q("SELECT 1 FROM files WHERE id=? AND scan IS NULL", (fid,)) for _, fid, _ in made.values()), "0: the files are kept"
     value = {**_classwork_job(privacy.retention), "classwork_years": 2}
     assert admin.put("/api/admin/settings/retention", {"value": value}).status == 200
     try:
         _classwork_job(periodic.retention_purge)
-        kept = {n for n, (_, fid, _) in made.items() if q("SELECT 1 FROM files WHERE id=?", (fid,))}
+        kept = {n for n, (_, fid, _) in made.items() if q("SELECT 1 FROM files WHERE id=? AND scan IS NULL", (fid,))}
         assert kept == {"year", "fresh"}
+        assert q("SELECT scan FROM files WHERE id=?", (made["old"][1],))[0]["scan"] == "purged", \
+            "the row stays (name, size, SHA-256: the version's receipt still checks), its bytes go"
+        assert _classwork_job(lambda c: classwork.file_for(c, {"id": uid, "role": "student"}, made["old"][1])) is None, \
+            "its owner downloads nothing: as no such file"
+        assert _classwork_job(lambda c: classwork.file_for(c, {"id": uid, "role": "student"}, made["year"][1]))
         assert not (store.UPLOADS / f"{made['old'][2]}.bin").exists() and (store.UPLOADS / f"{made['year'][2]}.bin").exists()
         assert q("SELECT 1 FROM submission_versions v JOIN submissions s ON s.id = v.submission_id WHERE s.assignment_id=?", (made["old"][0],)), \
             "the version and its receipt stay"

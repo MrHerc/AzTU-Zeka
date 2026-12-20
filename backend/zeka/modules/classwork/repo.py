@@ -744,10 +744,20 @@ def users_named(c, ids: list[int]) -> list[dict]:
 
 # ---------------------------------------------------------------- retention (CW-50; SA-50)
 def old_work_files(c, before: str, limit: int) -> list[dict]:
-    """The files of works handed in to assignments due before ``before`` (from the due-time index down)."""
+    """The files still kept of works handed in to assignments due before ``before`` (from the due-time index down)."""
     return rows(c, "SELECT DISTINCT f.id, f.path FROM assignments a JOIN submissions s ON s.assignment_id = a.id "
                    "JOIN submission_versions v ON v.submission_id = s.id JOIN submission_files x ON x.version_id = v.id "
-                   "JOIN files f ON f.id = x.file_id WHERE a.due_at < ? LIMIT ?", (before, limit))
+                   "JOIN files f ON f.id = x.file_id WHERE a.due_at < ? AND COALESCE(f.scan, '') <> 'purged' LIMIT ?", (before, limit))
+
+
+def purge_file(c, fid: int):
+    """The file's row stays (its name, size and SHA-256 keep the version's receipt checkable); its bytes go."""
+    c.execute("UPDATE files SET scan = 'purged' WHERE id = ?", (fid,))
+
+
+def blob_kept(c, path: str) -> bool:
+    """Whether another row still keeps these bytes (a blob is shared by its content)."""
+    return row(c, "SELECT 1 FROM files WHERE path = ? AND COALESCE(scan, '') <> 'purged' LIMIT 1", (path,)) is not None
 
 
 def count_students(c, course_ids: list[int], day: str) -> dict[int, int]:

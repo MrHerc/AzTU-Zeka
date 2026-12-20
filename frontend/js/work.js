@@ -22,8 +22,10 @@ const due = (x) => html`${fmtDateTime(x.due_at)}${x.assigned_due_at && x.assigne
   ? html` <span class="badge b-gray" title="${t("Tapşırığın öz son tarixi: {d}", { d: fmtDateTime(x.assigned_due_at) })}">${t("uzadılıb")}</span>` : ""}`;
 export const unscanned = (name) => html`<span class="badge b-gray" title="${t("Fayl yalnız növünə görə yoxlanılıb, antivirusla yoxlanılmayıb")}">${t("yoxlanılmayıb")}</span>${
   CHECK_FIRST.test(name || "") ? html` <span class="tiny muted">${t("Açmazdan əvvəl antivirusla yoxlayın")}</span>` : ""}`;
-export const fileLink = (f) => html`<a class="file-chip" href="/api/classwork/files/${f.id}" download>${ic("download", 13)} <span class="ellipsis">${f.filename}</span>
-  <span class="tiny muted">${fmtSize(f.size)}</span></a> ${unscanned(f.filename)}`;
+export const fileLink = (f) => (f.scan === "purged"
+  ? html`<span class="file-chip muted">${ic("file", 13)} <span class="ellipsis">${f.filename}</span> <span class="tiny">${t("saxlama müddəti bitib")}</span></span>`
+  : html`<a class="file-chip" href="/api/classwork/files/${f.id}" download>${ic("download", 13)} <span class="ellipsis">${f.filename}</span>
+  <span class="tiny muted">${fmtSize(f.size)}</span></a> ${unscanned(f.filename)}`);
 const workRow = (x) => html`<a class="list-item click work-row" href="#/student/work/${x.id}">
   <span class="stat-ic ${x.tab === "missing" ? "ic-coral" : x.tab === "returned" ? "ic-navy" : "ic-blue"}" style="width:36px;height:36px">${ic("file", 17)}</span>
   <div class="grow"><b class="small">${x.title}</b><div class="tiny muted">${x.course} · ${t("Son tarix")}: ${due(x)}</div></div>

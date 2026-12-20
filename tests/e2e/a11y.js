@@ -55,6 +55,9 @@ const SCREENS = X ? [
   ["student-stream", "student", `/#/student/course/${X.cw_course}`],
   ["dept-classes", "dept_head", "/#/dept/classes"],
   ["dept-class", "dept_head", `/#/dept/classes/${X.cw_course}`],
+  // the demo's rubric assignment (CW-53): the teacher picks levels, the student reads the rubric
+  ["rubric-grading", "teacher", `/#/teacher/grade/${X.rubric}`, null, async (p) => { await p.waitForSelector("#gr-score"); }],
+  ["rubric-assignment", "student", `/#/student/work/${X.rubric}`],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
