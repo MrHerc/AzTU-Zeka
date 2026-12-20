@@ -131,7 +131,8 @@ def _to_baseline(c):
             c.execute(f'DROP TABLE "{t}"')
             c.execute(create[t])
     have = c.execute("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
-    for kind in ("index", "table"):                       # later indexes first: one of them uses a later column
+    # later triggers first (one of them names a later table: 0496), then later indexes (one of them uses a later column)
+    for kind in ("trigger", "index", "table"):
         for k, name in have:
             if k == kind and (k, name) not in keep:
                 c.execute(f'DROP {kind.upper()} "{name}"')

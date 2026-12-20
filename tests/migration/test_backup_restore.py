@@ -343,3 +343,17 @@ def test_the_scripts_back_up_and_restore_and_prod_needs_a_second_host(data, key,
     bad = subprocess.run(["bash", str(ROOT / "infra" / "backup.sh")], env={**env, "BACKUP_REMOTE": "/proc/no/such/host"},
                          capture_output=True, text=True, timeout=120)
     assert bad.returncode == 3, bad.stderr
+
+
+def test_the_grade_ledger_s_key_never_enters_a_backup(data, key, tmp_path):
+    """Task 49 (I-01, SA-34): a key inside the data directory (the demo's) is neither in the set nor in what a restore writes."""
+    secret = secrets.token_hex(32)
+    (data / "integrity.key").write_text(f"# zeka demo integrity key: never valid in prod\nd1:{secret}\n")
+    dest = tmp_path / "backups"
+    manifest = make(data, dest, key)
+    assert "integrity.key" not in json.dumps(manifest) and secret not in json.dumps(manifest)
+    restored = tmp_path / "restored"
+    backup.restore(dest / manifest["db"], restored, key)
+    names = {p.name for p in [*dest.rglob("*"), *restored.rglob("*")]}
+    assert "integrity.key" not in names, names
+    assert not [p for p in [*dest.rglob("*"), *restored.rglob("*")] if p.is_file() and secret.encode() in p.read_bytes()]

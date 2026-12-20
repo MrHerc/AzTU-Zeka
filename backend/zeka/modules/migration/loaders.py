@@ -10,12 +10,23 @@ from ..journal import service as journal
 
 def mark(c, ctx, it, values: dict, user_id: int | None, t: str) -> int:
     """A lesson record up to the cut-over: source ``legacy`` with the export's date."""
-    return journal.import_mark(c, values["lesson_id"], values["user_id"], values["status"], it.extra["as_of"], user_id, t)
+    return journal.import_mark(c, values["lesson_id"], values["user_id"], values["status"], it.extra["as_of"], user_id, t,
+                               it.extra["course_id"], ctx.reason)
 
 
 def result(c, ctx, it, values: dict, user_id: int | None, t: str) -> int:
     """A final grade of a term before Zəka (the transcript's history)."""
-    return journal.put_history(c, None if it.action == "insert" else it.row_id, values, t)
+    return journal.put_history(c, None if it.action == "insert" else it.row_id, values, t, user_id, ctx.reason)
+
+
+def grade(c, ctx, it, values: dict, user_id: int | None, t: str) -> int:
+    """A score of the old system or of another source (Task 21): the journal writes it and its ledger event (Task 49)."""
+    return journal.import_grade(c, None if it.action == "insert" else it.row_id, values, user_id, ctx.reason, it.extra.get("as_of"), t)
+
+
+def opening(c, ctx, it, values: dict, user_id: int | None, t: str) -> int:
+    """An opening balance of attendance hours (Task 20): the journal writes it and its ledger event (Task 49)."""
+    return journal.import_opening(c, None if it.action == "insert" else it.row_id, values, user_id, ctx.reason, t)
 
 
 def status_event(c, ctx, it, values: dict, user_id: int | None, t: str) -> int:
@@ -33,5 +44,7 @@ def status_finish(c, items: list) -> None:
         directory.apply_newest(c, sid)
 
 
-WRITERS = {"attendance": mark, "results": result, "status_events": status_event}
+# every link whose table is the journal's (grades, final grades, attendance, opening balances) has its writer here: the
+# import never writes those tables itself (tests/unit/test_layers.py, Task 49)
+WRITERS = {"attendance": mark, "results": result, "status_events": status_event, "grades": grade, "attendance_opening": opening}
 FINISH = (status_finish,)          # run by the import after its rows are written, in the same transaction

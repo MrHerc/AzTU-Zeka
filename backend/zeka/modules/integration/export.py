@@ -252,11 +252,13 @@ def mark_reported(c, user: dict | None, event_id: int) -> dict | None:
 
 # ---------------------------------------------------------------- the one path
 def run(c, kind: str, *, since: datetime | None = None, registry: str = "students", columns: list[str] | None = None,
-        user_id: int | None = None, cap: int | None = None, term_id: int | None = None, version_id: int | None = None) -> tuple[str, str, bytes]:
+        user_id: int | None = None, cap: int | None = None, term_id: int | None = None, version_id: int | None = None,
+        audit_to=None) -> tuple[str, str, bytes]:
     """(file name, media type, body) of an export; ``since`` counts for grades, attendance and status changes; ``cap``:
     the most rows of grades or attendance (HTTP_CAP over HTTP, none on the command line); ``term_id``/``version_id``: the
     timetable's term (default: the current one) or version. Raises ValueError (a translatable message) for a register or
-    column not on the lists, a file over the cap, or a term or version that does not exist. Audited, after the reading."""
+    column not on the lists, a file over the cap, or a term or version that does not exist. Audited, after the reading;
+    ``audit_to``: the connection the audit row is written to when ``c`` only reads (``manage.py export``, Task 49 I-27)."""
     report: dict = {}
     if kind == "oneroster":
         name, ctype, body = "oneroster.zip", "application/zip", oneroster_zip(c, report)
@@ -275,6 +277,6 @@ def run(c, kind: str, *, since: datetime | None = None, registry: str = "student
             raise ValueError(kind)
         name, ctype, body = f"registry-{registry}.csv" if kind == "registry" else f"{kind}.csv", "text/csv; charset=utf-8", text.encode("utf-8")
     scope = f"version {version_id}" if version_id else f"term {term_id}" if term_id else ""
-    audit(c, user_id, "export", kind, " · ".join(x for x in (registry if kind == "registry" else scope if kind == "timetable" else "", _wall(since) if since else "",
+    audit(audit_to or c, user_id, "export", kind, " · ".join(x for x in (registry if kind == "registry" else scope if kind == "timetable" else "", _wall(since) if since else "",
                                                              f"enrolments left out {report['dropped']}" if report.get("dropped") else "") if x))
     return name, ctype, body

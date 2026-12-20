@@ -19,11 +19,14 @@ from datetime import timedelta
 
 from ...core.i18n import E, S_, T3, Lit
 from ...legacy.store import audit, iso, now, setting
-from ...core import tenant
+from ...core import config, tenant
 from ..directory import domain as directory_rules
+from ..directory import service as directory
 from ..exam import service as exam
 from ..identity import domain as identity_rules
 from ..identity import service as identity
+from ..integrity import service as integrity
+from ..journal import domain as journal_rules
 from ..journal import service as journal
 from ..migration import loaders
 from ..timetable import domain as timetable_rules
@@ -654,6 +657,88 @@ def _now_hash(c, it: Item) -> str | None:
 WRITERS = loaders.WRITERS
 
 
+JOURNAL_LINKS = ("grades", "attendance", "attendance_opening")
+STAFF_FIELDS = ("role", "email", "department_id", "status")
+
+
+def _account_rules(ctx: Context, items: list[Item], conflicts: list, screen: bool) -> None:
+    """Task 49 (SA-01, N10): in prod an import from the screen (one administrator) never changes a staff account's role,
+    address, department or status, nor makes an account staff: two administrators do, through a request. A new or
+    changed address is dated, so no link goes to it for a while (SA-03)."""
+    guard = screen and config.prod()
+    for it in items:
+        if it.link != "users" or it.action not in ("insert", "update", "overwrite"):
+            continue
+        new, cur = _new(it), _current(ctx, it)
+        if (cur or {}).get("email") != new.get("email") and new.get("email"):
+            it.extra["email_changed"] = True
+        changed = [k for k in STAFF_FIELDS if cur and cur.get(k) != new.get(k)]
+        if guard and changed and {(cur or {}).get("role"), new.get("role")} & set(identity_rules.MFA_ROLES):
+            it.action = "conflict"
+            conflicts.append({"row": it.extra.get("where", it.row), "id": it.row_id, "fields": changed,
+                              "reason": E("İşçi hesabının rolu, e-poçtu, kafedrası və statusu ekran idxalı ilə dəyişmir: "
+                                          "bunu iki administrator sorğu ilə edir")})
+
+
+def _term_rules(c, ctx: Context, items: list[Item], conflicts: list) -> None:
+    """Task 49 review (SEC-INT-4): a term whose scores are published or whose exam session ended keeps its dates against an
+    import; the academic office moves them on the directory screen, with its second factor and an alert."""
+    for it in items:
+        if it.link != "terms" or it.action not in ("update", "overwrite") or it.row_id is None:
+            continue
+        cur = _current(ctx, it) or {}
+        changed = [k for k in directory.TERM_DATES if cur.get(k) != it.values.get(k)]
+        if changed and directory.term_dates_held(c, it.row_id):
+            it.action = "conflict"
+            conflicts.append({"row": it.extra.get("where", it.row), "id": it.row_id, "fields": changed,
+                              "reason": E("Balları dərc olunmuş və ya imtahan sessiyası bitmiş semestrin tarixlərini yalnız tədris hissəsi dəyişir")})
+
+
+TEACHER_LINKS = ("courses", "unit_teachers", "teaching_load")
+
+
+def _teachers_before(ctx: Context, items: list[Item]) -> list[tuple[Item, object]]:
+    return [(it, (_current(ctx, it) or {}).get("teacher_id")) for it in items
+            if it.link in TEACHER_LINKS and it.action in ("insert", "update", "overwrite")]
+
+
+def _teacher_alerts(c, before: list[tuple[Item, object]], user_id: int | None) -> None:
+    """N6 (SEC-INT-5): a course's or a unit's teacher an import changed once the term's teaching began is an alert, as on
+    the directory screen (its one rule, ``directory.teacher_changed``)."""
+    for it, old in before:
+        if it.action not in ("insert", "update", "overwrite") or it.row_id is None:
+            continue
+        r = repo.one(c, "courses", ("id AS course_id", "teacher_id"), it.row_id) if it.link == "courses" else \
+            repo.one(c, "teaching_units", ("course_id", "teacher_id"), it.row_id)
+        if r and r["teacher_id"] != old:
+            directory.teacher_changed(c, user_id, r["course_id"], old, r["teacher_id"], f"import {it.link} {it.row_id}")
+
+
+def _journal_rules(c, items: list[Item], conflicts: list, allow_overwrite: bool) -> None:
+    """Task 49 (I-16, V7): a cell a closed statement locks is never written (action ``locked``, counted in the report); a
+    published score changes only with ``allow_overwrite`` (``--allow-overwrite --reason``), each one an alert."""
+    keys: list[tuple[Item, tuple[int, int, str]]] = []
+    for it in items:
+        if it.link not in JOURNAL_LINKS or it.action not in ("insert", "update", "overwrite"):
+            continue
+        v = it.values
+        uid, cid = v.get("user_id") or v.get("student_id"), v.get("course_id") or it.extra.get("course_id")
+        if isinstance(uid, int) and isinstance(cid, int):
+            keys.append((it, (uid, cid, str(v["component"]) if it.link == "grades" else "attendance")))
+    state = journal.import_checks(c, sorted({k for _, k in keys}))
+    for it, key in keys:
+        st = state.get(key)
+        if st == "locked":
+            it.action = "locked"
+        elif it.link == "grades" and isinstance(st, float) and st != it.values.get("score"):
+            if not allow_overwrite:
+                it.action = "conflict"
+                conflicts.append({"row": it.row, "id": it.row_id, "fields": ["score"],
+                                  "reason": E("Dərc olunmuş bal: yalnız --allow-overwrite və --reason ilə dəyişir")})
+            else:
+                it.extra["published_overwrite"] = key
+
+
 def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: list) -> int:
     new_ids: dict[tuple[str, str], int] = {}
     t = iso(now())
@@ -665,16 +750,16 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             new_ids[(ref.link, ref.source_id)] = timetable.add_imported_lesson(c, unit, day, start, end, hours, kind)
     order = {k: i for i, k in enumerate(("faculties", "departments"))}
     for it in sorted(items, key=lambda x: order.get(x.link, 9)):
-        if it.action in ("unchanged", "conflict"):
+        if it.action in ("unchanged", "conflict", "locked"):
             continue
         values = {k: (new_ids[(v.link, v.source_id)] if isinstance(v, Pending) else v) for k, v in it.values.items()}
         table, cols, key = TARGETS[it.link]
-        legacy = {"source": "legacy", "status": "published", "entered_by": user_id, "reason": ctx.reason, "as_of": it.extra.get("as_of"),
-                  "updated_at": t} if table == "grades" else {}        # an imported score (Task 21): who, from which file
         writer = WRITERS.get(it.link)
+        # Task 49 (SA-03): a new address settles before a link goes to it (not a compared field: not in the row's hash)
+        dated = {"email_changed_at": t, "email_changed_by": user_id} if it.link == "users" and it.extra.get("email_changed") else {}
         if it.action == "insert":
-            extra: dict = {"synthetic": 0} if table == "users" else {"created_at": t, "updated_at": t} if table in STAMPED else {}
-            rid = writer(c, ctx, it, values, user_id, t) if writer else repo.insert(c, table, {**values, **extra, **legacy})
+            extra: dict = {"synthetic": 0, **dated} if table == "users" else {"created_at": t, "updated_at": t} if table in STAMPED else {}
+            rid = writer(c, ctx, it, values, user_id, t) if writer else repo.insert(c, table, {**values, **extra})
             new_ids[(it.link, it.source_id)] = rid
         else:
             rid = it.row_id if it.row_id is not None else 0       # set by _classify for every action but insert
@@ -690,13 +775,7 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             if it.action in ("update", "overwrite") and writer:
                 writer(c, ctx, it, values, user_id, t)
             elif it.action in ("update", "overwrite"):
-                prior = repo.one(c, "grades", ("score", "status"), rid, "rowid") if table == "grades" else None
-                if prior and prior["status"] != "published":
-                    legacy["status"] = prior["status"]           # a teacher's draft stays a draft until the teacher publishes it
-                repo.update(c, table, rid, {**values, **({"updated_at": t} if table in STAMPED else {}), **legacy}, key)
-                if prior and prior["status"] == "published" and prior["score"] != values["score"]:
-                    journal.log_change(c, values["user_id"], values["course_id"], str(values["component"]), prior["score"], values["score"],
-                                       user_id, ctx.reason, t)        # every change of a published score is in the grade journal
+                repo.update(c, table, rid, {**values, **dated, **({"updated_at": t} if table in STAMPED else {})}, key)
             if it.action == "overwrite":
                 audit(c, user_id, "import_overwrite", it.link, f"#{rid} · {ctx.source}:{it.source_id} · {', '.join(it.extra['fields'])}")
         it.row_id = rid
@@ -711,7 +790,8 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
 
 def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool = False, prefer_source: bool = False,
         user_id: int | None = None, max_rows: int | None = None, as_of: str | None = None, force: bool = False,
-        detail: bool = False, on_written=None, departments: dict | None = None) -> dict:
+        detail: bool = False, on_written=None, departments: dict | None = None, allow_overwrite: bool = False,
+        reason: str | None = None, os_user: str | None = None, screen: bool = False) -> dict:
     """Import one file; the report says what was (or, with ``dry_run``, would be) written. ``as_of``: the cut-over date of
     the export for the journal kinds (a row may also carry its own). A writing import does not start while an exam is
     going on, unless ``force`` (audited). ``on_written(c, report)`` runs in the import's own transaction before it commits
@@ -725,6 +805,10 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
         raise tables.TableError("Kəsid tarixi (--as-of) yalnız jurnal növləri üçün göstərilir və İİİİ-AA-GG formatında, bu gündən gec olmayan tarix olmalıdır")
     if kind == "status-events" and user_id is None and not dry_run:
         raise tables.TableError("Status əmrini idxal edən hesab göstərilməlidir (--by)")   # it is the order's "entered by"
+    if kind in domain.BY_KINDS and user_id is None and not dry_run:         # Task 49 (V7): who wrote the scores, by name
+        raise tables.TableError("Bal və davamiyyət qalığını idxal edən hesab göstərilməlidir (--by)")
+    if allow_overwrite and (kind != "grades" or journal_rules.reason_problem(reason)):
+        raise tables.TableError("Dərc olunmuş balın üzərinə yazmaq yalnız bal idxalında, ən azı 10 mənalı simvolluq səbəblə (--reason) olur")
     going = 0 if dry_run else exam.open_count(c)
     if going and not force:
         raise tables.TableError("İmtahan gedir: məlumat yazan idxal imtahan bağlandıqdan sonra başlaya bilər")
@@ -758,10 +842,20 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
                  "attendance": ("attendance", "users"), "results": ("results", "users"), "status-events": ("status_events", "users")}[kind]
         ctx = Context(c, source, links, [domain.source_key(kind, x) for _, x in cells] if kind in domain.COMPOSITE_KEYS else None)
         ctx.reason = f"import:{filename}:{hashlib.sha256(data).hexdigest()}"
+        if allow_overwrite and reason:                 # Task 49 (I-16): the operator's reason, and who ran it on the host (SA-05)
+            ctx.reason += " · " + " ".join(reason.split())[:300]
+        if os_user:
+            ctx.reason += f" · os:{os_user}"
         ctx.file_faculties = {x["sourcedId"] for _, x in cells if domain.ORG_TYPES.get(domain.norm(x.get("type", ""))) == "faculties"}
         items = _plan_rows(kind, ctx, cells, errors)
         total = len(cells)
     _classify(ctx, items, prefer_source, conflicts, errors)
+    if kind == "users":
+        _account_rules(ctx, items, conflicts, screen)
+    if kind in domain.JOURNAL_KINDS:
+        _journal_rules(c, items, conflicts, allow_overwrite)
+    if kind == "terms":
+        _term_rules(c, ctx, items, conflicts)
     if kind == "teaching-load":
         more["stale"] = _stale_units(ctx, items, blocked, refused)
     _uniques(kind, ctx, items, errors)
@@ -782,7 +876,9 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
         going = exam.open_count(c)                     # again under the lock: an exam may have opened while the file was read (PY-F1)
         if going and not force:
             raise tables.TableError("İmtahan gedir: məlumat yazan idxal imtahan bağlandıqdan sonra başlaya bilər")
+        teachers = _teachers_before(ctx, items)
         _write(c, ctx, items, user_id, conflicts)
+        _teacher_alerts(c, teachers, user_id)
         _retire(c, ctx, more.get("stale") or [])
         if kind == "teaching-load":                    # the assistant's first syllabus drafts, by the job syllabus.drafts
             from ..syllabus import service as syllabus
@@ -798,6 +894,10 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
                     by_course.setdefault(v.get("course_id") or it.extra["course_id"], set()).add(v.get("user_id") or v["student_id"])
             for cid, uids in sorted(by_course.items()):
                 journal.refresh_finals(c, cid, uids)
+            _alerts(c, kind, user_id, items, filename)
+        staff = sum(it.link == "users" and it.action == "insert" and it.values.get("role") in identity_rules.MFA_ROLES for it in items)
+        if staff:                                      # Task 49 (N10): new staff accounts; their first way in takes two administrators
+            integrity.alert(c, "staff_account", "info", actor_id=user_id, detail=f"import · {filename} · {staff}")
         counts = _counts(items)
         audit(c, user_id, "import", kind, f"{source} · {filename} · +{counts['inserted']} ~{counts['updated']} "
                                           f"={counts['unchanged']} !{len(conflicts)}")
@@ -856,9 +956,23 @@ def _hours(items: list[Item]) -> dict[str, list[int]]:
     return out
 
 
+def _alerts(c, kind: str, user_id: int | None, items: list[Item], filename: str) -> None:
+    """Task 49 (SA-05, I-16): every writing import of the journal is an alert; each published score it overwrote another."""
+    written = [it for it in items if it.action in ("insert", "update", "overwrite")]
+    if not written:
+        return
+    integrity.alert(c, "import_write", "info", actor_id=user_id, detail=f"{kind} · {filename} · {len(written)}")
+    for it in written:
+        if it.extra.get("published_overwrite"):
+            uid, cid, comp = it.extra["published_overwrite"]
+            integrity.alert(c, "import_overwrite", "high", actor_id=user_id, course_id=cid, subject_id=uid, detail=f"{filename} · {comp}")
+            audit(c, user_id, "import_published_overwrite", "grades", f"#{uid} · #{cid} · {comp} · {filename}")
+
+
 def _counts(items: list[Item]) -> dict:
     return {"inserted": sum(i.action == "insert" for i in items), "updated": sum(i.action in ("update", "overwrite") for i in items),
-            "unchanged": sum(i.action in ("unchanged", "relink") for i in items), "overwritten": sum(i.action == "overwrite" for i in items)}
+            "unchanged": sum(i.action in ("unchanged", "relink") for i in items), "overwritten": sum(i.action == "overwrite" for i in items),
+            "locked": sum(i.action == "locked" for i in items)}
 
 
 def _report(kind, source, total, items, errors, conflicts, dry_run, lock_s, started) -> dict:

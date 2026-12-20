@@ -381,10 +381,9 @@ def _send_ssh(dest: Path, host: str, path: str, files: dict[str, str]) -> dict:
     return {"sent": len(sent), "removed": len(removed)}
 
 
-def restore(enc: Path, target: Path, key_file) -> dict:
-    """Check the manifest, restore into an empty ``target`` (database + uploads), run integrity_check, compare counts."""
+def _checked(enc: Path, key_file) -> dict:
+    """The set's manifest, once its HMAC (the backup key) and the database file's SHA-256 hold."""
     key = read_key(key_file)
-    enc = enc.resolve()
     m = SET.match(enc.name)
     if not m:
         raise BackupError(f"{enc.name}: not a backup set (zeka-YYYYMMDD-HHMMSS.enc)")
@@ -394,6 +393,23 @@ def restore(enc: Path, target: Path, key_file) -> dict:
         raise BackupError(f"{manifest_path.name} was changed or belongs to another key")
     if sha256(enc) != manifest["db_sha256"]:
         raise BackupError(f"{enc.name} does not match its manifest")
+    return manifest
+
+
+def decrypt_db(enc: Path, folder: Path, key_file) -> Path:
+    """Only the set's database, decrypted into ``folder`` (a private temporary folder the caller removes): the integrity
+    check opens it read-only (Task 49, SA-35). The manifest and the file's hash are checked first."""
+    _checked(enc.resolve(), key_file)
+    os.chmod(folder, 0o700)
+    db = folder / "campus.db"
+    decrypt(enc.resolve(), db, key_file)
+    return db
+
+
+def restore(enc: Path, target: Path, key_file) -> dict:
+    """Check the manifest, restore into an empty ``target`` (database + uploads), run integrity_check, compare counts."""
+    enc = enc.resolve()
+    manifest = _checked(enc, key_file)
     if target.exists() and any(target.iterdir()):
         raise BackupError(f"{target} is not empty: restore into a new directory, then move it into place")
     try:

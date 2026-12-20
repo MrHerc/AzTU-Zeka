@@ -11,6 +11,7 @@ from datetime import timedelta
 import pytest
 
 from zeka.legacy import store
+from zeka.modules.integration import importer
 
 
 def q(sql, args=()):
@@ -42,9 +43,28 @@ def csv_b64(rows) -> str:
     return base64.b64encode(out.getvalue().encode()).decode()
 
 
+class Reply:
+    def __init__(self, data):
+        self.json = data
+
+
 def imp(admin, rows, dry_run=False, prefer=False):
-    return admin.post("/api/admin/import", {"kind": "attendance-opening", "source": "kts", "filename": "qaliq.csv",
-                                            "content_b64": csv_b64(rows), "dry_run": dry_run, "prefer_source": prefer})
+    """Opening balances come in through manage.py import with --by only (Task 49, V7): the importer as that command runs
+    it, entered by the demo's academic office (the screen refuses the kind: test_the_screen_refuses_opening_balances)."""
+    c = store.connect()
+    try:
+        by = store.row(c, "SELECT id FROM users WHERE username=?", (store.setting(c, "demo_logins")["office"],))["id"]
+        return Reply(importer.run(c, "attendance-opening", "kts", "qaliq.csv", base64.b64decode(csv_b64(rows)), dry_run=dry_run,
+                                  prefer_source=prefer, user_id=by))
+    finally:
+        c.close()
+
+
+def test_the_screen_refuses_opening_balances(app_db, world):
+    r = app_db.client("admin").post("/api/admin/import", {"kind": "attendance-opening", "source": "kts", "filename": "qaliq.csv",
+                                                         "content_b64": csv_b64([["T-OP", "C-OP", "S-OP-1", 60, 20, 0, world["as_of"]]]),
+                                                         "dry_run": True})
+    assert r.status == 400
 
 
 @pytest.fixture(scope="module")
@@ -141,18 +161,20 @@ def test_nothing_imported_before_the_cut_over_is_incomplete(app_db, world):
     assert mine(app_db, world, 5)["status"] == "incomplete"
 
 
-def test_a_teacher_changes_neither_an_opening_nor_an_imported_row(app_db, world):
-    teacher, admin = app_db.client("teacher"), app_db.client("admin")
+def test_a_teacher_changes_neither_an_opening_nor_an_imported_row(app_db, world, department_head):
+    teacher, admin, head = app_db.client("teacher"), app_db.client("admin"), department_head(world["course"])
     oid = mine(app_db, world, 1)["opening_id"]
     assert teacher.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 0, "reason": "səhv"}).status == 403
     legacy_lesson = [x for x in world["lessons"] if x["day"] <= world["as_of"]][0]["id"]
     assert teacher.put(f"/api/journal/lessons/{legacy_lesson}/attendance", {}).status == 403
-    assert admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18}).status == 400, "a reason"
-    assert admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 70, "reason": "Köhnə sistemin hesabatı"}).status == 400
-    r = admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18, "reason": "Köhnə sistemin kağız jurnalı"})
+    assert admin.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18, "reason": "Köhnə sistemin kağız jurnalı"}).status == 403, \
+        "never the administrator (Task 49)"
+    assert head.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18}).status == 400, "a reason"
+    assert head.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 70, "reason": "Köhnə sistemin hesabatı"}).status == 400
+    r = head.put(f"/api/journal/openings/{oid}", {"unexcused_hours": 18, "reason": "Köhnə sistemin kağız jurnalı"})
     assert r.status == 200 and mine(app_db, world, 1)["missed_hours"] == 24
     s3 = world["students"][3]
-    r = admin.put(f"/api/journal/lessons/{legacy_lesson}/attendance", {"marks": {}, "reason": "Arayış təqdim edilib"})
+    r = head.put(f"/api/journal/lessons/{legacy_lesson}/attendance", {"marks": {str(s3): "present"}, "reason": "Arayış təqdim edilib"})
     assert r.status == 200
     row = q("SELECT status, source FROM attendance WHERE lesson_id=? AND user_id=?", (legacy_lesson, s3))[0]
     assert row == {"status": "present", "source": "legacy"}, "a corrected imported row keeps its source"

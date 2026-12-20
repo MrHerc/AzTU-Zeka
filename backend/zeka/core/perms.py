@@ -30,8 +30,18 @@ PERMS: dict[str, tuple[str, ...]] = {
     "timetable.prepare": ("academic_office", "office", "dept_head", "admin"),
     "timetable.publish": ("academic_office",),
     # Task 20: attendance after the teacher's window, imported rows and opening balances, a lesson's substitute teacher;
-    # a department head scoped to departments acts on their courses only
-    "journal.correct": ("dept_head", "admin"),
+    # a department head scoped to departments acts on their courses only. Never a score: only the unit's teacher writes
+    # one (Task 49, SA-04). The administrator is a technical role: it reads the academic record and never writes it (the
+    # owner's decision, Task 49: separation of duties)
+    "journal.correct": ("dept_head",),
+    # Task 49: a group's grade statement is closed by its faculty's dean's office; a correction after the close is approved
+    # by the dean's office, then the academic office, with an order its registry holds; the ledger's alerts are read by
+    # the academic office, leadership and the administrator, and acknowledged by the academic office only
+    "journal.close": ("office",),
+    "journal.approve": ("office", "academic_office"),
+    "orders.manage": ("academic_office",),
+    "integrity.read": ("academic_office", "leader", "admin"),
+    "integrity.ack": ("academic_office",),
     # Task 32: the campus knowledge base (articles, versions, review dates); who edits it is the owner's call (SPEC, Open Q 24)
     "kb.manage": ("academic_office", "admin"),
     "clubs.approve": ("office", "admin"),                 # a dean's office approves a club (Task 35)

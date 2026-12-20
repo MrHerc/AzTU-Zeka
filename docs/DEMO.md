@@ -137,6 +137,27 @@ mətni redaktə etmir.
 Dürüstlük qeydi: elektron imza (ASAN İmza / SİMA) hələ yoxdur. Prod-da çap «Elektron imza ilə təsdiqlənməyib», demoda
 «DEMO» damğası daşıyır. Avtomatik gəzinti: `tests/e2e/syllabus_walk.js`, nəticəsi `docs/review/syllabus-walk-2026-12.md`.
 
+## 10. Əlavə demo: qiymətlərin bütövlüyü (≈ 4 dəq.)
+
+Demo cari semestrdən əvvəlki **yay məktəbini** (2025/2026 tədris ili, iyul–avqust, altı həftə) və orada bir intensiv kurs
+yaradır: **ELM-2190 Elektrik ölçmələri (intensiv kurs)**, KM-25-1 qrupu, müəllimi Vüsal İsmayılov. Bütün balları dərc olunub,
+qrupun qiymət cədvəlini müəllim təhvil verib, dekanlıq bağlayıb (QR-lı sənəd, bütün xanalar kilidli). Cari semestrin qaydaları
+dondurulmur: cədvəl yalnız yay məktəbinin sxemini saxlayır. Apellyasiya komissiyası Ülviyyə Məmmədovanın imtahan işini yenidən yoxlayıb:
+müəllim reyestrdəki **№ 214/A** əmrinə əsasən düzəliş istəyib (İmtahan 18 → 24), dekanlıq təsdiqləyib, sorğu tədris
+hissəsini gözləyir. Reyestrdə iki əmr var (198/Ü və 214/A), **Bütövlük** səhifəsində iki xəbərdarlıq (bağlanmış cədvələ aid iki
+əməl: müəllimin sorğusu və dekanlığın təsdiqi). Hamısı tətbiqin öz xidmətləri ilə yazılıb: qiymət dəftərində hər addımın
+hadisəsi var, `python backend/manage.py integrity-check` təmizdir.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Dekanlıq (Nigar Rzayeva) | **Qiymət cədvəlləri** → semestr: yay məktəbi → ELM-2190 · KM-25-1 · «Bağlanıb» → **Aç**: dondurulmuş sətirlər. **Sənəd** QR-lı cədvəli açır. Xanalar yalnız oxunur: bağlanmış cədvəldə balı nə müəllim, nə dekanlıq, nə administrator dəyişir. |
+| 2 | Tədris hissəsi (Səadət Hacıyeva) | **Akademik qeyd** → **Düzəlişlər**: sorğu, əmr, səbəb, köhnə və yeni bal → **Tətbiq et**. Yekun F-dən E-yə keçir, köhnə QR sənəd «əvəz olunub» olur, yenisi verilir, tələbəyə bildiriş gedir (balsız). Prod-da bu addım autentifikator kodu istəyir. |
+| 3 | Tədris hissəsi | **Bütövlük** → **Xəbərdarlıqlar**: indi dördüncü də var: «Yekun qiymət kəsrdən keçid qiymətinə dəyişdi». Birini açıb qeydlə **Qəbul et**. **Dəftər** → Fənn: ELM-2190: təhvil, bağlama, kilid, düzəliş, yekun; hər sətirdə kim, hansı rolda, nə vaxt, köhnə və yeni dəyər. |
+| 4 | Administrator | **Universitet ayarları** → Qiymətləndirmə → keçid balını dəyişib saxlayın: dəyişiklik qüvvəyə minmir, tədris hissəsinə **təklif** gedir. **Audit jurnalı** → Əməliyyat: «Rədd edilmiş yazı cəhdi»: rədd edilmiş hər yazı cəhdi (kim, hansı rolda, sorğu ID-si, cavab) burada qalır, administratorun bal və ya davamiyyət yazmaq cəhdi də. |
+| 5 | Tədris hissəsi | **Akademik qeyd** → **Sxem təklifləri**: administratorun təklifi → **Rədd et** (və ya **Təsdiqlə**: yalnız hələ balı dərc olunmamış semestrə aiddir). |
+| 6 | Tədris hissəsi | **Akademik qeyd** → **Semestrin bağlanması** → semestr: yay məktəbi → **Semestri bağla**: bütün cədvəlləri bağlıdır. Bundan sonra yay məktəbinin balı yalnız əmrli düzəlişlə dəyişir. |
+| 7 | Terminal | `python backend/manage.py integrity-check` → «CLEAN». Müdaxilə məşqi: `docs/runbooks/integrity.md` «Müdaxilə məşqi». |
+
 ---
 
 ## English quick start

@@ -16,6 +16,9 @@ export const ROLES = [
   ["admin", t("Administrator"), t("İT mərkəzi · platforma"), "sliders", "ic-coral"],
 ];
 export const ROLE_LABEL = { ...Object.fromEntries(ROLES.map((r) => [r[0], r[1]])), proctor: t("İmtahan nəzarətçisi") };
+// a role code or a grant's scope as people read it (LA-10): never "academic_office" or "faculty #1"
+export const roleName = (r) => ROLE_LABEL[r] || (r === "system" ? t("Sistem") : r || "");
+export const scopeName = (type, id) => (type ? `${({ faculty: t("Fakültə"), department: t("Kafedra"), course: t("Fənn") })[type] || type} #${id}` : "—");
 
 const UNI = [t("Universitet"), [["news", t("Xəbərlər və tədbirlər"), "/news", "news"], ["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
 const UNI_STAFF = [t("Universitet"), [["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
@@ -33,14 +36,14 @@ export const NAV = {
             [t("Tədris"), [["calcheck", t("Elektron jurnal"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["book", t("Fənlərim"), "/teacher/courses"], ["layers", t("Sillabus"), "/teacher/syllabus"], ["wand", t("Test studiyası"), "/teacher/studio"], ["inbox", t("Tələbə sualları"), "/qa", "questions"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]],
             [t("Peşəkar inkişaf"), [["cap", t("AI Akademiya"), "/teacher/academy"], ["cpu", t("Texnoloji həllər"), "/teacher/tools"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
-  office: [[t("Dekanlıq"), [["inbox", t("Müraciətlər"), "/office", "office"], ["calcheck", t("Davamiyyət"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["qr", t("Sənəd reyestri"), "/office/registry"], ["calendar", t("Fakültə cədvəli"), "/office/timetable"], ["shield", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["ticket", t("Dəstək sorğuları"), "/staff/support", "support"], ["alert", t("Forum şikayətləri"), "/staff/qa"], ["users", t("Klublar və şikayətlər"), "/staff/clubs"]]],
+  office: [[t("Dekanlıq"), [["inbox", t("Müraciətlər"), "/office", "office"], ["calcheck", t("Davamiyyət"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["qr", t("Sənəd reyestri"), "/office/registry"], ["calendar", t("Fakültə cədvəli"), "/office/timetable"], ["shield", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["check", t("Qiymət cədvəlləri"), "/office/statements"], ["edit", t("Düzəliş sorğuları"), "/office/corrections"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["ticket", t("Dəstək sorğuları"), "/staff/support", "support"], ["alert", t("Forum şikayətləri"), "/staff/qa"], ["users", t("Klublar və şikayətlər"), "/staff/clubs"]]],
            [t("Kommunikasiya"), [["megaphone", t("Xəbərlərin idarə edilməsi"), "/staff/news"], ["news", t("Xəbər lenti"), "/news"]]],
            UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
   leader: [[t("Rəhbərlik"), [["chart", t("Pilot paneli"), "/leader"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["smile", t("Rəylər və məmnuniyyət"), "/staff/feedback"], ["inbox", t("E-xidmətlər"), "/office", "office"], ["qr", t("Sənəd reyestri"), "/office/registry"], ["award", t("Akkreditasiya sübutu"), "/leader/evidence"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["list", t("Sillabus icmalı"), "/syllabi/overview"]]],
            [t("Kommunikasiya"), [["megaphone", t("Xəbərlərin idarə edilməsi"), "/staff/news"], ["news", t("Xəbər lenti"), "/news"]]],
-           UNI_STAFF, [t("Nəzarət"), [["list", t("Audit jurnalı"), "/admin/audit"]]], [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
-  academic_office: [[t("Tədris hissəsi"), [["inbox", t("Müraciətlər"), "/office"], ["layers", t("Struktur və reyestr"), "/admin/directory"], ["calendar", t("Dərs cədvəli"), "/admin/timetable"], ["wand", t("Cədvəl qurucusu"), "/admin/timetable/build"], ["calcheck", t("Davamiyyət"), "/journal"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["shield", t("İmtahan nəzarəti"), "/proctor"], ["qr", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["book", t("Bilik bazası"), "/admin/kb"], ["lock", t("Məxfilik sorğuları"), "/staff/privacy"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
-  admin: [[t("Platforma"), [["sliders", t("İdarəetmə"), "/admin"], ["layers", t("Struktur və reyestr"), "/admin/directory"], ["calendar", t("Dərs cədvəli"), "/admin/timetable"], ["wand", t("Cədvəl qurucusu"), "/admin/timetable/build"], ["calcheck", t("Davamiyyət"), "/journal"], ["upload", t("Kütləvi idxal"), "/admin/import"], ["shield", t("İmtahan nəzarəti"), "/proctor"], ["qr", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["building", t("Universitet ayarları"), "/admin/settings"], ["book", t("Bilik bazası"), "/admin/kb"], ["link", t("İnteqrasiya"), "/admin/integration"], ["grid", t("Tətbiqlər"), "/apps"], ["activity", t("Zəka Radar"), "/radar"], ["ticket", t("Dəstək sorğuları"), "/staff/support", "support"], ["alert", t("Forum şikayətləri"), "/staff/qa"], ["users", t("Klublar və şikayətlər"), "/staff/clubs"], ["smile", t("Rəylər və məmnuniyyət"), "/staff/feedback"], ["award", t("Akkreditasiya sübutu"), "/leader/evidence"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["list", t("Audit jurnalı"), "/admin/audit"]]],
+           UNI_STAFF, [t("Nəzarət"), [["shield", t("Bütövlük"), "/academic/integrity"], ["list", t("Audit jurnalı"), "/admin/audit"]]], [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
+  academic_office: [[t("Tədris hissəsi"), [["inbox", t("Müraciətlər"), "/office"], ["layers", t("Struktur və reyestr"), "/admin/directory"], ["calendar", t("Dərs cədvəli"), "/admin/timetable"], ["wand", t("Cədvəl qurucusu"), "/admin/timetable/build"], ["calcheck", t("Davamiyyət"), "/journal"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["shield", t("İmtahan nəzarəti"), "/proctor"], ["qr", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["check", t("Qiymət cədvəlləri"), "/office/statements"], ["layers", t("Akademik qeyd"), "/academic/records"], ["shield", t("Bütövlük"), "/academic/integrity"], ["book", t("Bilik bazası"), "/admin/kb"], ["lock", t("Məxfilik sorğuları"), "/staff/privacy"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
+  admin: [[t("Platforma"), [["sliders", t("İdarəetmə"), "/admin"], ["layers", t("Struktur və reyestr"), "/admin/directory"], ["check", t("Administrator sorğuları"), "/admin/requests"], ["calendar", t("Dərs cədvəli"), "/admin/timetable"], ["wand", t("Cədvəl qurucusu"), "/admin/timetable/build"], ["calcheck", t("Davamiyyət"), "/journal"], ["upload", t("Kütləvi idxal"), "/admin/import"], ["shield", t("İmtahan nəzarəti"), "/proctor"], ["qr", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["building", t("Universitet ayarları"), "/admin/settings"], ["book", t("Bilik bazası"), "/admin/kb"], ["link", t("İnteqrasiya"), "/admin/integration"], ["grid", t("Tətbiqlər"), "/apps"], ["activity", t("Zəka Radar"), "/radar"], ["ticket", t("Dəstək sorğuları"), "/staff/support", "support"], ["alert", t("Forum şikayətləri"), "/staff/qa"], ["users", t("Klublar və şikayətlər"), "/staff/clubs"], ["smile", t("Rəylər və məmnuniyyət"), "/staff/feedback"], ["award", t("Akkreditasiya sübutu"), "/leader/evidence"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["shield", t("Bütövlük"), "/academic/integrity"], ["list", t("Audit jurnalı"), "/admin/audit"]]],
           [t("Məzmun"), [["megaphone", t("Xəbərlərin idarə edilməsi"), "/staff/news"], ["inbox", t("Müraciətlər"), "/office", "office"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
 };
 // Mobile bottom bar: 4 primary destinations per role (+ menu)
@@ -399,8 +402,23 @@ export function mfaVerifyModal() {
 }
 
 export async function mfaEnrollModal(forced = false) {
+  if (!forced) {                 // a signed-in person proves who they are first (Task 49, SA-21): a stolen session adds no factor
+    modal({ title: t("İkinci addımı qoşun"), size: "sm",
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("Davam etmək üçün hazırkı parolunuzu yazın.")}</p>
+        <div class="field"><label class="label" for="mfa-pw">${t("Hazırkı parol")}</label>
+          <input class="input" id="mfa-pw" type="password" autocomplete="current-password"></div></div>`,
+      actions: [{ label: t("Davam et"), cls: "btn-primary", onClick: async (w) => {
+        try { return showEnroll(await api.post("/api/auth/mfa/enroll", { password: w.querySelector("#mfa-pw").value }), false); }
+        catch (err) { toast(err.message, "err"); return false; }
+      } }] });
+    return;
+  }
   let data;
   try { data = await api.post("/api/auth/mfa/enroll"); } catch (err) { toast(err.message, "err"); return; }
+  showEnroll(data, true);
+}
+
+function showEnroll(data, forced) {
   modal({
     title: t("İkinci addımı qoşun"), dismissable: !forced,
     body: html`<div class="stack">

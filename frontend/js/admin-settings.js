@@ -1,7 +1,7 @@
 // University settings (Task 17): profile, grading scheme, attendance rules, journal cut-over, lesson times and holidays,
 // document register, sessions, single sign-on, activation codes. Each card saves one section; the server checks it.
 // List values are edited one item per line: "Name | max | attendance", "A 91", "10 9", "09:00-10:20", "2026-01-01".
-import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S } from "./core.js";
+import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin } from "./core.js";
 import { HOME } from "./shell.js";
 
 const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -110,10 +110,15 @@ route("/admin/settings", async (el) => {
     b.classList.add("loading");
     try {
       const s = await api.put(`/api/admin/settings/${section}`, { value: READ[section](b.closest("[data-section]")) });
+      if (s.proposal) {                    // Task 49 (I-15): grading and attendance change only by the academic office's approval
+        b.classList.remove("loading");
+        toast(t("Təklif tədris hissəsinə göndərildi. Təsdiqdən sonra qüvvəyə minir: {term}", { term: s.proposal.term_name || "—" }), "ok");
+        return;
+      }
       if (section === "university") S.app.university = s.university;
       if (section === "grading") S.app.grading = { pass_mark: s.grading.pass_mark, scale: s.grading.scale };
       draw(s);
       toast(t("Saxlanıldı"), "ok");
-    } catch (err) { b.classList.remove("loading"); toast(err.message, "err"); }
+    } catch (err) { b.classList.remove("loading"); if (!(await secondAdmin(err))) toast(err.message, "err"); }   // Task 49: SSO by two administrators
   });
 });

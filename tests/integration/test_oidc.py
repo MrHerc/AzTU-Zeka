@@ -481,3 +481,16 @@ def test_sso_is_off_until_it_is_configured(app_db):
     assert app_db.client().get("/api/bootstrap").json["app"]["sso"] == {"enabled": False, "label": None}
     assert hop(browser(app_db), app_db.url + "/api/auth/sso/start") == (302, "/#/login?sso=off")
     assert browser(app_db, "student").post("/api/auth/sso/link").status == 404
+
+
+def test_a_password_less_full_session_sets_no_first_password_and_so_adds_no_factor(app_db, monkeypatch):
+    """SEC-INT-2 (SA-21): an SSO session the tenant trusts (full scope, no password, no TOTP) cannot set a first password
+    and then prove itself with it to enrol its own second factor; that password comes from the e-mailed link only."""
+    admin_links(app_db, person("teacher", password_hash=None))
+    b, _ = sso_sign_in(app_db, amr=["pwd", "mfa"])
+    assert signed_in(b)["scope"] == "full"
+    monkeypatch.setattr(config, "MODE", "prod")
+    r = b.post("/api/auth/password", {"current": "", "new": GOOD})
+    assert r.status == 403 and r.json["code"] == "no_password"
+    assert b.post("/api/auth/mfa/enroll", {"password": GOOD}).status == 403
+    assert person("teacher")["password_hash"] is None and not person("teacher")["totp_enabled_at"]

@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import os
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -96,7 +97,7 @@ def test_the_export_imported_into_an_empty_copy_gives_the_same_registry(app_db, 
     # the first export carries what the round trip must keep
     fac = next(x for x in files["orgs"] if x["type"] == "faculty")
     assert any(x["identifier"] == "KM-KAF" and x["parentSourcedId"] == fac["sourcedId"] for x in files["orgs"])
-    assert {x["identifier"] for x in files["terms"]} == {"2026-P", "2027-Y"}
+    assert {x["identifier"] for x in files["terms"]} == {"2026-S", "2026-P", "2027-Y"}     # the summer school too (Task 49 demo)
     users = {x["username"]: x for x in files["users"]}
     assert users["rauf"]["department"] == "KM-KAF" and users["gunel"]["enabledUser"] == "false"
     assert users["aysel"]["middleName"] and users["aysel"]["identifier"] and users["aysel"]["group"] == "İT-25-1"
@@ -116,7 +117,11 @@ def test_the_export_imported_into_an_empty_copy_gives_the_same_registry(app_db, 
 
     # an empty database: prod mode, a data directory of its own, the demo's group names
     copy = tmp_path / "copy"
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ZEKA_")} | {"ZEKA_DATA": str(copy), "ZEKA_MODE": "prod"}
+    ledger_key = tmp_path / "ledger.key"                  # Task 49: prod writes no grade without the ledger's key, kept outside
+    ledger_key.write_text(f"p1:{secrets.token_hex(32)}\n")
+    ledger_key.chmod(0o600)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ZEKA_")} | {"ZEKA_DATA": str(copy), "ZEKA_MODE": "prod",
+                                                                               "ZEKA_INTEGRITY_KEY_FILE": str(ledger_key)}
     groups = sorted({x["group"] for x in files["users"] if x["group"]} | {g for x in files["classes"] for g in x["groups"].split(";") if g})
     make = (f"import sys, json; sys.path.insert(0, {str(ROOT / 'backend')!r}); from zeka.legacy import store; store.init(); "
             "c = store.connect(); assert not store.rows(c, 'SELECT 1 FROM users'); "

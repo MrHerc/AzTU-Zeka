@@ -453,7 +453,9 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         repo.publish_course(c, cid, json.dumps(grading, ensure_ascii=False), limit, json.dumps(modes), locked)
         if changed:
             students = repo.students(c, cid)
-            journal.refresh_finals(c, cid, students)     # the course's components and limit changed
+            # Task 49 (I-15, N1): the frozen scheme and the final grades follow, or 409 (the whole publication with it)
+            # once a statement of the course is closed; a publication that keeps the scheme changes nothing (SA-13)
+            journal.rescheme(c, cid)
         if graded:
             audit(c, user["id"], "syllabus_publish_override", "course",
                   f"{co['code']} · v{v['version']} · {note} · grading {_sha(J(co['grading'], None))} → {_sha(grading)} · "

@@ -67,7 +67,7 @@ route("/proctor/:id", async (el, p) => {
     <td class="nowrap mono" data-left="${s.attempt === "in_progress" ? s.remaining_s : ""}">${s.attempt === "in_progress" || s.attempt === "paused" ? clock(s.remaining_s) : "—"}</td>
     <td class="small nowrap"><span class="dot ${s.online ? "" : "amber"}"></span> ${seen(s.seen_s)}<div class="tiny muted mono">${s.ip || ""}</div></td>
     <td>${Object.entries(s.flags).map(([k, n]) => html`<span class="badge ${k === "net.refused" || k === "login.during_exam" ? "b-red" : "b-amber"} px-flag">${FLAG()[k] || k} × ${n}</span>`)}</td>
-    <td>${(ALLOWED[s.attempt] || []).length ? html`<select class="input px-act" data-sid="${s.student_id}" aria-label="${t("Əməliyyat: {name}", { name: s.full_name })}">
+    <td>${S.user.role !== "admin" && (ALLOWED[s.attempt] || []).length ? html`<select class="input px-act" data-sid="${s.student_id}" aria-label="${t("Əməliyyat: {name}", { name: s.full_name })}">
       <option value="">${t("Əməliyyat…")}</option>${ALLOWED[s.attempt].map((a) => html`<option value="${a}">${ACTION()[a]}</option>`)}</select>` : ""}</td></tr>`;
 
   const entry = (x) => html`<div class="list-item"><div class="grow small"><b>${x.student_name || x.actor_name || "—"}</b> ${EVENT()[x.kind] || x.kind}

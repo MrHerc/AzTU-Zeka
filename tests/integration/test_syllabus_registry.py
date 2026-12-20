@@ -474,7 +474,7 @@ def test_the_queue_pages_and_reads_the_same_queries_for_a_page_of_50_as_for_a_sh
         c = connect()
         c.set_trace_callback(ran.append)
         return c
-    monkeypatch.setattr(store, "connect", traced)
+    monkeypatch.setattr(store, "take", traced)                   # every request's connection (Task 49: no kept one)
     monkeypatch.setattr(common, "_TX_GUARD", False)              # its own trace callback would replace this one
     counts = []
     for page in (1, last["page"], 1):

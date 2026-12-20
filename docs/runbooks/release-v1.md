@@ -69,5 +69,14 @@ Hər addım boş yerlərdən biri gələndən sonra mümkündür (mötərizədə
    `docs/runbooks/deploy.md`, «Kənar izləmə».
 7. **SEB (2, 3).** "Əl sınaqları" cədvəli doldurulur. İstinad fayl qoyulandan sonra
    `python -m pytest tests/unit/test_seb_config_key.py -q` keçir.
-8. **Keç və ya keçmə baxışı.** SPEC-in Success Criteria siyahısı üzrə aparılır. Sahib siyahını və buraxılış qərarını
+8. **Qiymətlərin bütövlüyü (Task 49, P0).** Buraxılışdan əvvəl: dəftərin açarı yaradılıb və `ZEKA_DATA`-dan kənardadır,
+   nüsxəsi seyfdədir; `ZEKA_INTEGRITY_SINK` və `ZEKA_AUDIT_SINK` başqa hostdadır və ya `chattr +a`; ən azı iki aktiv
+   administrator; `ZEKA_SECURITY_CONTACT` və SMTP qurulub, ilk gündəlik kök e-poçtla gəlib; `ZEKA_EXTERNAL_LLM`
+   **qoyulmayıb** (xarici süni intellekt buraxılışda söndürülüdür); `M status`-un «grade ledger» sətri problemsizdir;
+   `M integrity-check` təmizdir; müdaxilə məşqi nüsxədə bir dəfə keçirilib (`docs/runbooks/integrity.md`).
+9. **Pentest (P0-dan sonra).** Kənar penetrasiya testi P0 işləri (Task 49: dəftər, kilidlər, step-up, iki administrator,
+   əhatə) hədəf serverdə yerləşdiriləndən sonra, canlı məlumatsız nüsxədə aparılır. Əhatə: `docs/security/threat-model.md`,
+   «The academic record» bölməsi, `tests/security/test_grade_integrity.py`-dəki hücumlar başlanğıc nöqtəsidir. Kritik və
+   yüksək tapıntı bağlanmadan dalğa 1 başlamır; nəticə `docs/security/review-log.md`-yə yazılır.
+10. **Keç və ya keçmə baxışı.** SPEC-in Success Criteria siyahısı üzrə aparılır. Sahib siyahını və buraxılış qərarını
    yazılı təsdiqləyir, sonra `v1.0.0` teqi qoyulur (teq sahibin icazəsi ilə).

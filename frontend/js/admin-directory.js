@@ -1,8 +1,8 @@
 // The university's structure and register (Task 15): faculties, departments, specialties, groups, terms; people,
 // courses, teaching units, enrolments and students' status orders. Lists are paged and searched on the server;
 // rows are deactivated, never deleted; an enrolment is ended, a status order is only added.
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, $, $$, t, S } from "./core.js";
-import { HOME, ROLE_LABEL } from "./shell.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, $, $$, t, S, secondAdmin } from "./core.js";
+import { HOME, ROLE_LABEL, scopeName } from "./shell.js";
 
 const DEGREES = () => [["bachelor", t("Bakalavriat")], ["master", t("Magistratura")], ["phd", t("Doktorantura")]];
 const UNIT_KINDS = () => [["lecture", t("Mühazirə")], ["seminar", t("Məşğələ")], ["lab", t("Laboratoriya")]];
@@ -81,6 +81,7 @@ route("/admin/directory", async (el, p, q) => {
   const extra = (x) => html`${tab === "courses" ? html`<button class="btn btn-ghost btn-sm" data-enr="${x.id}">${t("Tələbələr")}</button>` : ""}
     ${tab === "units" && canManage(tab) ? html`<button class="btn btn-ghost btn-sm" data-groups="${x.id}">${t("Qruplar")}</button>` : ""}
     ${tab === "users" && x.role === "student" ? html`<button class="btn btn-ghost btn-sm" data-status="${x.id}">${t("Status")}</button>` : ""}
+    ${tab === "users" && role === "admin" ? html`<button class="btn btn-ghost btn-sm" data-account="${x.id}">${t("Hesab")}</button>` : ""}
     ${tab === "buildings" && canManage(tab) ? html`<a class="btn btn-ghost btn-sm" href="/api/facilities/buildings/${x.id}/qr" target="_blank" rel="noopener">${t("QR vərəqi")}</a>` : ""}
     ${tab === "rooms" ? html`<a class="btn btn-ghost btn-sm" href="/r/${encodeURIComponent(x.code)}" target="_blank" rel="noopener">${t("Səhifə")}</a>` : ""}`;
   const draw = async () => {
@@ -136,7 +137,16 @@ route("/admin/directory", async (el, p, q) => {
         try {
           if (x) await api.put(`/api/directory/${tab}/${x.id}`, body); else await api.post(`/api/directory/${tab}`, body);
           toast(t("Saxlanıldı"), "ok"); refs = {}; draw();
-        } catch (err) { toast(err.message, "err"); return false; }
+        } catch (err) {
+          // Task 49 (SA-01): a staff account's role, address or department is a request; the rest of the form saves now
+          if (x && await secondAdmin(err)) {
+            const rest = { ...body };
+            for (const r of err.data.requests) for (const k of Object.keys(r.payload)) rest[k] = x[k] ?? null;
+            try { await api.put(`/api/directory/${tab}/${x.id}`, rest); draw(); } catch (e) { toast(e.message, "err"); }
+            return true;
+          }
+          toast(err.message, "err"); return false;
+        }
       } }] });
   };
 
@@ -191,7 +201,7 @@ route("/admin/directory", async (el, p, q) => {
     const box = $("#st-box", m.el);
     await loadRefs({ fields: [["", "", "ref:groups"]] });
     const show = (s) => mount(box, html`<p>${t("Hazırkı status")}: <b>${STATUS()[s.status] || s.status}</b></p>
-      ${MANAGERS.includes(role) ? html`<div class="row wrap mb"><button class="btn btn-sm" id="st-reconcile">${t("Əvvəlki semestrləri uzlaşdırılmış kimi qeyd et")}</button>
+      ${role === "academic_office" ? html`<div class="row wrap mb"><button class="btn btn-sm" id="st-reconcile">${t("Əvvəlki semestrləri uzlaşdırılmış kimi qeyd et")}</button>
         <span class="small muted">${t("Köhnə sistemdən gələn qiymətlər yoxlanıldıqdan sonra transkript verilir.")}</span></div>` : ""}
       <div class="table-wrap"><table class="table"><thead><tr><th>${t("Əmr")}</th><th>${t("Nömrə")}</th><th>${t("Əmrin tarixi")}</th>
         <th>${t("Qüvvəyə minir")}</th><th>${t("Qeyd")}</th></tr></thead><tbody>
@@ -235,6 +245,71 @@ route("/admin/directory", async (el, p, q) => {
       } }] });
   };
 
+  // ---- an account's way in and its roles (the administrator; Task 49: a staff account's by a second administrator's approval)
+  const askText = (title, label) => new Promise((resolve) => {
+    let done = false;
+    modal({ title, size: "sm", onClose: () => { if (!done) resolve(null); },
+      body: html`<div class="field"><label class="label" for="ask-text">${label}</label><textarea class="input" id="ask-text" rows="3" maxlength="500"></textarea></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Davam et"), cls: "btn-primary", onClick: (w) => { done = true; resolve(w.querySelector("#ask-text").value.trim()); } }] });
+  });
+  const account = async (u) => {
+    const m = modal({ title: t("{x}: hesab", { x: u.full_name }), size: "lg", body: html`<div id="acc-box">${loading()}</div>` });
+    const box = $("#acc-box", m.el);
+    const roleOptions = Object.entries(ROLE_LABEL).filter(([k]) => k !== "student");
+    const show = async () => {
+      let list;
+      try { list = await api.get(`/api/admin/users/${u.id}/roles`); } catch (err) { mount(box, failed(err.message)); return; }
+      mount(box, html`<div class="stack">
+        <div class="row wrap"><button class="btn btn-sm" data-acc="temp">${ic("lock", 15)} ${t("Müvəqqəti parol")}</button>
+          <button class="btn btn-sm" data-acc="mfa">${t("İkinci addımı sıfırla")}</button>
+          <button class="btn btn-sm" data-acc="unlock">${t("Hesabın kilidini aç")}</button></div>
+        <p class="small muted" style="margin:0">${t("İşçi hesabının parolu, ikinci addımı, rolu və universitet hesabı ikinci administratorun təsdiqi ilə dəyişir; hesab sahibinə həmişə bildiriş gedir.")}</p>
+        <b>${t("Rollar")}</b>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Rollar")}"><table class="table"><thead><tr><th>${t("Rol")}</th><th>${t("Əhatə dairəsi")}</th><th></th></tr></thead><tbody>
+          ${list.map((g) => html`<tr><td>${ROLE_LABEL[g.role] || g.role}${g.primary ? html` <span class="badge b-gray">${t("Əsas")}</span>` : ""}</td>
+            <td>${scopeName(g.scope_type, g.scope_id)}</td>
+            <td>${g.primary ? "" : html`<button class="btn btn-ghost btn-sm" data-revoke="${g.id}">${t("Geri al")}</button>`}</td></tr>`)}</tbody></table></div>
+        <div class="row wrap"><select class="input input-sm" id="acc-role" aria-label="${t("Rol")}">${optionsOf(roleOptions, "proctor")}</select>
+          <select class="input input-sm" id="acc-scope" aria-label="${t("Əhatənin növü")}"><option value="">${t("Əhatəsiz")}</option>
+            <option value="faculty">${t("Fakültə")}</option><option value="department">${t("Kafedra")}</option><option value="course">${t("Fənn")}</option></select>
+          <input class="input input-sm" id="acc-scope-id" type="number" min="1" placeholder="ID" aria-label="${t("Əhatənin identifikatoru")}" style="width:100px">
+          <button class="btn btn-sm" data-acc="grant">${t("Rol ver")}</button></div>
+        ${S.app.sso && S.app.sso.enabled ? html`<b>${t("Universitet hesabı (SSO)")}</b><div class="row wrap">
+          <input class="input input-sm" id="acc-sub" maxlength="255" placeholder="sub" aria-label="${t("Provayderdəki istifadəçi identifikatoru (sub)")}">
+          <button class="btn btn-sm" data-acc="sso">${t("Universitet hesabını bağla")}</button></div>` : ""}</div>`);
+    };
+    let typed = "";                          // the reason already typed goes on to the request it turns into (WALK-INT-5)
+    const act = async (fn) => {
+      typed = "";
+      try { await fn(); } catch (err) { if (!(await secondAdmin(err, typed))) toast(err.message, "err"); }
+    };
+    on(m.el, "click", "[data-acc]", (ev, b) => act(async () => {
+      const kind = b.dataset.acc;
+      if (kind === "temp") {
+        const r = await api.post(`/api/admin/users/${u.id}/temp-password`);
+        modal({ title: t("Müvəqqəti parol"), size: "sm", body: html`<div class="stack"><p class="muted" style="margin:0">${t("Parol bir dəfə göstərilir: onu hesab sahibinə şəxsən verin. Girişdə yenisini seçəcək.")}</p>
+          <input class="input" readonly value="${r.password}" aria-label="${t("Müvəqqəti parol")}"></div>` });
+      } else if (kind === "mfa" || kind === "unlock") {
+        const reason = await askText(kind === "mfa" ? t("İkinci addımı sıfırla") : t("Hesabın kilidini aç"), t("Səbəb"));
+        if (reason === null) return;
+        typed = reason;
+        await api.post(`/api/admin/users/${u.id}/${kind === "mfa" ? "mfa-reset" : "unlock"}`, { reason });
+        toast(t("Saxlanıldı"), "ok");
+      } else if (kind === "grant") {
+        const scope = $("#acc-scope", m.el).value;
+        await api.post(`/api/admin/users/${u.id}/roles`, { role: $("#acc-role", m.el).value, scope_type: scope || null,
+          scope_id: scope ? Number($("#acc-scope-id", m.el).value) || null : null });
+        toast(t("Saxlanıldı"), "ok"); show();
+      } else if (kind === "sso") {
+        await api.post(`/api/admin/users/${u.id}/sso`, { sub: $("#acc-sub", m.el).value });
+        toast(t("Saxlanıldı"), "ok");
+      }
+    }));
+    on(m.el, "click", "[data-revoke]", (ev, b) => act(async () => { await api.del(`/api/admin/users/${u.id}/roles/${b.dataset.revoke}`); show(); }));
+    show();
+  };
+
   const find = (b, key) => items.find((x) => x.id === Number(b.dataset[key]));
   on(el, "click", "[data-tab]", (ev, b) => { tab = b.dataset.tab; page = 1; query = ""; draw(); });
   on(el, "click", "[data-page]", (ev, b) => { page = Number(b.dataset.page); draw(); });
@@ -253,10 +328,11 @@ route("/admin/directory", async (el, p, q) => {
   on(el, "click", "[data-enr]", (ev, b) => enrolments(find(b, "enr")));
   on(el, "click", "[data-status]", (ev, b) => statusOf(find(b, "status")));
   on(el, "click", "[data-groups]", (ev, b) => unitGroups(find(b, "groups")));
+  on(el, "click", "[data-account]", (ev, b) => account(find(b, "account")));
   on(el, "click", "[data-toggle]", async (ev, b) => {
     const x = find(b, "toggle");
     try { await api.post(`/api/directory/${tab}/${x.id}/${x.active ? "deactivate" : "activate"}`); refs = {}; draw(); }
-    catch (err) { toast(err.message, "err"); }
+    catch (err) { if (!(await secondAdmin(err))) toast(err.message, "err"); }
   });
   mount(el, loading());
   draw();

@@ -747,7 +747,7 @@ route("/syllabi", async (el, p, qs) => {
   const crumbs = [[t("Əsas"), HOME[S.user.role] || "/"], [t("Sillabus təsdiqi")]];
   mount(el, html`${pageHead(t("Sillabus təsdiqi"), t("Təsdiq gözləyən versiyalar: fərqə baxın, təsdiqləyin və ya şərhlə geri qaytarın."), "", crumbs)}
     <div class="card">${list.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Sillabus təsdiqi")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Versiya")}</th><th>${t("Müəllif")}</th>
-      <th>${t("Status")}</th><th>${t("Gözləyir")}</th><th>${t("Forma №3")}</th><th>${t("Dəyişiklik")}</th><th></th></tr></thead><tbody>
+      <th>${t("Status")}</th><th>${t("Gözləmə müddəti")}</th><th>${t("Forma №3")}</th><th>${t("Dəyişiklik")}</th><th></th></tr></thead><tbody>
       ${list.map((x) => html`<tr><td><a href="#/syllabi/course/${x.course_id}"><b class="small">${x.code}</b> · ${x.name}</a></td><td>${x.version}</td><td>${x.author || "—"}</td>
         <td>${badge(x.status)}${x.graded ? html`<div class="tiny muted">${t("bal yazılıb")}</div>` : ""}</td><td class="nowrap">${waited(x.waiting_days)}</td>
         <td>${x.forma3.length ? html`<span class="badge b-amber">${t("{n} fərq", { n: x.forma3.length })}</span>` : html`<span class="tiny muted">—</span>`}</td>
@@ -870,7 +870,7 @@ route("/syllabi/overview", async (el, p, qs) => {
       <button class="btn btn-sm ${qs.state ? "" : "btn-primary"}" data-ov-state="" aria-pressed="${!qs.state}">${t("Hamısı")} <span class="badge b-gray">${all}</span></button>
       ${Object.entries(OV_STATE()).map(([k, [l, c]]) => html`<button class="btn btn-sm ${qs.state === k ? "btn-primary" : ""}" data-ov-state="${k}" aria-pressed="${qs.state === k}">${l} <span class="badge ${c}" data-count="${k}">${r.counts[k]}</span></button>`)}</div>
     <div class="card">${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Sillabus icmalı")}"><table class="table" data-overview><thead><tr><th>${t("Fənn")}</th><th>${t("Kafedra")}</th><th>${t("Müəllim")}</th>
-      <th>${t("Vəziyyət")}</th><th>${t("Gözləyir")}</th><th>${t("Son versiya")}</th><th>${t("Dərc olunmuş versiya")}</th></tr></thead><tbody>
+      <th>${t("Vəziyyət")}</th><th>${t("Gözləmə müddəti")}</th><th>${t("Son versiya")}</th><th>${t("Dərc olunmuş versiya")}</th></tr></thead><tbody>
       ${r.items.map((x) => html`<tr data-course="${x.id}"><td><a href="#/syllabi/course/${x.id}"><b class="small">${x.code}</b> · ${x.name}</a></td><td class="small">${x.department || "—"}</td>
         <td class="small">${x.teacher || "—"}${x.teacher && !x.availability_approved ? html`<div><span class="badge b-amber" data-hours>${t("vaxtları təsdiqlənməyib")}</span></div>` : ""}</td>
         <td><span class="badge ${OV_STATE()[x.state][1]}">${OV_STATE()[x.state][0]}</span>${x.status === "returned" ? html` <span class="tiny muted">${t("geri qaytarılıb")}</span>` : ""}</td>

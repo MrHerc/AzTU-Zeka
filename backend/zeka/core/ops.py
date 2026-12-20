@@ -103,12 +103,82 @@ def _seal(c: sqlite3.Connection, now_local: datetime) -> dict:
     found = [r[0] for r in c.execute("SELECT DISTINCT detail FROM audit WHERE ts>=? AND action='syllabus_integrity' ORDER BY detail LIMIT ?",
                                      (since, SEAL_SHOWN))]
     return {"key": "seal", "ok": not found, "versions": found}
+def sink_problem(folder: Path, data: Path) -> str | None:
+    """Why a folder outside the database may not take the ledger's roots or the audit copy (Task 49, SA-30, SA-34), or
+    None: a real folder (a symbolic link could lead the lines into another file), outside the data directory (whose
+    backups and disk it would share), not readable by other users."""
+    try:
+        if folder.is_symlink():
+            return "symlink"
+        if not folder.is_dir():
+            return "missing"
+        real, d = folder.resolve(), data.resolve()
+        if real == d or d in real.parents:
+            return "inside_data"
+        if os.name == "posix" and folder.stat().st_mode & 0o077:
+            return "open"
+    except OSError:
+        return "missing"
+    return None
+
+
+def sink_problems(data: Path, prod: bool) -> list[str]:
+    """The outside folders' problems (``sink_unset``, ``audit_sink_symlink``...): unset counts in prod only. The ops check
+    and the daily root's e-mail to the security contact name them (SA-34)."""
+    found = []
+    for env, name in (("ZEKA_INTEGRITY_SINK", "sink"), ("ZEKA_AUDIT_SINK", "audit_sink")):
+        folder = os.environ.get(env, "").strip()
+        problem = sink_problem(Path(folder), data) if folder else ("unset" if prod else None)
+        if problem:
+            found.append(f"{name}_{problem}")
+    return found
+
+
+STALE_INTEGRITY = 36 * 3600            # SA-13: the check and the root run daily; a day and a half without one is a problem
+
+
+def _since_ok(c: sqlite3.Connection, name: str, now: datetime) -> float | None:
+    last = c.execute("SELECT MAX(started_at) FROM job_runs WHERE name=? AND status='ok'", (name,)).fetchone()[0]
+    return None if last is None else (now - datetime.fromisoformat(last)).total_seconds()
+
+
+def _integrity(c: sqlite3.Connection, data: Path, now: datetime) -> dict:
+    """Task 49 (I-27; SA-13, SA-34): what keeps the grade ledger's evidence outside the reach of one person. Prod: the key
+    (owner-only, outside the data directory), the database file (0600 or 0640), both outside folders and e-mail set, the
+    job runner on, the nightly check and the daily root run within 36 hours, every root e-mailed and written outside
+    within two hours. Either mode: an outside folder that is set must be fit to write to."""
+    from . import ledger, mail
+    found: list[str] = []
+    prod = config.prod()
+    key = os.environ.get(ledger.ENV, "").strip()
+    if prod and (not key or ledger.problems(Path(key), data)):
+        found.append("key")
+    db = data / "campus.db"
+    if prod and os.name == "posix" and db.exists() and db.stat().st_mode & 0o137:
+        found.append("db_mode")
+    found += sink_problems(data, prod)
+    try:
+        relay = mail.settings()
+    except mail.MailConfigError:
+        relay = None
+    if prod and not relay:
+        found.append("smtp")
+    if prod and os.environ.get("ZEKA_JOBS") == "0":
+        found.append("jobs_off")
+    for job, name in (("integrity.check", "check_old"), ("integrity.root", "root_old")):
+        age = _since_ok(c, job, now)
+        if (age is None and prod) or (age is not None and age > STALE_INTEGRITY):
+            found.append(name)
+    if prod and c.execute("SELECT COUNT(*) FROM integrity_roots WHERE (sent_at IS NULL OR sink_at IS NULL) AND at<?",
+                          ((now.astimezone(clock.zone()) - timedelta(hours=2)).replace(tzinfo=None).isoformat(timespec="seconds"),)).fetchone()[0]:
+        found.append("undelivered")
+    return {"key": "integrity", "ok": not found, "problems": found}
 
 
 def checks(c: sqlite3.Connection, data: Path) -> list[dict]:
     """Each check: ``ok`` True (fine), False (a problem) or None (nothing to check here), its measured value and limit."""
     local = clock.local()
-    return [_backup(local), _disk(data), _jobs(c), _runner(c, clock.now()), _seal(c, local)]
+    return [_backup(local), _disk(data), _jobs(c), _runner(c, clock.now()), _seal(c, local), _integrity(c, data, clock.now())]
 
 
 def problems(c: sqlite3.Connection, data: Path) -> list[dict]:

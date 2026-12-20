@@ -16,7 +16,7 @@ import math
 import secrets
 import unicodedata
 
-from ...core.i18n import E
+from ...core.i18n import E, S_
 from ...core.perms import STAFF_ROLES
 
 N, R, P = 2 ** 15, 8, 1        # 32 MiB and about 110 ms per hash on the reference machine
@@ -144,6 +144,33 @@ def session_limits(role: str, overrides: dict | None = None) -> tuple[int, int]:
 def session_expired(role: str, created_at, last_seen, now, overrides: dict | None = None) -> bool:
     idle, absolute = session_limits(role, overrides)
     return (now - last_seen).total_seconds() > idle or (now - created_at).total_seconds() > absolute
+
+
+# ---------------------------------------------------------------- separation of duties (Task 49)
+ACADEMIC_ROLES = ("teacher", "dept_head", "office", "academic_office")      # who writes or approves the academic record
+SCOPED_ROLES = ("dept_head", "office")                                       # a grant of these always names its scope (V9)
+
+
+def mixes_admin(roles) -> bool:
+    """Whether these roles of one account put the administrator's with an academic one (SA-02: never)."""
+    roles = set(roles)
+    return "admin" in roles and bool(roles & set(ACADEMIC_ROLES))
+
+
+# ---------------------------------------------------------------- step-up (Task 49, I-09)
+STEPUP_WINDOW = 300                 # seconds a confirmation holds (SA-24: four acts that cannot be undone take the code itself)
+STEPUP_FAILS = 10                   # wrong codes in a row, across sessions, that end the session (SA-22)
+
+
+def stepup_state(totp_enabled: bool, stepup_at, anomaly_at, now) -> str:
+    """'ok' | 'required' | 'enroll' for a full session in prod. ``stepup_at``, ``anomaly_at``, ``now``: datetimes or None.
+    Without a local second factor there is nothing to confirm with: enrol first (an SSO account too, SA-21). A newer
+    network or browser change than the last confirmation asks for a new one (I-21)."""
+    if not totp_enabled:
+        return "enroll"
+    if stepup_at is None or (now - stepup_at).total_seconds() > STEPUP_WINDOW or (anomaly_at is not None and anomaly_at >= stepup_at):
+        return "required"
+    return "ok"
 
 
 # ---------------------------------------------------------------- second factor (Task 12)
@@ -293,3 +320,90 @@ def student_number(claims: dict, claim: str | None) -> str | None:
     v = claims.get(claim) if isinstance(claim, str) and claim else None
     v = str(v).strip() if isinstance(v, (str, int)) and not isinstance(v, bool) else ""
     return v[:64] or None
+
+
+# ---------------------------------------------------------------- two administrators (Task 49, I-17; SA-01, SA-02, SA-03)
+# What one administrator asks and another approves for a staff account (in prod): its label for the request list and the
+# owner's notice.
+REQUEST_KINDS = {
+    "temp_password": S_("Parolun bərpası"),
+    "mfa_reset": S_("İkinci addımın sıfırlanması"),
+    "sso_link": S_("Universitet hesabının (SSO) bağlanması"),
+    "sso_settings": S_("Vahid giriş (SSO) ayarlarının dəyişməsi"),
+    "role_change": S_("Əsas rolun dəyişməsi"),
+    "email_change": S_("E-poçt ünvanının dəyişməsi"),
+    "dept_change": S_("Kafedranın dəyişməsi"),
+    "reactivate": S_("Hesabın yenidən aktivləşdirilməsi"),
+    "role_grant": S_("Rolun verilməsi"),
+}
+REQUEST_TTL = 24 * 60 * 60              # an unapproved request expires after a day
+TWO_ADMIN_FIELDS = ("role", "email", "department_id")        # a staff account's fields one administrator does not change (SA-01)
+FIELD_KIND = {"role": "role_change", "email": "email_change", "department_id": "dept_change"}
+OVERSIGHT_ROLES = ("academic_office", "leader", "admin")     # who is told of alerts: a change of these accounts is critical (SA-27)
+EMAIL_SETTLE = 7 * 24 * 60 * 60          # SA-03: an administrators' link never goes to an address set in the last week
+FORGOT_SETTLE = 24 * 60 * 60             # SA-01: nor a self-service link to an address set in the last day
+STUDENT_ACTS = 10                        # temporary passwords, address changes and links of students an hour that alert (N7)
+REASON_MIN = 10
+
+
+def request_reason_problem(reason: str) -> dict | None:
+    """A request says why in ten characters at least, more than one repeated character."""
+    squeezed = "".join(reason.split())
+    if len(squeezed) < REASON_MIN or len(set(squeezed.lower())) < 3:
+        return E("Sorğunun səbəbini ən azı {n} simvolla yazın", n=REASON_MIN)
+    return None
+
+
+def frozen(u: dict, grants: list[dict]) -> dict:
+    """The account's state a request is asked against: an approval after any change of it is refused (SA-03)."""
+    return {"role": u["role"], "email": u["email"], "status": u["status"], "department_id": u["department_id"],
+            "grants": sorted(f"{g['role']}:{g['scope_type'] or '-'}:{g['scope_id'] or '-'}" for g in grants)}
+
+
+def settled(changed_at, now, seconds: int) -> bool:
+    """Whether an address set at ``changed_at`` (a datetime or None: never changed since the account was made) is old
+    enough to receive a link."""
+    return changed_at is None or (now - changed_at).total_seconds() >= seconds
+
+
+# ---------------------------------------------------------------- password self-service (Task 49, I-18; SA-25)
+RESET_TTL = {"self": 30 * 60, "admin": 24 * 60 * 60}      # a link the person asked for; one two administrators approved
+RESET_TRIES = 5                                           # wrong second-factor codes that spend a staff member's link
+
+
+def reset_token() -> str:
+    """256 random bits for the link; only its SHA-256 is kept (``token_hash``)."""
+    return secrets.token_urlsafe(32)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------- session anomaly (Task 49, I-21)
+ANOMALY_HOLD = 60 * 60          # an act within an hour of a network or browser change is an alert
+
+
+def network(ip: str | None) -> str:
+    """The network a staff session is expected to stay in: an IPv4 /24, an IPv6 /48 (a mapped IPv4 as IPv4)."""
+    try:
+        addr = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return (ip or "")[:64]
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    return str(ipaddress.ip_network(f"{addr}/{24 if addr.version == 4 else 48}", strict=False))
+
+
+def browser_family(agent: str | None) -> str:
+    """The browser family of a User-Agent (the profile page's names): a new version of the same browser is no change."""
+    ua = agent or ""
+    for token, name in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")):
+        if token in ua:
+            return name
+    return "other"
+
+
+def anomaly(old_ip: str | None, new_ip: str | None, old_agent: str | None, new_agent: str | None) -> bool:
+    """Whether a staff session moved to another network or browser family (a change inside one /24 is none)."""
+    return network(old_ip) != network(new_ip) or browser_family(old_agent) != browser_family(new_agent)

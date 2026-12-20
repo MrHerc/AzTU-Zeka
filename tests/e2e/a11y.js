@@ -1,7 +1,7 @@
 // axe-core on the ten main pages (tasks/todo.md, Task 42: WCAG 2.2 AA) and on the screens added since Checkpoint F,
 // driven by tests/integration/test_a11y.py:
 //   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>,
-//     "published": <course with a published syllabus>, "code": <its verification code>}'
+//     "published": <course with a published syllabus>, "code": <its verification code>, "summer": <term>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
@@ -31,6 +31,23 @@ const PAGES = [
 // since Checkpoint F: a demo login, then the granted role where the page belongs to one, and what opens the state checked
 const picker = async (p) => { await p.click('[data-o-tags="N1"]'); await p.waitForSelector("#fw-list .list-item"); };
 const review = async (p) => { await p.click(`[data-open="${X.version}"]`); await p.waitForSelector(".modal #sv-note"); };
+const tab = (k, sel) => async (p) => { await p.click(`[data-tab="${k}"]`); await p.waitForSelector(sel); };
+// Task 49 (I-29): a statement's window; the second factor's dialog as prod opens it on a 403 step_up_required (the demo asks
+// none, so the answer is made here); the sign-in page as prod draws it, with the password reset's dialog open
+const sheet = async (p) => { await p.click("[data-st]"); await p.waitForSelector(".modal table"); };
+const stepUp = async (p) => {
+  await p.route("**/api/journal/step-up-probe", (r) => r.fulfill({ status: 403, contentType: "application/json",
+    body: JSON.stringify({ error: "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir", code: "step_up_required" }) }));
+  await p.evaluate(() => import("/static/js/core.js").then((m) => { m.api.post("/api/journal/step-up-probe", {}).catch(() => {}); }));
+  await p.waitForSelector(".modal #step-up-code");
+};
+const asProd = (p) => p.route("**/api/bootstrap", async (r) => {
+  const res = await r.fetch();
+  const b = await res.json();
+  b.app.mode = "prod";
+  await r.fulfill({ response: res, json: b });
+});
+const forgot = async (p) => { await p.click("#forgot-open"); await p.waitForSelector(".modal #forgot-login"); };
 const SCREENS = X ? [
   ["login", null, "/#/login"],
   ["syllabus-picker", "teacher", `/#/teacher/syllabus?course=${X.editor}`, null, picker],
@@ -46,6 +63,22 @@ const SCREENS = X ? [
   ["syllabus-overview", "dept_head", "/#/syllabi/overview"],
   ["syllabus-read", "office", `/#/syllabi/course/${X.published}`, null, (p) => p.waitForSelector("#syl-notes [data-note]")],
   ["syllabus-verify", null, `/verify/syllabus/${X.code}`],
+  ["admin-requests", "admin", "/#/admin/requests"],                                  // Task 49 (I-17)
+  ["password-reset", null, "/#/reset/0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"],    // Task 49 (I-18): the link's page
+  ["integrity-alerts", "office", "/#/academic/integrity", "academic_office"],          // Task 49 (I-23): the alerts
+  ["integrity-runs", "office", "/#/academic/integrity", "academic_office", tab("runs", "#int-box table")],
+  ["integrity-ledger", "office", "/#/academic/integrity", "academic_office", tab("ledger", "#int-box table")],
+  ["course-ledger", "teacher", `/#/ledger?course=${course}`],                          // a teacher's course ledger
+  ["admin-audit", "admin", "/#/admin/audit"],                                          // Task 49 (I-26): the filters
+  ["office-statements", "office", `/#/office/statements?term=${X.summer}`],            // Task 49 (I-29): E3, the summer school's closed statement
+  ["office-statement", "office", `/#/office/statements?term=${X.summer}`, null, sheet],
+  ["office-corrections", "office", "/#/office/corrections"],                           // E4, the dean's office's queue
+  ["journal-corrections", "teacher", "/#/journal/corrections"],                        // E4, the teacher's requests
+  ["academic-records", "academic_office", "/#/academic/records"],                      // E5: a correction to apply
+  ["academic-orders", "academic_office", "/#/academic/records?tab=orders"],            // E5: the registry of orders
+  ["academic-term", "academic_office", `/#/academic/records?tab=term&term=${X.summer}`],   // E5: the term's close (all closed)
+  ["step-up", "teacher", "/#/journal", null, stepUp],                                  // E8: the second factor again
+  ["password-forgot", null, "/#/login", null, forgot, asProd],                         // E8: «Parolu unutmuşam»
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
@@ -70,10 +103,11 @@ async function signedIn(browser, role, granted, view) {
   return ctx;
 }
 
-async function check(browser, [name, role, path, granted, state], view) {
+async function check(browser, [name, role, path, granted, state, prep], view) {
   const ctx = await signedIn(browser, role, granted, view);
   try {
     const p = await ctx.newPage();
+    if (prep) await prep(p);
     await p.goto(base + path, { waitUntil: "networkidle" });
     await p.waitForSelector(!path.startsWith("/#") ? "body" : role ? "#page:not(:has([aria-busy='true']))" : ".login-card");
     if (state) await state(p);

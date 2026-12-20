@@ -138,6 +138,19 @@ def _screens(tt: dict):
     steps += [(role, f"/api/syllabi/{qp}/notes") for qp in (tt["qp_course"],) for role in ("dept_head", "office", "faculty_office")]
     steps += [(role, f"/api/timetable/courses/{x}/mine") for role, x in (("teacher", cid), ("academic_office", cid), ("office", cid),
                                                                           ("dept_head", tt["qp_course"]), ("faculty_office", tt["qp_course"]))]
+    # Task 49 (I-23, I-26): the grade ledger, the alerts and the audit log, each filter on its own index (bulk_integrity)
+    i = tt["integrity"]
+    steps += [("academic_office", "/api/integrity/ledger" + f) for f in ("", "?page=3", f"?course={cid}", f"?student={i['student']}",
+                                                                          f"?actor={i['actor']}", "?kind=baseline", f"?from={i['day']}&to={i['day']}",
+                                                                          f"?course={cid}&kind=baseline&page=2")]
+    steps += [("teacher", f"/api/integrity/ledger?course={cid}"), ("leader", "/api/integrity/runs"), ("admin", "/api/integrity/roots")]
+    steps += [("academic_office", "/api/integrity/alerts" + f) for f in ("", "?state=done", "?severity=high", "?rule=bulk", "?page=2")]
+    steps += [("admin", "/api/admin/audit" + f) for f in ("", "?page=3", f"?user={i['actor']}", "?action=probe", "?object=probe",
+                                                         f"?from={i['day']}&to={i['day']}", "?ip=10.0.0.7", f"?request={i['request']}",
+                                                         "?action=probe&format=csv")]
+    # Task 49 (I-29, SA-32): the term's statements, as the dean's office, the academic office, a teacher and a department head list them
+    steps += [(role, "/api/journal/statements" + f) for role in ("office", "academic_office") for f in ("", "?status=closed", "?page=2")]
+    steps += [("teacher", "/api/journal/statements"), ("dept_head", "/api/journal/statements")]
     for role, path in steps:
         yield f"screens:{role}", "GET", path, cookies[role], None
 
@@ -298,6 +311,7 @@ def bulk_screens(data: Path, tt: dict) -> dict:
         db.execute("UPDATE syllabus_versions SET verify_code=upper(hex(randomblob(6))) WHERE status='published' AND verify_code IS NULL")
         db.commit()
         code = db.execute("SELECT verify_code FROM syllabus_versions WHERE course_id=? AND status='published'", (qp[0],)).fetchone()[0]
+        integrity = bulk_integrity(db)
     finally:
         db.close()
     from zeka.modules.syllabus import service as syllabus
@@ -307,7 +321,33 @@ def bulk_screens(data: Path, tt: dict) -> dict:
         c.commit()
     finally:
         c.close()
-    return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid, "verify": code, "qp_course": qp[0]}
+    return {**tt, "programme": sid, "department": dep, "work_role": role, "course": cid, "verify": code, "qp_course": qp[0],
+            "integrity": integrity}
+
+
+def bulk_integrity(db) -> dict:
+    """Task 49: the integrity screens' tables above --min-rows: 3 000 audit rows of one action and object, from one address
+    and request, and 2 000 alerts, half acknowledged (the grade ledger is large already: the university's baseline)."""
+    t = "2026-09-01T09:00:00"
+    actor = db.execute("SELECT id FROM users WHERE username='tedris'").fetchone()[0]
+    request = "ab" * 16
+    db.executemany("INSERT INTO audit(ts,user_id,action,entity,detail,ip,session,role,request_id) VALUES(?,?,'probe','probe','x','10.0.0.7','s',"
+                   "'academic_office',?)", [(t, actor, request)] * 3000)
+    db.executemany("INSERT INTO integrity_alerts(rule,severity,actor_id,course_id,detail,hour,count,first_at,last_at,ack_by,ack_at,ack_note) "
+                   "VALUES(?,?,?,NULL,'x',?,1,?,?,?,?,?)",
+                   [("bulk" if k % 2 else "staff_account", "high" if k % 2 else "info", actor, f"2026-09-{1 + k // 24:02d}T{k % 24:02d}", t, t,
+                     actor if k % 2 else None, t if k % 2 else None, "yoxlanıldı" if k % 2 else None) for k in range(2000)])
+    # the demo term's statements: a course x group x attempt row each, a third of them open, submitted and closed (SA-32)
+    term = db.execute("SELECT term_id FROM courses WHERE id=1").fetchone()[0]
+    pairs = [(co, g) for (co,) in db.execute("SELECT id FROM courses WHERE term_id=? ORDER BY id", (term,)).fetchall()
+             for (g,) in db.execute("SELECT id FROM study_groups ORDER BY id LIMIT 300").fetchall()]
+    sheets = [(co, g, a) for co, g in pairs for a in (1, 2, 3)][:1500]
+    db.executemany("INSERT OR IGNORE INTO grade_statements(course_id,group_id,attempt_no,term_id,status,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
+                   [(co, g, a, term, ("open", "submitted", "closed")[k % 3], actor, t) for k, (co, g, a) in enumerate(sheets)])
+    db.commit()
+    student = db.execute("SELECT user_id FROM grade_events WHERE user_id IS NOT NULL ORDER BY seq LIMIT 1").fetchone()[0]
+    day = db.execute("SELECT substr(at, 1, 10) FROM grade_events ORDER BY seq DESC LIMIT 1").fetchone()[0]
+    return {"actor": actor, "request": request, "student": student, "day": day}
 
 
 def _pct(ms: list[float], p: float) -> float:
@@ -345,6 +385,7 @@ def main(argv=None) -> int:
             return c
 
         store.connect = traced                          # the read routes never search: no BM25 build needed
+        store.take = traced                             # every request's own connection, never a kept one (Task 49, I-31)
         srv = web.make_server(0, api.R, ROOT / "frontend", api.before, api.after, lambda _msg: None)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         port = srv.server_address[1]
@@ -391,6 +432,7 @@ def main(argv=None) -> int:
                       "exam_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("exam")},
                       "tt_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("tt_")},
                       "syllabus_rows": {t: sizes[t] for t in ("courses", "syllabus_versions", "syllabus_notes")}, "scans": bad, "slowest": timing[:8],
+                      "integrity_rows": {t: sizes[t] for t in ("grade_events", "integrity_alerts", "audit", "grade_statements")},
                       "screens": screens},
                      ensure_ascii=False, indent=1))
     return 1 if any(k != "leader" for k in bad) else 0

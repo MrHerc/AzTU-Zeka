@@ -58,12 +58,24 @@ def department_names(c, ids: list[int]) -> dict[int, str]:
                                              tuple(ids))} if ids else {}
 
 
+# the journal's tables: written only by journal.service with their ledger event (Task 49, I-02), never by the generic writer
+JOURNAL_TABLES = ("grades", "final_grades", "attendance", "attendance_opening", "grade_changes", "grade_events")
+
+
+def _writable(name: str) -> str:
+    if name in JOURNAL_TABLES:
+        raise ValueError("written by the journal's service only: " + name)
+    return name
+
+
 def insert(c, name: str, values: dict) -> int:
+    _writable(name)
     return c.execute(f"INSERT INTO {name}({', '.join(values)}) VALUES({', '.join('?' * len(values))})",  # nosec B608 - constants
                      tuple(values.values())).lastrowid
 
 
 def update(c, name: str, rid: int, values: dict, key: str = "id"):
+    _writable(name)
     c.execute(f"UPDATE {name} SET {', '.join(f'{k}=?' for k in values)} WHERE {key}=?", (*values.values(), rid))  # nosec B608
 
 

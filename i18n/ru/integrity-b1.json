@@ -1,0 +1,29 @@
+{
+ "Qiymət dəftəri tapılmadı: yazı dayandırılıb. Tədris hissəsinə xəbər verin": "Журнал оценок не найден: запись остановлена. Сообщите в учебную часть",
+ "Qiymət dəftəri yoxa çıxıb: qiymət yazıları dayandırılıb": "Журнал оценок исчез: запись оценок остановлена",
+ "Administrator akademik qeydə toxundu": "Администратор изменил академическую запись",
+ "Yeni qoşulmuş ikinci addımla təsdiqlənmiş əməl": "Действие подтверждено недавно настроенным двухэтапным входом",
+ "Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi": "Код подтверждения многократно введён неверно: сеанс завершён",
+ "Fənn: {code}": "Дисциплина: {code}",
+ "Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitəndən sonra isə kafedra müdiri yazır.": "Вы только просматриваете посещаемость: её отмечает преподаватель занятия, а после окончания срока исправления — заведующий кафедрой.",
+ "İlk qeyd: «qayıb» və ya «gecikmə» seçilməyən hər kəs «iştirak edir» kimi yazılır.": "Первая запись: все, кому не выбрано «отсутствует» или «опоздание», записываются как «присутствует».",
+ "«Qalan hamı iştirak etdi» tələbələrin sayı ilə göndərilir": "«Остальные присутствовали» отправляется с числом студентов",
+ "«Qalan hamı iştirak etdi» yalnız dərsin ilk qeydində verilir: sonra yalnız dəyişən tələbələr göndərilir": "«Остальные присутствовали» указывается только при первой записи занятия: затем отправляются только изменившиеся студенты",
+ "«Qalan hamı iştirak etdi» sayı siyahıya uyğun gəlmir: adı çəkilməyən {n} tələbədir": {
+  "one": "Число «остальные присутствовали» не совпадает со списком: не назван {n} студент",
+  "few": "Число «остальные присутствовали» не совпадает со списком: не названы {n} студента",
+  "many": "Число «остальные присутствовали» не совпадает со списком: не названы {n} студентов"
+ },
+ "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün": "В вашей учётной записи роль администратора совмещена с академической ролью: работайте в роли администратора или попросите снять одну из ролей",
+ "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur": "Роль администратора не совмещается в одной учётной записи с академической ролью (преподаватель, кафедра, деканат, учебная часть)",
+ "Kafedra müdiri və dekanlıq rolu əhatə ilə verilir: fakültəni, kafedranı və ya fənni seçin": "Роли заведующего кафедрой и деканата выдаются с областью действия: выберите факультет, кафедру или дисциплину",
+ "Əməliyyatı təsdiqləyin": "Подтвердите действие",
+ "Autentifikator tətbiqindəki 6 rəqəmli kodu və ya bərpa kodunu yazın. Girişdə yazdığınız kod ikinci dəfə qəbul olunmur: növbəti kodu gözləyin.": "Введите 6-значный код из приложения-аутентификатора или код восстановления. Код, которым вы вошли, повторно не принимается: дождитесь следующего.",
+ "Davam etmək üçün hazırkı parolunuzu yazın.": "Чтобы продолжить, введите текущий пароль.",
+ "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun": "Чтобы подтвердить это действие, сначала настройте двухэтапный вход",
+ "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir": "Это действие подтверждается кодом двухэтапного входа",
+ "Parolu olmayan hesab ikinci addımı administratorun vasitəsilə qoşur": "Учётная запись без пароля настраивает двухэтапный вход через администратора",
+ "Bunu siz etməmisinizsə, parolunuzu dəyişin və administratora xəbər verin.": "Если это были не вы, смените пароль и сообщите администратору.",
+ "Hesabınıza ikinci addım qoşuldu": "В вашей учётной записи настроен двухэтапный вход",
+ "Bunu siz etməmisinizsə, dərhal administratora xəbər verin.": "Если это были не вы, немедленно сообщите администратору."
+}

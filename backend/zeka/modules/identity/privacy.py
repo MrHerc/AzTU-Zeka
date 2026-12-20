@@ -67,8 +67,8 @@ def version(purpose: str) -> str:
 def allowed(c, uid: int, purpose: str = "external_ai") -> bool:
     """Whether the person's current choice for ``purpose`` is a consent to the current text (and, for the external AI, to a
     service the notice names)."""
-    if purpose == "external_ai" and not named():
-        return False
+    if purpose == "external_ai" and not (named() and engine.llm_config()["enabled"]):
+        return False                                    # SA-36: no consent counts while the external AI is off
     r = repo.consent_of(c, uid, purpose)
     return bool(r and r["granted"] and r["version"] == version(purpose))
 

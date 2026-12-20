@@ -12,11 +12,12 @@ import re
 import secrets
 import sqlite3
 import textwrap
+import threading
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from . import engine
-from ..core import clock, config, migrate, security, tenant
+from ..core import clock, config, ledger, migrate, reqctx, security, tenant
 from ..core.i18n import T3, tr3
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/zeka/legacy/ -> repo
@@ -59,6 +60,81 @@ def connect() -> sqlite3.Connection:
     return c
 
 
+# A request's connection is kept for the next request (Task 49, I-31): SQLite reads the whole schema on a connection's
+# first statement, and the grade ledger's triggers made that the largest part of a short read (docs/perf/integrity.md).
+# Kept per database file (path, device, inode): a file made anew (``init(reset=True)``, a test) is never read through an
+# old connection. A forked child (``--workers``) starts with none and never closes its parent's.
+_POOL: list[tuple[tuple | None, sqlite3.Connection]] = []
+_POOL_LOCK = threading.Lock()
+_INHERITED: list = []
+POOL_SIZE = 8
+
+
+def _file_key() -> tuple | None:
+    try:
+        st = os.stat(DB_PATH)
+    except OSError:
+        return None
+    return (str(DB_PATH), st.st_dev, st.st_ino)
+
+
+def take() -> sqlite3.Connection:
+    """A connection for one request: a kept one of the same database file, else a new one."""
+    key, stale = _file_key(), []
+    with _POOL_LOCK:
+        while _POOL:
+            k, c = _POOL.pop()
+            if k == key and key is not None:
+                break
+            stale.append(c)
+        else:
+            c = None
+    for x in stale:
+        x.close()
+    return c or connect()
+
+
+def give(c: sqlite3.Connection) -> None:
+    """The request is done with ``c`` (committed or rolled back): kept for the next one, or closed when enough are kept."""
+    if c.in_transaction:
+        c.rollback()
+    c.set_trace_callback(None)
+    key = _file_key()
+    with _POOL_LOCK:
+        if key is not None and len(_POOL) < POOL_SIZE:
+            _POOL.append((key, c))
+            return
+    c.close()
+
+
+def drain() -> None:
+    """Close every kept connection (before the database file is replaced)."""
+    with _POOL_LOCK:
+        kept = [c for _, c in _POOL]
+        _POOL.clear()
+    for c in kept:
+        c.close()
+
+
+def _forked() -> None:
+    _INHERITED.extend(_POOL)            # never closed in the child: a close could checkpoint the parent's WAL
+    _POOL.clear()
+
+
+if hasattr(os, "register_at_fork"):                # Unix only; Windows has no fork (its CI job imports this module)
+    os.register_at_fork(after_in_child=_forked)
+
+
+def connect_ro(path: Path | None = None, immutable: bool = False) -> sqlite3.Connection:
+    """A connection that only reads (Task 49, I-27): the database opened ``mode=ro`` and ``query_only``, so a reading
+    command cannot change it by mistake; ``immutable`` for a copy nothing else writes (a backup opened for the check)."""
+    uri = Path(path or DB_PATH).resolve().as_uri() + "?mode=ro" + ("&immutable=1" if immutable else "")
+    c = sqlite3.connect(uri, uri=True, timeout=15, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA query_only=1")
+    return c
+
+
 def rows(c, sql, args=()):
     return [dict(r) for r in c.execute(sql, args).fetchall()]
 
@@ -83,8 +159,10 @@ def J(v, default=None):
 
 
 def audit(c, user_id, action, entity="", detail=""):
-    c.execute("INSERT INTO audit(ts,user_id,action,entity,detail) VALUES(?,?,?,?,?)",
-              (iso(now()), user_id, action, entity, detail))
+    """One audit row, with the request's address, session, role and id (Task 49, I-08; ``role='system'`` outside one)."""
+    x = reqctx.get()
+    c.execute("INSERT INTO audit(ts,user_id,action,entity,detail,ip,session,role,request_id) VALUES(?,?,?,?,?,?,?,?,?)",
+              (iso(now()), user_id, action, entity, detail, x["ip"], x["session"], x["role"], x["request_id"]))
 
 
 def setting(c, key, default=None):
@@ -101,12 +179,13 @@ def _txt(v):
     return json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else (v or "")
 
 
-def notify(c, user_ids, kind, title, body="", link="", when=None, read=False):
+def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, email=True):
     t = iso(office_hours(when, now()) if when else now())       # explicit times come from the demo seed only
     for uid in ([user_ids] if isinstance(user_ids, int) else user_ids):
         c.execute("INSERT INTO notifications(user_id,kind,title,body,link,created_at,read_at) VALUES(?,?,?,?,?,?,?)",
                   (uid, kind, _txt(title), _txt(body), link, t, t if read else None))
-    if not when:                                                # a seeded (demo) notification is never e-mailed
+    if not when and email:                                      # a seeded (demo) notification is never e-mailed; the
+        # integrity alerts send their own copies (at most ten an hour a person, SA-29)
         from ..modules.comms import service as comms               # Task 36: the e-mail copy, in the same transaction
         comms.notify_email(c, [user_ids] if isinstance(user_ids, int) else list(user_ids), kind, title, body, link)
 
@@ -565,6 +644,98 @@ def _seed_next_term(c, nt: dict, sem0: date, today: date, uid: dict, gids: dict,
                   "VALUES(?,?,?,?,?,?,?,?)", (tid, uid[name], stamp, uid[name], dean, stamp, stamp, dean))
 
 
+def _seed_block_course(c, d: dict, grading: dict, sem0: date, gids: dict, stamp: str):
+    """Task 49 (I-31): the summer school before the demo term, with one intensive course, for the integrity flows of the
+    demo (docs/DEMO.md §10): one group, its weekly lectures marked and every score published as its teacher wrote them.
+    Its statement, the orders and a correction are made through the application once the grade ledger has begun
+    (``seed_integrity``); closing it freezes the summer term's rules, never the demo term's. The fourth student failed the
+    exam by a few points: the correction raises it."""
+    rng = random.Random(4931)
+    co, start = d["course"], date(sem0.year if sem0.month >= 8 else sem0.year - 1, 7, 1)
+    end = start + timedelta(weeks=co["weeks"]) - timedelta(days=1)
+    term_id = c.execute("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,updated_at) "
+                        "VALUES(?,?,?,?,?,?,1,?,?)", (f"{start.year}-{d['term']['letter']}", d["term"]["name"], start.isoformat(), end.isoformat(),
+                                                     (end + timedelta(days=2)).isoformat(), (end + timedelta(days=12)).isoformat(),
+                                                     stamp, stamp)).lastrowid
+    sem0 = start                                                    # the course's own weeks
+    teacher = row(c, "SELECT id, department_id FROM users WHERE username=?", (co["teacher"],))
+    cid = c.execute("INSERT INTO courses(code,name,teacher_id,credits,color,description,suggestions,tutor_modes,tutor_rules,term_id,"
+                    "department_id,created_at,updated_at) VALUES(?,?,?,?,?,'','[]',?,'',?,?,?,?)",
+                    (co["code"], co["name"], teacher["id"], co["credits"], co["color"], json.dumps(["socratic", "explain"]), term_id,
+                     teacher["department_id"], stamp, stamp)).lastrowid
+    unit = c.execute("INSERT INTO teaching_units(course_id,kind,teacher_id,active,created_at,updated_at,hours) VALUES(?,'lecture',?,1,?,?,?)",
+                     (cid, teacher["id"], stamp, stamp, 2 * co["weeks"])).lastrowid
+    c.execute("INSERT INTO teaching_unit_groups(unit_id,group_id) VALUES(?,?)", (unit, gids[co["group"]]))
+    students = [r["id"] for r in rows(c, "SELECT id FROM users WHERE group_id=? AND role='student' ORDER BY id", (gids[co["group"]],))]
+    # the group they studied in that summer (a student who changes group later stays on this statement, SA-14)
+    c.executemany("INSERT INTO enrollments(user_id,course_id,group_id) VALUES(?,?,?)", [(x, cid, gids[co["group"]]) for x in students])
+    failed = students[3]
+    att = []
+    for w, topic in enumerate(co["topics"][:co["weeks"]]):
+        day = (sem0 + timedelta(days=(co["weekday"] - sem0.isoweekday()) % 7 + 7 * w)).isoformat()
+        lid = c.execute("INSERT INTO lessons(course_id,day,start,end,kind,room,topic,unit_id,teacher_id,academic_hours,slot_day,slot_start) "
+                        "VALUES(?,?,?,?,'Mühazirə',?,?,?,?,2,?,?)", (cid, day, co["start"], co["end"], co["room"], topic, unit, teacher["id"],
+                                                                     day, co["start"])).lastrowid
+        att += [(lid, x, "present" if x == failed or rng.random() > 0.07 else "absent") for x in students]
+    c.executemany("INSERT INTO attendance(lesson_id,user_id,status) VALUES(?,?,?)", att)
+    comps = [x for x in grading["components"] if not x.get("attendance")] + [grading["exam"]]
+    gr = []
+    for x in students:
+        skill = 0.5 if x == failed else rng.uniform(0.62, 0.97)
+        for k in comps:
+            score = 18 if x == failed and k is grading["exam"] else round(k["max"] * min(1, max(0.3, rng.gauss(skill, 0.08))) * 2) / 2
+            gr.append((x, cid, k["name"], score, k["max"], "published", iso(datetime.combine(end + timedelta(days=5), time(12)))))
+    c.executemany("INSERT INTO grades(user_id,course_id,component,score,max,status,updated_at) VALUES(?,?,?,?,?,?,?)", gr)
+
+
+def seed_integrity(c):
+    """Task 49 (I-31): after the ledger's genesis, the block course's statement submitted by its teacher and closed by the
+    dean's office, two orders in the academic office's registry and a correction the dean's office approved, waiting for
+    the academic office; each act through the journal's services in its person's name (the grade ledger, the audit, the
+    QR document and the two alerts follow). Only a database the demo seed has just made."""
+    from ..modules.journal import corrections, statements
+    from ..modules.journal import service as journal
+    d = _load("seed.json")["integrity_demo"]
+    co = row(c, "SELECT * FROM courses WHERE code=?", (d["course"]["code"],))
+    if not co:
+        return
+    gid = row(c, "SELECT id FROM study_groups WHERE name=?", (d["course"]["group"],))["id"]
+    students = [r["user_id"] for r in rows(c, "SELECT user_id FROM enrollments WHERE course_id=? ORDER BY user_id", (co["id"],))]
+
+    def person(username: str, role: str) -> dict:
+        u = dict(row(c, "SELECT * FROM users WHERE username=?", (username,)))
+        return {**u, "role": role, "primary_role": u["role"]}
+
+    def act(u: dict | None, fn, *args):
+        token = reqctx.start(actor_id=u["id"], role=u["role"]) if u else reqctx.start()
+        try:
+            status, value = fn(*args)
+        finally:
+            reqctx.reset(token)
+        if status != "ok":
+            raise RuntimeError(fn.__name__, status, value)      # the demo's act was refused: the demo data no longer fit it
+        c.commit()
+        return value
+
+    teacher, office = person(d["course"]["teacher"], "teacher"), person("nigar", "office")
+    registrar = person("tedris", "academic_office")
+    journal.refresh_finals(c, co["id"], students)                 # as the nightly refresh: the scores were published
+    c.commit()
+    sheet = act(teacher, statements.submit, c, teacher, co["id"], gid, {"absent": []})["statement"]["id"]
+    act(office, statements.close, c, office, sheet)
+    today = now().date()
+    for o in d["orders"]:
+        f = save_file(c, registrar["id"], f"emr-{o['no'].replace('/', '-')}.pdf", demo_pdf([f"AzTU EMR No {o['no']}", "Demo skan"]))
+        act(registrar, corrections.enter_order, c, registrar, {"order_no": o["no"], "order_date": (today - timedelta(days=o["days_ago"])).isoformat(),
+                                                               "kind": o["kind"], "subject": o["subject"], "file_id": f["id"]})
+    k, failed = d["correction"], students[3]
+    order = next(o for o in d["orders"] if o["no"] == k["order"])
+    kid = act(teacher, corrections.request, c, teacher, {"statement_id": sheet, "student_id": failed, "component": k["component"], "new": k["new"],
+                                                         "reason": k["reason"], "order_no": order["no"],
+                                                         "order_date": (today - timedelta(days=order["days_ago"])).isoformat()})["id"]
+    act(office, corrections.approve, c, office, kid)
+
+
 def seed(c):
     """The demo: the catalogue plus synthetic people, courses, activity and documents (random.Random(42))."""
     rng = random.Random(42)
@@ -722,6 +893,7 @@ def seed(c):
             gr.append((st, cid, "Laboratoriya / məşğələ", round(min(10, max(4, rng.gauss(10 * skill, 1.1))), 1), 10, iso(t0 - timedelta(days=2))))
     c.executemany("INSERT INTO grades(user_id,course_id,component,score,max,updated_at) VALUES(?,?,?,?,?,?)", gr)
     _seed_history(c, students, uid["aysel"], s["past_semesters"], sem0, stamp)
+    _seed_block_course(c, s["integrity_demo"], s["tenant"]["grading"], sem0, gids, stamp)
 
     # ---- question bank & quizzes
     qids = []
@@ -981,6 +1153,8 @@ def init(reset: bool = False):
     engine is recreated. Raises ``migrate.MigrationError`` when the files and the database disagree.
     """
     DATA.mkdir(exist_ok=True)
+    drain()
+    ledger.load(DATA, config.prod())                # Task 49: no grade is written without the ledger's key (prod: never in DATA)
     reason = DB_PATH.exists() and ("reset" if reset else _rebuild_reason())
     if reason and config.prod():
         raise migrate.MigrationError(f"{DB_PATH}: {reason}; prod mode never deletes the database (restore a backup instead)")
@@ -988,7 +1162,7 @@ def init(reset: bool = False):
         for p in (DB_PATH, DB_PATH.with_suffix(".db-wal"), DB_PATH.with_suffix(".db-shm")):
             if p.exists():
                 p.unlink()
-    c = connect()
+    c, seeded = connect(), False
     try:
         migrate.apply(c, backup_dir=DATA / "backups")
         security.attach_database(DB_PATH)          # rate limits count across worker processes from now on
@@ -1006,15 +1180,29 @@ def init(reset: bool = False):
             seed(c)
             c.execute(f"PRAGMA user_version={LEGACY_SCHEMA_VERSION}")
             c.commit()
+            seeded = True
         if row(c, "SELECT 1 FROM settings WHERE key='university'") and not row(c, "SELECT 1 FROM settings WHERE key='tenant'"):
             content = _load("seed.json").get("tenant")      # a database from before Task 17: the university's own rules
             if content:
                 set_setting(c, "tenant", content)
+        _ensure_baseline(c)
+        if seeded:
+            seed_integrity(c)
+        from ..modules.integrity import service as integrity
+        integrity.sink_roots(c)                     # the start's roots, once committed (prod: the genesis root outside)
         purge_expired(c)
         c.commit()
         build_indexes(c)
     finally:
         c.close()
+
+
+def _ensure_baseline(c):
+    """The grade ledger's genesis, once in the database's life (Task 49, I-03, SA-06); prod also asks the outside folder."""
+    from ..modules.integrity import service as integrity
+    from ..modules.journal import service as journal
+    journal.ensure_baseline(c, sink_roots=config.prod() and integrity.sink_has_roots())
+    c.commit()
 
 
 def purge_expired(c, batched: bool = True) -> int:
@@ -1065,7 +1253,8 @@ def reseed():
         for g in guards:
             c.execute(g["sql"])
         seed(c)
-        c.commit()
+        _ensure_baseline(c)
+        seed_integrity(c)
     except BaseException:
         c.rollback()
         c.close()

@@ -24,7 +24,7 @@ export function on(root, ev, sel, fn) {
 // ---------------------------------------------------------------- api
 // Status of the most recent failed request: failed() shows "not found" with a way back instead of a pointless retry for a 404.
 let lastFailStatus = null;
-async function req(method, url, body) {
+async function req(method, url, body, retried = false) {
   lastFailStatus = null;
   const opt = { method, headers: { "X-Lang": LANG }, credentials: "same-origin" };
   if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
@@ -33,6 +33,8 @@ async function req(method, url, body) {
   let data = null;
   try { data = await r.json(); } catch { data = null; }
   if (!r.ok) {
+    // Task 49 (I-09): an act prod confirms with the second factor again; once confirmed it is sent once more
+    if (r.status === 403 && data && data.code === "step_up_required" && !retried && await stepUp()) return req(method, url, body, true);
     const err = new Error((data && data.error) || t("Xəta baş verdi ({status})", { status: r.status }));
     err.status = r.status;
     err.data = data;            // e.g. the clashes of a refused timetable row (Task 19)
@@ -170,6 +172,9 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   const wrap = document.createElement("div");
   wrap.className = "modal-back";
   const prevFocus = document.activeElement;
+  const parent = prevFocus && prevFocus.closest ? prevFocus.closest(".modal-back") : null;   // opened by another dialog's action
+  // where the focus goes back: the opener, or, when a closed dialog took it with it, that dialog's own opener (A11Y-1)
+  wrap._back = () => (prevFocus && prevFocus.isConnected ? prevFocus : parent && parent._back ? parent._back() : null);
   wrap.innerHTML = `<div class="modal ${size} ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="modal-h"><h3>${esc(title)}</h3>${dismissable ? `<button class="btn btn-ghost btn-icon" data-close aria-label="${esc(t("Bağla"))}">${icon("x", 18)}</button>` : ""}</div>
     <div class="modal-b">${val(body)}</div>
@@ -180,7 +185,13 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
     if (closed) return; closed = true;
     document.removeEventListener("keydown", onKey);
     wrap.classList.add("closing");
-    setTimeout(() => { wrap.remove(); onClose && onClose(); if (prevFocus && prevFocus.focus) prevFocus.focus(); }, REDUCED ? 0 : 170);
+    setTimeout(() => {
+      wrap.remove(); onClose && onClose();
+      const top = rootEl.lastElementChild;           // a dialog this one's action opened keeps the focus it holds
+      if (top && top.contains(document.activeElement)) return;
+      const back = wrap._back();
+      if (back && back.focus) back.focus();
+    }, REDUCED ? 0 : 170);
   };
   const onKey = (e) => {
     if (e.key === "Escape" && dismissable && wrap === rootEl.lastElementChild) { e.stopPropagation(); close(); }
@@ -209,6 +220,67 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   f && setTimeout(() => f.focus(), 60);
   return { el: wrap, close };
 }
+// The second factor again (Task 49, I-09): one dialog for every request refused at once; true once the code is accepted.
+let stepping = null;
+function stepUp() {
+  stepping = stepping || new Promise((resolve) => {
+    let done = false;
+    modal({ title: t("Əməliyyatı təsdiqləyin"), size: "sm", onClose: () => { if (!done) resolve(false); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("Autentifikator tətbiqindəki 6 rəqəmli kodu və ya bərpa kodunu yazın. Girişdə yazdığınız kod ikinci dəfə qəbul olunmur: növbəti kodu gözləyin.")}</p>
+        <div class="field"><label class="label" for="step-up-code">${t("Kod")}</label>
+          <input class="input" id="step-up-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Təsdiqlə"), cls: "btn-primary", onClick: async (w) => {
+                  try { await req("POST", "/api/auth/step-up", { code: w.querySelector("#step-up-code").value }, true); }
+                  catch (err) {
+                    toast(err.message, "err");
+                    if (!(err.data && err.data.code === "session_ended")) { w.querySelector("#step-up-code").select(); return false; }
+                    location.hash = "#/login";              // ten wrong codes ended the session
+                    return true;
+                  }
+                  done = true; resolve(true);
+                } }] });
+  }).finally(() => { stepping = null; });
+  return stepping;
+}
+
+// Task 49 (SA-24): an act that cannot be undone (a correction applied, a scheme approved, a term closed) takes the second
+// factor's code in its own body in prod; the demo has no second factor, so nothing is asked there. Resolves to the code
+// ("" in the demo) or null when the dialog is closed.
+export function askCode(title) {
+  if (!S.app || S.app.mode !== "prod") return Promise.resolve("");
+  return new Promise((resolve) => {
+    let done = false;
+    modal({ title, size: "sm", onClose: () => { if (!done) resolve(null); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("Bu əməliyyat geri qaytarılmır: autentifikator tətbiqindəki 6 rəqəmli kodu yazın.")}</p>
+        <div class="field"><label class="label" for="act-code">${t("Kod")}</label>
+          <input class="input" id="act-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Təsdiqlə"), cls: "btn-primary", onClick: (w) => { done = true; resolve(w.querySelector("#act-code").value.trim()); } }] });
+  });
+}
+
+// Task 49 (I-17): in prod an act on a staff account answers 409 second_admin_required with the request(s) to open; this
+// asks the reason and opens them for another administrator to approve. Returns true when it handled the error. ``typed``:
+// a reason the act already asked for, carried over (WALK-INT-5).
+export async function secondAdmin(err, typed = "") {
+  if (!err || !err.data || err.data.code !== "second_admin_required") return false;
+  return new Promise((resolve) => {
+    let done = false;
+    modal({ title: t("İkinci administratorun təsdiqi lazımdır"), size: "sm", onClose: () => { if (!done) resolve(true); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${t("İşçi hesabının parolu, ikinci addımı, rolu, e-poçtu, kafedrası və universitet hesabı bir administratorla dəyişmir. Sorğu açın: onu başqa administrator 24 saat ərzində təsdiqləyir.")}</p>
+        <div class="field"><label class="label" for="req-reason">${t("Səbəb (ən azı 10 simvol)")}</label>
+          <textarea class="input" id="req-reason" rows="3" maxlength="500">${typed}</textarea></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Sorğunu aç"), cls: "btn-primary", onClick: async (w) => {
+                  const reason = w.querySelector("#req-reason").value;
+                  try { for (const r of err.data.requests) await req("POST", "/api/admin/requests", { ...r, reason }); }
+                  catch (e) { toast(e.message, "err"); return false; }
+                  done = true; toast(t("Sorğu açıldı: başqa administrator təsdiqləməlidir"), "ok"); resolve(true);
+                } }] });
+  });
+}
+
 export const confirmBox = (title, text, okLabel = t("Təsdiqlə"), danger = false) => new Promise((res) => {
   let done = false;
   modal({ title, size: "sm", body: html`<p style="margin:0">${text}</p>`, onClose: () => { if (!done) res(false); },

@@ -10,7 +10,9 @@ queue and a term's overview over more than 1 000 versions and courses (AR-11). T
 of their callers (``screens:<role>``): the overview with every filter and its CSV, the queue pages, the hours report of a
 3 000-unit version and its CSV, a 300-course programme's coverage report and its CSV, the copy sources and the editor's
 prerequisite lookup (docs/perf/baseline.md); the syllabus program's queue and overview as a faculty's academic office and
-a department head, review notes and «Cədvəlim» as each reviewer, and the public verification page (S17).
+a department head, review notes and «Cədvəlim» as each reviewer, and the public verification page (S17). Task 49: the
+grade ledger, the integrity alerts and the audit log's filters over thousands of rows each, and the term's statements
+list over 1 500 statements.
 """
 import json
 import os
@@ -39,7 +41,11 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
             ("academic_office", "GET /api/syllabi/N/notes"), ("faculty_office", "GET /api/syllabi/queue"),
             ("faculty_office", "GET /api/syllabi/overview"), ("dept_head", "GET /api/syllabi/overview"), ("dept_head", "GET /api/syllabi/N/notes"),
             ("office", "GET /api/timetable/courses/N/mine"), ("dept_head", "GET /api/timetable/courses/N/mine"),
-            ("faculty_office", "GET /api/timetable/courses/N/mine")} <= screens, screens
+            ("faculty_office", "GET /api/timetable/courses/N/mine"), ("academic_office", "GET /api/integrity/ledger"),
+            ("teacher", "GET /api/integrity/ledger"), ("academic_office", "GET /api/integrity/alerts"), ("admin", "GET /api/admin/audit"),
+            ("office", "GET /api/journal/statements"), ("academic_office", "GET /api/journal/statements"),
+            ("teacher", "GET /api/journal/statements")} <= screens, screens
+    assert min(report["integrity_rows"].values()) > 1000, report["integrity_rows"]     # Task 49: a scan of these would show
     assert min(report["syllabus_rows"].values()) > 1000, report["syllabus_rows"]      # the syllabus queue, overview (AR-11) and notes (S4)
     big = {t for t, n in report["exam_rows"].items() if n > 1000}      # Checkpoint F (TE-F6): a scan of these would show
     assert {"exam_answers", "exam_attempts", "exam_events", "exam_forms", "exam_roster"} <= big, report["exam_rows"]

@@ -116,7 +116,8 @@ def add_imported_lesson(c, unit_id: int, day: str, start: str, end: str, hours: 
 
 
 def lesson(c, lid: int):
-    return row(c, "SELECT l.*, co.name course FROM lessons l JOIN courses co ON co.id=l.course_id WHERE l.id=?", (lid,))
+    return row(c, "SELECT l.*, co.name course, t.closed_at term_closed FROM lessons l JOIN courses co ON co.id=l.course_id "
+                  "LEFT JOIN academic_terms t ON t.id=co.term_id WHERE l.id=?", (lid,))
 
 
 def lessons_on(c, day: str, group_id: int | None = None, teacher_id: int | None = None) -> list[dict]:
@@ -376,11 +377,12 @@ def offices_of(c, faculty_id: int | None) -> list[int]:
 
 def heads_of(c, department_id: int | None, faculty_id: int | None, course_id: int | None = None) -> list[int]:
     """The active department heads whose scope covers a department: its own heads without a grant, and every grant of
-    the department, of its faculty or without a scope; with ``course_id``, a grant of that course too (a syllabus)."""
+    the department or of its faculty; with ``course_id``, a grant of that course too (a syllabus). An unscoped grant
+    covers nothing (Task 49)."""
     if not department_id and not course_id:
         return []
     return [r["id"] for r in rows(c, "SELECT u.id FROM role_grants g JOIN users u ON u.id=g.user_id WHERE g.role='dept_head' "
-                                     "AND u.status='active' AND (g.scope_type IS NULL OR (g.scope_type='department' AND g.scope_id=?) "
+                                     "AND u.status='active' AND ((g.scope_type='department' AND g.scope_id=?) "
                                      "OR (g.scope_type='faculty' AND g.scope_id=?) OR (g.scope_type='course' AND g.scope_id=?)) "
                                      "UNION SELECT u.id FROM users u WHERE u.role='dept_head' "
                                      "AND u.status='active' AND u.department_id=? AND NOT EXISTS (SELECT 1 FROM role_grants g "

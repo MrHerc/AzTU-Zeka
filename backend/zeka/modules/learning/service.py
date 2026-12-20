@@ -75,15 +75,26 @@ def submit(c, user, aid: int, body) -> tuple[str, object]:
     return "ok", repo.submission_of(c, aid, user["id"])
 
 
+def _teaches_student(c, user, course_id: int, student_id: int) -> bool:
+    """A teacher of the course whose own students include this one (Task 49, S1: a seminar teacher, its own group)."""
+    if not may_teach(c, user, course_id):
+        return False
+    scope = journal.scope_students(c, user, course_id)
+    return scope is None or student_id in scope
+
+
 def submissions(c, user, aid: int) -> list[dict] | None:
     a = repo.assignment(c, aid)
-    return repo.submissions_of(c, aid) if a and may_teach(c, user, a["course_id"]) else None
+    if not a or not may_teach(c, user, a["course_id"]):
+        return None
+    scope = journal.scope_students(c, user, a["course_id"])
+    return [s for s in repo.submissions_of(c, aid) if scope is None or s["student_id"] in scope]
 
 
 def submission(c, user, sid: int):
-    """Only its student and the course's teachers read a submission."""
+    """Only its student and the course's teachers of that student read a submission."""
     s = repo.submission(c, sid)
-    if not s or not (s["student_id"] == user["id"] or may_teach(c, user, s["course_id"])):
+    if not s or not (s["student_id"] == user["id"] or _teaches_student(c, user, s["course_id"], s["student_id"])):
         return None
     return s
 
@@ -91,7 +102,7 @@ def submission(c, user, sid: int):
 def grade(c, user, sid: int, body) -> tuple[str, object]:
     """Score and feedback; the student's total of the component's graded assignments goes to the grade journal."""
     s = repo.submission(c, sid)
-    if not s or not may_teach(c, user, s["course_id"]):
+    if not s or not _teaches_student(c, user, s["course_id"], s["student_id"]):
         return "missing", None
     v = body.get("score")
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= s["max_score"]:
@@ -112,6 +123,6 @@ def grade(c, user, sid: int, body) -> tuple[str, object]:
 
 
 def may_read_file(c, user, file_id: int) -> bool:
-    """A teacher of the course whose submission holds the file reads it (Task 22)."""
-    course_id = repo.file_course(c, file_id)
-    return course_id is not None and may_teach(c, user, course_id)
+    """A teacher of the course whose submission holds the file reads it (Task 22), if the student is theirs (S1)."""
+    course_id, f = repo.file_course(c, file_id), repo.file_owner(c, file_id)
+    return course_id is not None and f is not None and _teaches_student(c, user, course_id, f["owner_id"])

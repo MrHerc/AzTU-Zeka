@@ -147,13 +147,14 @@ def term(c, tid: int) -> dict:
 def scope_of(c, user) -> dict:
     """What the session's role covers: every unit (``all``), or units of these faculties, departments and courses.
     Administrator: all. Academic office: all as its primary role or with an unscoped grant, else its faculties. Dean's
-    office: its faculties. Department head: its grants (unscoped: all), or its own department without one. Others: nothing."""
+    office: its faculties. Department head: its grants (an unscoped one covers nothing, Task 49), or its own department
+    without one. Others: nothing."""
     role = user["role"]
     s: dict = {"all": role == "admin", "faculties": set(), "departments": set(), "courses": set()}
     if role not in ("academic_office", "office", "dept_head"):
         return s
     gs = repo.grants(c, user["id"], role)
-    if (role != "office" and any(g["scope_type"] is None for g in gs)) or (role == "academic_office" and user.get("primary_role", role) == role):
+    if role == "academic_office" and (any(g["scope_type"] is None for g in gs) or user.get("primary_role", role) == role):
         s["all"] = True
         return s
     for g in gs:

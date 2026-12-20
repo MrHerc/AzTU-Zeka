@@ -48,7 +48,7 @@ def ao(app_db):
 
 
 def test_the_next_term_is_seeded_for_the_builder_and_the_current_term_stays(app_db, ao):
-    autumn, spring = q("SELECT * FROM academic_terms ORDER BY teaching_start")
+    autumn, spring = q("SELECT * FROM academic_terms WHERE code NOT LIKE '%-S' ORDER BY teaching_start")     # not the summer school (Task 49)
     assert (spring["code"], spring["teaching_start"], spring["teaching_end"]) == ("2027-Y", "2027-02-15", "2027-05-30")
     assert domain.term_weeks(spring) == 15 and autumn["code"] == "2026-P"
     c = store.connect()

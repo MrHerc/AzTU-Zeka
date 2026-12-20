@@ -19,10 +19,10 @@ from zeka.modules.identity import privacy, repo
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "privacy" / "data-inventory.md"
 # a column whose name says it holds a person's id; read from the live schema, not from the inventory under test
-PERSON = re.compile(r"(^|_)(user|student|owner|holder|author|teacher|reporter|actor|assignee|leader)_id$|_by$")
+PERSON = re.compile(r"(^|_)(user|student|owner|holder|author|teacher|reporter|actor|assignee|leader)_id$|_by$|^ip$")
 SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_")
 # the export rows that are filtered on purpose (drafts, unreleased exams, exam documents); every other one is exported whole
-FILTERED = {("grades", "user_id"), ("documents", "holder_id"), ("exam_events", "student_id")}
+FILTERED = {("grades", "user_id"), ("documents", "holder_id"), ("exam_events", "student_id"), ("grade_events", "user_id")}
 # what the law keeps (academic and legal records, proofs) and what an erasure must remove, independent of the inventory
 KEPT = {"attendance", "attendance_opening", "grades", "grade_changes", "final_grades", "enrollments", "exam_attempts", "exam_roster",
         "exam_events", "exam_forms", "documents", "submissions", "student_status_events", "requests", "consents", "privacy_requests", "audit"}
@@ -69,6 +69,8 @@ def exact(uid: int) -> dict:
     attempts = {a["id"] for a in q("SELECT id, exam_id, student_id FROM exam_attempts") if a["student_id"] == uid and a["exam_id"] in released}
     return {
         "grades": sum(g["user_id"] == uid and g["status"] == "published" for g in q("SELECT user_id, status FROM grades")),
+        "grade_events": sum(e["user_id"] == uid and e["kind"] != "draft" and '"status":"draft"' not in (e["new"] or "")
+                            for e in q("SELECT user_id, kind, new FROM grade_events")),
         "documents": sum(d["holder_id"] == uid and d["kind"] not in ("exam_protocol", "exam_statement")
                          for d in q("SELECT holder_id, kind FROM documents")),
         "exam_events": sum(e["student_id"] == uid and e["exam_id"] in released for e in q("SELECT student_id, exam_id FROM exam_events")),
@@ -200,6 +202,33 @@ def test_a_teacher_also_needs_the_consent(app_db, monkeypatch):
     assert t.post("/api/consent", {"external": True}).status == 409 and _ask(t).status == 200 and calls == []
     assert t.post("/api/consent", {"external": True, "versions": {"external_ai": privacy.version("external_ai")}}).status == 200
     assert _ask(t).status == 200 and len(calls) == 1
+
+
+def test_in_prod_the_external_ai_stays_off_whatever_the_provider_settings_and_consents_say(app_db, monkeypatch):
+    """Task 49 (I-32, SA-36): the owner's decision is "off at launch". A provider key left in the settings and a student's
+    consent to the current text let nothing out in prod: the tutor answers offline, no request leaves, no consent counts.
+    Only ZEKA_EXTERNAL_LLM=1, the operator's deliberate switch, opens it."""
+    from zeka.core import config
+    for k, v in (("PROVIDER", "openai"), ("API_KEY", "sirr-açar"), ("MODEL", "fake"), ("BASE_URL", "https://llm.example.org/v1"),
+                 ("VENDOR", "Nümunə AI MMC"), ("COUNTRY", "Almaniya")):
+        monkeypatch.setenv(f"AZTU_LLM_{k}", v)
+    monkeypatch.delenv("ZEKA_EXTERNAL_LLM", raising=False)
+    sent = []
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: sent.append(a) or (_ for _ in ()).throw(AssertionError("left")))
+    real = r_learning.search_chunks
+    monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
+    t = app_db.client("teacher")
+    assert engine.llm_config()["enabled"], "demo: the settings alone turn it on"
+    assert t.post("/api/consent", {"ai": True, "external": True, "versions": {"external_ai": privacy.version("external_ai")}}).status == 200
+    assert _allowed(t.user["id"])
+    monkeypatch.setattr(config, "MODE", "prod")
+    assert not engine.llm_config()["enabled"] and not _allowed(t.user["id"]), "prod: off, and the consent does not count"
+    with pytest.raises(RuntimeError):
+        engine.llm_chat("Qısa cavab ver.", [{"role": "user", "content": "Salam"}], 20)
+    r = _ask(t)
+    assert r.status == 200 and r.json["answer"]["meta"].get("engine") != "llm" and sent == [], "answered offline; nothing sent"
+    monkeypatch.setenv("ZEKA_EXTERNAL_LLM", "1")
+    assert engine.llm_config()["enabled"] and _allowed(t.user["id"]), "the operator's switch opens it"
 
 
 def test_nothing_leaves_for_the_external_ai_unmasked_even_with_masking_off(app_db, monkeypatch):
@@ -489,6 +518,38 @@ def test_the_retention_job_follows_the_university_settings(app_db, admin):
     assert [x["created_at"] for x in q("SELECT created_at FROM club_messages WHERE text='retention'")] == [fresh]
     assert [x["ts"] for x in q("SELECT ts FROM audit WHERE action='retention_probe'")] == [fresh]
     assert len(q("SELECT 1 FROM job_runs WHERE name='retention.probe'")) == 1
+    defaults = {k: d for k, (_, d, _, _) in privacy.RETENTION.items()}
+    assert admin.put("/api/admin/settings/retention", {"value": defaults}).status == 200
+
+
+def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_old_reset_links_go(app_db, admin):
+    """Task 49 (SA-31): the shortest periods the settings allow (and the chat setting at its minimum) leave the grade ledger,
+    the alerts, the administrators' requests, the statements and the orders as they were; a password link is deleted a
+    month after it ended, a newer one stays."""
+    keep = ("grade_events", "integrity_alerts", "admin_requests", "grade_statements", "grade_statement_rows", "grade_corrections",
+            "academic_orders", "integrity_roots")
+    short = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365}
+    assert admin.put("/api/admin/settings/retention", {"value": short}).status == 200
+    limits = json.loads(q("SELECT value FROM settings WHERE key='limits'")[0]["value"])
+    run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps({**limits, "retention_days": 30}),))
+    old = store.iso(store.now() - timedelta(days=400))
+    uid = q("SELECT id FROM users WHERE username='rauf'")[0]["id"]
+    run("INSERT INTO integrity_alerts(rule,severity,actor_id,course_id,hour,count,detail,first_at,last_at) VALUES('bulk','high',?,1,?,1,'x',?,?)",
+        (uid, old[:13], old, old))
+    for expires in (store.iso(store.now() - timedelta(days=31)), store.iso(store.now() - timedelta(days=29))):
+        run("INSERT INTO password_resets(user_id,kind,status,created_at,expires_at,ip) VALUES(?,'self','used',?,?,'10.0.0.1')", (uid, expires, expires))
+    before = {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep}  # noqa: S608 - the names above
+    assert before["grade_events"] and before["grade_statements"] and before["academic_orders"], "the demo's record is there"
+    c = store.connect()
+    try:
+        periodic.retention_purge(c)
+        c.commit()
+    finally:
+        c.close()
+    assert {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep} == before  # noqa: S608
+    assert [x["expires_at"] for x in q("SELECT expires_at FROM password_resets WHERE user_id=? AND ip='10.0.0.1'", (uid,))] == \
+        [store.iso(store.now() - timedelta(days=29))]
+    run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps(limits),))
     defaults = {k: d for k, (_, d, _, _) in privacy.RETENTION.items()}
     assert admin.put("/api/admin/settings/retention", {"value": defaults}).status == 200
 

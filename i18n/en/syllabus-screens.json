@@ -51,7 +51,7 @@
  "Protokolun nömrəsi": "Minutes number",
  "Protokolun tarixi": "Minutes date",
  "İstəyə görə yazılır və çap olunmuş sillabusun təsdiq blokunda görünür. Öz sillabusunuzu yalnız protokolla təsdiqləyə bilərsiniz.": "Optional; if given, it appears in the approval block of the printed syllabus. You can approve your own syllabus only with the minutes.",
- "Gözləyir": "Waiting",
+ "Gözləmə müddəti": "Waiting time",
  "bal yazılıb": "points recorded",
  "Sillabusun mətni, yoxlama siyahısı, təsdiq addımları, versiyaları və rəy şərhləri. Mətni yalnız fənnin rəhbər müəllimi dəyişir.": "The syllabus's text, checklist, approval steps, versions and review comments. Only the course's lead teacher changes the text.",
  "Qərar ver": "Decide",

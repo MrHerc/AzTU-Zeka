@@ -22,7 +22,6 @@ from tests.integration.test_checkpoint_d import new_exam, one, run, sit
 from zeka.core import clock, mail
 from zeka.legacy import periodic, store
 from zeka.modules.comms import service as comms
-from zeka.modules.exam import repo as exam_repo
 from zeka.modules.journal import repo as journal_repo
 from zeka.modules.journal import service as journal
 
@@ -45,18 +44,22 @@ def released(app_db, world, name):
 # ---------------------------------------------------------------- A. statements (CR-10, AR-5)
 def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, world, monkeypatch):
     eid = released(app_db, world, "cd.a")
-    meet, calls, real = threading.Barrier(2, timeout=1), [], exam_repo.statements
+    absent = [world["ids"][n] for n in ("cd.b", "cd.c")]
+    r = world["teacher"].post(f"/api/journal/courses/{world['course']}/groups/{world['group']}/submit", {"absent": absent})
+    assert r.status == 200, r.text
+    meet, calls, real = threading.Barrier(2, timeout=1), [], journal_repo.statement
 
-    def statements(c, exam_id):
-        calls.append(exam_id)
+    def statement(c, sid):
+        calls.append(sid)
         if len(calls) <= 2:                  # the two closes' "already closed?" checks meet here, later reads pass
             try:
                 meet.wait()
             except threading.BrokenBarrierError:
                 pass                         # the other close never got here: it waits for the write lock (the fix)
-        return real(c, exam_id)
-    monkeypatch.setattr(exam_repo, "statements", statements)
-    clients = [app_db.client("office"), app_db.client("admin")]
+        return real(c, sid)
+    monkeypatch.setattr(journal_repo, "statement", statement)
+    # two sessions of the faculty's dean's office (the only one that closes it: Task 49, never the academic office or the administrator)
+    clients = [app_db.client("office"), app_db.client("office")]
     codes: list = [None, None]
 
     def close(i):
@@ -68,6 +71,8 @@ def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, w
         t.join(30)
     assert sorted(codes) == [200, 409]
     assert one("SELECT COUNT(*) AS n FROM exam_statements WHERE exam_id=?", (eid,))["n"] == 1
+    assert one("SELECT COUNT(*) AS n FROM grade_statement_rows r JOIN grade_statements s ON s.id=r.statement_id WHERE s.course_id=?",
+               (world["course"],))["n"] == 3, "one close froze the rows once"
 
 
 def test_ar5_the_office_lists_its_own_released_exam_behind_200_others(app_db, world):

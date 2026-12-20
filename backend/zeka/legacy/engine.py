@@ -26,6 +26,7 @@ from pathlib import Path
 # bandit B405: see _xml(): DTDs are refused before parsing
 from xml.etree import ElementTree as ET  # nosec B405
 
+from ..core import config
 from ..core.i18n import S_
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/zeka/legacy/ -> repo
@@ -359,8 +360,14 @@ def llm_config() -> dict:
         "country": os.environ.get("AZTU_LLM_COUNTRY"),
     }
     cfg.update({k: v for k, v in env.items() if v})
-    cfg["enabled"] = bool(cfg.get("api_key") and cfg.get("model"))
+    cfg["enabled"] = bool(cfg.get("api_key") and cfg.get("model")) and external_allowed()
     return cfg
+
+
+def external_allowed() -> bool:
+    """Task 49 (I-32, SA-36): in prod no text leaves for an external AI unless the operator opened it on purpose with
+    ZEKA_EXTERNAL_LLM=1; a provider key left in config.json or AZTU_LLM_* is not that decision (off at launch)."""
+    return not config.prod() or os.environ.get("ZEKA_EXTERNAL_LLM") == "1"
 
 
 def engine_info() -> dict:
@@ -372,7 +379,7 @@ def engine_info() -> dict:
 
 def llm_chat(system: str, messages: list[dict], max_tokens: int = 900) -> str:
     c = llm_config()
-    if not c["enabled"]:
+    if not c["enabled"] or not external_allowed():
         raise RuntimeError("LLM konfiqurasiya edilməyib")
     provider = c.get("provider", "openai")
     timeout = min(float(c.get("timeout", 15)), 15.0)   # a stuck provider cannot hold a SLOW slot for long

@@ -6,9 +6,11 @@ import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, num,
 const hrs = (x) => (x == null || x === "" ? "—" : num(Math.round(Number(x) * 100) / 100));
 import { HOME } from "./shell.js";
 
+// Scores and attendance balances are not imported here: the academic record comes in through manage.py import with --by
+// (Task 49, V7)
 const KINDS = () => [["users", t("İstifadəçilər")], ["orgs", t("Fakültə və kafedralar")], ["terms", t("Semestrlər")],
   ["courses", t("Fənlər")], ["classes", t("Tədris vahidləri")], ["enrollments", t("Fənlərə yazılış")], ["timetable", t("Dərs cədvəli")],
-  ["rooms", t("Otaqlar")], ["attendance-opening", t("Davamiyyətin açılış qalığı")], ["grades", t("Ballar")], ["teaching-load", t("Forma №3: kafedranın akademik yükü")]];
+  ["rooms", t("Otaqlar")], ["teaching-load", t("Forma №3: kafedranın akademik yükü")]];
 
 const readFile = (f) => new Promise((ok, bad) => {
   const r = new FileReader();
@@ -115,6 +117,7 @@ route("/admin/import", async (el) => {
         <div class="row wrap"><button class="btn" id="imp-check">${ic("eye", 15)} ${t("Faylı yoxla")}</button>
           <button class="btn btn-primary" id="imp-run" disabled>${ic("upload", 15)} ${t("İdxal et")}</button></div>
         <p class="small muted" style="margin:0">${t("Sütun adları OneRoster 1.2 və ya azərbaycanca başlıqlardır. Böyük faylı serverdə manage.py import ilə idxal edin.")}</p>
+        <p class="small muted" style="margin:0">${t("Ballar, davamiyyət və onun açılış qalığı yalnız serverdə manage.py import ilə, idxal edən hesab (--by) göstərilərək idxal olunur.")}</p>
       </div></div>
       <div class="card"><div class="card-h"><h3>${ic("lock", 17)} ${t("Aktivləşdirmə kodları")}</h3></div><div class="card-b stack">
         <p class="small muted" style="margin:0">${t("Fakültənin hələ parol seçməmiş tələbələrinə birdəfəlik kod. Kodlar yalnız bir dəfə göstərilir; yenidən yaratmaq köhnə kodları ləğv edir.")}</p>

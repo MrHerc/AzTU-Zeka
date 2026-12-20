@@ -157,6 +157,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `attendance.marked_by` | Davamiyyəti qeyd edən | yox: icraçı | saxla | Q-müddət | İ |
 | `attendance_opening.student_id` | Kəsid tarixinə qədərki davamiyyət | bəli | saxla | Q-müddət | Q |
 | `audit.user_id` | Şəxsin öz əməlləri (giriş, razılıq, müraciət) | bəli (`detail` yox) | saxla | `audit_days` | S |
+| `audit.ip` | Əməlin gəldiyi ünvan (Task 49: sorğu ID-si ilə qiymət dəftərinin hadisəsinə bağlanır) | yox | saxla | `audit_days` | S |
 | `campus_kb.updated_by` | Bilik bazası məqaləsini dəyişən | yox: icraçı | saxla | məqalə qədər | İ |
 | `campus_kb_versions.changed_by` | Məqalə versiyasının müəllifi | yox: icraçı | saxla | məqalə qədər | İ |
 | `club_members.user_id` | Klub üzvlüyü | bəli | sil | hesab qədər | T |
@@ -189,6 +190,34 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `final_grades.user_id` | Yekun qiymətlər (transkript) | bəli | saxla | Q-müddət | Q |
 | `grade_changes.user_id` | Dərc olunmuş balın dəyişmə tarixçəsi | bəli | saxla | Q-müddət | Q |
 | `grade_changes.changed_by` | Balı dəyişən | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_events.user_id` | Qiymət dəftəri (Task 49): balın, yekunun, davamiyyətin hər yazısı, HMAC zəncirində | yalnız dərc olunmuş dəyərlərin hadisələri (qaralama, sessiya və sorğu ID-si yox) | saxla (zəncir silinmir) | Q-müddət | Q |
+| `grade_events.actor_id` | Yazını edən | yox: icraçı | saxla | Q-müddət | İ |
+| `integrity_alerts.actor_id` | Bütövlük xəbərdarlığının aktoru | yox: icraçı | saxla | `audit_days` | S |
+| `integrity_alerts.ack_by` | Xəbərdarlığı qəbul edən | yox: icraçı | saxla | `audit_days` | S |
+| `integrity_mail.user_id` | Xəbərdarlıq e-poçtlarının saatlıq sayı (həddən artığı icmala düşür, SA-29) | yox: texniki sayğac | sil | `audit_days` | S |
+| `admin_requests.user_id` | İki administratorun təsdiqi ilə şəxsin hesabına edilən əməl: növ, səbəb, vəziyyət (Task 49) | bəli | saxla | `audit_days` | S |
+| `admin_requests.requested_by` | Sorğunu açan administrator | yox: icraçı | saxla | `audit_days` | İ |
+| `admin_requests.decided_by` | Sorğunu təsdiqləyən, rədd və ya ləğv edən administrator | yox: icraçı | saxla | `audit_days` | İ |
+| `password_resets.user_id` | Parolun bərpası linki: yalnız tokenin SHA-256-sı, vəziyyət, vaxtlar (Task 49) | yox: təhlükəsizlik qeydi | sil | bitəndən 30 gün sonra | S |
+| `password_resets.ip` | Linki istəyən ünvan | yox | sətri ilə gedir | bitəndən 30 gün sonra | S |
+| `users.email_changed_by` | Hesabın e-poçt ünvanını sonuncu dəfə yazan administrator (link təzə ünvana getmir) | yox: icraçı | saxla | hesab qədər | İ |
+| `grade_statements.created_by` | İmtahan-qiymət cədvəlini (vərəqi) açan (Task 49) | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statements.submitted_by` | Cədvəli təhvil verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statements.returned_by` | Cədvəli qaytaran dekanlıq | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statements.closed_by` | Cədvəli bağlayan dekanlıq | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_statement_students.user_id` | Təkrar imtahan və ya əlavə vərəqə düşən tələbə | bəli | saxla | Q-müddət | Q |
+| `grade_statement_rows.user_id` | Bağlanmış cədvəldə tələbənin dondurulmuş sətri və düzəlişdən sonrakı versiyaları | bəli | saxla | Q-müddət | Q |
+| `grade_locks.user_id` | Bağlanmış cədvəlin tələbənin xanalarına qoyduğu kilid | bəli | saxla | Q-müddət | Q |
+| `grade_corrections.user_id` | Bağlanmış cədvəldə tələbənin balının düzəlişi (sorğu, təsdiqlər, əmr) | bəli | saxla | Q-müddət | Q |
+| `grade_corrections.requested_by` | Düzəlişi istəyən müəllim və ya kafedra müdiri | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_corrections.office_by` | Düzəlişi təsdiqləyən dekanlıq | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_corrections.applied_by` | Düzəlişi tətbiq edən tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
+| `grade_corrections.rejected_by` | Düzəlişi rədd edən | yox: icraçı | saxla | Q-müddət | İ |
+| `academic_orders.entered_by` | Əmri reyestrə daxil edən tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
+| `grading_snapshots.taken_by` | Semestrin və ya fənnin qiymətləndirmə sxemini donduran əməliyyatın icraçısı | yox: icraçı | saxla | Q-müddət | İ |
+| `scheme_proposals.proposed_by` | Qiymətləndirmə ayarının dəyişməsini təklif edən | yox: icraçı | saxla | Q-müddət | İ |
+| `scheme_proposals.decided_by` | Təklifi təsdiqləyən və ya rədd edən tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
+| `academic_terms.closed_by` | Semestri bağlayan tədris hissəsi | yox: icraçı | saxla | Q-müddət | İ |
 | `grades.user_id` | Komponent balları | yalnız dərc olunmuş | saxla | Q-müddət | Q |
 | `grades.entered_by` | Balı yazan | yox: icraçı | saxla | Q-müddət | İ |
 | `ical_feeds.user_id` | Şəxsi təqvim lenti | bəli (hash yox) | sil | hesab qədər | T |
@@ -221,7 +250,8 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `requests.student_id` | E-xidmət müraciətləri | bəli | saxla | Q-müddət | T, Q |
 | `role_grants.user_id` | Əlavə rollar | bəli | sil | hesab qədər | S |
 | `role_grants.granted_by` | Rolu verən admin | yox: icraçı | saxla | qrant qədər | İ |
-| `sessions.user_id` | Sessiyalar (IP, brauzer) | bəli (hash yox) | sil | boş qalma həddi | S |
+| `sessions.user_id` | Sessiyalar (IP, brauzer; Task 49: ikinci addımla son təsdiqin və şəbəkə dəyişikliyinin vaxtı, `stepup_at`, `anomaly_at`) | bəli (hash yox) | sil | boş qalma həddi | S |
+| `sessions.ip` | Sessiyanın açıldığı ünvan | yox | sessiya ilə silinir | boş qalma həddi | S |
 | `sso_identities.user_id` | Universitet hesabı (SSO) bağlantısı | bəli | sil | hesab qədər | S |
 | `sso_identities.linked_by` | Bağlantının üsulu (şəxs id-si deyil) | yox | saxla | bağlantı qədər | S |
 | `sso_pending.link_user_id` | Yarımçıq SSO girişi | yox: canlı sirr | sil | 10 dəqiqə | S |
