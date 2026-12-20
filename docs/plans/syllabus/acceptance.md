@@ -162,6 +162,7 @@ Boş hal, dörd hal, üç dildə:
   - Səbəb: `.grow` `flex: 1; min-width: 0`-dır, əsası 0-dır. Ona görə `flex-wrap` nişanı və düymələri alt sətrə keçirmir, mətn sütunu daralır. Redaktorun versiya sətri tarixlə müəllifi adi « · » ilə birləşdirir (431-ci sətir), `SEP` ilə yox. Ona görə «·» sətir başlaya bilir.
   - Proqramdan əvvəl də var idi (`112b8ba`, `0d14aa6f`, 2026-11-23/24). Redaktorun eni boyu testi bunu tutmur, çünki heç nə kartdan çıxmır. Mətn sütunun içində daşır.
   - Təklif: mətn sütununa əsas vermək (məs. `flex: 1 1 8rem`), nişan və düymələr alt sətrə keçsin. Redaktorun sətrində `SEP` işlətmək. Eni boyu testlərə `.list-item .grow`-un daşmasını əlavə etmək (`scrollWidth > clientWidth`), az/en/ru.
+  - Düzəliş (2026-12-20, qəbuldan sonra; gəzinti təkrarlanmayıb). Versiyanın və qeydin sırası `.syl-li`-dir: sıra sətrə keçir, mətn sütunu `flex: 1 1 8rem`-dir. Yer çatmayanda nişan və düymələr mətnin altına keçir. Redaktorun versiya sətri `SEP` işlədir. Test: `test_syllabus_pages::test_a_version_s_or_a_note_s_row_never_squeezes_its_text`. O, oxu ekranında 1440 və 390 px-də, oxu ekranının və redaktorun 320–1440 px eni boyu (8 px addımla, redaktorda 390 px də) yoxlayır: heç bir `.list-item > .grow` daşmır, mətni nişanın və ya düymənin altına düşmür. az/en/ru. Redaktorda v3 qaralamadır, sətirdə nişan, «Fərq» və «Bundan davam et» var. Düzəlişdən əvvəl bu test az-da 93 endə düşürdü (oxu ekranı və redaktor birlikdə).
 
 Bu qəbuldan əvvəlki düzəliş tarixçəsi qısaca:
 

@@ -169,7 +169,7 @@ function notesCard(n, form = "") {
   return html`<div class="card" id="syl-notes" data-where="notes"><div class="card-h wrap"><h3 data-focus>${ic("message", 17)} ${t("Rəy şərhləri")}</h3>
       <span class="badge ${n.open ? "b-blue" : "b-gray"}" data-open-notes="${n.open}">${t("Açıq şərhlər: {n}", { n: n.open })}</span></div>
     <div class="card-b stack sm">${form}
-      ${n.items.length ? html`<div class="list">${n.items.map((x) => html`<div class="list-item" data-note="${x.id}" style="flex-wrap:wrap"><div class="grow">
+      ${n.items.length ? html`<div class="list">${n.items.map((x) => html`<div class="list-item syl-li" data-note="${x.id}"><div class="grow">
           <div class="small"><b>${SECTION()[x.section] || x.section}</b>${x.item ? html`${SEP}${x.item}` : ""}<span class="tiny muted">${SEP}${t("Versiya {n}", { n: x.version })}</span>
             ${x.resolved_at ? html` <span class="badge b-green">${t("Həll olunub")}</span>` : ""}</div>
           <div class="small syl-pre">${x.text}</div>
@@ -427,8 +427,8 @@ route("/teacher/syllabus", async (el, p, q) => {
             <span class="row wrap" style="margin-left:auto"><select class="select" data-l-kind="${i}" data-where="literature.${i}.kind" style="width:auto" aria-label="${t("Növ")}">${opts(LIT(), x.kind)}</select>
             <button class="btn btn-ghost btn-icon" style="margin-left:auto" data-l-del="${i}" aria-label="${t("Sil")}">${ic("x", 14)}</button></span></div>`)}</div></div>
         <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Versiyalar")}</h3></div><div class="card-b list">
-          ${st.versions.length ? st.versions.map((v) => html`<div class="list-item" style="flex-wrap:wrap"><div class="grow"><b class="small">${t("Versiya {n}", { n: v.version })}</b>
-            <div class="tiny muted">${fmtDate(v.created_at)}${v.author ? " · " + v.author : ""}</div></div>
+          ${st.versions.length ? st.versions.map((v) => html`<div class="list-item syl-li"><div class="grow"><b class="small">${t("Versiya {n}", { n: v.version })}</b>
+            <div class="tiny muted">${fmtDate(v.created_at)}${v.author ? SEP + v.author : ""}</div></div>
             <span class="badge ${(STATUS()[v.status] || ["", "b-gray"])[1]}">${(STATUS()[v.status] || [v.status])[0]}</span>
             ${st.versions.find((x) => x.version === v.version - 1) ? html`<button class="btn btn-ghost btn-sm" data-diff="${v.id}" data-prev="${st.versions.find((x) => x.version === v.version - 1).id}">${t("Fərq")}</button>` : ""}
             ${st.can_edit ? html`<button class="btn btn-sm" data-from="${v.id}">${t("Bundan davam et")}</button>` : ""}
@@ -805,7 +805,7 @@ route("/syllabi/course/:id", async (el, p, qs) => {
             ${x.note && x.action !== "publish" ? html`<div class="small syl-pre">${x.note}</div>` : ""}</div></div>`)
           : html`<span class="small muted">${t("Bu versiya hələ təsdiqə göndərilməyib")}</span>`}</div></div>` : ""}
       <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Versiyalar")}</h3></div><div class="card-b list">
-        ${st.versions.length ? st.versions.map((x) => html`<div class="list-item"><div class="grow"><a class="small" href="#/syllabi/course/${cid}?v=${x.id}"><b>${t("Versiya {n}", { n: x.version })}</b></a>
+        ${st.versions.length ? st.versions.map((x) => html`<div class="list-item syl-li"><div class="grow"><a class="small" href="#/syllabi/course/${cid}?v=${x.id}"><b>${t("Versiya {n}", { n: x.version })}</b></a>
             <div class="tiny muted">${fmtDate(x.created_at)}${x.author ? SEP + x.author : ""}</div></div>
           ${badge(x.status)}
           ${prev(x) ? html`<button class="btn btn-ghost btn-sm" data-diff="${x.id}" data-prev="${prev(x).id}">${t("Fərq")}</button>` : ""}</div>`)

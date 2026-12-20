@@ -253,6 +253,21 @@ def test_the_editor_never_scrolls_sideways_or_squeezes_a_field_at_any_width(seen
         assert s[lang]["bad"] == [], (lang, s[lang]["bad"][:5])
 
 
+def test_a_version_s_or_a_note_s_row_never_squeezes_its_text(seen):
+    # Q-6 (the acceptance of 2026-12-20): «.grow» alone has a basis of 0, so a version's row squeezed its text column to 5-28 px
+    # for 59-66 px of text instead of wrapping its badge and buttons under it: the date ran under «Dərc olunub», «·» stood on
+    # its own line (the editor at 1440, 1024 and 390 px, the read screen at 984-1272 px, a note at 984-1064 px), az/en/ru
+    read, editor = got(seen, "readLayout"), got(seen, "editorLayout")
+    for key, x in read.items():
+        assert x["rows"] >= 4 and x["squeezed"] == [], (key, x["rows"], x["squeezed"])   # the read screen at 1440 and 390 px
+    for lang in ("az", "en", "ru"):
+        assert [b for x in (read[f"{lang}@1440"]["sweep"], editor[lang]) for b in x["bad"] if b["squeezed"]] == [], lang
+        x = editor[lang]
+        assert x["rows"] >= 4 and len(x["dated"]) >= 3, (lang, x["rows"], x["dated"])
+        # the editor's «date · author» keeps its separator to the date, as the read screen does (Q-5's SEP)
+        assert all("\u00a0· " in d and " ·" not in d for d in x["dated"]), (lang, x["dated"])
+
+
 def test_the_reviewers_window_fits_a_phone(seen):
     # F2: at 390 px the window was 431 px wide; its close button, the comment box and «Təsdiqlə» were cut off
     s = got(seen, "narrow")
