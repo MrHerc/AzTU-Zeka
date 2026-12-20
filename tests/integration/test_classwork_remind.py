@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from tests.integration.test_classes import review_all
 from tests.integration.classfix import assignment, build_class, q, run, uid
 from zeka.legacy import store
 from zeka.modules.classwork import service as classwork
@@ -107,7 +108,9 @@ def test_the_daily_digest_tells_each_teacher_once_from_eight_with_their_own_coun
     today = datetime.combine(store.now().date(), datetime.min.time())
     assert digest(today.replace(hour=7, minute=59)) == "not yet"
     digest(today.replace(hour=9))
-    assert got("rauf") == ["Yoxlanılmamış işlər: 3"], "the lecture: two works of the whole course and the seminar's one"
+    demo = k["lead"].get("/api/classes/review").json["total"] - 3          # the demo's own course's works to check (CW-53)
+    assert demo == sum(1 for x in review_all(k["lead"]) if x["course_id"] != k["course"])
+    assert got("rauf") == [f"Yoxlanılmamış işlər: {3 + demo}"], "the lecture: two works of the whole course and the seminar's one"
     assert got("leyla") == ["Yoxlanılmamış işlər: 2"], "the seminar: her group's works only"
     assert got("elcin") == [], "nothing to check, nothing sent"
     c = store.connect()
@@ -123,4 +126,4 @@ def test_the_daily_digest_tells_each_teacher_once_from_eight_with_their_own_coun
     sub = q("SELECT id FROM submissions WHERE assignment_id=? AND student_id=?", (k["whole"], uid("aysel")))[0]["id"]
     assert k["lead"].post(f"/api/submissions/{sub}/grade", {"score": 1, "version_no": 1}).status == 200
     digest(today.replace(hour=9) + timedelta(days=1))
-    assert got("rauf")[-1] == "Yoxlanılmamış işlər: 2" and got("leyla")[-1] == "Yoxlanılmamış işlər: 1", "the next day, the new counts"
+    assert got("rauf")[-1] == f"Yoxlanılmamış işlər: {2 + demo}" and got("leyla")[-1] == "Yoxlanılmamış işlər: 1", "the next day, the new counts"

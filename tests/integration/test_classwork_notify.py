@@ -141,12 +141,16 @@ def test_a_due_time_reminder_and_the_teacher_s_remind(k, monkeypatch):
     whole = k["whole"]
     when = datetime.strptime(k["due"], "%Y-%m-%dT%H:%M") - timedelta(hours=24)
     monkeypatch.setattr(clock, "now", lambda: when.replace(tzinfo=clock.zone()).astimezone(timezone.utc))
+    # the demo's own assignments (CW-53) are due in the same days: out of this count, archived for the run
+    demo = [r["id"] for r in q("SELECT id FROM assignments WHERE active=1 AND course_id<>?", (k["course"],))]
+    run(f"UPDATE assignments SET active=0 WHERE id IN ({','.join(map(str, demo)) or 0})")  # nosec B608
     m = mark()
     c = store.connect()
     try:
         classwork.remind(c)
     finally:
         c.close()
+        run(f"UPDATE assignments SET active=1 WHERE id IN ({','.join(map(str, demo)) or 0})")  # nosec B608
     got = sent(m)
     assert got == {"to": ["aysel", "s003"], "kinds": {"deadline"}, "links": {f"/student/work/{whole['id']}"}, "mail": ["aysel", "s003"],
                    "push": ["aysel", "s003"]}, "the 24-hour tier, e-mailed; s002's due time was extended"

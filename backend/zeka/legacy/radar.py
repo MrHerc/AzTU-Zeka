@@ -103,7 +103,8 @@ class Frame:
         for v in self.att.values():
             v.sort()
         self.grades: dict[tuple, list] = {}
-        for g in rows(c, "SELECT user_id, course_id, component, score, max, updated_at FROM grades"):
+        # a cell the journal cleared (score NULL: a work sent back for revision, Task 50) is no score
+        for g in rows(c, "SELECT user_id, course_id, component, score, max, updated_at FROM grades WHERE score IS NOT NULL"):
             if g["course_id"] in self.courses:
                 self.grades.setdefault((g["user_id"], g["course_id"]), []).append((_dt(g["updated_at"]), g["score"], g["max"], g["component"]))
         self.qtopic = {q["id"]: q["topic"] for q in rows(c, "SELECT id, topic FROM questions")}

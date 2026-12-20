@@ -769,3 +769,8 @@ def published_courses(c, course_ids: list[int]) -> set[int]:
         out |= {r["course_id"] for r in rows(c, f"SELECT DISTINCT course_id FROM assignments WHERE course_id IN ({marks}) "  # nosec B608
                                                 "AND active = 1 AND published_at IS NOT NULL", args)}
     return out
+
+
+def person(c, uid: int):
+    """A user's row as a session would carry it (the demo seed grades as the course's teacher)."""
+    return row(c, "SELECT * FROM users WHERE id = ?", (uid,))

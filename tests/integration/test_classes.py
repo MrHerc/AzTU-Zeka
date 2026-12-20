@@ -54,11 +54,22 @@ def test_a_seminar_teacher_sees_the_card_of_their_own_group_only(k):
     assert head["to_review"] >= 2
 
 
+def review_all(client) -> list[dict]:
+    """Every page of a teacher's review queue (the demo's own course has works to check too, CW-53)."""
+    out, page = [], 1
+    while True:
+        r = client.get(f"/api/classes/review?page={page}").json
+        out += r["items"]
+        if r["page"] >= r["pages"]:
+            return out
+        page += 1
+
+
 def test_the_review_queue_is_the_teacher_s_own_ungraded_work_oldest_first(k):
-    mine = [x for x in k["lead"].get("/api/classes/review").json["items"] if x["course_id"] == k["course"]]
+    mine = [x for x in review_all(k["lead"]) if x["course_id"] == k["course"]]
     assert [(x["student_id"], x["assignment_id"]) for x in mine] == [(uid("aysel"), k["a1"]), (uid("s002"), k["a2"])]
     assert all(x["submitted_at"] for x in mine) and mine[0]["late"] == 1 and "text" not in mine[0]
-    theirs = [x for x in k["ta"].get("/api/classes/review").json["items"] if x["course_id"] == k["course"]]
+    theirs = [x for x in review_all(k["ta"]) if x["course_id"] == k["course"]]
     assert [x["student_id"] for x in theirs] == [uid("aysel")]
     page = k["lead"].get("/api/classes/review?page=99").json
     assert page["page"] == page["pages"] and page["total"] >= 2

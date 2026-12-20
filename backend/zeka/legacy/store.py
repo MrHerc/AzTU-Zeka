@@ -978,7 +978,10 @@ def seed(c):
     from . import support
     support.seed(c, uid, t0)
     from . import radar_seed
-    radar_seed.seed(c, t0)
+    story = radar_seed.seed(c, t0)
+    from ..modules.classwork import service as classwork      # Task 50 (CW-53): assignments in every state, a post, a hint
+    cw = _load("classwork.json")
+    classwork.seed_demo(c, course_ids[cw["course"]], uid["aysel"], cw, t0, ungraded=set(story.values()))
     audit(c, None, "seed", "system", "Demo məlumatları yaradıldı")
 
 

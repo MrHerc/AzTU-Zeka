@@ -966,11 +966,12 @@ def _own_of(c, a: dict, deadline: float) -> tuple[set[int], set[str]]:
     return domain.grams(text), {f["sha256"] for f in blobs if f["sha256"]}
 
 
-def similarity(c, at: datetime | None = None) -> str:
+def similarity(c, at: datetime | None = None, commit: bool = True) -> str:
     """The job classwork.similarity (every 2 minutes): each queued work's text and files are read (outside any write
     lock, a file in a limited child process) and compared with the other students' works of the same assignment and of
     the one it was copied from or to; a pair alike is a flag. At most SIM_ROWS works and SIM_BUDGET_S seconds a run;
-    the rest waits for the next. Waits while an exam is open. Nothing is sent anywhere: the text stays on the server."""
+    the rest waits for the next. Waits while an exam is open. Nothing is sent anywhere: the text stays on the server.
+    ``commit`` False: inside the caller's transaction (the demo seed, which commits once)."""
     if exam.open_count(c):
         return "waiting, an exam is open"
     start, stamp = time.monotonic(), iso(at or now())
@@ -985,7 +986,8 @@ def similarity(c, at: datetime | None = None) -> str:
         if not a:
             repo.lock(c)
             repo.drop_text(c, r["version_id"])
-            c.commit()
+            if commit:
+                c.commit()
             continue
         if a["id"] not in own:
             own[a["id"]] = _own_of(c, a, deadline)
@@ -1008,7 +1010,8 @@ def similarity(c, at: datetime | None = None) -> str:
             repo.add_flags(c, a["id"], r["submission_id"], flags, stamp)
             peers.setdefault(a["id"], {})[r["version_id"]] = {**mine, "submission_id": r["submission_id"], "student_id": r["student_id"]}
             done, flagged = done + 1, flagged + len(flags)
-        c.commit()
+        if commit:
+            c.commit()
     return f"compared {done}, flags {flagged}"
 
 
@@ -1447,6 +1450,93 @@ def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dic
                          | {"submission_id": w["id"], "flagged": w["id"] in flagged} if w else {"submission_id": None, "version_no": 0, "score": None})})
     return {**view, "rows": rows_, "group_extensions": [x for x in exts if x["group_id"]], "counts": domain.counts([r["state"] for r in rows_]),
             "components": [{"key": k, "max": v} for k, v in _components(c, co).items()]}
+
+
+# ---------------------------------------------------------------- the demo (CW-53)
+def seed_demo(c, course_id: int, student_id: int, spec: dict, at: datetime, ungraded: set[int] | None = None) -> None:
+    """The demo's classwork (content/classwork.json), called by ``store.seed`` only (prod never seeds; SA-60): in one
+    course, assignments whose work is in every state, as the services leave it: each version with its receipt and queued
+    for the similarity job, scores and rubric levels, returns, a return for revision with its row, the scores' component
+    totals in the journal through journal.service, a draft scheduled for later, a post, the demo student's
+    notifications and the hint between two alike essays. ``student_id`` is the demo student, whose own state each
+    assignment names; the work of ``ungraded`` (the Zəka Radar storylines' students, whose journal tells their story) is
+    handed in and not graded yet. Deterministic: random.Random(42), times from ``at``."""
+    import random
+    rng = random.Random(42)
+    co = repo.course(c, course_id)
+    teacher = repo.person(c, co["teacher_id"])
+    day = at.date().isoformat()
+    students = repo.audience(c, course_id, day)
+    stamp = lambda d: iso(at + d)                                               # noqa: E731
+    # a student scores as their published journal says they do (the demo's Zəka Radar storylines stay as they are)
+    ratio = {}
+    for st in students:
+        got = [(i["score"], i["max"]) for i in journal.student_grades(c, st["id"], co)["items"]
+               if i["name"] in ("Sərbəst iş 1", "Laboratoriya / məşğələ") and i["score"] is not None]
+        ratio[st["id"]] = sum(g for g, _ in got) / sum(m for _, m in got) if got else 0.75
+    graded_by_component: dict[str, tuple[dict, set[int]]] = {}
+    mine: dict[str, int] = {}
+    for x in spec["assignments"]:
+        due = (at + timedelta(days=x["due"])).strftime("%Y-%m-%dT23:59")
+        values = {"title": x["title"], "body": x["body"], "due_at": due, "max_score": x["max"], "component": x["component"],
+                  "late_rule": "mark", "rubric": json.dumps(x["rubric"], ensure_ascii=False, separators=(",", ":")) if x.get("rubric") else None}
+        draft = "publish_at" in x
+        made = stamp(timedelta(days=x.get("published", 0), hours=-3))
+        aid = repo.insert(c, course_id, values, teacher["id"], made, not draft,
+                          (at + timedelta(days=x["publish_at"])).strftime(MIN) if draft else None)
+        mine[x["key"]] = aid
+        if draft:
+            continue
+        a = repo.assignment(c, aid)
+        opened, closes = datetime.fromisoformat(made), datetime.strptime(due, MIN)
+        alike = 0
+        for st in students:
+            own = st["id"] == student_id
+            want = x.get("aysel") if own else None
+            if own and want in ("assigned", "missing") or not own and rng.random() >= x["handed"]:
+                continue
+            late = not own and closes < at and rng.random() < 0.08
+            end = min(at, closes) if not late else min(at, closes + timedelta(hours=rng.randint(2, 30)))
+            handed = iso(opened + (end - opened) * (0.35 + 0.6 * rng.random()) if not late else end)
+            text = spec["alike"] if x.get("alike") and alike < x["alike"] and not own else rng.choice(spec["answers"])
+            alike += text == spec["alike"]
+            sid, no = repo.save_submission(c, aid, st["id"], handed, late) or (0, 0)
+            vid = repo.add_version(c, sid, no, text, handed, late, domain.receipt(aid, st["id"], no, handed, text, []))
+            repo.queue_text(c, vid, sid, aid, st["id"], handed)
+            graded = want in ("returned", "graded", "revision") if own else closes < at and rng.random() < x["graded"] and st["id"] not in (ungraded or ())
+            if not graded:
+                continue
+            rubric = domain.rubric_of(a["rubric"])
+            r = min(1.0, max(0.0, ratio[st["id"]] + rng.uniform(-0.08, 0.08)))
+            marks = (x.get("aysel_marks") if own else [_nearest_level(cr, r) for cr in rubric["criteria"]]) if rubric else None
+            score = (round(sum(cr["levels"][i]["points"] for i, cr in zip(marks, rubric["criteria"], strict=True)), 2) if rubric and marks
+                     else round(x["max"] * r * 4) / 4)
+            when = iso(min(at - timedelta(hours=2), closes + timedelta(days=1, hours=rng.randint(0, 20))))
+            repo.grade(c, sid, score, x.get("feedback") if own else None, json.dumps(marks) if marks is not None else None, None, teacher["id"], when)
+            graded_by_component.setdefault(x["component"], (a, set()))[1].add(st["id"])
+            if want == "revision" or (not own and rng.random() < x.get("revision", 0)):
+                repo.revise(c, repo.submission(c, sid), x["note"], (at + timedelta(days=3)).strftime("%Y-%m-%dT23:59"), teacher["id"], when)
+            elif want == "returned" or (not own and rng.random() < x["returned"]):
+                repo.give_back(c, [sid], teacher["id"], when)
+    comps = _components(c, co)
+    for a, uids in graded_by_component.values():
+        _to_journal(c, teacher, co, a, sorted(uids), comps, _reason("grade", a))
+    repo.insert_post(c, course_id, teacher["id"], spec["post"], stamp(timedelta(days=-1, hours=-2)))
+    new, back, again = (repo.assignment(c, mine[k]) for k in ("home3", "lab1", "lab2"))
+    for kind, title, a, d, read in (("assignment", T3("Yeni tapşırıq: {title}", title=Lit(new["title"])), new, timedelta(days=-2, hours=-3), False),
+                                    ("grade", T3("Qiymət qaytarıldı: {title}", title=Lit(back["title"])), back, timedelta(days=-9), True),
+                                    ("grade", T3("Yenidən işləməyə qaytarıldı: {title}", title=Lit(again["title"])), again,
+                                     timedelta(days=-1, hours=-5), False)):
+        notify(c, student_id, kind, title, Lit(co["name"]), f"/student/work/{a['id']}", at + d, read=read, email=False, push=False)
+    for _ in range(20):                                 # every seeded version compared now: the job starts with an empty queue
+        if not repo.queued_texts(c, 1) or similarity(c, at, commit=False).startswith(("waiting", "compared 0")):
+            break
+
+
+def _nearest_level(criterion: dict, share: float) -> int:
+    """The level of a rubric criterion whose share of its highest points is nearest ``share`` (the demo's scores)."""
+    top = max(lv["points"] for lv in criterion["levels"]) or 1
+    return min(range(len(criterion["levels"])), key=lambda i: abs(criterion["levels"][i]["points"] / top - share))
 
 
 # ---------------------------------------------------------------- a department head's counts (CW-45; SA-04)
