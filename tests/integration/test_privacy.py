@@ -204,6 +204,33 @@ def test_a_teacher_also_needs_the_consent(app_db, monkeypatch):
     assert _ask(t).status == 200 and len(calls) == 1
 
 
+def test_in_prod_the_external_ai_stays_off_whatever_the_provider_settings_and_consents_say(app_db, monkeypatch):
+    """Task 49 (I-32, SA-36): the owner's decision is "off at launch". A provider key left in the settings and a student's
+    consent to the current text let nothing out in prod: the tutor answers offline, no request leaves, no consent counts.
+    Only ZEKA_EXTERNAL_LLM=1, the operator's deliberate switch, opens it."""
+    from zeka.core import config
+    for k, v in (("PROVIDER", "openai"), ("API_KEY", "sirr-açar"), ("MODEL", "fake"), ("BASE_URL", "https://llm.example.org/v1"),
+                 ("VENDOR", "Nümunə AI MMC"), ("COUNTRY", "Almaniya")):
+        monkeypatch.setenv(f"AZTU_LLM_{k}", v)
+    monkeypatch.delenv("ZEKA_EXTERNAL_LLM", raising=False)
+    sent = []
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: sent.append(a) or (_ for _ in ()).throw(AssertionError("left")))
+    real = r_learning.search_chunks
+    monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
+    t = app_db.client("teacher")
+    assert engine.llm_config()["enabled"], "demo: the settings alone turn it on"
+    assert t.post("/api/consent", {"ai": True, "external": True, "versions": {"external_ai": privacy.version("external_ai")}}).status == 200
+    assert _allowed(t.user["id"])
+    monkeypatch.setattr(config, "MODE", "prod")
+    assert not engine.llm_config()["enabled"] and not _allowed(t.user["id"]), "prod: off, and the consent does not count"
+    with pytest.raises(RuntimeError):
+        engine.llm_chat("Qısa cavab ver.", [{"role": "user", "content": "Salam"}], 20)
+    r = _ask(t)
+    assert r.status == 200 and r.json["answer"]["meta"].get("engine") != "llm" and sent == [], "answered offline; nothing sent"
+    monkeypatch.setenv("ZEKA_EXTERNAL_LLM", "1")
+    assert engine.llm_config()["enabled"] and _allowed(t.user["id"]), "the operator's switch opens it"
+
+
 def test_nothing_leaves_for_the_external_ai_unmasked_even_with_masking_off(app_db, monkeypatch):
     """Checkpoint F (SA-F5): the consent text promises masked questions; the masking toggle only changes the offline engine."""
     calls = []
