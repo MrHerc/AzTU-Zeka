@@ -74,6 +74,11 @@ def recipients(c, severity: str, actor_id: int | None) -> tuple[list[int], bool]
     return who, wide
 
 
+def office_count(c) -> int:
+    """The university-wide academic office accounts that hear of every alert (``manage.py status``, SA-27)."""
+    return len(repo.holders(c, "academic_office"))
+
+
 def _tell(c, rule: str, severity: str, actor_id: int | None, course_id: int | None):
     who, wide = recipients(c, severity, actor_id)
     code = repo.course_code(c, course_id) if course_id else None

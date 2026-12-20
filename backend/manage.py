@@ -191,6 +191,10 @@ def status() -> int:
         print("e-mail: " + ("on" if relay else f"off  (WARNING: {problem}: no password link, alert, notice or ledger root is e-mailed)"))
         guard = next(x for x in ops.checks(c, store.DATA) if x["key"] == "integrity")      # SA-13, SA-34
         print("grade ledger: " + ("ok" if guard["ok"] else "WARNING: " + ", ".join(guard["problems"]) + "  (docs/runbooks/integrity.md)"))
+        from zeka.modules.integrity import service as integrity                         # SA-27: who hears of the alerts
+        office = integrity.office_count(c)
+        print(f"alert recipients (university-wide academic office): {office}" + ("" if office else "  (WARNING: alerts go to leadership "
+                                                                                 "and the security contact only: grant the role)"))
     except (migrate.MigrationError, sqlite3.Error) as ex:
         print(f"error: {ex}", file=sys.stderr)
         return 2

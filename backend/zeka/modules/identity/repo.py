@@ -410,6 +410,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("grade_events", "actor_id"): (None, K),
     ("integrity_alerts", "actor_id"): (None, K),
     ("integrity_alerts", "ack_by"): (None, K),
+    ("integrity_mail", "user_id"): (None, D),            # Task 49 (SA-29): how many alert e-mails a person got in an hour
     # Task 49, B3: an administrator's request about the person's account is in their export (the record stays); the
     # password links are security records (their token's hash), never exported, deleted a month after they end
     ("admin_requests", "user_id"): ("user_id = :uid", K),

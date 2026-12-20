@@ -73,10 +73,11 @@ def retention_purge(c) -> str:
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
     links = purge(c, "password_resets", "expires_at<?", (iso(t - timedelta(days=30)),))     # Task 49 (SA-31): a month after they end
+    counters = purge(c, "integrity_mail", "hour<?", ((t - timedelta(days=keep["audit_days"])).strftime("%Y-%m-%dT%H"),))   # SA-29
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
             f" · club messages {club} · webhook deliveries {hooks} · notifications {notes} · audit {logged} · events {events}"
-            f" · password links {links}")
+            f" · password links {links} · alert mail counters {counters}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence

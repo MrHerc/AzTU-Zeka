@@ -134,6 +134,17 @@ def test_status_reports_the_ledger_s_guards_reading_only(app_db, capsys, monkeyp
     assert manage.main(["jobs", "status"]) == 2 and not (tmp_path / "none.db").exists()
 
 
+def test_status_in_prod_names_the_missing_guards_and_the_alert_recipients(healthy, monkeypatch, capsys):
+    """SA-34: a prod server without its outside folders starts, but its status says so; SA-27: who hears of the alerts."""
+    monkeypatch.delenv("ZEKA_INTEGRITY_SINK")
+    monkeypatch.delenv("ZEKA_AUDIT_SINK")
+    assert manage.main(["status"]) == 0
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if x.startswith("grade ledger: "))
+    assert "WARNING" in line and "sink_unset" in line and "audit_sink_unset" in line, line
+    assert "alert recipients (university-wide academic office): " in out and "recipients (university-wide academic office): 0" not in out
+
+
 def test_jobs_status_and_export_read_only(app_db, capsys, monkeypatch, tmp_path):
     monkeypatch.setattr(store, "init", lambda *a, **k: pytest.fail("jobs status must not run store.init()"))
     writes = []
