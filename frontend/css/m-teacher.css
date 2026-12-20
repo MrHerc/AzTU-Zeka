@@ -40,8 +40,7 @@
 .syl-row-h .select { width: auto; }
 .syl-text { min-height: 0; }
 .syl-pre { white-space: pre-line; }
-.syl-pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: end; }
-.syl-pair > .tiny { grid-column: 2; }
+.syl-item { flex: 1 1 10rem; min-width: 0; }
 
 /* The syllabus program, batch 4 (S12, S16): the checklist with a jump to each field, a refused field, the notes, a change
    with its value before and after, the department meeting's protocol */

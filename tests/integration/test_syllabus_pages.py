@@ -218,14 +218,27 @@ def test_the_note_form_s_example_is_a_whole_hint_read_with_its_field_in_every_la
 
 
 def test_the_note_form_s_fields_line_up_and_no_line_of_the_read_screen_starts_with_a_separator(seen):
-    # Q-4 and Q-5 (the acceptance of 2026-12-20), in each language at 1440 and 390 px
+    # Q-4 and Q-5 (the acceptance of 2026-12-20), in each language at 1440 and 390 px; the fields beside each other line up,
+    # else «Bənd» is under «Bölmə»
     from zeka.core import i18n
     for key, x in got(seen, "readLayout").items():
         lang = key.split("@")[0]
-        assert abs(x["sec"]["top"] - x["item"]["top"]) <= 1, ("«Bölmə» and «Bənd» line up", key, x["sec"], x["item"])
+        if x["item"]["top"] < x["sec"]["bottom"]:
+            assert abs(x["sec"]["top"] - x["item"]["top"]) <= 1, ("«Bölmə» and «Bənd» line up", key, x["sec"], x["item"])
+        else:
+            assert x["item"]["top"] >= x["sec"]["bottom"], ("«Bənd» on its own line", key, x["sec"], x["item"])
         assert abs(x["hintBox"]["left"] - x["item"]["left"]) <= 1 and x["hintBox"]["top"] >= x["item"]["bottom"], ("the hint under its field", key, x)
         assert i18n.S("Doğrulama kodu: {code}", lang, code="") in x["meta"], ("the published version's line has its code", key, x["meta"])
         assert x["starts"] == [], (key, x["starts"])
+
+
+def test_the_note_form_never_squeezes_the_item_field_at_any_width(seen):
+    # the Q-4 fix's grid could not wrap: from 984 to 1112 px (ru; en 984-1016) the «Bənd» input was 26 px, stuck 7 px out of
+    # the «Rəy şərhləri» card and the page scrolled sideways (1024x768 among them); the card's badge passed its edge at ru 984-1024
+    for lang in ("az", "en", "ru"):
+        sweep = got(seen, "readLayout")[f"{lang}@1440"]["sweep"]
+        assert sweep["bad"] == [], (lang, sweep["bad"][:5])
+        assert sweep["beside"] > 0, (lang, "the two fields share a line on some screen")
 
 
 def test_the_reviewers_window_fits_a_phone(seen):

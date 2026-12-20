@@ -350,8 +350,9 @@ async function run(id, fn, out) {
 
   // Q-2: the note form's «Bənd» example was a placeholder cut at 1440 px (ru: «Например:»); it is a hint under the field,
   // read with it (aria-describedby), whole in every language at 1440 and 390 px. Q-4: the «Bölmə» and «Bənd» fields line
-  // up (the hint made the item's column taller, a ru label two lines). Q-5: no line of the read screen starts with «·» (the
-  // version line's «· Doğrulama kodu» wrapped as a flex item at 390 px; a ru prerequisite broke before its «·»)
+  // up while they share a line (the hint made the item's column taller), else the item takes its own line. Q-5: no line of
+  // the read screen starts with «·» (the version line's «· Doğrulama kodu» wrapped as a flex item at 390 px; a ru
+  // prerequisite broke before its «·»)
   await run("readLayout", async () => {
     const seen = {};
     for (const lang of ["az", "en", "ru"]) {
@@ -393,6 +394,29 @@ async function run(id, fn, out) {
             placeholder: i.placeholder, lang: document.documentElement.lang, pageScroll: document.documentElement.scrollWidth - innerWidth,
             sec: box("#nt-sec"), item: box("#nt-item"), hintBox: box("#nt-item-hint"), meta: document.querySelector("#rd-meta").innerText, starts };
         }), errors };
+        // the Q-4 grid could not wrap: from 984 to 1112 px (ru) the «Bənd» input was 26 px and stuck out of its card. Every 8 px
+        // from 320 to 1440: the input is never squeezed, nothing of the pair, the button or the badge passes the card's padding, the page
+        // does not scroll sideways, and while the two fields share a line their tops are equal
+        if (w === 1440) {
+          const bad = [];
+          let beside = 0;
+          for (let sw = 320; sw <= 1440; sw += 8) {
+            await p.setViewportSize({ width: sw, height: h });
+            await sleep(30);
+            const m = await p.evaluate(() => {
+              const r = (s) => document.querySelector(s).getBoundingClientRect();
+              const sec = r("#nt-sec"), item = r("#nt-item"), head = document.querySelector("#syl-notes .card-h");
+              // past the card's padding: the form's own width, the header's content edge
+              const out = Math.max(...["#nt-sec", "#nt-item", "label[for=nt-item]", "#nt-item-hint", "#note-form [type=submit]"].map((s) => r(s).right - r("#note-form").right),
+                r("#syl-notes [data-open-notes]").right - (head.getBoundingClientRect().right - parseFloat(getComputedStyle(head).paddingRight)));
+              return { itemW: Math.round(item.width), out: Math.round(out), scroll: document.documentElement.scrollWidth - innerWidth,
+                beside: item.top < sec.bottom, dTop: Math.round(item.top - sec.top) };
+            });
+            if (m.beside) beside += 1;
+            if (m.itemW < 150 || m.out > 0 || m.scroll > 0 || (m.beside && m.dTop !== 0)) bad.push({ w: sw, ...m });
+          }
+          seen[`${lang}@${w}`].sweep = { bad, beside };
+        }
         await ctx.close();
       }
     }

@@ -124,6 +124,13 @@ Düzəliş (2026-12-20, qəbuldan sonra; gəzinti təkrarlanmayıb):
 - Q-4. «Bölmə» və «Bənd» bir şəbəkədədir (`.syl-pair`): etiketlər eyni xəttdə bitir, sahələr bərabər başlayır. ru-da etiket iki sətir olanda da. İpucu öz sahəsinin altında qalır.
 - Q-5. Oxu ekranında ayırıcı əvvəlki mətnə bölünməz boşluqla yapışır (`SEP`). Versiya sətri flex sırası deyil, adi mətndir. Ölçmə ru-da prerekvizit sətrində də «·» ilə başlayan sətir tapdı, o da düzəldi. Test: `test_syllabus_pages::test_the_note_form_s_fields_line_up_and_no_line_of_the_read_screen_starts_with_a_separator` (az/en/ru, 1440 və 390 px, bütün ekranda hər «·»).
 
+Müstəqil yoxlama (`d7e025d`): Q-3 və Q-5 düzəlib. Q-4-ün şəbəkəsi isə sətrə keçə bilmir. Seçimin sütunu öz tam enini alır, «Bənd» sahəsi 26 px-ə sıxılır. ru 984–1112 px-də (1024x768 də) və en 984–1016 px-də sahə kartdan 7 px çıxır, səhifə yana 12–16 px sürüşür. Bu dar zolaqlar düzəlişdən əvvəl də var idi (`17a3977`), düzəliş onları genişləndirib. Kartın başlığındakı «Открытые комментарии» nişanı da ru 984–1024 px-də kartdan 3 px çıxırdı.
+
+Düzəliş (2026-12-20, ikinci):
+
+- Q-4. Şəbəkə yox, yuxarıya düzülən və sətrə keçən sıradır (`.row.wrap.top`). «Bənd» ən azı 10rem (160 px) enində qalır, bu en üç dildə etiketi bir sətirdə saxlayır. Yer çatmayanda «Bənd» öz sətrinə keçir. Yan-yana olanda iki sahənin yuxarısı bərabərdir. İpucu öz sahəsinin altındadır. 1440 px-də (dar yan kart) az-da yan-yanadır, en və ru-da «Bənd» «Bölmə»nin altındadır. 1024 px-də hər üç dildə altındadır, sahə 189 px-dir. `.card-h.wrap` indi həqiqətən sətrə keçir (26 kart başlığı bunu istəyirdi, qayda yalnız `.row.wrap` üçün idi). «Şərh yaz» düyməsi dar kartda iki sətrə keçir, kartdan çıxmır (ru 984 px-də 19 px çıxırdı).
+- Test: `test_syllabus_pages::test_the_note_form_never_squeezes_the_item_field_at_any_width`. 320–1440 px, hər 8 px, az/en/ru: sahə ≥ 150 px, cütlük, düymə və nişan kartın içindədir, səhifə yana sürüşmür, yan-yana olanda yuxarılar bərabərdir. Eyni yoxlama `d7e025d`-nin üslublarında üç dildə 60–73 eni rədd edir. Q-4-ün əvvəlki testi indi iki halı qəbul edir: yan-yana və bərabər, ya da «Bənd» altda.
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - Batch bildirişində semestrin adı en və ru-da da yazıldığı kimidir: «2026/2027 tədris ili · yaz semestri: drafts prepared: 0». Bu, adlar üçün qəbul olunmuş qaydadır (`Lit`).

@@ -177,16 +177,15 @@ function notesCard(n, form = "") {
           ${n.can_resolve && !x.resolved_at ? html`<button class="btn btn-sm" data-resolve="${x.id}">${ic("check", 13)} ${t("Həll olundu")}</button>` : ""}</div>`)}</div>`
         : html`<p class="small muted" style="margin:0">${t("Şərh yoxdur")}</p>`}</div></div>`;
 }
-// the section and the item: a grid whose labels end on one line, so the two fields line up whatever a label's length and the
-// item's hint stays under its own field (Q-4)
-const noteForm = () => html`<form id="note-form" class="stack sm"><div class="syl-pair">
-    <label class="label" for="nt-sec">${t("Bölmə")}</label><label class="label" for="nt-item">${t("Bənd (istəyə görə)")}</label>
-    <select class="select" id="nt-sec">${Object.entries(SECTION()).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
-    <input class="input" id="nt-item" maxlength="100" aria-describedby="nt-item-hint">
-    <div class="tiny muted" id="nt-item-hint">${t("Məsələn: N2, həftə 3")}</div></div>
+// the section and the item: a top-aligned row, so the item's hint under its field moves neither input (Q-4); the item keeps
+// 10rem, wide enough for its label on one line in every language, or takes its own line under a long section name
+const noteForm = () => html`<form id="note-form" class="stack sm"><div class="row wrap top">
+    <div class="field"><label class="label" for="nt-sec">${t("Bölmə")}</label><select class="select" id="nt-sec">${Object.entries(SECTION()).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></div>
+    <div class="field syl-item"><label class="label" for="nt-item">${t("Bənd (istəyə görə)")}</label><input class="input" id="nt-item" maxlength="100" aria-describedby="nt-item-hint">
+      <div class="tiny muted" id="nt-item-hint">${t("Məsələn: N2, həftə 3")}</div></div></div>
   <div class="field"><label class="label" for="nt-text">${t("Şərh")}</label><textarea class="textarea" id="nt-text" maxlength="1000" required style="min-height:70px"></textarea></div>
   <div class="tiny muted">${t("Şərh barədə müəllimə bildiriş göndərilir; mətni yalnız fənnin rəhbər müəllimi dəyişir.")}</div>
-  <button class="btn btn-primary btn-sm" type="submit" style="align-self:flex-start">${ic("message", 14)} ${t("Şərh yaz")}</button></form>`;
+  <button class="btn btn-primary btn-sm" type="submit" style="align-self:flex-start;max-width:100%;white-space:normal">${ic("message", 14)} ${t("Şərh yaz")}</button></form>`;
 // the latest returned version a resubmission has not answered yet: its note is the editor's banner (S12)
 const unanswered = (versions) => {
   for (const v of versions) {
