@@ -6,7 +6,8 @@
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
 // (the picker or the reviewer's window open). Then the keyboard: the user menu and the picker open with Enter, show
 // where the focus is, close with Escape and give the focus back to the button that opened them.
-// Prints one JSON line: { "<page>/<view>": { url, violations: [{ id, impact, help, count, targets }] }, "keys/<view>": {...} }
+// Prints one JSON line: { "<page>/<view>": { url, wide, violations: [{ id, impact, help, count, targets }] }, "keys/<view>": {...} }
+// (wide: the pixels the page scrolls sideways)
 // or { fatal }.
 const fs = require("fs");
 const { chromium, devices } = require("playwright");
@@ -110,7 +111,9 @@ async function check(browser, [name, role, path, granted, state, prep], view) {
     await sleep(1000);                                     // entrance animations end (they change the measured colours)
     await p.evaluate(AXE);
     const res = await p.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] }), TAGS);
-    return { url: path, violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, count: v.nodes.length,
+    // WCAG 1.4.10 (axe has no rule for it): how far the page scrolls sideways; clientWidth, since a phone's innerWidth grows with the content
+    const wide = await p.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+    return { url: path, wide, violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, count: v.nodes.length,
       targets: v.nodes.slice(0, 4).map((n) => n.target.join(" ") + (n.any[0] && n.any[0].message ? ` :: ${n.any[0].message.slice(0, 160)}` : "")) })) };
   } finally {
     await ctx.close();

@@ -2,7 +2,7 @@
 on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
 report, the timetable hours report and the builder's pages) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
-the light and the dark theme; the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
+the light and the dark theme, and none scrolls sideways (1.4.10, which axe does not check); the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
 import os
@@ -184,6 +184,8 @@ def test_a_screen_since_checkpoint_f_has_no_violation_in_either_theme_or_width(s
         bad = [v for v in got["violations"] if v["id"] not in EXCLUDED]
         if bad:
             said.append(f"({view}) " + _lines(got, bad))
+        if got["wide"] > 0:                         # WCAG 1.4.10 Reflow: nothing pushes the page sideways (Q-1)
+            said.append(f"({view}) {got['url']}: the page scrolls {got['wide']} px sideways")
     assert not said, "\n".join(said)
 
 

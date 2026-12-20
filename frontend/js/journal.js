@@ -31,7 +31,7 @@ route("/journal", async (el, p, q) => {
       <button role="tab" aria-selected="${view === "standing"}" class="${view === "standing" ? "active" : ""}" data-view="standing">${t("Fənn üzrə vəziyyət")}</button>
       <button role="tab" aria-selected="${view === "grades"}" class="${view === "grades" ? "active" : ""}" data-view="grades">${t("Qiymətlər")}</button>
       ${DEBT_READERS.includes(role) ? html`<button role="tab" aria-selected="${view === "debts"}" class="${view === "debts" ? "active" : ""}" data-view="debts">${t("Akademik borclar")}</button>` : ""}</div>`;
-  const coursePick = () => html`<select class="input input-sm" id="j-course" aria-label="${t("Fənn")}" style="max-width:360px"><option value="">${t("Fənni seçin")}</option>
+  const coursePick = () => html`<select class="input input-sm" id="j-course" aria-label="${t("Fənn")}" style="max-width:min(360px,100%)"><option value="">${t("Fənni seçin")}</option>
     ${courses.map((c) => html`<option value="${c.id}" ${String(c.id) === String(course) ? "selected" : ""}>${c.code} · ${c.name}</option>`)}</select>`;
   let grid = null;
   const edits = new Map();                                  // "student:component" -> typed value
