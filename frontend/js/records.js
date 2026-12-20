@@ -2,19 +2,34 @@
 // a retake sheet), the corrections of closed statements (the dean's office approves first, then the academic office
 // applies them), the academic office's registry of orders, the grading scheme proposals and the term's close. Every text
 // a person typed (a note, a reason, an order's subject) is shown through the escaping html template, never raw().
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, go, askCode, t, S } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, go, askCode, t, S, fmtDate, fmtDateTime } from "./core.js";
 import { HOME } from "./shell.js";
 import { sheetBadge } from "./journal.js";
 
 const crumbs = (title) => [[t("Əsas"), HOME[S.user.role] || "/"], [title]];
-const KSTATUS = () => ({ requested: [t("Sorğu"), "b-gray"], office_ok: [t("Dekanlıq təsdiqlədi"), "b-amber"], applied: [t("Tətbiq olundu"), "b-green"],
+const KSTATUS = () => ({ requested: [t("Sorğu verilib"), "b-gray"], office_ok: [t("Dekanlıq təsdiqlədi"), "b-amber"], applied: [t("Tətbiq olundu"), "b-green"],
   rejected: [t("Rədd edildi"), "b-red"], cancelled: [t("Ləğv edildi"), "b-gray"], expired: [t("Vaxtı keçdi"), "b-gray"], stale: [t("Köhnəlib"), "b-gray"] });
+const day = (s) => (s ? fmtDate(`${String(s).slice(0, 10)}T00:00`) : "—");   // a calendar day, read in local time (LA-11)
 const kBadge = (s) => { const [l, c] = KSTATUS()[s] || [s, "b-gray"]; return html`<span class="badge ${c}">${l}</span>`; };
 const RESULT = () => ({ passed: t("keçdi"), exam_min: t("imtahan < minimum"), pass_mark: t("cəm < keçid"), not_admitted: t("buraxılmayıb"),
   absent: t("gəlməyib"), late: t("bağlanmadan sonra yazılıb") });
 const pager = (r, attr) => (r.pages > 1 ? html`<div class="row wrap card-b">${r.page > 1 ? html`<button class="btn btn-sm" ${attr}="${r.page - 1}">${t("Əvvəlki")}</button>` : ""}
   <span class="small muted">${t("Səhifə {p} / {n}", { p: r.page, n: r.pages })}</span>
   ${r.page < r.pages ? html`<button class="btn btn-sm" ${attr}="${r.page + 1}">${t("Növbəti")}</button>` : ""}</div>` : "");
+
+// a proposed grading or attendance rule, by the settings page's own labels (LA-6): never its stored JSON
+function schemeValue(section, v) {
+  const line = (label, value) => html`<div><span class="muted">${label}:</span> ${value}</div>`;
+  if (section === "grading") {
+    return html`<div class="tiny stack sm" style="margin-top:6px">
+      ${line(t("Komponentlər"), (v.components || []).map((x) => `${x.name} — ${x.max}`).join("; "))}
+      ${line(t("İmtahan"), `${v.exam.name} — ${v.exam.max}`)}${line(t("İmtahanın minimumu"), v.exam.min)}${line(t("Keçid balı"), v.pass_mark)}
+      ${line(t("Hərf şkalası"), (v.scale || []).map((x) => `${x[0]} ${x[1]}`).join(" · "))}</div>`;
+  }
+  return html`<div class="tiny stack sm" style="margin-top:6px">${line(t("Buraxılmış dərslərin həddi, %"), v.limit_percent)}
+    ${line(t("Üzrlü qayıb həddə sayılır"), v.excused_counts_toward_limit ? t("Bəli") : t("Xeyr"))}
+    ${line(t("Davamiyyət balı cədvəli"), (v.points_rule || []).map((x) => `${x[0]}% → ${x[1]}`).join(" · ") || "—")}</div>`;
+}
 
 async function openDoc(id) {
   try { const r = await api.post(`/api/documents/${id}/link`); window.open(r.url, "_blank", "noopener"); }
@@ -27,7 +42,7 @@ async function statementModal(id, after) {
   try { v = await api.get(`/api/journal/statements/${id}`); } catch (err) { toast(err.message, "err"); return; }
   const st = v.statement;
   const keys = v.rows.length ? Object.keys(v.rows[0].cells) : [];
-  const w = modal({ title: `${st.course_code} · ${st.group_name || t("Qrupsuz tələbələr")} · ${t("{n}-ci cəhd", { n: st.attempt_no })}`, size: "lg",
+  const w = modal({ title: `${st.course_code} · ${st.group_name || t("Qrupsuz tələbələr")} · ${t("Cəhd")} ${st.attempt_no}`, size: "lg",
     body: html`<div class="stack"><div class="row wrap">${sheetBadge(st.status)}${v.overdue ? html`<span class="badge b-red">${t("Gecikir")}</span>` : ""}
         ${st.document_id ? html`<button class="btn btn-sm" data-doc="${st.document_id}">${ic("qr", 14)} ${t("Sənəd")}</button>` : ""}</div>
       ${st.returned_note && st.status === "open" ? html`<p class="small muted" style="margin:0">${t("Qaytarılıb: {note}", { note: st.returned_note })}</p>` : ""}
@@ -90,7 +105,7 @@ route("/office/statements", async (el, p, q) => {
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymət cədvəlləri")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Qrup")}</th>
         <th>${t("Cəhd")}</th><th>${t("Tələbə")}</th><th>${t("Vəziyyət")}</th><th>${t("Təhvil")}</th><th></th></tr></thead><tbody>
         ${r.items.map((x) => html`<tr><td class="small">${x.course_code} · ${x.course_name}</td><td>${x.group_name || t("Qrupsuz tələbələr")}</td><td>${x.attempt_no}</td><td>${x.students}</td>
-          <td>${sheetBadge(x.status)}${x.overdue ? html` <span class="badge b-red">${t("Gecikir")}</span>` : ""}</td><td class="small nowrap">${x.submitted_at ? x.submitted_at.slice(0, 16).replace("T", " ") : "—"}</td>
+          <td>${sheetBadge(x.status)}${x.overdue ? html` <span class="badge b-red">${t("Gecikir")}</span>` : ""}</td><td class="small nowrap">${fmtDateTime(x.submitted_at)}</td>
           <td>${x.id ? html`<button class="btn btn-sm" data-st="${x.id}">${t("Aç")}</button>` : ""}</td></tr>`)}</tbody></table></div>${pager(r, "data-page")}`
         : html`<div class="card-b">${empty("list", t("Cədvəl yoxdur"), t("Bu semestrdə sizin əhatənizdə cədvəl tapılmadı."))}</div>`}</div>`);
   };
@@ -107,7 +122,7 @@ function correctionsTable(r, acts) {
   return html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Düzəliş sorğuları")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Tələbə")}</th>
     <th>${t("Komponent")}</th><th>${t("Bal")}</th><th>${t("Əmr")}</th><th>${t("Səbəb")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
     ${r.items.map((k) => html`<tr><td class="small">${k.course_code}</td><td>${k.student} <span class="tiny muted">${k.student_no || ""}</span></td><td class="small">${k.component}</td>
-      <td class="nowrap">${k.old ?? "—"} → <b>${k.new}</b></td><td class="small nowrap">${k.order_no} · ${k.order_date}</td><td class="small">${k.reason}
+      <td class="nowrap">${k.old ?? "—"} → <b>${k.new}</b></td><td class="small nowrap">${k.order_no} · ${day(k.order_date)}</td><td class="small">${k.reason}
         ${k.note && k.status === "rejected" ? html`<div class="tiny muted">${t("Rədd səbəbi: {note}", { note: k.note })}</div>` : ""}</td>
       <td>${kBadge(k.status)}<div class="tiny muted">${k.requested_by_name || ""}</div></td><td class="nowrap">${acts(k)}</td></tr>`)}</tbody></table></div>`;
 }
@@ -186,7 +201,7 @@ route("/academic/records", async (el, p, q) => {
         <button class="btn btn-sm btn-primary" id="o-new">${ic("plus", 14)} ${t("Əmr daxil et")}</button></div>
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Əmrlər reyestri")}"><table class="table"><thead><tr><th>${t("Nömrə")}</th><th>${t("Tarix")}</th>
         <th>${t("Mövzu")}</th><th>${t("Daxil edən")}</th><th>${t("Düzəliş")}</th><th></th></tr></thead><tbody>
-        ${r.items.map((o) => html`<tr><td class="nowrap">${o.order_no}</td><td class="nowrap">${o.order_date}</td><td class="small">${o.subject}</td><td class="small">${o.entered_by_name || "—"}</td>
+        ${r.items.map((o) => html`<tr><td class="nowrap">${o.order_no}</td><td class="nowrap">${day(o.order_date)}</td><td class="small">${o.subject}</td><td class="small">${o.entered_by_name || "—"}</td>
           <td>${o.used}</td><td><a class="btn btn-sm btn-ghost" href="/api/academic/orders/${o.id}/file" target="_blank" rel="noopener">${ic("file", 14)} ${t("Skan")}</a></td></tr>`)}</tbody></table></div>`
         : html`<div class="card-b">${empty("file", t("Reyestrdə əmr yoxdur"))}</div>`}</div>`);
   };
@@ -212,8 +227,8 @@ route("/academic/records", async (el, p, q) => {
     const STATE = { pending: t("Gözləyir"), approved: t("Təsdiqləndi"), rejected: t("Rədd edildi") };
     mount(el, html`${head()}<div class="card"><div class="card-h"><h3>${t("Qiymətləndirmə və davamiyyət ayarlarının dəyişməsi")}</h3></div>
       ${r.items.length ? html`<div class="list card-b">${r.items.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${x.section === "grading" ? t("Qiymətləndirmə") : t("Davamiyyət")}</b>
-          · <span class="small">${t("{term} semestrindən", { term: x.term_name || "—" })}</span> · <span class="small muted">${x.proposed_by_name || ""}</span>
-          <pre class="tiny" style="white-space:pre-wrap;margin:6px 0 0">${JSON.stringify(x.value, null, 1)}</pre>
+          · <span class="small">${t("Qüvvəyə minir: {term}", { term: x.term_name || "—" })}</span> · <span class="small muted">${x.proposed_by_name || ""}</span>
+          ${schemeValue(x.section, x.value)}
           ${x.note ? html`<div class="tiny muted">${x.note}</div>` : ""}</div>
         ${x.status === "pending" && S.user.role === "academic_office" ? html`<button class="btn btn-sm btn-primary" data-sok="${x.id}">${t("Təsdiqlə")}</button>
           <button class="btn btn-sm btn-ghost" data-sno="${x.id}">${t("Rədd et")}</button>` : html`<span class="badge b-gray">${STATE[x.status] || x.status}</span>`}</div>`)}</div>`
@@ -228,7 +243,7 @@ route("/academic/records", async (el, p, q) => {
     terms = terms || await termsList();
     tm = r.term;
     mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${tm ? tm.name : "—"}</h3>${termPick(terms, tm, "t-term")}</div><div class="card-b stack">
-      ${tm && tm.closed_at ? html`<p style="margin:0">${sheetBadge("closed")} ${t("Semestr bağlanıb: {d}", { d: tm.closed_at.slice(0, 10) })}</p>`
+      ${tm && tm.closed_at ? html`<p style="margin:0">${sheetBadge("closed")} ${t("Semestr bağlanıb: {d}", { d: day(tm.closed_at) })}</p>`
         : html`<p class="small muted" style="margin:0">${t("Semestr yalnız bütün cədvəllər bağlandıqdan sonra bağlanır. Bundan sonra onun balları, davamiyyəti və dərsləri dəyişmir.")}</p>
           <p class="small" style="margin:0">${t("Bağlanmamış cədvəl: {n}", { n: open.total })}</p>
           ${tm ? html`<button class="btn btn-primary" id="t-close" style="align-self:flex-start">${t("Semestri bağla")}</button>` : ""}`}</div></div>`);

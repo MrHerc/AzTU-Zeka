@@ -172,6 +172,9 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   const wrap = document.createElement("div");
   wrap.className = "modal-back";
   const prevFocus = document.activeElement;
+  const parent = prevFocus && prevFocus.closest ? prevFocus.closest(".modal-back") : null;   // opened by another dialog's action
+  // where the focus goes back: the opener, or, when a closed dialog took it with it, that dialog's own opener (A11Y-1)
+  wrap._back = () => (prevFocus && prevFocus.isConnected ? prevFocus : parent && parent._back ? parent._back() : null);
   wrap.innerHTML = `<div class="modal ${size} ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="modal-h"><h3>${esc(title)}</h3>${dismissable ? `<button class="btn btn-ghost btn-icon" data-close aria-label="${esc(t("Bağla"))}">${icon("x", 18)}</button>` : ""}</div>
     <div class="modal-b">${val(body)}</div>
@@ -182,7 +185,13 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
     if (closed) return; closed = true;
     document.removeEventListener("keydown", onKey);
     wrap.classList.add("closing");
-    setTimeout(() => { wrap.remove(); onClose && onClose(); if (prevFocus && prevFocus.focus) prevFocus.focus(); }, REDUCED ? 0 : 170);
+    setTimeout(() => {
+      wrap.remove(); onClose && onClose();
+      const top = rootEl.lastElementChild;           // a dialog this one's action opened keeps the focus it holds
+      if (top && top.contains(document.activeElement)) return;
+      const back = wrap._back();
+      if (back && back.focus) back.focus();
+    }, REDUCED ? 0 : 170);
   };
   const onKey = (e) => {
     if (e.key === "Escape" && dismissable && wrap === rootEl.lastElementChild) { e.stopPropagation(); close(); }
@@ -252,15 +261,16 @@ export function askCode(title) {
 }
 
 // Task 49 (I-17): in prod an act on a staff account answers 409 second_admin_required with the request(s) to open; this
-// asks the reason and opens them for another administrator to approve. Returns true when it handled the error.
-export async function secondAdmin(err) {
+// asks the reason and opens them for another administrator to approve. Returns true when it handled the error. ``typed``:
+// a reason the act already asked for, carried over (WALK-INT-5).
+export async function secondAdmin(err, typed = "") {
   if (!err || !err.data || err.data.code !== "second_admin_required") return false;
   return new Promise((resolve) => {
     let done = false;
     modal({ title: t("İkinci administratorun təsdiqi lazımdır"), size: "sm", onClose: () => { if (!done) resolve(true); },
       body: html`<div class="stack"><p class="muted" style="margin:0">${t("İşçi hesabının parolu, ikinci addımı, rolu, e-poçtu, kafedrası və universitet hesabı bir administratorla dəyişmir. Sorğu açın: onu başqa administrator 24 saat ərzində təsdiqləyir.")}</p>
         <div class="field"><label class="label" for="req-reason">${t("Səbəb (ən azı 10 simvol)")}</label>
-          <textarea class="input" id="req-reason" rows="3" maxlength="500"></textarea></div></div>`,
+          <textarea class="input" id="req-reason" rows="3" maxlength="500">${typed}</textarea></div></div>`,
       actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
                 { label: t("Sorğunu aç"), cls: "btn-primary", onClick: async (w) => {
                   const reason = w.querySelector("#req-reason").value;

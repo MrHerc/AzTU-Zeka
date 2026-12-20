@@ -286,7 +286,11 @@ def grades(req):
     """Published scores only (Task 21); the attendance component from the journal; past terms from the final grades."""
     c, u = req.db, req.user
     out = []
+    today = now().date().isoformat()
+    ended = {t["id"] for t in rows(c, "SELECT id FROM academic_terms WHERE closed_at IS NOT NULL OR exam_end<?", (today,))}
     for co in my_courses(c, u):
+        if co["term_id"] in ended:                     # an ended term's course is a past term's, with its final grade (WALK-INT-8)
+            continue
         g = journal.student_grades(c, u["id"], co)
         grading = journal.course_grading(c, co)              # the course's published syllabus, else the university's (Task 25)
         result = g["result"]

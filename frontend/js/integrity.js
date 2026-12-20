@@ -4,7 +4,7 @@
 // student (their own published values). Every text a person typed (a reason, a note, a detail) goes through the escaping
 // html template, never raw().
 import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, t, S, fmtDateTime } from "./core.js";
-import { HOME } from "./shell.js";
+import { HOME, roleName } from "./shell.js";
 
 const crumbs = (title) => [[t("Əsas"), HOME[S.user.role] || "/"], [title]];
 const SEV = () => ({ critical: [t("Kritik"), "b-red"], high: [t("Yüksək"), "b-amber"], info: [t("Məlumat üçün"), "b-gray"] });
@@ -25,6 +25,9 @@ const pager = (r, attr) => (r.pages > 1 ? html`<div class="row wrap card-b">${r.
   ${r.page < r.pages ? html`<button class="btn btn-sm" ${attr}="${r.page + 1}">${t("Növbəti")}</button>` : ""}</div>` : "");
 
 // A ledger value as a person reads it: a score with its state, a final grade, a lesson's marks, or the raw text.
+// a passed check, a sent or written root: the icon is decorative, the words are read (A11Y-2)
+const ok = () => html`${ic("check", 14)}<span class="sr-only">${t("Qaydasındadır")}</span>`;
+
 function value(v) {
   if (v == null) return "—";
   if (typeof v !== "object") return String(v);
@@ -86,7 +89,7 @@ async function runsTab(box) {
   mount(box, r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Gecə yoxlamaları")}"><table class="table"><thead><tr>
       <th>${t("Vaxt")}</th><th>${t("Nəticə")}</th>${Object.values(CHECKS()).map((l) => html`<th class="center">${l}</th>`)}<th></th></tr></thead><tbody>
       ${r.items.map((x) => html`<tr><td class="small nowrap">${fmtDateTime(x.started_at)}</td><td>${runBadge(x.status)}</td>
-        ${Object.keys(CHECKS()).map((k) => { const v = x.summary[k] || {}; return html`<td class="center">${v.status === "ok" ? ic("check", 14) : v.status === "skipped" ? "—" : html`<b class="int-bad">${v.findings}</b>`}</td>`; })}
+        ${Object.keys(CHECKS()).map((k) => { const v = x.summary[k] || {}; return html`<td class="center">${v.status === "ok" ? ok() : v.status === "skipped" ? "—" : html`<b class="int-bad">${v.findings}</b>`}</td>`; })}
         <td><button class="btn btn-ghost btn-sm" data-run="${x.id}">${t("Ətraflı")}</button></td></tr>`)}</tbody></table></div>`
     : empty("clock", t("Gecə yoxlaması hələ işləməyib"), t("Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olanda gözləyir.")));
   on(box, "click", "[data-run]", (e, b) => runModal(b.dataset.run));
@@ -95,14 +98,15 @@ async function runsTab(box) {
 async function rootsTab(box) {
   let r;
   try { r = await api.get("/api/integrity/roots"); } catch (err) { mount(box, failed(err.message)); return; }
-  const KIND = { daily: t("Gündəlik"), genesis: t("Başlanğıc"), close: t("Cədvəl bağlandı"), correct: t("Düzəliş"), term_close: t("Semestr bağlandı"), restore: t("Bərpa") };
+  const KIND = { daily: t("Gündəlik"), genesis: t("Başlanğıc"), close: t("Cədvəl bağlandı"), correct: t("Düzəlişin tətbiqi"), term_close: t("Semestr bağlandı"),
+    restore: t("Ehtiyat nüsxədən bərpa") };
   mount(box, html`<p class="small muted">${t("Kök dəftərin son hadisəsinin imzasıdır. O, hər gün tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçtla göndərilir və kənar fayla yazılır: bazanı dəyişən şəxs onu geri ala bilmir.")}</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Köklər")}"><table class="table"><thead><tr><th>${t("Gün")}</th><th>${t("Növ")}</th><th class="center">${t("Hadisə №")}</th>
       <th>${t("Kök")}</th><th>${t("E-poçt")}</th><th>${t("Kənar fayl")}</th></tr></thead><tbody>
       ${r.items.map((x) => html`<tr><td class="nowrap">${x.day}</td><td>${KIND[x.kind] || x.kind}</td><td class="center">${x.seq}</td>
         <td><code class="int-mac" title="${x.mac}">${x.mac.slice(0, 16)}…</code></td>
-        <td>${x.sent_at ? ic("check", 14) : html`<span class="badge b-red">${t("Göndərilməyib")}</span>`}</td>
-        <td>${x.sink_at ? ic("check", 14) : html`<span class="badge b-red">${t("Yazılmayıb")}</span>`}</td></tr>`)}</tbody></table></div>`);
+        <td>${x.sent_at ? ok() : html`<span class="badge b-red">${t("Göndərilməyib")}</span>`}</td>
+        <td>${x.sink_at ? ok() : html`<span class="badge b-red">${t("Yazılmayıb")}</span>`}</td></tr>`)}</tbody></table></div>`);
 }
 
 // ---------------------------------------------------------------- the ledger
@@ -128,7 +132,7 @@ async function ledgerView(box, f, redraw) {
       ${r.items.map((x) => html`<tr><td class="center tiny">${x.seq}</td><td class="small nowrap">${fmtDateTime(x.at)}</td><td>${KINDS()[x.kind] || x.kind}</td>
         <td>${x.course_code || "—"}</td>${student ? "" : html`<td>${x.student || (x.user_id ? `#${x.user_id}` : "—")}</td>`}<td class="small">${x.component || "—"}</td>
         <td class="small">${value(x.old)}</td><td class="small">${value(x.new)}</td><td class="small">${x.actor || (x.actor_id ? `#${x.actor_id}` : t("Sistem"))}</td>
-        <td class="small">${x.reason || ""}</td>${ctx ? html`<td class="tiny muted">${x.actor_role || ""} ${x.ip || ""} ${x.session || ""}</td>` : ""}</tr>`)}
+        <td class="small">${x.reason || ""}</td>${ctx ? html`<td class="tiny muted">${roleName(x.actor_role)} ${x.ip || ""} ${x.session || ""}</td>` : ""}</tr>`)}
       </tbody></table></div>${pager(r, "data-lpage")}` : empty("search", t("Bu filtrlərə uyğun hadisə yoxdur"))}`);
   box.querySelector("#lf").addEventListener("submit", (e) => {
     e.preventDefault();

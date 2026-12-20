@@ -16,6 +16,9 @@ export const ROLES = [
   ["admin", t("Administrator"), t("İT mərkəzi · platforma"), "sliders", "ic-coral"],
 ];
 export const ROLE_LABEL = { ...Object.fromEntries(ROLES.map((r) => [r[0], r[1]])), proctor: t("İmtahan nəzarətçisi") };
+// a role code or a grant's scope as people read it (LA-10): never "academic_office" or "faculty #1"
+export const roleName = (r) => ROLE_LABEL[r] || (r === "system" ? t("Sistem") : r || "");
+export const scopeName = (type, id) => (type ? `${({ faculty: t("Fakültə"), department: t("Kafedra"), course: t("Fənn") })[type] || type} #${id}` : "—");
 
 const UNI = [t("Universitet"), [["news", t("Xəbərlər və tədbirlər"), "/news", "news"], ["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
 const UNI_STAFF = [t("Universitet"), [["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];

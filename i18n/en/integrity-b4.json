@@ -30,7 +30,10 @@
  "Öz əməlinizin xəbərdarlığını siz qəbul edə bilməzsiniz: onu başqa əməkdaş qəbul edir": "You cannot acknowledge an alert about your own action: another staff member acknowledges it",
  "Bu xəbərdarlıq artıq qəbul edilib": "This alert has already been acknowledged",
  "Yoxlama tapılmadı": "Check run not found",
- "Bütövlük xəbərdarlıqları: e-poçtla göndərilməyən daha {n} xəbərdarlıq": "Integrity alerts: {n} more alerts not sent by e-mail",
+ "Bütövlük xəbərdarlıqları: e-poçtla göndərilməyən daha {n} xəbərdarlıq": {
+  "one": "Integrity alerts: {n} more alert not sent by e-mail",
+  "other": "Integrity alerts: {n} more alerts not sent by e-mail"
+ },
  "{hour} saatında. Hamısı portaldadır.": "In the hour from {hour}. All of them are in the portal.",
  "Sorğu ID-si düzgün deyil": "The request ID is not valid",
  "{days} gündür cavabsız qalan xəbərdarlıq: {rule}": "Alert unanswered for {days} days: {rule}",
@@ -65,7 +68,10 @@
  "qaralama": "draft",
  "imtahan #{id}": "exam #{id}",
  "{held} saat, {missed} buraxılıb": "{held} hours, {missed} missed",
- "{n} tələbənin qeydi": "marks of {n} students",
+ "{n} tələbənin qeydi": {
+  "one": "marks of {n} student",
+  "other": "marks of {n} students"
+ },
  "Xəbərdarlığı qəbul et": "Acknowledge the alert",
  "Qeyd: nə yoxlandı və nə edildi (ən azı 10 simvol)": "Note: what was checked and what was done (at least 10 characters)",
  "Xəbərdarlıq qəbul edildi": "Alert acknowledged",
@@ -78,7 +84,10 @@
  "Qəbul edilmiş xəbərdarlıq yoxdur": "No acknowledged alerts",
  "Yoxlama #{id}": "Check #{id}",
  "son hadisə № {n}": "last event No. {n}",
- "{n} uyğunsuzluq": "{n} mismatches",
+ "{n} uyğunsuzluq": {
+  "one": "{n} mismatch",
+  "other": "{n} mismatches"
+ },
  "Ehtiyat nüsxədən bərpa: itən aralıq ayrıca göstərilir": "Restore from a backup: the lost range is shown separately",
  "Gecə yoxlamaları": "Nightly checks",
  "Gecə yoxlaması hələ işləməyib": "The nightly check has not run yet",
@@ -95,7 +104,10 @@
  "Tələbə (ID)": "Student (ID)",
  "Kim (ID)": "Who (ID)",
  "Süz": "Filter",
- "{n} hadisə": "{n} events",
+ "{n} hadisə": {
+  "one": "{n} event",
+  "other": "{n} events"
+ },
  "Qiymət dəftəri": "Grade ledger",
  "Əvvəl": "Before",
  "Sonra": "After",

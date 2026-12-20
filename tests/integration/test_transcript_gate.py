@@ -71,6 +71,19 @@ def test_the_average_counts_every_final_grade_and_the_credits_only_the_passed(ap
         run("DELETE FROM final_grades WHERE user_id=? AND course_name='Kəsilən fənn'", (sid,))
 
 
+def test_a_summer_school_course_is_a_past_term_s_never_the_current_term_s(app_db):
+    """WALK-INT-8: the demo's summer school (2026-S, ended in August) enrolled KM-25-1; its course is in the past terms with
+    its final grade, not among the current term's courses."""
+    s = q("SELECT u.id, u.username FROM users u JOIN enrollments e ON e.user_id=u.id JOIN courses co ON co.id=e.course_id "
+          "JOIN academic_terms t ON t.id=co.term_id WHERE t.code LIKE '%-S' AND u.role='student' LIMIT 1")[0]
+    client = app_db.client()
+    assert client.post("/api/auth/demo", {"role": "student", "user": s["username"]}).status == 200
+    g = client.get("/api/grades").json
+    summer = q("SELECT co.code, co.name FROM courses co JOIN academic_terms t ON t.id=co.term_id WHERE t.code LIKE '%-S'")[0]
+    assert summer["code"] not in {x["code"] for x in g["courses"]}
+    assert any(x["name"] == summer["name"] for t in g["past"] for x in t["courses"]), "its final grade is in the past terms"
+
+
 def test_no_synthetic_transcript_is_left():
     assert not [p for p in BACKEND.rglob("*.py") if "transcript_rows" in p.read_text(encoding="utf-8")]
     assert "sintetikdir" not in (BACKEND / "zeka" / "legacy" / "docs.py").read_text(encoding="utf-8")

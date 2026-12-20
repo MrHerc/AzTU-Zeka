@@ -70,7 +70,7 @@ route("/journal", async (el, p, q) => {
   const sheets = () => {
     const mine = (g) => grid.students.some((s) => s.writable && s.group_id === g.group_id);
     return html`<div class="card-b"><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qrupların cədvəlləri")}"><table class="table">
-      <thead><tr><th>${t("Qrup")}</th><th>${t("Tələbə")}</th><th>${t("Cəhd")}</th><th>${t("Cədvəl")}</th><th></th></tr></thead><tbody>
+      <thead><tr><th>${t("Qrup")}</th><th>${t("Tələbə")}</th><th>${t("Cəhd")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
       ${grid.groups.map((g) => html`<tr><td>${g.group_name || t("Qrupsuz tələbələr")}</td><td>${g.students}</td><td>${g.attempt_no || 1}</td>
         <td>${sheetBadge(g.status)}${g.status === "open" && g.returned_note ? html`<div class="tiny muted">${t("Qaytarılıb: {note}", { note: g.returned_note })}</div>` : ""}</td>
         <td class="nowrap">${g.status === "open" && mine(g) && !grid.term_closed ? html`<button class="btn btn-sm" data-submit="${g.group_id}">${t("Cədvəli təhvil ver")}</button>` : ""}

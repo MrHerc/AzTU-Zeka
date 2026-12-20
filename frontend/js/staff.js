@@ -1,7 +1,7 @@
 import { api, html, raw, mount, on, ic, toast, modal, route, go, S, pageHead, fmtDate, fmtDateTime, ring, progress, loading, failed, empty,
   infoTip, confirmBox, sparkline, lineChart, barChart, cnt, num, t, LANG, $, $$, registerTour, currentPath } from "./core.js";
 import { stat } from "./student.js";
-import { HOME } from "./shell.js";
+import { HOME, roleName } from "./shell.js";
 import { feedbackSummaryCard } from "./support.js";
 import { achievementsTeaser } from "./achievements.js";
 import { radarLeaderCard } from "./radar.js";
@@ -209,7 +209,7 @@ route("/admin/audit", async (el, p, q) => {
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Audit jurnalı")}"><table class="table"><thead><tr><th>${t("Vaxt")}</th><th>${t("İstifadəçi")}</th>
         <th>${t("Əməliyyat")}</th><th>${t("Obyekt")}</th><th>${t("Təfərrüat")}</th><th>${t("Mənbə")}</th></tr></thead><tbody>
         ${r.items.map((x) => { const [label, cls] = actionLabel(x.action); return html`<tr><td class="small nowrap">${fmtDateTime(x.ts)}</td>
-          <td>${x.full_name || t("Sistem")}${x.role ? html`<div class="tiny muted">${x.role}</div>` : ""}</td>
+          <td>${x.full_name || t("Sistem")}${x.role ? html`<div class="tiny muted">${roleName(x.role)}</div>` : ""}</td>
           <td><span class="badge ${cls}">${label}</span></td><td class="small">${x.entity || "—"}</td><td class="small muted">${x.detail || "—"}</td>
           <td class="tiny muted">${x.ip || ""}${x.request_id ? html`<div>${x.request_id.slice(0, 12)}</div>` : ""}</td></tr>`; })}</tbody></table></div>
         ${r.pages > 1 ? html`<div class="row wrap card-b">${r.page > 1 ? html`<button class="btn btn-sm" data-page="${r.page - 1}">${t("Əvvəlki")}</button>` : ""}

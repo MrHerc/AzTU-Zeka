@@ -3,7 +3,7 @@
 // sign-on settings. The approver is neither the requester nor the account's owner and gives the second factor's code;
 // the list shows where a password link would go and who set that address this week.
 import { api, html, mount, on, toast, modal, route, pageHead, loading, failed, empty, askCode, confirmBox, fmtDateTime, $, t, S } from "./core.js";
-import { HOME, ROLE_LABEL } from "./shell.js";
+import { HOME, ROLE_LABEL, scopeName } from "./shell.js";
 
 const STATUSES = () => [["pending", t("Təsdiq gözləyir")], ["approved", t("Təsdiqlənib")], ["rejected", t("Rədd edilib")],
   ["cancelled", t("Ləğv edilib")], ["expired", t("Vaxtı keçib")], ["", t("Hamısı")]];
@@ -14,7 +14,7 @@ function payloadText(x) {
   if (x.kind === "role_change") return `${t("Yeni rol")}: ${ROLE_LABEL[p.role] || p.role}`;
   if (x.kind === "email_change") return `${t("Yeni e-poçt")}: ${p.email || "—"}`;
   if (x.kind === "dept_change") return `${t("Yeni kafedra")}: #${p.department_id ?? "—"}`;
-  if (x.kind === "role_grant") return `${ROLE_LABEL[p.role] || p.role}${p.scope_type ? ` · ${p.scope_type} #${p.scope_id}` : ""}`;
+  if (x.kind === "role_grant") return `${ROLE_LABEL[p.role] || p.role}${p.scope_type ? ` · ${scopeName(p.scope_type, p.scope_id)}` : ""}`;
   if (x.kind === "sso_link") return `sub: ${p.sub}`;
   if (x.kind === "sso_settings") return `${p.value && p.value.enabled ? t("Açıq") : t("Bağlı")} · ${(p.value && p.value.issuer) || "—"}`;
   return "";

@@ -2,7 +2,7 @@
 // courses, teaching units, enrolments and students' status orders. Lists are paged and searched on the server;
 // rows are deactivated, never deleted; an enrolment is ended, a status order is only added.
 import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, $, $$, t, S, secondAdmin } from "./core.js";
-import { HOME, ROLE_LABEL } from "./shell.js";
+import { HOME, ROLE_LABEL, scopeName } from "./shell.js";
 
 const DEGREES = () => [["bachelor", t("Bakalavriat")], ["master", t("Magistratura")], ["phd", t("Doktorantura")]];
 const UNIT_KINDS = () => [["lecture", t("Mühazirə")], ["seminar", t("Məşğələ")], ["lab", t("Laboratoriya")]];
@@ -263,12 +263,12 @@ route("/admin/directory", async (el, p, q) => {
       mount(box, html`<div class="stack">
         <div class="row wrap"><button class="btn btn-sm" data-acc="temp">${ic("lock", 15)} ${t("Müvəqqəti parol")}</button>
           <button class="btn btn-sm" data-acc="mfa">${t("İkinci addımı sıfırla")}</button>
-          <button class="btn btn-sm" data-acc="unlock">${t("Kilidi aç")}</button></div>
+          <button class="btn btn-sm" data-acc="unlock">${t("Hesabın kilidini aç")}</button></div>
         <p class="small muted" style="margin:0">${t("İşçi hesabının parolu, ikinci addımı, rolu və universitet hesabı ikinci administratorun təsdiqi ilə dəyişir; hesab sahibinə həmişə bildiriş gedir.")}</p>
         <b>${t("Rollar")}</b>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Rollar")}"><table class="table"><thead><tr><th>${t("Rol")}</th><th>${t("Əhatə")}</th><th></th></tr></thead><tbody>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Rollar")}"><table class="table"><thead><tr><th>${t("Rol")}</th><th>${t("Əhatə dairəsi")}</th><th></th></tr></thead><tbody>
           ${list.map((g) => html`<tr><td>${ROLE_LABEL[g.role] || g.role}${g.primary ? html` <span class="badge b-gray">${t("Əsas")}</span>` : ""}</td>
-            <td>${g.scope_type ? `${g.scope_type} #${g.scope_id}` : "—"}</td>
+            <td>${scopeName(g.scope_type, g.scope_id)}</td>
             <td>${g.primary ? "" : html`<button class="btn btn-ghost btn-sm" data-revoke="${g.id}">${t("Geri al")}</button>`}</td></tr>`)}</tbody></table></div>
         <div class="row wrap"><select class="input input-sm" id="acc-role" aria-label="${t("Rol")}">${optionsOf(roleOptions, "proctor")}</select>
           <select class="input input-sm" id="acc-scope" aria-label="${t("Əhatənin növü")}"><option value="">${t("Əhatəsiz")}</option>
@@ -277,10 +277,12 @@ route("/admin/directory", async (el, p, q) => {
           <button class="btn btn-sm" data-acc="grant">${t("Rol ver")}</button></div>
         ${S.app.sso && S.app.sso.enabled ? html`<b>${t("Universitet hesabı (SSO)")}</b><div class="row wrap">
           <input class="input input-sm" id="acc-sub" maxlength="255" placeholder="sub" aria-label="${t("Provayderdəki istifadəçi identifikatoru (sub)")}">
-          <button class="btn btn-sm" data-acc="sso">${t("Bağla")}</button></div>` : ""}</div>`);
+          <button class="btn btn-sm" data-acc="sso">${t("Universitet hesabını bağla")}</button></div>` : ""}</div>`);
     };
+    let typed = "";                          // the reason already typed goes on to the request it turns into (WALK-INT-5)
     const act = async (fn) => {
-      try { await fn(); } catch (err) { if (!(await secondAdmin(err))) toast(err.message, "err"); }
+      typed = "";
+      try { await fn(); } catch (err) { if (!(await secondAdmin(err, typed))) toast(err.message, "err"); }
     };
     on(m.el, "click", "[data-acc]", (ev, b) => act(async () => {
       const kind = b.dataset.acc;
@@ -289,8 +291,9 @@ route("/admin/directory", async (el, p, q) => {
         modal({ title: t("Müvəqqəti parol"), size: "sm", body: html`<div class="stack"><p class="muted" style="margin:0">${t("Parol bir dəfə göstərilir: onu hesab sahibinə şəxsən verin. Girişdə yenisini seçəcək.")}</p>
           <input class="input" readonly value="${r.password}" aria-label="${t("Müvəqqəti parol")}"></div>` });
       } else if (kind === "mfa" || kind === "unlock") {
-        const reason = await askText(kind === "mfa" ? t("İkinci addımı sıfırla") : t("Kilidi aç"), t("Səbəb"));
+        const reason = await askText(kind === "mfa" ? t("İkinci addımı sıfırla") : t("Hesabın kilidini aç"), t("Səbəb"));
         if (reason === null) return;
+        typed = reason;
         await api.post(`/api/admin/users/${u.id}/${kind === "mfa" ? "mfa-reset" : "unlock"}`, { reason });
         toast(t("Saxlanıldı"), "ok");
       } else if (kind === "grant") {
