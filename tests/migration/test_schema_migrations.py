@@ -312,3 +312,38 @@ def test_0251_gives_each_published_syllabus_a_code_and_guards_every_version(tmp_
         c.execute("DELETE FROM syllabus_versions WHERE id=?", (ids[3],))      # a draft is deleted
     finally:
         c.close()
+
+
+def test_0253_keeps_a_publication_s_decision_and_0254_withdraws_what_a_later_version_replaced(tmp_path, mdir):
+    """The syllabus program's review (SEC-SYL-1, SYL-R3): a published version's time, person and note stay; a version
+    submitted or approved before the program and replaced by a later submitted, approved or published one is withdrawn
+    with its step, as a submission does now. A course's only waiting version, and one waiting under a newer draft, stay."""
+    for v, _, path in migrate.discover():
+        if v < 253:
+            put(mdir, path.name, path.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "syl.db")
+    try:
+        migrate.apply(c, mdir)
+        add = "INSERT INTO syllabus_versions(course_id,version,status,data,author_id,created_at,decided_at) VALUES(?,?,?,'{}',?,?,?)"
+        rows = [(1, 1, "submitted", 7, "2026-01-01", "2026-01-02"), (1, 2, "submitted", 8, "2026-01-03", "2026-01-04"),
+                (1, 3, "published", 9, "2026-01-05", "2026-01-09"), (2, 1, "approved", 7, "2026-01-01", "2026-01-02"),
+                (2, 2, "draft", 7, "2026-01-03", None), (3, 1, "approved", None, "2026-01-01", "2026-01-02"),
+                (3, 2, "submitted", 5, "2026-01-03", "2026-01-04")]
+        ids = [c.execute(add, r).lastrowid for r in rows]
+        c.execute("INSERT INTO syllabus_steps(version_id,action,user_id,note,at) VALUES(?, 'submit', 9, NULL, '2026-01-06T10:00:00')", (ids[2],))
+        c.commit()
+        for v, _, path in migrate.discover():
+            if v in (253, 254):
+                put(mdir, path.name, path.read_text(encoding="utf-8"))
+        migrate.apply(c, mdir)
+        assert [r[0] for r in c.execute("SELECT status FROM syllabus_versions ORDER BY id")] == \
+            ["withdrawn", "withdrawn", "published", "approved", "draft", "withdrawn", "submitted"]
+        steps = c.execute("SELECT version_id, user_id, at FROM syllabus_steps WHERE action='withdraw' ORDER BY version_id").fetchall()
+        assert steps == [(ids[0], 8, "2026-01-04"), (ids[1], 9, "2026-01-06T10:00:00"), (ids[5], 5, "2026-01-04")]
+        for sql in ("UPDATE syllabus_versions SET decided_at='2020-01-01' WHERE id=?", "UPDATE syllabus_versions SET decided_by=1 WHERE id=?",
+                    "UPDATE syllabus_versions SET note='x' WHERE id=?"):
+            with pytest.raises(sqlite3.IntegrityError):
+                c.execute(sql, (ids[2],))
+        c.execute("UPDATE syllabus_versions SET status='published', decided_at='2026-02-01', decided_by=3 WHERE id=?", (ids[3],))  # a publication
+    finally:
+        c.close()

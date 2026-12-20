@@ -103,7 +103,7 @@ def state(c, user, cid: int) -> dict | None:
     if not co or not may_read(c, user, cid):
         return None
     row, forma3, rules = repo.latest(c, cid), imported(c, cid), tenant.load(c)
-    latest = _version(c, row)
+    latest, waits = _version(c, row), repo.waiting(c, cid)
     from . import frameworks                     # here: frameworks imports this module
     return {"checks": _noted(c, cid, domain.checks(latest["data"], frameworks.outcome_items(c, cid), co["credits"], rules, forma3) if latest else None),
             "course": {k: co[k] for k in ("id", "code", "name", "credits")}, "latest": latest,
@@ -113,6 +113,8 @@ def state(c, user, cid: int) -> dict | None:
             "diff": domain.workload_diff(latest["data"].get("workload", {}), forma3) if latest else [],
             "can_edit": may_write(user, co), "limit_percent": rules["attendance"]["limit_percent"],
             "actions": actions(c, user, co, row), "steps": repo.steps(c, latest["id"]) if latest else [],
+            # the version waiting for a decision and this user's steps on it: a newer draft does not hide it (SYL-W2, E2)
+            "pending_id": waits["id"] if waits else None, "pending_actions": actions(c, user, co, waits),
             "placeholders": sorted(domain.PLACEHOLDERS)}  # the editor's own check of a week's topic while it is edited (S12)
 
 
@@ -338,7 +340,7 @@ def verified(c, code: str) -> dict | None:
     ok = intact(c, {"code": v["code"]}, v)
     newer = repo.newer_published(c, v["course_id"], v["version"])
     return {"code": code, "course_code": v["code"], "course_name": v["name"], "term": v["term"], "version": v["version"],
-            "published_at": v["decided_at"], "intact": ok, "sha": v["digest"][:16] if ok else None,
+            "published_at": v["published_at"] or v["decided_at"], "intact": ok, "sha": v["digest"][:16] if ok else None,
             "replaced_by": newer["version"] if newer else None}
 
 
@@ -435,7 +437,7 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         for old in repo.withdraw(c, cid, v["version"]):  # S1: only the current version is decided on
             repo.add_step(c, old, "withdraw", user["id"], "", at)
     if action == "publish":
-        modes, locked = domain.tutor_modes(data["rules"]["ai_policy"])
+        modes, locked = _tutor_after(co, before, data["rules"]["ai_policy"])
         repo.publish_course(c, cid, json.dumps(grading, ensure_ascii=False), limit, json.dumps(modes), locked)
         if changed:
             students = repo.students(c, cid)
@@ -453,6 +455,18 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         audit(c, user["id"], "syllabus_self_approve", "course", f"{co['code']} · v{v['version']} · protocol {seal['protocol_no']} ({seal['protocol_date']})")
     _tell(c, user, co, v, action, note, before is not None)
     return "ok", state(c, user, cid)
+
+
+def _tutor_after(co: dict, before, policy: str) -> tuple[list[str], int]:
+    """The tutor's modes and lock a publication leaves (S6, SYL-W4): the policy is a ceiling, not a reset. The teacher's
+    modes within it stay (all it allows when none does, or when the policy that forced the Socratic mode alone is
+    replaced); the teacher's own lock (a class test) stays, set while the policy forbids AI, lifted only when the
+    published policy that forced it no longer does."""
+    allowed, forced = domain.tutor_modes(policy)
+    was = domain.tutor_modes(J(before["data"], {}).get("rules", {}).get("ai_policy"))[1] if before else 0
+    cur = J(co["tutor_modes"], None)
+    mine = [m for m in cur if m in allowed] if isinstance(cur, list) and not was else []
+    return mine or list(allowed), 1 if forced else 0 if was else int(bool(co["tutor_locked"]))
 
 
 def _set_status(c, v, new: str, note: str, by: int, at: str, seal: dict) -> bool:
@@ -669,13 +683,13 @@ def prerequisite_search(c, user, cid: int, q: str) -> list[dict] | None:
     return repo.registry_search(c, domain.prefixes(q), co["code"], 10)
 
 
-def _copy(c, teacher, co: dict, found: dict) -> tuple[dict, dict | None, list[tuple[str, int]]]:
+def _copy(c, teacher, co: dict, found: dict, rules: dict | None = None) -> tuple[dict, dict | None, list[tuple[str, int]]]:
     """(clean data, None, tag pairs) of a draft of ``co`` copied from ``found`` (a published version: its course_id and
     version_id), or ({}, the reason, []): its outcomes, plan, assessment, rules, prerequisites and literature; the
     contact hours from this course's Forma №3; the source's frozen tags, its working map only for a course the author
-    reads (SEC-8D5-1, SA-11)."""
+    reads (SEC-8D5-1, SA-11). ``rules``: what the copy is validated with (a batch draft's, ``_batch_draft``)."""
     v = repo.version(c, found["course_id"], found["version_id"])
-    rules = tenant.load(c)
+    rules = rules or tenant.load(c)
     data = domain.copied(J(v["data"], {}), imported(c, co["id"]), float(rules["attendance"]["limit_percent"]))
     data["prerequisites"] = [x for x in data.get("prerequisites", []) if x != {"code": co["code"]}]   # the course itself is not its own
     clean, problem = domain.validate(data, rules)
@@ -820,21 +834,27 @@ def prepare_term(c, user, term_id: int | None) -> dict | None:
     return {"queued": n}
 
 
-def _batch_draft(c, teacher, co: dict) -> tuple[dict | None, list[tuple[str, int]], dict | None, bool]:
-    """(clean data, tag pairs, source, nothing to draft from) of a course's batch draft: the same course's (its code)
-    latest published syllabus of the latest earlier term (C5), chosen by that rule alone (SA-11), else the assistant's
-    draft. Reads only: the job computes it outside the write lock (S10)."""
+def _batch_draft(c, teacher, co: dict) -> tuple[dict | None, list[tuple[str, int]], dict | None, bool, dict | None]:
+    """(clean data, tag pairs, source, nothing to draft from, why it was refused) of a course's batch draft: the same
+    course's (its code) latest published syllabus of the latest earlier term (C5), chosen by that rule alone (SA-11), else
+    the assistant's draft. The university's minimum numbers of outcomes and sources (C4) do not refuse a draft: it is
+    saved and the gate's ``rule`` block names the shortfall at submission (S10, SYL-R1). Reads only: the job computes it
+    outside the write lock (S10)."""
+    rules = tenant.load(c)
+    lax = rules | {"syllabus": (rules.get("syllabus") or {}) | {"min_outcomes": 1, "min_literature": 0}}
     start = repo.term_start(c, co["term_id"])
     src = repo.earlier_published(c, co["id"], co["code"], start) if start else None
     if src:
-        clean, problem, pairs = _copy(c, teacher, co, src)
+        clean, problem, pairs = _copy(c, teacher, co, src, lax)
         if not problem:
-            return clean, pairs, {"kind": "copy", **{k: src[k] for k in ("course_id", "code", "name", "term", "version")}}, False
+            return clean, pairs, {"kind": "copy", **{k: src[k] for k in ("course_id", "code", "name", "term", "version")}}, False, None
     gen = draft(c, teacher, co["id"])
     if not gen:
-        return None, [], None, False
-    clean, problem = domain.validate(gen, tenant.load(c))
-    return (None if problem else clean), [], DRAFT_SOURCE, not gen.get("outcomes")
+        return None, [], None, False, None
+    if not gen.get("outcomes"):
+        return None, [], DRAFT_SOURCE, True, None
+    clean, problem = domain.validate(gen, lax)
+    return (None if problem else clean), [], DRAFT_SOURCE, False, problem
 
 
 def drafts_work(c) -> str:
@@ -850,7 +870,7 @@ def drafts_work(c) -> str:
         cid = waiting[0]
         co = repo.course(c, cid)
         teacher = repo.user(c, co["teacher_id"]) if co and co["teacher_id"] and repo.draftless(c, [cid]) else None
-        clean, pairs, source, empty = _batch_draft(c, teacher, co) if teacher and co else (None, [], None, False)
+        clean, pairs, source, empty, refused = _batch_draft(c, teacher, co) if teacher and co else (None, [], None, False, None)
         c.execute("BEGIN IMMEDIATE")
         waiting = _queued(c)
         if cid not in waiting:                           # another runner took it meanwhile
@@ -881,5 +901,12 @@ def drafts_work(c) -> str:
                 notify(c, [teacher["id"]], "syllabus", T3("Sillabus üçün məzmun lazımdır"),
                        T3("{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
                           course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
+        elif refused:
+            # a draft the university's rules refuse is never dropped silently (SYL-R1): audited, its head told as above
+            audit(c, None, "syllabus_draft_refused", "course", f"{co['code']} · {refused.get('az', '')}")
+            if not repo.unread_notice(c, teacher["id"], f"/teacher/syllabus?course={cid}"):
+                notify(c, [teacher["id"]], "syllabus", T3("Sillabus layihəsi hazırlanmadı"),
+                       T3("{course}: köməkçinin layihəsi universitetin qaydalarına uyğun gəlmədi ({reason}). Sillabusu redaktorda hazırlayın.",
+                          course=Lit(f"{co['code']} · {co['name']}"), reason=refused), f"/teacher/syllabus?course={cid}")
         c.commit()
     return f"drafts {made}"

@@ -107,6 +107,8 @@ const OPS = {
   disk: [t("Diskdə boş yer"), (x) => x.free_pct == null ? "—" : t("{pct}% · {gb} GB (hədd {limit}%)", { pct: num(x.free_pct, 1), gb: num(x.free_gb, 1), limit: num(x.limit, 1) })],
   jobs: [t("Ardıcıl uğursuz olan dövri işlər"), (x) => x.failing.length ? x.failing.map((j) => `${j.name} (${j.fails})`).join(", ") : t("Yoxdur")],
   runner: [t("Dövri işlərin icraçısı"), (x) => x.ok === null ? t("Söndürülüb") : x.ok ? t("İşləyir") : x.expired_min == null ? t("Heç işləməyib") : t("{n} dəqiqədir işləmir", { n: x.expired_min })],
+  // SYL-R5: a published syllabus whose seal failed in the last day (course code · version)
+  seal: [t("Dərc olunmuş sillabusların bütövlüyü"), (x) => x.versions.length ? t("Son sutkada yoxlamadan keçməyən: {list}", { list: x.versions.join(", ") }) : t("Pozuntu yoxdur")],
 };
 const opsCard = (checks) => html`<div class="card mt"><div class="card-h"><h3>${ic("shield", 17)} ${t("Serverin vəziyyəti")}</h3>${infoTip(t("Problem aşkarlanarsa, administratorlara gündə bir dəfə portalda və e-poçtla bildiriş göndərilir. Hədlər mühit dəyişənləri ilə təyin edilir."))}</div><div class="card-b">
   <div class="review-grid">${checks.map((x) => html`<div>${OPS[x.key][0]}</div><div class="small">${x.ok === false ? html`<span class="badge b-red">${t("Problem var")}</span> ` : x.ok ? html`<span class="badge b-green">${t("Qaydasındadır")}</span> ` : ""}${OPS[x.key][1](x)}</div>`)}</div></div></div>`;

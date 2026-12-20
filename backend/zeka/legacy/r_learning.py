@@ -116,6 +116,9 @@ def course_card(c, co, user=None, standing: bool = False):
     out["teacher"], out["teacher_title"] = (t["full_name"], t["title"]) if t else ("", "")
     out["suggestions"] = J(co["suggestions"], [])
     out["modes"] = J(co["tutor_modes"], ["socratic"])
+    from ..modules.syllabus import service as syllabus
+    policy = syllabus.tutor_policy(c, co["id"])
+    out["tutor_policy_locked"] = bool(policy and policy[1])     # SYL-W3: the syllabus forbids AI, not a teacher's pause
     out["materials"] = row(c, f"SELECT COUNT(*) n FROM materials m WHERE course_id=? AND {CURRENT}", (co["id"],))["n"]  # nosec B608
     out["students"] = row(c, "SELECT COUNT(*) n FROM enrollments WHERE course_id=?", (co["id"],))["n"]
     out["next"] = next_lesson(c, co["id"])
@@ -143,7 +146,6 @@ def course_detail(req):
     out["syllabus_id"] = co["id"] if pub else None          # the published syllabus (Task 25): what a student reads
     policy = syllabus.tutor_policy(c, co["id"])
     out["tutor_allowed"] = list(policy[0]) if policy else None   # S6: the modes the published syllabus's AI policy allows
-    out["tutor_policy_locked"] = bool(policy and policy[1])     # E8: the policy forbids AI, the tutor stays locked
     out["tutor_rules"] = co["tutor_rules"] or ""
     out["materials_list"] = rows(c, "SELECT m.id, m.title, m.filename, m.chunk_count, m.term_count, m.created_at, LENGTH(m.text) chars, "
                                     "m.file_id, m.replaces_id, NOT " + CURRENT + " replaced, u.full_name uploaded_by FROM materials m "
@@ -408,7 +410,9 @@ def tutor_ask(req):
         raise HTTPError(400, "Sual boşdur")
     from ..modules.syllabus import service as syllabus
     policy = syllabus.tutor_policy(c, course["id"])         # SA-18: the published AI policy, whatever the course row says
-    if u["role"] == "student" and (course["tutor_locked"] or (policy and policy[1])):
+    if u["role"] == "student" and policy and policy[1]:         # SYL-W3: the reason is the syllabus, for as long as it holds
+        raise HTTPError(423, "Fənnin sillabusu süni intellektdən istifadəni qadağan edir: bu fənn üzrə tutor bağlıdır.")
+    if u["role"] == "student" and course["tutor_locked"]:
         raise HTTPError(423, "Müəllim bu fənn üzrə tutoru müvəqqəti bağlayıb (məsələn, test davam edir).")
     modes = [m for m in J(course["tutor_modes"], ["socratic"]) if not policy or m in policy[0]] or ["socratic"]
     mode = body.get("mode") if body.get("mode") in modes else modes[0]

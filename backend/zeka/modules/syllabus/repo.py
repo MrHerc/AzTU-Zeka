@@ -65,6 +65,12 @@ def published(c, cid: int):
     return row(c, "SELECT * FROM syllabus_versions WHERE course_id=? AND status='published' ORDER BY version DESC LIMIT 1", (cid,))
 
 
+def waiting(c, cid: int):
+    """The course's version waiting for a decision (submitted or approved): at most one, since a submission withdraws
+    the earlier ones (S1, 0254); a newer draft does not hide it (SYL-W2)."""
+    return row(c, "SELECT * FROM syllabus_versions WHERE course_id=? AND status IN ('submitted','approved') ORDER BY version DESC LIMIT 1", (cid,))
+
+
 def published_of(c, cids: list[int]) -> dict[int, dict]:
     """{course id: its latest published version} for these courses, a read per 500 (the coverage report of a programme)."""
     out: dict[int, dict] = {}
@@ -182,9 +188,12 @@ def terms(c) -> list[dict]:
 
 def term_courses(c, term_id: int) -> list[dict]:
     """Every active course of a term with its department, head and the state of its syllabus (indexed lookups per course)."""
-    return rows(c, "SELECT co.id, co.id course_id, co.code, co.name, co.department_id, d.faculty_id, d.name department, co.teacher_id, "
-                   "u.full_name teacher, (SELECT v.status FROM syllabus_versions v WHERE v.course_id=co.id ORDER BY v.version DESC LIMIT 1) status, "
-                   "(SELECT v.decided_at FROM syllabus_versions v WHERE v.course_id=co.id ORDER BY v.version DESC LIMIT 1) decided_at, "
+    # the waiting version (submitted or approved) first, then the latest: a newer draft does not hide a version that
+    # waits for a decision, nor its waiting days (SYL-W2, C7)
+    first = "ORDER BY v.status IN ('submitted','approved') DESC, v.version DESC LIMIT 1"
+    return rows(c, "SELECT co.id, co.id course_id, co.code, co.name, co.department_id, d.faculty_id, d.name department, co.teacher_id, "  # nosec B608
+                   f"u.full_name teacher, (SELECT v.status FROM syllabus_versions v WHERE v.course_id=co.id {first}) status, "
+                   f"(SELECT v.decided_at FROM syllabus_versions v WHERE v.course_id=co.id {first}) decided_at, "
                    "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id) latest, "
                    "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id AND v.status='published') published "
                    "FROM courses co LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN users u ON u.id=co.teacher_id "
@@ -240,8 +249,10 @@ def seal(c, vid: int, digest: str):
 
 
 def by_code(c, code: str):
-    """A published version by its verification code (the partial unique index), with its course's code, name and term."""
-    return row(c, "SELECT v.*, co.code, co.name, t.name term FROM syllabus_versions v JOIN courses co ON co.id=v.course_id "
+    """A published version by its verification code (the partial unique index), with its course's code, name and term,
+    and the time of its publication as the append-only chain holds it (the printed page reads the same step)."""
+    return row(c, "SELECT v.*, co.code, co.name, t.name term, (SELECT s.at FROM syllabus_steps s WHERE s.version_id=v.id "
+                  "AND s.action='publish' ORDER BY s.id LIMIT 1) published_at FROM syllabus_versions v JOIN courses co ON co.id=v.course_id "
                   "LEFT JOIN academic_terms t ON t.id=co.term_id WHERE v.verify_code=? AND v.status='published'", (code,))
 
 

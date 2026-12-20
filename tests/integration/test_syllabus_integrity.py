@@ -46,6 +46,9 @@ def sealed(actors):  # noqa: F811
     "UPDATE syllabus_versions SET status='draft' WHERE id=:v",
     "UPDATE syllabus_versions SET protocol_no='99' WHERE id=:v",
     "UPDATE syllabus_versions SET course_id=course_id+1 WHERE id=:v",
+    "UPDATE syllabus_versions SET decided_at='2020-01-01T00:00:00' WHERE id=:v",     # SEC-SYL-1: the decision (0253)
+    "UPDATE syllabus_versions SET decided_by=1 WHERE id=:v",
+    "UPDATE syllabus_versions SET note='x' WHERE id=:v",
     "DELETE FROM syllabus_versions WHERE id=:v",
     "UPDATE syllabus_versions SET data='{}' WHERE id=:draft",
     "UPDATE syllabus_steps SET note='x' WHERE version_id=:v",
@@ -110,3 +113,18 @@ def test_a_version_published_before_0251_is_sealed_once_at_start(actors, sealed)
     store.init()
     assert len(q("SELECT 1 FROM audit WHERE action='syllabus_sealed' AND detail LIKE ?", (f"#{cid} · v1%",))) == 1, "once"
     assert "Sillabus qüvvədədir" in actors["app"].client().get("/verify/syllabus/0123456789ab").text
+
+
+def test_the_public_check_dates_a_publication_by_its_publish_step(actors, anon):  # noqa: F811
+    """SEC-SYL-1: the day the public check shows is the append-only publish step's, as the printed page's; a decided_at
+    changed past the guard (0253) does not move it."""
+    cid = course(actors, "IN-103")
+    v = publish(actors, cid, save(actors, cid))
+    at = q("SELECT at FROM syllabus_steps WHERE version_id=? AND action='publish'", (v["id"],))[0]["at"]
+    day = f"{at[8:10]}.{at[5:7]}.{at[:4]}"
+    tamper("UPDATE syllabus_versions SET decided_at='2020-01-01T00:00:00' WHERE id=?", (v["id"],))
+    try:
+        page = anon.get(f"/verify/syllabus/{v['verify_code']}").text
+        assert day in page and "01.01.2020" not in page
+    finally:
+        tamper("UPDATE syllabus_versions SET decided_at=? WHERE id=?", (v["decided_at"], v["id"]))

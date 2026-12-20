@@ -5,7 +5,7 @@ from zeka.legacy import store
 
 GUARDS = {"audit_no_early_delete", "audit_no_update", "exam_events_no_delete", "exam_events_no_update",
           "status_events_no_delete", "status_events_no_update", "syllabus_versions_fixed", "syllabus_versions_no_delete",
-          "syllabus_steps_no_update", "syllabus_steps_no_delete"}
+          "syllabus_steps_no_update", "syllabus_steps_no_delete", "syllabus_versions_decision"}
 
 
 def _triggers():

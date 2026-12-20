@@ -113,6 +113,28 @@ def test_a_saved_draft_does_not_stop_the_decision_on_the_submitted_version(app_d
     assert step(head, actors, v3, "approve").status == 200
 
 
+def test_a_version_waiting_under_a_newer_draft_is_the_reviewer_s_to_decide_and_the_overview_s(app_db, actors):
+    """SYL-W2, SYL-R2 (S1, E2, C7): a submitted version stays the department head's decision and the overview's waiting
+    version while the head teacher saves a newer draft; the read screen's state names it and the head's steps on it."""
+    t, head, reg = actors["teacher"], actors["head"], actors["registrar"]
+    local = own_course(actors, "SW-120", "Gözləyən versiya")
+    cid = local["course"]
+    v1 = version(local)
+    assert step(t, local, v1, "submit").status == 200
+    v2 = version(local, lambda d: d.update(description="Göndərilmişdən sonrakı qaralama"))
+    st = head.get(f"/api/syllabi/{cid}").json
+    assert st["latest"]["id"] == v2 and st["actions"] == [] and st["pending_id"] == v1 and st["pending_actions"] == ["approve", "return"]
+    assert t.get(f"/api/syllabi/{cid}").json["actions"] == ["submit"], "the head teacher submits the newer draft"
+    for who in (head, reg):
+        row = next(x for x in who.get("/api/syllabi/overview?q=SW-120").json["items"] if x["id"] == cid)
+        assert row["state"] == "submitted" and row["status"] == "submitted" and row["waiting_days"] == 0 and row["latest"] == 2, row
+    assert reg.get(f"/api/syllabi/{cid}").json["pending_actions"] == [], "the office's step comes after the approval"
+    assert step(head, local, v1, "approve").status == 200
+    assert reg.get(f"/api/syllabi/{cid}").json["pending_actions"] == ["publish", "return"]
+    row = next(x for x in reg.get("/api/syllabi/overview?q=SW-120").json["items"] if x["id"] == cid)
+    assert row["state"] == "approved" and row["waiting_days"] == 0
+
+
 def test_a_new_submission_withdraws_the_submitted_one(app_db, actors):
     t, head = actors["teacher"], actors["head"]
     v3 = version(actors)
@@ -553,6 +575,41 @@ def test_the_published_ai_policy_binds_the_tutor(app_db, actors):
     admin.post(f"/api/directory/courses/{cid}/enrollments", {"user_id": student.user["id"]})
     run("UPDATE courses SET tutor_locked=0, tutor_modes='[\"socratic\",\"explain\"]' WHERE id=?", (cid,))   # a write past the route
     assert student.post(f"/api/tutor/{cid}/ask", {"message": "Om qanunu nədir?"}).status == 423
+
+
+def test_a_publication_keeps_the_teacher_s_own_lock_and_modes_within_the_policy(app_db, actors):
+    """SYL-W4: a publication does not reopen a tutor the teacher locked for a class test, nor widen the modes the teacher
+    chose within the policy; the lock a policy forbidding AI forced is lifted when a later publication allows AI, and
+    the student is told the real reason of a policy lock (SYL-W3)."""
+    t, head, reg, admin = actors["teacher"], actors["head"], actors["registrar"], actors["admin"]
+    local = own_course(actors, "SW-121", "Tutorun kilidi")
+    cid = local["course"]
+
+    def publish(policy, **change):
+        vid = version(local, lambda d: (d["rules"].update(ai_policy=policy), d.update(**change)))
+        for client, action in ((t, "submit"), (head, "approve"), (reg, "publish")):
+            assert step(client, local, vid, action).status == 200, action
+
+    def tutor():
+        return q("SELECT tutor_modes, tutor_locked FROM courses WHERE id=?", (cid,))[0]
+    publish("allowed")
+    assert tutor() == {"tutor_modes": '["socratic", "explain", "practice"]', "tutor_locked": 0}
+    assert t.put(f"/api/courses/{cid}/tutor", {"modes": ["socratic"], "locked": True}).status == 200     # a class test
+    publish("allowed", description="Yalnız təsvir dəyişib")
+    assert tutor() == {"tutor_modes": '["socratic"]', "tutor_locked": 1}, "the teacher's lock and modes stay"
+    student = app_db.client("student")
+    admin.post(f"/api/directory/courses/{cid}/enrollments", {"user_id": student.user["id"]})
+    r = student.post(f"/api/tutor/{cid}/ask", {"message": "Om qanunu nədir?"})
+    assert r.status == 423 and "müvəqqəti" in r.json["error"]
+    card = next(x for x in student.get("/api/courses").json if x["id"] == cid)
+    assert card["tutor_locked"] == 1 and card["tutor_policy_locked"] is False
+    publish("forbidden")
+    assert tutor() == {"tutor_modes": '["socratic"]', "tutor_locked": 1}
+    r = student.post(f"/api/tutor/{cid}/ask", {"message": "Om qanunu nədir?"})
+    assert r.status == 423 and "sillabusu" in r.json["error"] and "müvəqqəti" not in r.json["error"]
+    assert next(x for x in student.get("/api/courses").json if x["id"] == cid)["tutor_policy_locked"] is True
+    publish("limited")
+    assert tutor() == {"tutor_modes": '["socratic", "practice"]', "tutor_locked": 0}, "the forced lock is lifted, the modes are the policy's"
 
 
 # ---------------------------------------------------------------- reading

@@ -271,3 +271,45 @@ def test_a_source_s_unpublished_map_stays_its_own_and_a_head_queues_only_its_sco
     waiting = q("SELECT value FROM settings WHERE key=?", (service.DRAFT_QUEUE,))[0]["value"]
     assert r.status == 200 and r.json["queued"] >= 1 and near in json.loads(waiting) and far not in json.loads(waiting), waiting
     assert app_db.client("office").post("/api/syllabi/drafts", {"term": now["id"]}).status == 403, "the dean's office starts none (C11)"
+
+
+def test_a_raised_minimum_never_drops_a_batch_draft_and_a_refused_one_is_told(app_db, monkeypatch):
+    """SYL-R1: a university minimum (C4) does not refuse a batch draft: the assistant's draft and an earlier term's copy
+    with fewer sources are saved, and the gate names the shortfall at submission (S10). A draft the rules still refuse
+    is audited and its head told, once while the notice is unread, never dropped silently."""
+    admin, teacher = app_db.client("admin"), app_db.client("teacher")
+    me = teacher.user["id"]
+    other = q("SELECT id FROM users WHERE role='teacher' AND id<>? AND status='active' ORDER BY id LIMIT 1", (me,))[0]["id"]
+    now = q("SELECT id FROM academic_terms WHERE active=1")[0]["id"]
+    assert admin.put("/api/admin/settings/syllabus", {"value": {"hours_per_credit": 30, "min_outcomes": 1, "min_literature": 1}}).status == 200
+    try:
+        cid = course("SD-601", now, me, units=(("lecture", 30), ("seminar", 15)))
+        run("UPDATE courses SET description=? WHERE id=?", ("Elektrik dövrələri, Kirxhof qanunları, keçid prosesləri", cid))
+        assert queued(cid) == 1
+        drain(cid)
+        v = q("SELECT * FROM syllabus_versions WHERE course_id=?", (cid,))
+        assert len(v) == 1 and json.loads(v[0]["source"]) == service.DRAFT_SOURCE, "saved, not dropped"
+        assert json.loads(v[0]["data"])["outcomes"] and not json.loads(v[0]["data"])["literature"]
+        assert q("SELECT 1 FROM audit WHERE action='syllabus_drafted' AND detail LIKE 'SD-601 · v1 · %'")
+        r = teacher.post(f"/api/syllabi/{cid}/versions/{v[0]['id']}/submit")
+        assert r.status == 409 and [x["where"] for x in r.json["items"] if x["id"] == "rule"] == ["literature"], r.json
+        # an earlier term's syllabus without sources is still copied (C5)
+        src = course("SD-602", term("SD-2023", "2023-09-15"), other)
+        published(src, OLD | {"literature": []})
+        cid2 = course("SD-602", now, me, units=(("lecture", 30),))
+        assert queued(cid2) == 1
+        drain(cid2)
+        assert json.loads(q("SELECT source FROM syllabus_versions WHERE course_id=?", (cid2,))[0]["source"])["kind"] == "copy"
+        # a draft the rules refuse: audited and told, never twice while unread
+        cid3 = course("SD-603", now, me, units=(("lecture", 30),))
+        real = service.draft
+        monkeypatch.setattr(service, "draft", lambda c, u, i: (real(c, u, i) or {}) | {"outcomes": [{"id": "N1", "text": "qısa", "bloom": "apply"}]})
+        for _ in range(2):
+            assert queued(cid3) == 1
+            drain(cid3)
+        assert not q("SELECT 1 FROM syllabus_versions WHERE course_id=?", (cid3,))
+        assert len(q("SELECT 1 FROM audit WHERE action='syllabus_draft_refused' AND detail LIKE 'SD-603 · %'")) == 2
+        told = q("SELECT title, body FROM notifications WHERE user_id=? AND link=?", (me, f"/teacher/syllabus?course={cid3}"))
+        assert len(told) == 1 and "Sillabus layihəsi hazırlanmadı" in told[0]["title"] and "10" in told[0]["body"], told
+    finally:
+        assert admin.put("/api/admin/settings/syllabus", {"value": {"hours_per_credit": 30, "min_outcomes": 1, "min_literature": 0}}).status == 200

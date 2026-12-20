@@ -1,5 +1,6 @@
 """The single server's warning signs (docs/runbooks/backup.md, "Xəbərdarlıqlar"): the newest backup older than its
-allowed age, too little free disk, a periodic job that failed again and again, a job runner whose lease ran out.
+allowed age, too little free disk, a periodic job that failed again and again, a job runner whose lease ran out, a
+published syllabus whose seal failed (SA-4: its print or public check audits it as ``syllabus_integrity``).
 
 ``checks`` only reads: the hourly job ``ops.check`` (legacy/periodic.py) tells the administrators of each problem, the
 admin's status page shows the list, and ``manage.py jobs check`` runs it from the host's cron, so a dead runner (which
@@ -17,7 +18,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import backup, clock, config, jobs
@@ -92,9 +93,22 @@ def _runner(c: sqlite3.Connection, now: datetime) -> dict:
     return {"key": "runner", "ok": late <= minutes, "expired_min": max(0, round(late)), "limit": minutes}
 
 
+SEAL_SHOWN = 20
+
+
+def _seal(c: sqlite3.Connection, now_local: datetime) -> dict:
+    """The published syllabi whose recomputed digest did not match in the last day (SYL-R5): the page that found it
+    audits it once a day per version, this tells the operators. ``versions``: their course code and version, no text."""
+    since = (now_local - timedelta(days=1)).isoformat(timespec="seconds")
+    found = [r[0] for r in c.execute("SELECT DISTINCT detail FROM audit WHERE ts>=? AND action='syllabus_integrity' ORDER BY detail LIMIT ?",
+                                     (since, SEAL_SHOWN))]
+    return {"key": "seal", "ok": not found, "versions": found}
+
+
 def checks(c: sqlite3.Connection, data: Path) -> list[dict]:
     """Each check: ``ok`` True (fine), False (a problem) or None (nothing to check here), its measured value and limit."""
-    return [_backup(clock.local()), _disk(data), _jobs(c), _runner(c, clock.now())]
+    local = clock.local()
+    return [_backup(local), _disk(data), _jobs(c), _runner(c, clock.now()), _seal(c, local)]
 
 
 def problems(c: sqlite3.Connection, data: Path) -> list[dict]:
