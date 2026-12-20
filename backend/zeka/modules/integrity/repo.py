@@ -10,9 +10,10 @@ from ...legacy.store import row, rows
 
 
 def bump(c, rule: str, actor_id: int | None, course_id: int | None, hour: str, at: str) -> bool:
-    """One more of an alert already raised this hour for the same rule, actor and course; False when there is none."""
+    """One more of an open alert already raised this hour for the same rule, actor and course; False when there is none
+    (an acknowledged one is not counted on: the act again is a new alert, SA-27)."""
     return c.execute("UPDATE integrity_alerts SET count=count+1, last_at=? WHERE rule=? AND IFNULL(actor_id, 0)=? AND IFNULL(course_id, 0)=? "
-                     "AND hour=?", (at, rule, actor_id or 0, course_id or 0, hour)).rowcount == 1
+                     "AND hour=? AND ack_at IS NULL", (at, rule, actor_id or 0, course_id or 0, hour)).rowcount == 1
 
 
 def add(c, v: dict) -> int:
@@ -124,6 +125,10 @@ def alerts(c, state: str, severity: str | None, rule: str | None, limit: int, of
 
 def ack(c, aid: int, uid: int, note: str, at: str) -> bool:
     return c.execute("UPDATE integrity_alerts SET ack_by=?, ack_at=?, ack_note=? WHERE id=? AND ack_at IS NULL", (uid, at, note, aid)).rowcount == 1
+
+
+def open_alert(c, rule: str) -> bool:
+    return bool(row(c, "SELECT 1 FROM integrity_alerts WHERE rule=? AND ack_at IS NULL LIMIT 1", (rule,)))
 
 
 def due_escalations(c, before: str) -> list[dict]:

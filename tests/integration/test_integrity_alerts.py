@@ -356,3 +356,47 @@ def test_reading_one_student_s_ledger_is_audited(app_db, world, registrar):
     before = q("SELECT COUNT(*) n FROM audit WHERE action='read_ledger' AND user_id=?", (registrar.user["id"],))[0]["n"]
     assert registrar.get(f"/api/integrity/ledger?student={world['ids']['ia.s3']}").status == 200
     assert q("SELECT COUNT(*) n FROM audit WHERE action='read_ledger' AND user_id=?", (registrar.user["id"],))[0]["n"] == before + 1
+
+
+def test_a_faculty_s_academic_office_reads_its_faculty_s_ledger_and_never_the_university_s_alerts(app_db, world, admin):
+    """The alerts, the runs and the roots are told to the university-wide office only: a faculty-scoped one neither reads
+    nor acknowledges them (SA-18, SA-27); it reads the ledger of its faculty's courses."""
+    fac = q("SELECT d.faculty_id f FROM courses co JOIN departments d ON d.id=co.department_id WHERE co.id=?", (world["course"],))[0]["f"]
+    uid = admin.post("/api/directory/users", {"username": "ia.ao", "full_name": "Fakültə tədris hissəsi IA", "role": "teacher"}).json["id"]
+    run("INSERT INTO role_grants(user_id, role, scope_type, scope_id, granted_at) VALUES(?, 'academic_office', 'faculty', ?, ?)",
+        (uid, fac, store.iso(store.now())))
+    ao = signed_in(app_db, "teacher", "ia.ao")
+    assert ao.post("/api/me/role", {"role": "academic_office"}).status == 200
+    aid = alerts("bulk", world["course"])[0]["id"]
+    for path in ("/api/integrity/alerts", "/api/integrity/runs", "/api/integrity/runs/1", "/api/integrity/roots"):
+        assert ao.get(path).status == 403, path
+    assert ao.post(f"/api/integrity/alerts/{aid}/ack", {"note": "Fakültədən qəbul etməyə cəhd"}).status == 403
+    assert not q("SELECT 1 FROM integrity_alerts WHERE ack_by=?", (uid,))
+    assert ao.get(f"/api/integrity/ledger?course={world['course']}").status == 200
+    other = q("SELECT co.id FROM courses co JOIN departments d ON d.id=co.department_id WHERE d.faculty_id<>? LIMIT 1", (fac,))
+    if other:
+        assert ao.get(f"/api/integrity/ledger?course={other[0]['id']}").status == 404
+
+
+def test_the_same_act_after_its_alert_was_acknowledged_is_a_new_open_alert(app_db, world, registrar, monkeypatch):
+    """SA-27: an acknowledged alert is not counted on; the act again in the same hour opens a new one that is told."""
+    t = clock.now()
+    monkeypatch.setattr(clock, "now", lambda: t)                       # one hour of the suite's day, held still
+    hour = store.now().strftime("%Y-%m-%dT%H")
+    c = store.connect()
+    try:
+        first = integrity.alert(c, "teacher_reassigned", actor_id=world["t3"], course_id=world["course"], detail="bir")
+        assert integrity.alert(c, "teacher_reassigned", actor_id=world["t3"], course_id=world["course"], detail="iki") is None, "counted"
+        c.commit()
+    finally:
+        c.close()
+    assert registrar.post(f"/api/integrity/alerts/{first}/ack", {"note": "Kafedra ilə yoxlanıldı, əsaslıdır"}).status == 200
+    c = store.connect()
+    try:
+        again = integrity.alert(c, "teacher_reassigned", actor_id=world["t3"], course_id=world["course"], detail="üç")
+        c.commit()
+    finally:
+        c.close()
+    rows_ = {r["id"]: r for r in alerts("teacher_reassigned", world["course"]) if r["hour"] == hour}
+    assert again and again != first and rows_[first]["count"] == 2 and rows_[again]["ack_at"] is None
+    assert again in [x["id"] for x in registrar.get("/api/integrity/alerts?rule=teacher_reassigned").json["items"]]

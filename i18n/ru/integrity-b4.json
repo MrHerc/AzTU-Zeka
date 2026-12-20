@@ -127,5 +127,6 @@
  "Jurnal yalnız oxunur: qeydləri dəyişmək və ya silmək mümkün deyil. Filtrlər bütün jurnalda axtarır; bir səhifədə 100 qeyd göstərilir. Vaxtlar yerli saatla göstərilir.": "Журнал доступен только для чтения: записи нельзя изменить или удалить. Фильтры ищут по всему журналу; на странице показано 100 записей. Время показано по местному часовому поясу.",
  "İstifadəçi (ID)": "Пользователь (ID)",
  "IP ünvanı": "IP-адрес",
- "Sorğu ID-si": "ID запроса"
+ "Sorğu ID-si": "ID запроса",
+ "Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür": "Этот раздел — для учебной части университета, руководства и администратора"
 }

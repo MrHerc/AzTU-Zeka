@@ -468,3 +468,20 @@ def test_the_routes_show_the_runs_and_the_roots_to_the_office_leadership_and_the
     roots = admin.get("/api/integrity/roots").json["items"]
     assert roots and {"day", "kind", "seq", "mac", "sent_at", "sink_at"} <= set(roots[0])
     assert leader.get("/api/integrity/runs").status == 200 and teacher.get("/api/integrity/roots").status == 403
+
+
+def test_a_check_that_cannot_finish_is_one_open_alert_and_the_job_s_failure(world, copy, monkeypatch):
+    def broken(c, **kw):
+        raise RuntimeError("the ledger's key cannot be read")
+    monkeypatch.setattr(check, "run", broken)
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            periodic.integrity_check(copy)
+        copy.rollback()
+    got = [dict(r) for r in copy.execute("SELECT * FROM integrity_alerts WHERE rule='check_failed'")]
+    assert len(got) == 1 and got[0]["severity"] == "high" and "RuntimeError" in got[0]["detail"], "one alert for a run of failures"
+    copy.execute("UPDATE integrity_alerts SET ack_by=1, ack_at='2026-11-19T10:00:00', ack_note='Açar yenidən quraşdırıldı' WHERE rule='check_failed'")
+    copy.commit()
+    with pytest.raises(RuntimeError):
+        periodic.integrity_check(copy)
+    assert copy.execute("SELECT COUNT(*) FROM integrity_alerts WHERE rule='check_failed'").fetchone()[0] == 2, "a new failure after the ack"

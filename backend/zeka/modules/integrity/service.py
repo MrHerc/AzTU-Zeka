@@ -207,6 +207,13 @@ def record_check(c, result: dict) -> int:
     return rid                 # a recorded restore (result["restore"]) was told when it was recorded (manage.py integrity-restore)
 
 
+def check_failed(c, ex: BaseException) -> None:
+    """The nightly check could not finish (SA-13): one alert for a run of failures, open until someone acknowledges it;
+    the job's own failure count and the 36-hour ops check tell the administrator."""
+    if not repo.open_alert(c, "check_failed"):
+        alert(c, "check_failed", detail=f"{type(ex).__name__}: {ex}"[:300])
+
+
 # ---------------------------------------------------------------- the audit log's screen (r_admin.py, I-26, SA-30)
 AUDIT_PAGE, AUDIT_CSV = 100, 10000
 NAME = re.compile(r"^[a-z][a-z0-9_.:-]{0,63}$")

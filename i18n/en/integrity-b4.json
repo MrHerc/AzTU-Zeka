@@ -127,5 +127,6 @@
  "Jurnal yalnız oxunur: qeydləri dəyişmək və ya silmək mümkün deyil. Filtrlər bütün jurnalda axtarır; bir səhifədə 100 qeyd göstərilir. Vaxtlar yerli saatla göstərilir.": "The log is read-only: entries cannot be changed or deleted. Filters search the whole log; a page shows 100 entries. Times are shown in local time.",
  "İstifadəçi (ID)": "User (ID)",
  "IP ünvanı": "IP address",
- "Sorğu ID-si": "Request ID"
+ "Sorğu ID-si": "Request ID",
+ "Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür": "This section is for the university-wide academic office, leadership and the administrator"
 }

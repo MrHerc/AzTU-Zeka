@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from ...core.i18n import S_
 from ...core.web import HTTPError
 from ...legacy.common import R
 from ..directory import domain as directory_rules
@@ -19,6 +20,7 @@ from . import domain, repo, service
 READ = "integrity.read"
 WIDE = ("leader", "admin")
 NOT_FOUND = "Tapılmadı"
+NOT_WIDE = S_("Bu bölmə universitet əhatəli tədris hissəsi, rəhbərlik və administrator üçündür")
 
 
 def _page(req) -> int:
@@ -37,8 +39,16 @@ def _id(req, name: str) -> int | None:
     return int(raw)
 
 
+def _only_wide(req) -> None:
+    """The alerts, the runs and the roots are the whole university's: a faculty's academic office is not told of them and
+    neither reads nor acknowledges them (SA-18, SA-27); it reads its faculty's courses in the ledger."""
+    if not _wide(req.db, req.user):
+        raise HTTPError(403, NOT_WIDE)
+
+
 @R("GET", "/api/integrity/alerts", perm=READ)
 def alerts(req):
+    _only_wide(req)
     state = req.query.get("state") or "open"
     severity, rule = req.query.get("severity") or None, req.query.get("rule") or None
     if state not in repo.STATES or (severity and severity not in domain.SEVERITIES) or (rule and rule not in domain.RULES):
@@ -48,6 +58,7 @@ def alerts(req):
 
 @R("POST", "/api/integrity/alerts/{id:int}/ack", perm="integrity.ack", stepup=True)
 def acknowledge(req):
+    _only_wide(req)
     status, value = service.acknowledge(req.db, req.user, req.params["id"], req.json().text("note", 1000))
     if status == "missing":
         raise HTTPError(404, "Xəbərdarlıq tapılmadı")
@@ -62,11 +73,13 @@ def acknowledge(req):
 
 @R("GET", "/api/integrity/runs", perm=READ)
 def runs(req):
+    _only_wide(req)
     return {"items": service.runs(req.db)}
 
 
 @R("GET", "/api/integrity/runs/{id:int}", perm=READ)
 def run(req):
+    _only_wide(req)
     x = service.run(req.db, req.params["id"])
     if not x:
         raise HTTPError(404, "Yoxlama tapılmadı")
@@ -75,6 +88,7 @@ def run(req):
 
 @R("GET", "/api/integrity/roots", perm=READ)
 def roots(req):
+    _only_wide(req)
     return {"items": service.roots(req.db)}
 
 

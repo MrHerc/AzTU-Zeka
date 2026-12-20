@@ -124,7 +124,12 @@ aktor (kritik), fənni örtməyən yazan, bir sorğuda ≥ 20 və ya saatda ≥ 
 dərc olunmuş balın dəyişməsi, yekunun «kəsr»dən keçidə dönməsi, semestr başlayandan sonra müəllimin dəyişməsi. Qalanları öz
 əməlindədir (bağlanmış cədvəl, idxal, parol, MFA, SSO, işçi hesabı, limit, sessiya, sxem).
 
-- Eyni qayda, aktor və fənn saat ərzində bir sətirdir, sayğacla.
+- Eyni qayda, aktor və fənn saat ərzində açıq qaldıqca bir sətirdir, sayğacla. Qəbul edilmiş xəbərdarlığın üstünə sayılmır:
+  həmin əməl yenə olsa yeni açıq xəbərdarlıqdır.
+- Gecə yoxlaması başa çatmırsa (`check_failed`) bir açıq xəbərdarlıq olur; o qəbul edilənə qədər təkrar uğursuzluq yeni sətir
+  açmır. Administrator bunu işlərin uğursuzluq sayından və 36 saatlıq `ops.check` yoxlamasından görür.
+- Xəbərdarlıqları, yoxlamaları və kökləri universitet əhatəli tədris hissəsi, rəhbərlik və administrator görür; fakültə
+  əhatəli tədris hissəsi yalnız öz fakültəsinin fənlərinin dəftərini oxuyur (403).
 - E-poçt: bir şəxsə saatda ən çox 10; artığı növbəti saatda bir icmal. Kritik həmişə ayrıca gedir. Portalda siyahı tamdır.
 - Qəbul: `/academic/integrity`, tədris hissəsi, qeyd məcburidir (ən azı 10 simvol), öz əməlinin xəbərdarlığı yox.
 - 3 gün qəbul edilməyən yüksək xəbərdarlıq rəhbərliyə bir dəfə çatdırılır.

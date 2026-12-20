@@ -242,9 +242,15 @@ def integrity_check(c) -> str:
     from ..modules.journal import service as journal
     if exam.open_count(c):
         raise jobs.Wait("waiting: an exam is open")
-    refreshed = journal.refresh_open_finals(c)
-    r = check.run(c)
-    rid = integrity.record_check(c, r)
+    try:
+        refreshed = journal.refresh_open_finals(c)
+        r = check.run(c)
+        rid = integrity.record_check(c, r)
+    except Exception as ex:
+        c.rollback()                         # the alert is kept although the run fails (the runner rolls back its own work)
+        integrity.check_failed(c, ex)
+        c.commit()
+        raise
     return (f"run #{rid} · {r['status']} · finals refreshed {refreshed}"
             + "".join(f" · {k} {v['findings_total']}" for k, v in r["checks"].items() if v["status"] != "ok"))
 
