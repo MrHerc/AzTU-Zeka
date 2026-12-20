@@ -667,7 +667,8 @@ def _seed_block_course(c, d: dict, grading: dict, sem0: date, gids: dict, stamp:
                      (cid, teacher["id"], stamp, stamp, 2 * co["weeks"])).lastrowid
     c.execute("INSERT INTO teaching_unit_groups(unit_id,group_id) VALUES(?,?)", (unit, gids[co["group"]]))
     students = [r["id"] for r in rows(c, "SELECT id FROM users WHERE group_id=? AND role='student' ORDER BY id", (gids[co["group"]],))]
-    c.executemany("INSERT INTO enrollments(user_id,course_id) VALUES(?,?)", [(x, cid) for x in students])
+    # the group they studied in that summer (a student who changes group later stays on this statement, SA-14)
+    c.executemany("INSERT INTO enrollments(user_id,course_id,group_id) VALUES(?,?,?)", [(x, cid, gids[co["group"]]) for x in students])
     failed = students[3]
     att = []
     for w, topic in enumerate(co["topics"][:co["weeks"]]):

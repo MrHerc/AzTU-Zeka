@@ -136,7 +136,8 @@ hadisəsi var, `python backend/manage.py integrity-check` təmizdir.
 | 3 | Tədris hissəsi | **Bütövlük** → **Xəbərdarlıqlar**: indi dördüncü də var: «Yekun qiymət kəsrdən keçid qiymətinə dəyişdi». Birini açıb qeydlə **Qəbul et**. **Dəftər** → Fənn: ELM-2190: təhvil, bağlama, kilid, düzəliş, yekun; hər sətirdə kim, hansı rolda, nə vaxt, köhnə və yeni dəyər. |
 | 4 | Administrator | **Universitet ayarları** → Qiymətləndirmə → keçid balını dəyişib saxlayın: dəyişiklik qüvvəyə minmir, tədris hissəsinə **təklif** gedir. **Audit jurnalı** → Əməliyyat: «Rədd edilmiş yazı cəhdi»: rədd edilmiş hər yazı cəhdi (kim, hansı rolda, sorğu ID-si, cavab) burada qalır, administratorun bal və ya davamiyyət yazmaq cəhdi də. |
 | 5 | Tədris hissəsi | **Akademik qeyd** → **Sxem təklifləri**: administratorun təklifi → **Rədd et** (və ya **Təsdiqlə**: yalnız hələ balı dərc olunmamış semestrə aiddir). |
-| 6 | Terminal | `python backend/manage.py integrity-check` → «CLEAN». Müdaxilə məşqi: `docs/runbooks/integrity.md` «Müdaxilə məşqi». |
+| 6 | Tədris hissəsi | **Akademik qeyd** → **Semestrin bağlanması** → semestr: yay məktəbi → **Semestri bağla**: bütün cədvəlləri bağlıdır. Bundan sonra yay məktəbinin balı yalnız əmrli düzəlişlə dəyişir. |
+| 7 | Terminal | `python backend/manage.py integrity-check` → «CLEAN». Müdaxilə məşqi: `docs/runbooks/integrity.md` «Müdaxilə məşqi». |
 
 ---
 

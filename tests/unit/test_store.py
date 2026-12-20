@@ -188,6 +188,9 @@ def test_seed_creates_the_demo_world(db):
     # the summer school's intensive course for the integrity flows (Task 49, I-31: docs/DEMO.md §9); the demo term stays open
     assert q("SELECT COUNT(*) n FROM courses co JOIN academic_terms t ON t.id=co.term_id WHERE t.code LIKE '%-S'") == 1
     assert not q("SELECT COUNT(*) n FROM grading_snapshots WHERE term_id=1")
+    from zeka.modules.journal import repo as journal_repo          # every one of its statements is closed: the demo may close it
+    summer = store.row(db, "SELECT id FROM academic_terms WHERE code LIKE '%-S'")["id"]
+    assert not journal_repo.term_pairs_open(db, summer) and journal_repo.unlocked_finals(db, summer) == 0
     assert q("SELECT COUNT(*) n FROM grade_statements WHERE status='closed'") == 1 and q("SELECT COUNT(*) n FROM academic_orders") == 2
     assert q("SELECT COUNT(*) n FROM grade_corrections WHERE status='office_ok'") == 1
     assert q("SELECT COUNT(*) n FROM integrity_alerts WHERE rule='after_close' AND ack_at IS NULL") == 2
