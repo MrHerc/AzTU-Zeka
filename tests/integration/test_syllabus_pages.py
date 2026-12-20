@@ -208,13 +208,24 @@ def test_the_dean_s_office_writes_a_note_from_the_overview_and_the_teacher_resol
 def test_the_note_form_s_example_is_a_whole_hint_read_with_its_field_in_every_language(seen):
     # Q-2 (the acceptance of 2026-12-20): the «Bənd» field's example was a placeholder cut at 1440 px (ru: «Например:»)
     from zeka.core import i18n
-    s = got(seen, "noteHint")
+    s = got(seen, "readLayout")
     assert set(s) == {f"{lg}@{w}" for lg in ("az", "en", "ru") for w in (1440, 390)}, s
     for key, x in s.items():
         lang = key.split("@")[0]
         assert x["hint"] == i18n.S("Məsələn: N2, həftə 3", lang) and x["lang"] == lang, (key, x)
         assert x["whole"] and x["placeholder"] == "" and x["pageScroll"] <= 0 and not x["errors"], (key, x)
     assert len({x["hint"] for x in s.values()}) == 3, "each language its own text"
+
+
+def test_the_note_form_s_fields_line_up_and_no_line_of_the_read_screen_starts_with_a_separator(seen):
+    # Q-4 and Q-5 (the acceptance of 2026-12-20), in each language at 1440 and 390 px
+    from zeka.core import i18n
+    for key, x in got(seen, "readLayout").items():
+        lang = key.split("@")[0]
+        assert abs(x["sec"]["top"] - x["item"]["top"]) <= 1, ("«Bölmə» and «Bənd» line up", key, x["sec"], x["item"])
+        assert abs(x["hintBox"]["left"] - x["item"]["left"]) <= 1 and x["hintBox"]["top"] >= x["item"]["bottom"], ("the hint under its field", key, x)
+        assert i18n.S("Doğrulama kodu: {code}", lang, code="") in x["meta"], ("the published version's line has its code", key, x["meta"])
+        assert x["starts"] == [], (key, x["starts"])
 
 
 def test_the_reviewers_window_fits_a_phone(seen):

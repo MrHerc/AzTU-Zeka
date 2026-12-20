@@ -28,6 +28,20 @@ def work():
         c.close()
 
 
+def asked_for_content(user_id, link):
+    """The head's «Sillabus üçün məzmun lazımdır» notices on ``link``, each body in every language (Q-3)."""
+    return [json.loads(n["body"]) for n in q("SELECT body FROM notifications WHERE user_id=? AND link=? AND title LIKE '%məzmun lazımdır%' "
+                                             "ORDER BY id", (user_id, link))]
+
+
+def asks(course):
+    """What the notice says, whatever queued the course (an import or the overview's batch): what a draft needs, and no
+    Forma №3 import that may never have happened (Q-3, the acceptance of 2026-12-20)."""
+    return {"az": f"{course}: layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
+            "en": f"{course}: upload the lecture materials or write the course description to get a draft.",
+            "ru": f"{course}: чтобы получить проект, загрузите материалы лекций или напишите описание дисциплины."}
+
+
 def test_a_course_with_units_and_no_syllabus_gets_one_draft_for_its_head(app_db):
     admin, teacher, office = app_db.client("admin"), app_db.client("teacher"), app_db.client("academic_office")
     term = q("SELECT * FROM academic_terms WHERE active=1")[0]
@@ -95,6 +109,7 @@ def test_a_course_with_nothing_to_draft_from_gets_no_invented_draft_and_its_head
     link = f"/teacher/syllabus?course={cid}"
     told = q("SELECT 1 FROM notifications WHERE user_id=? AND link=?", (teacher.user["id"], link))
     assert len(told) == 1
+    assert asked_for_content(teacher.user["id"], link) == [asks("SD-102 · Boş fənn")], "queued as a Forma №3 import queues it"
 
     def again():                                     # an import or the overview's button again, nothing new to draft from
         c = store.connect()
@@ -348,7 +363,8 @@ def test_a_batch_says_what_it_will_do_tells_its_starter_the_outcome_and_repeats_
     assert json.loads(q("SELECT source FROM syllabus_versions WHERE course_id=?", (copyable,))[0]["source"])["kind"] == "copy"
     assert not q("SELECT 1 FROM syllabus_versions WHERE course_id=?", (empty,)), "nothing is invented (C5)"
     link = f"/teacher/syllabus?course={empty}"
-    assert len(q("SELECT 1 FROM notifications WHERE user_id=? AND link=? AND title LIKE '%məzmun lazımdır%'", (me, link))) == 1
+    assert not q("SELECT 1 FROM forma3_imports WHERE term_id=?", (now,))
+    assert asked_for_content(me, link) == [asks("Q1-102 · Fənn Q1-102")], "no Forma №3 import of the term: none is named (Q-3)"
     told = q(mine, (office.user["id"],))
     assert len(told) == 1 and told[0]["link"] == f"/syllabi/overview?term={now}&state=content", told
     assert "Q1-2027 semestri: hazırlanmış layihələr: 1." in told[0]["body"] and "Məzmun gözləyən fənlər: 1." in told[0]["body"], told

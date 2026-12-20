@@ -1308,7 +1308,7 @@
  "{course}: köməkçi nəticələr, plan və qiymətləndirmə ilə ilk layihəni hazırladı. Yoxlayın və tamamlayın.": "service.py:976",
  "Sillabus geri qaytarıldı: {course}": "service.py:524",
  "Sillabus üçün məzmun lazımdır": "service.py:987",
- "{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.": "service.py:988",
+ "{course}: layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.": "service.py:988",
  "Sillabus dərc olundu: {course}": "service.py:527",
  "Sillabus layihəsi hazırlanmadı": "service.py:995",
  "{course}: köməkçinin layihəsi universitetin qaydalarına uyğun gəlmədi ({reason}). Sillabusu redaktorda hazırlayın.": "service.py:996",

@@ -985,7 +985,7 @@ def drafts_work(c) -> str:
             audit(c, None, "syllabus_draft_needs_content", "course", co["code"])
             if not repo.unread_notice(c, teacher["id"], f"/teacher/syllabus?course={cid}"):
                 notify(c, [teacher["id"]], "syllabus", T3("Sillabus üçün məzmun lazımdır"),
-                       T3("{course}: Forma №3-ün saatları idxal olundu. Layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
+                       T3("{course}: layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.",
                           course=Lit(f"{co['code']} · {co['name']}")), f"/teacher/syllabus?course={cid}")
         elif refused:
             # a draft the university's rules refuse is never dropped silently (SYL-R1): audited, its head told as above

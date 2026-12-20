@@ -33,15 +33,17 @@ const MINE_ROLES = ["dept_head", "office", "academic_office"];             // wh
 const badge = (status) => { const [l, c] = STATUS()[status] || [status, "b-gray"]; return html`<span class="badge ${c}">${l}</span>`; };
 const label = (list, k) => (list().find(([x]) => x === k) || [k, k])[1];
 // a prerequisite is a registry course ({code, name}); an older version's free text is shown as written
-const preText = (x) => (typeof x === "string" ? x : [x.code, x.name].filter(Boolean).join(" · "));
+// a separator is glued to the text before it (no-break space): a wrapped line never starts with «·» (Q-5)
+const SEP = "\u00a0· ";
+const preText = (x) => (typeof x === "string" ? x : [x.code, x.name].filter(Boolean).join(SEP));
 
 // What changed between two versions, section by section (Task 25), each with its value before and after (S16): a value is
 // text, never markup or Markdown (SA-15); a rule or a workload kind is named by its own label.
 function valueOf(section, x) {
   if (x == null || x === "") return "—";
   if (section === "outcomes") return `${x.text} (${label(BLOOM, x.bloom)})`;
-  if (section === "plan") return [x.topic, (x.outcomes || []).join(", "), x.activity].filter(Boolean).join(" · ");
-  if (section === "assessment") return [x.name, label(KIND, x.kind), x.weight, (x.outcomes || []).join(", ")].filter((y) => y !== "" && y != null).join(" · ");
+  if (section === "plan") return [x.topic, (x.outcomes || []).join(", "), x.activity].filter(Boolean).join(SEP);
+  if (section === "assessment") return [x.name, label(KIND, x.kind), x.weight, (x.outcomes || []).join(", ")].filter((y) => y !== "" && y != null).join(SEP);
   if (section === "literature") return `${x.title} (${label(LIT, x.kind)})`;
   if (section === "prerequisites") return (Array.isArray(x) ? x : []).map(preText).join(", ") || "—";
   return String(x);
@@ -152,7 +154,7 @@ function readOnly(d, tags = {}) {
       <tbody>${d.plan.map((p) => html`<tr><td>${p.week}</td><td>${p.topic}</td><td class="nowrap">${p.outcomes.join(", ")}</td><td>${p.activity}</td></tr>`)}</tbody></table></div></div>
     <div><b class="small">${t("Qiymətləndirmə")}</b><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətləndirmə")}"><table class="table"><thead><tr><th>${t("Komponent")}</th><th>${t("Növ")}</th><th>${t("Çəki")}</th><th>${t("Təlim nəticələri")}</th></tr></thead>
       <tbody>${d.assessment.map((a) => html`<tr><td>${a.name}</td><td>${label(KIND, a.kind)}</td><td>${a.weight}</td><td>${(a.outcomes || []).join(", ") || "—"}</td></tr>`)}</tbody></table></div></div>
-    <div class="small">${t("Buraxılmış dərslərin həddi, %")}: <b>${rules.attendance_limit}</b> · ${t("Süni intellektdən istifadə")}: <b>${label(AI, rules.ai_policy)}</b></div>
+    <div class="small">${t("Buraxılmış dərslərin həddi, %")}: <b>${rules.attendance_limit}</b>${SEP}${t("Süni intellektdən istifadə")}: <b>${label(AI, rules.ai_policy)}</b></div>
     <div class="small"><b>${t("AI siyasətinin izahı")}</b>: <span class="syl-pre">${rules.ai_note || "—"}</span></div>
     <div class="small"><b>${t("Gecikmiş işlər")}</b>: <span class="syl-pre">${rules.late_policy || "—"}</span></div>
     <div class="small"><b>${t("Prerekvizitlər")}</b>: ${(d.prerequisites || []).map(preText).join(", ") || "—"}</div>
@@ -168,17 +170,20 @@ function notesCard(n, form = "") {
       <span class="badge ${n.open ? "b-blue" : "b-gray"}" data-open-notes="${n.open}">${t("Açıq şərhlər: {n}", { n: n.open })}</span></div>
     <div class="card-b stack sm">${form}
       ${n.items.length ? html`<div class="list">${n.items.map((x) => html`<div class="list-item" data-note="${x.id}" style="flex-wrap:wrap"><div class="grow">
-          <div class="small"><b>${SECTION()[x.section] || x.section}</b>${x.item ? html` · ${x.item}` : ""} <span class="tiny muted">· ${t("Versiya {n}", { n: x.version })}</span>
+          <div class="small"><b>${SECTION()[x.section] || x.section}</b>${x.item ? html`${SEP}${x.item}` : ""}<span class="tiny muted">${SEP}${t("Versiya {n}", { n: x.version })}</span>
             ${x.resolved_at ? html` <span class="badge b-green">${t("Həll olunub")}</span>` : ""}</div>
           <div class="small syl-pre">${x.text}</div>
-          <div class="tiny muted">${x.author || "—"} (${NOTE_ROLE()[x.author_role] || x.author_role}) · ${fmtDateTime(x.created_at)}${x.resolved_at ? html` · ${t("həll edən: {who}, {d}", { who: x.resolver || "—", d: fmtDateTime(x.resolved_at) })}` : ""}</div></div>
+          <div class="tiny muted">${x.author || "—"} (${NOTE_ROLE()[x.author_role] || x.author_role})${SEP}${fmtDateTime(x.created_at)}${x.resolved_at ? html`${SEP}${t("həll edən: {who}, {d}", { who: x.resolver || "—", d: fmtDateTime(x.resolved_at) })}` : ""}</div></div>
           ${n.can_resolve && !x.resolved_at ? html`<button class="btn btn-sm" data-resolve="${x.id}">${ic("check", 13)} ${t("Həll olundu")}</button>` : ""}</div>`)}</div>`
         : html`<p class="small muted" style="margin:0">${t("Şərh yoxdur")}</p>`}</div></div>`;
 }
-const noteForm = () => html`<form id="note-form" class="stack sm"><div class="row wrap">
-    <div class="field"><label class="label" for="nt-sec">${t("Bölmə")}</label><select class="select" id="nt-sec">${Object.entries(SECTION()).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></div>
-    <div class="field grow"><label class="label" for="nt-item">${t("Bənd (istəyə görə)")}</label><input class="input" id="nt-item" maxlength="100" aria-describedby="nt-item-hint">
-      <div class="tiny muted" id="nt-item-hint">${t("Məsələn: N2, həftə 3")}</div></div></div>
+// the section and the item: a grid whose labels end on one line, so the two fields line up whatever a label's length and the
+// item's hint stays under its own field (Q-4)
+const noteForm = () => html`<form id="note-form" class="stack sm"><div class="syl-pair">
+    <label class="label" for="nt-sec">${t("Bölmə")}</label><label class="label" for="nt-item">${t("Bənd (istəyə görə)")}</label>
+    <select class="select" id="nt-sec">${Object.entries(SECTION()).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
+    <input class="input" id="nt-item" maxlength="100" aria-describedby="nt-item-hint">
+    <div class="tiny muted" id="nt-item-hint">${t("Məsələn: N2, həftə 3")}</div></div>
   <div class="field"><label class="label" for="nt-text">${t("Şərh")}</label><textarea class="textarea" id="nt-text" maxlength="1000" required style="min-height:70px"></textarea></div>
   <div class="tiny muted">${t("Şərh barədə müəllimə bildiriş göndərilir; mətni yalnız fənnin rəhbər müəllimi dəyişir.")}</div>
   <button class="btn btn-primary btn-sm" type="submit" style="align-self:flex-start">${ic("message", 14)} ${t("Şərh yaz")}</button></form>`;
@@ -716,7 +721,7 @@ async function decide(x, done) {
         : html`<p class="small muted" style="margin:0">${t("İlk dərc: bu fənnin dərc olunmuş sillabusu yoxdur.")}</p>`}
       <div><b class="small">${t("Yoxlama siyahısı")}</b><div class="stack sm mt-sm">${checkList(v.checks.items)}</div></div>
       ${open.length ? html`<div><b class="small">${t("Açıq şərhlər: {n}", { n: open.length })}</b><div class="list">${open.map((n) => html`<div class="list-item"><div class="grow">
-          <div class="small"><b>${SECTION()[n.section] || n.section}</b>${n.item ? html` · ${n.item}` : ""} <span class="tiny muted">· ${n.author || "—"}</span></div>
+          <div class="small"><b>${SECTION()[n.section] || n.section}</b>${n.item ? html`${SEP}${n.item}` : ""}<span class="tiny muted">${SEP}${n.author || "—"}</span></div>
           <div class="small syl-pre">${n.text}</div></div></div>`)}</div></div>` : ""}
       <a class="btn btn-sm" href="/syllabus/${x.course_id}?v=${x.id}&lang=${LANG}" target="_blank" rel="noopener" style="align-self:flex-start">${ic("printer", 15)} ${t("Çap görünüşü")}</a>
       ${readOnly(v.data, v.tags)}
@@ -781,9 +786,9 @@ route("/syllabi/course/:id", async (el, p, qs) => {
       html`${st.versions.length ? html`<select class="select" id="rd-v" style="width:auto" aria-label="${t("Versiya")}">${st.versions.map((x) => html`<option value="${x.id}" ${v && x.id === v.id ? "selected" : ""}>${t("Versiya {n}", { n: x.version })} · ${(STATUS()[x.status] || [x.status])[0]}</option>`)}</select>` : ""}
         ${v ? html`<a class="btn" href="/syllabus/${cid}?v=${v.id}&lang=${LANG}" target="_blank" rel="noopener">${ic("printer", 15)} ${t("Çap görünüşü")}</a>` : ""}
         ${decides ? html`<button class="btn btn-primary" id="rd-decide">${ic("check", 15)} ${t("Qərar ver")}</button>` : ""}`, crumbs)}
-    ${v ? html`<div class="row wrap mb small muted">${t("Versiya {n} · {d}", { n: v.version, d: fmtDate(v.created_at) })} ${badge(v.status)}
-        ${st.published && st.published.id !== v.id ? html`<span>· ${t("Qüvvədə olan versiya: {n}", { n: st.published.version })}</span>` : ""}
-        ${v.verify_code ? html`<span>· ${t("Doğrulama kodu: {code}", { code: v.verify_code })}</span>` : ""}</div>` : ""}
+    ${v ? html`<div class="mb small muted" id="rd-meta"><span class="nowrap">${t("Versiya {n} · {d}", { n: v.version, d: fmtDate(v.created_at) })}</span> ${badge(v.status)}${
+        st.published && st.published.id !== v.id ? html`${SEP}${t("Qüvvədə olan versiya: {n}", { n: st.published.version })}` : ""}${
+        v.verify_code ? html`${SEP}${t("Doğrulama kodu: {code}", { code: v.verify_code })}` : ""}</div>` : ""}
     <div class="grid g-12"><div class="stack">
       ${v ? html`<div class="card" id="rd-checks"><div class="card-h wrap"><h3>${ic("check", 17)} ${t("Yoxlama siyahısı")}</h3><span class="row">${checkCount(v.checks.items)}</span></div>
           <div class="card-b stack sm">${checkList(v.checks.items)}</div></div>
@@ -794,13 +799,13 @@ route("/syllabi/course/:id", async (el, p, qs) => {
       ${notesCard(notes, v && notes.can_write && v.status !== "withdrawn" ? noteForm() : "")}
       ${v ? html`<div class="card"><div class="card-h"><h3>${ic("clock", 17)} ${t("Təsdiq addımları")}</h3></div><div class="card-b list">
         ${v.steps.length ? v.steps.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${DONE_STEP()[x.action] || x.action}</b>
-            <div class="tiny muted">${x.who || "—"} · ${fmtDateTime(x.at)}</div>
+            <div class="tiny muted">${x.who || "—"}${SEP}${fmtDateTime(x.at)}</div>
             ${x.action === "approve" && v.protocol_no ? html`<div class="small">${t("Protokol № {no}, {d}", { no: v.protocol_no, d: fmtDate(v.protocol_date) })}</div>` : ""}
             ${x.note && x.action !== "publish" ? html`<div class="small syl-pre">${x.note}</div>` : ""}</div></div>`)
           : html`<span class="small muted">${t("Bu versiya hələ təsdiqə göndərilməyib")}</span>`}</div></div>` : ""}
       <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Versiyalar")}</h3></div><div class="card-b list">
         ${st.versions.length ? st.versions.map((x) => html`<div class="list-item"><div class="grow"><a class="small" href="#/syllabi/course/${cid}?v=${x.id}"><b>${t("Versiya {n}", { n: x.version })}</b></a>
-            <div class="tiny muted">${fmtDate(x.created_at)}${x.author ? " · " + x.author : ""}</div></div>
+            <div class="tiny muted">${fmtDate(x.created_at)}${x.author ? SEP + x.author : ""}</div></div>
           ${badge(x.status)}
           ${prev(x) ? html`<button class="btn btn-ghost btn-sm" data-diff="${x.id}" data-prev="${prev(x).id}">${t("Fərq")}</button>` : ""}</div>`)
           : html`<span class="small muted">${t("Hələ versiya yoxdur")}</span>`}</div></div>

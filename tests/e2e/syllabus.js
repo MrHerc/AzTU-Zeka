@@ -349,8 +349,10 @@ async function run(id, fn, out) {
   }, out);
 
   // Q-2: the note form's «Bənd» example was a placeholder cut at 1440 px (ru: «Например:»); it is a hint under the field,
-  // read with it (aria-describedby), whole in every language at 1440 and 390 px
-  await run("noteHint", async () => {
+  // read with it (aria-describedby), whole in every language at 1440 and 390 px. Q-4: the «Bölmə» and «Bənd» fields line
+  // up (the hint made the item's column taller, a ru label two lines). Q-5: no line of the read screen starts with «·» (the
+  // version line's «· Doğrulama kodu» wrapped as a flex item at 390 px; a ru prerequisite broke before its «·»)
+  await run("readLayout", async () => {
     const seen = {};
     for (const lang of ["az", "en", "ru"]) {
       for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -367,8 +369,29 @@ async function run(id, fn, out) {
           const i = document.querySelector("#nt-item"), n = document.getElementById(i.getAttribute("aria-describedby") || "-");
           if (!n) return { hint: null };
           const b = n.getBoundingClientRect();
+          const box = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; };
+          // each «·» that is the first thing on its line: nothing of its line's block lies before it on the same line (a flex or
+          // grid item's line is its container's, so a wrapped item that starts with «·» counts)
+          const starts = [];
+          const walk = document.createTreeWalker(document.querySelector("#page"), NodeFilter.SHOW_TEXT);
+          for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+            for (let k = t.data.indexOf("·"); k >= 0; k = t.data.indexOf("·", k + 1)) {
+              const sep = document.createRange();
+              sep.setStart(t, k);
+              sep.setEnd(t, k + 1);
+              const s = sep.getBoundingClientRect();
+              if (!s.width) continue;
+              let line = t.parentElement;
+              while (line.parentElement && (getComputedStyle(line).display.startsWith("inline") || /flex|grid/.test(getComputedStyle(line.parentElement).display))) line = line.parentElement;
+              const before = document.createRange();
+              before.setStart(line, 0);
+              before.setEnd(t, k);
+              if (![...before.getClientRects()].some((x) => x.width > 0 && x.bottom > s.top + 2 && x.top < s.bottom - 2 && x.right <= s.left + 1)) starts.push(t.data.slice(k, k + 40));
+            }
+          }
           return { hint: n.innerText.trim(), whole: n.scrollWidth <= n.clientWidth && b.left >= 0 && b.right <= innerWidth && b.height > 0,
-            placeholder: i.placeholder, lang: document.documentElement.lang, pageScroll: document.documentElement.scrollWidth - innerWidth };
+            placeholder: i.placeholder, lang: document.documentElement.lang, pageScroll: document.documentElement.scrollWidth - innerWidth,
+            sec: box("#nt-sec"), item: box("#nt-item"), hintBox: box("#nt-item-hint"), meta: document.querySelector("#rd-meta").innerText, starts };
         }), errors };
         await ctx.close();
       }

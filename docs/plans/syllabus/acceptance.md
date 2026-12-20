@@ -118,6 +118,12 @@ Cavab `{queued, drafts, content, unchanged}` kimi yazılıb. ru-da əvvəl kafed
 - **Q-4 (kosmetik, açıq).** Qeyd formasında «Bənd» sahəsi «Bölmə» seçimindən 11–12 px yuxarıdadır. Hər üç dildə, 1440 və 390 px-də ölçüldü. Səbəb: `.row` elementləri şaquli ortaya düzür, ipucu isə sağ sütunu hündür edir. Bu, Q-2 düzəlişi ilə gəlib.
 - **Q-5 (kosmetik, açıq).** Oxu ekranında 390 px-də «· Doğrulama kodu: …» ayrıca sətrə keçir və sətir «·» ilə başlayır. az və ru-da görüldü. Ayırıcı `<span>`-ın içindədir (`syllabus.js`, `70d99c3`, proqramın içində).
 
+Düzəliş (2026-12-20, qəbuldan sonra; gəzinti təkrarlanmayıb):
+
+- Q-3. Bildirişin ilk cümləsi çıxarıldı (`tools/i18n.py rename`). İndi yalnız lazım olanı deyir: «{fənn}: layihə üçün mühazirə materiallarını yükləyin və ya fənnin təsvirini yazın.» Mətn idxal və icmal batch-ı üçün eynidir və hər ikisi üçün doğrudur. Test: `test_syllabus_drafts.py` hər iki yolda üç dilin mətnini yoxlayır.
+- Q-4. «Bölmə» və «Bənd» bir şəbəkədədir (`.syl-pair`): etiketlər eyni xəttdə bitir, sahələr bərabər başlayır. ru-da etiket iki sətir olanda da. İpucu öz sahəsinin altında qalır.
+- Q-5. Oxu ekranında ayırıcı əvvəlki mətnə bölünməz boşluqla yapışır (`SEP`). Versiya sətri flex sırası deyil, adi mətndir. Ölçmə ru-da prerekvizit sətrində də «·» ilə başlayan sətir tapdı, o da düzəldi. Test: `test_syllabus_pages::test_the_note_form_s_fields_line_up_and_no_line_of_the_read_screen_starts_with_a_separator` (az/en/ru, 1440 və 390 px, bütün ekranda hər «·»).
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - Batch bildirişində semestrin adı en və ru-da da yazıldığı kimidir: «2026/2027 tədris ili · yaz semestri: drafts prepared: 0». Bu, adlar üçün qəbul olunmuş qaydadır (`Lit`).

@@ -83,8 +83,9 @@ def test_a_draft_is_copied_from_the_course_s_earlier_offering_and_names_its_sour
 def test_a_prerequisite_is_picked_from_the_registry_and_kept_by_its_name(seen):
     s = got(seen, "prereq")
     assert any(x.startswith("RİY-1101") for x in s["offered"]), s
-    assert any(x.startswith("RİY-1101 · Ali riyaziyyat I") for x in s["chips"]), s
-    assert s["saved"] == "Versiya 3 saxlanıldı" and any(x.startswith("RİY-1101 · Ali riyaziyyat I") for x in s["after"]), s
+    # the code and the name are joined by a no-break space before «·»: a wrapped line never starts with it (Q-5)
+    assert any(x.startswith("RİY-1101\xa0· Ali riyaziyyat I") for x in s["chips"]), s
+    assert s["saved"] == "Versiya 3 saxlanıldı" and any(x.startswith("RİY-1101\xa0· Ali riyaziyyat I") for x in s["after"]), s
     assert s["narrow"] <= 0, s
 
 
