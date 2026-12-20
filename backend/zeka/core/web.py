@@ -1,12 +1,14 @@
 """Tiny dependency-free HTTP layer (stdlib http.server)."""
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import math
 import os
 import mimetypes
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -30,6 +32,7 @@ mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("application/manifest+json", ".webmanifest")      # Task 50: the installable portal (Python 3.10 lacks it)
 
 
 class HTTPError(Exception):
@@ -159,15 +162,18 @@ class Request:
         self.route_stepup = False       # Task 49: the route asks the second factor again in prod (legacy/common.py)
         self.endpoint = None            # Task 39: the route's handler; its module and name go to the event log
         self.request_id = reqctx.new_id()   # Task 49: made here, never taken from the client (SA-26)
+        self.upload: dict | None = None  # Task 50: a raw upload's spooled file (path, size, sha256) and what its checks found
 
-    def content_length(self) -> int:
+    def content_length(self, limit: int | None = None) -> int:
+        """The body's length; ``limit``: a raw upload route's own largest body (Task 50), else MAX_BODY."""
         raw = (self.headers.get("Content-Length") or "").strip()
         if not raw:
             return 0
         if not raw.isascii() or not raw.isdigit():     # also rejects negative values: read(-1) would block until EOF
             raise HTTPError(400, "Yanlış Content-Length")
-        if len(raw) > 9 or int(raw) > MAX_BODY:          # 5 000 digits would overflow int() into a logged ValueError
-            raise HTTPError(413, "Sorğu çox böyükdür (maks. 16 MB)")
+        if len(raw) > 9 or int(raw) > (MAX_BODY if limit is None else limit):   # 5 000 digits would overflow int() into a logged ValueError
+            raise HTTPError(413, "Sorğu çox böyükdür (maks. 16 MB)" if limit is None else
+                            E("Fayl çox böyükdür (maks. {n} MB)", n=limit // (1024 * 1024)))
         return int(raw)
 
     def json(self) -> Body:
@@ -219,6 +225,26 @@ GATE = threading.BoundedSemaphore(HANDLERS)
 SLOW = threading.BoundedSemaphore(SLOW_HANDLERS)
 
 
+# Raw uploads (Task 50, CW-10): a route declared with upload=Upload(...) takes its body as application/octet-stream and
+# spools it to disk before a handler slot is taken, never into memory. At most UPLOAD_SLOTS bodies stream at once per
+# process and one per person (SA-11); a whole upload has UPLOAD_SECONDS, each read the connection's 30 s.
+UPLOAD_SLOTS = max(1, int(os.environ.get("ZEKA_UPLOADS", "4")))
+UPLOAD_GATE = threading.BoundedSemaphore(UPLOAD_SLOTS)
+UPLOAD_SECONDS = 600
+_UPLOADING: set = set()
+_UPLOADING_LOCK = threading.Lock()
+
+
+class Upload:
+    """A raw upload route's rules: the largest body; ``tmp()`` the folder its body is spooled to; ``admit(req)`` the checks
+    before a byte is read, inside the request's database connection after the session is known (limits, quota, disk;
+    it may set ``req.upload``); ``inspect(path, req)`` the checks of the spooled file, which may raise HTTPError and
+    returns what they found (merged into ``req.upload``)."""
+
+    def __init__(self, limit: int, tmp, admit=None, inspect=None):
+        self.limit, self.tmp, self.admit, self.inspect = limit, tmp, admit, inspect
+
+
 _INFLIGHT = [0]                 # requests between parsing and the last byte of their response
 _IDLE = threading.Condition()
 _STOPPING = [False]
@@ -243,6 +269,7 @@ def an_id(v) -> int | None:
 class Router:
     def __init__(self):
         self.routes = []
+        self.uploads: list = []         # (method, regex, rules) of the raw upload routes: looked up before every body is read
 
     def add(self, method, pattern, fn, roles=None, auth=True):
         # the literal parts are escaped: the "." of /api/v1/oneroster.zip or /.well-known/security.txt is a dot (Task 41)
@@ -251,7 +278,8 @@ class Router:
                               for i, x in enumerate(parts)) + "$"
         self.routes.append((method, re.compile(regex), fn, roles, auth))
 
-    def __call__(self, method, pattern, roles=None, auth=True, demo=False, slow=False, perm=None, audit_read=None, scope=None, stepup=False):
+    def __call__(self, method, pattern, roles=None, auth=True, demo=False, slow=False, perm=None, audit_read=None, scope=None,
+                 stepup=False, upload: Upload | None = None):
         if perm and roles:
             raise ValueError(f"{method} {pattern}: give roles= or perm=, not both")
         if stepup and (not auth or method == "GET"):
@@ -264,9 +292,16 @@ class Router:
             fn.audit_read = audit_read  # Task 13: reading another person's data of this kind is written to the audit log
             fn.scope = scope           # Task 27: "exam" routes answer only a session scoped to that exam, and only they do
             fn.stepup = stepup         # Task 49: prod asks the second factor again (legacy/common.py, within STEPUP_WINDOW)
+            fn.upload = upload         # Task 50: a raw upload, spooled to disk before a handler slot (CW-10)
             self.add(method, pattern, fn, perms.roles_for(perm) if perm else roles, auth)
+            if upload:
+                self.uploads.append((method, self.routes[-1][1], upload))
             return fn
         return deco
+
+    def upload_of(self, method, path) -> Upload | None:
+        """The upload rules of the route this request is for, or None (any other route, or no route at all)."""
+        return next((up for m, rx, up in self.uploads if m == method and rx.match(path)), None)
 
     def match(self, method, path):
         allowed = False
@@ -299,13 +334,13 @@ SECURITY_HEADERS = [
 HSTS = ("Strict-Transport-Security", "max-age=31536000")
 
 
-def _body_length(req: Request) -> int:
+def _body_length(req: Request, limit: int | None = None) -> int:
     """Validated request body length. Chunked bodies and ambiguous lengths are refused (request smuggling)."""
     if req.headers.get("Transfer-Encoding"):
         raise HTTPError(501, "Transfer-Encoding dəstəklənmir")
     if len({v.strip() for v in req.headers.get_all("Content-Length") or []}) > 1:
         raise HTTPError(400, "Yanlış Content-Length")
-    return req.content_length()
+    return req.content_length(limit)
 
 
 def make_server(port: int, router: Router, static_dir: Path, before, after, log=print, host: str = "127.0.0.1", reuse_port: bool = False):
@@ -343,7 +378,8 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
             req = Request(self, method, path, query)
             ctx = reqctx.start(ip=req.ip, request_id=req.request_id)   # cleared below: a keep-alive's next request starts clean
             try:
-                req.length = _body_length(req)
+                up = router.upload_of(method, path)
+                req.length = _body_length(req, up.limit if up else None)
                 if method == "GET" and (path == "/" or path.startswith("/static/") or path == "/favicon.ico"):
                     resp = self._static("index.html" if path == "/" else path[len("/static/"):] if path != "/favicon.ico" else "img/favicon.svg")
                 else:
@@ -351,13 +387,21 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                         if cross_site(self.headers):
                             raise HTTPError(403, "Sorğu başqa saytdan göndərilib və rədd edildi")
                         media = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-                        if req.length and media != "application/json":
+                        if up and not self.headers.get("Content-Length"):
+                            raise HTTPError(411, "Content-Length göndərilməyib")
+                        if not up and req.length and media != "application/json":
                             raise HTTPError(415, "Content-Type application/json olmalıdır")
                     fn, params, roles, auth = router.match(method, path)
                     req.params = params
+                    req.audit_kind = getattr(fn, "audit_read", None)
+                    req.route_scope = getattr(fn, "scope", None)
+                    req.route_stepup = getattr(fn, "stepup", False)
+                    req.endpoint = fn
+                    if up:
+                        self._receive(req, roles, auth, up)
                     # a slow upload waits here on its own thread, never inside a handler slot; a request that cannot pass
                     # auth (no credential at all) is still answered without its body being read, then its connection closed
-                    if req.length and (not auth or self.headers.get("Cookie")):
+                    elif req.length and (not auth or self.headers.get("Cookie")):
                         req.raw = self.rfile.read(req.length)
                         req.body_read = True
                     sem = SLOW if getattr(fn, "slow", False) else GATE
@@ -365,10 +409,6 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                         raise HTTPError(503, "Server məşğuldur, bir neçə saniyədən sonra yenidən cəhd edin")
                     try:
                         try:
-                            req.audit_kind = getattr(fn, "audit_read", None)
-                            req.route_scope = getattr(fn, "scope", None)
-                            req.route_stepup = getattr(fn, "stepup", False)
-                            req.endpoint = fn
                             before(req, roles, auth)      # inside the try: a 401/403 must still close the DB connection
                             resp = fn(req)
                             after(req, ok=True)
@@ -395,9 +435,14 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
             finally:
                 reqctx.reset(ctx)
             resp.headers.append(("X-Request-Id", req.request_id))
+            if req.upload and req.upload.get("path"):          # a spooled body the handler did not keep
+                Path(req.upload["path"]).unlink(missing_ok=True)
             # An unread request body would be parsed as the next request on this keep-alive connection.
             close = bool(req.length and not req.body_read) or resp.status in (400, 413, 501) and not req.body_read
-            self._send(resp, close or _STOPPING[0])
+            try:
+                self._send(resp, close or _STOPPING[0])
+            except (BrokenPipeError, ConnectionResetError):    # the client went away (a dropped upload): nothing to answer
+                self.close_connection = True
             if CFG.access_log:      # one JSON object per line, written at once: a path cannot forge or split an entry
                 sys.stdout.write(json.dumps({"time": clock.now().isoformat(timespec="milliseconds"), "ip": req.ip,
                                              "method": method, "path": shown,
@@ -405,6 +450,67 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                                              "ms": round((time.monotonic() - started) * 1000), "worker": os.getpid()},
                                             ensure_ascii=False) + "\n")
                 sys.stdout.flush()
+
+        def _receive(self, req, roles, auth, up: Upload):
+            """A raw upload (Task 50, CW-10): who sends it, its type and the limits first, without reading a byte of the body (SA-10);
+            then one upload per person and UPLOAD_SLOTS per process (SA-11); then the body to disk and its checks, outside
+            a handler slot and any database transaction (SA-14)."""
+            uid = None
+            slot = False
+            try:
+                try:
+                    before(req, roles, auth)
+                    media = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                    if media != "application/octet-stream":             # SA-13: exactly this type, never a form's
+                        raise HTTPError(415, "Content-Type application/octet-stream olmalıdır")
+                    uid = req.user["id"]
+                    with _UPLOADING_LOCK:
+                        if uid in _UPLOADING:
+                            uid = None
+                            raise HTTPError(429, "Bir fayl artıq yüklənir: o bitdikdən sonra növbətini göndərin")
+                        _UPLOADING.add(uid)
+                    slot = UPLOAD_GATE.acquire(blocking=False)
+                    if not slot:
+                        raise HTTPError(503, "Server məşğuldur, bir neçə saniyədən sonra yenidən cəhd edin")
+                    if up.admit:
+                        up.admit(req)
+                    after(req, ok=True)
+                except BaseException:
+                    after(req, ok=False)
+                    raise
+                self._spool(req, up)
+            finally:
+                if slot:
+                    UPLOAD_GATE.release()
+                if uid is not None:
+                    with _UPLOADING_LOCK:
+                        _UPLOADING.discard(uid)
+                req.user = None                 # the handler's own before() reads the session again
+
+        def _spool(self, req, up: Upload):
+            tmp = Path(up.tmp())
+            tmp.mkdir(mode=0o700, parents=True, exist_ok=True)
+            path = tmp / f"{secrets.token_hex(16)}.part"
+            req.upload = {**(req.upload or {}), "path": path, "size": req.length}
+            digest, left, started = hashlib.sha256(), req.length, time.monotonic()
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+            with os.fdopen(fd, "wb") as out:
+                while left:
+                    if time.monotonic() - started > UPLOAD_SECONDS:
+                        raise HTTPError(408, "Fayl vaxtında göndərilmədi")
+                    try:
+                        chunk = self.rfile.read(min(65536, left))
+                    except OSError:                      # the 30 s of one read passed, or the client went away
+                        raise HTTPError(408, "Fayl vaxtında göndərilmədi") from None
+                    if not chunk:
+                        raise HTTPError(400, "Fayl tam göndərilməyib")
+                    digest.update(chunk)
+                    out.write(chunk)
+                    left -= len(chunk)
+            req.body_read = True
+            req.upload["sha256"] = digest.hexdigest()
+            if up.inspect:
+                req.upload.update(up.inspect(path, req) or {})
 
         def _error(self, path, status, message, lang, code=None):
             msg = L(message, lang) if isinstance(message, dict) else tr(message, lang)
@@ -433,7 +539,8 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
             self.send_response(resp.status)
             self.send_header("Content-Type", resp.ctype)
             self.send_header("Content-Length", str(len(resp.body)))
-            for k, v in SECURITY_HEADERS + extra + resp.headers:
+            own = {k.lower() for k, _ in resp.headers}          # a response's own header replaces the default (a file's CSP)
+            for k, v in [h for h in SECURITY_HEADERS if h[0].lower() not in own] + extra + resp.headers:
                 self.send_header(k, v)
             if self.close_connection:
                 self.send_header("Connection", "close")

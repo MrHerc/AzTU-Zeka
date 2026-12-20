@@ -5,7 +5,7 @@
  "Yeni qoşulmuş ikinci addımla təsdiqlənmiş əməl": "Действие подтверждено недавно настроенным двухэтапным входом",
  "Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi": "Код подтверждения многократно введён неверно: сеанс завершён",
  "Fənn: {code}": "Дисциплина: {code}",
- "Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitəndən sonra isə kafedra müdiri yazır.": "Вы только просматриваете посещаемость: её отмечает преподаватель занятия, а после окончания срока исправления — заведующий кафедрой.",
+ "Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitdikdən sonra isə kafedra müdiri yazır.": "Вы только просматриваете посещаемость: её отмечает преподаватель занятия, а после окончания срока исправления — заведующий кафедрой.",
  "İlk qeyd: «qayıb» və ya «gecikmə» seçilməyən hər kəs «iştirak edir» kimi yazılır.": "Первая запись: все, кому не выбрано «отсутствует» или «опоздание», записываются как «присутствует».",
  "«Qalan hamı iştirak etdi» tələbələrin sayı ilə göndərilir": "«Остальные присутствовали» отправляется с числом студентов",
  "«Qalan hamı iştirak etdi» yalnız dərsin ilk qeydində verilir: sonra yalnız dəyişən tələbələr göndərilir": "«Остальные присутствовали» указывается только при первой записи занятия: затем отправляются только изменившиеся студенты",

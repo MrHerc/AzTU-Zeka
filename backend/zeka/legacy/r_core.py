@@ -15,8 +15,9 @@ from ..core.i18n import norm_lang, tr
 from ..core.security import CFG, LIMITS, access_code_ok, safe_next
 from .store import J, audit, iso, now, row, rows, setting
 from ..core.web import HTTPError, Response, json_resp, redirect
+from ..modules.classwork import service as classwork
+from ..modules.comms import service as comms
 from ..modules.identity import privacy, sso
-from ..modules.learning import service as learning
 
 
 def _login(req, role, code, user=None):
@@ -105,6 +106,7 @@ def demo_login_get(req):
 
 @R("POST", "/api/auth/logout")
 def logout(req):
+    comms.drop_session(req.db, req.user["session_id"])          # Task 50 (SA-30): this session's push subscriptions end with it
     req.db.execute("DELETE FROM sessions WHERE id=?", (req.user["session_id"],))
     return json_resp({"ok": True}, headers=[session_cookie(expire=True)])
 
@@ -160,6 +162,7 @@ def badges(req):
         out["requests"] = row(c, "SELECT COUNT(*) n FROM requests WHERE student_id=? AND status IN ('submitted','in_progress','returned')", (u["id"],))["n"]
         out["absences"] = row(c, "SELECT COUNT(*) n FROM attendance WHERE user_id=? AND status='absent'", (u["id"],))["n"]
         out["plan"] = row(c, "SELECT COUNT(*) n FROM interventions WHERE student_id=? AND status='open'", (u["id"],))["n"]
+        out["work"] = classwork.to_do(c, u["id"])               # Task 50: "My work" still to hand in
     elif u["role"] == "teacher":
         out["questions"] = row(c, "SELECT COUNT(*) n FROM teacher_questions tq JOIN courses co ON co.id=tq.course_id WHERE co.teacher_id=? AND tq.status='open'", (u["id"],))["n"]
     elif u["role"] in STAFF:
@@ -300,11 +303,8 @@ def upload_file(req):
 def file_access(req, fid):
     c, u = req.db, req.user
     f = row(c, "SELECT * FROM files WHERE id=?", (fid,))
-    if not f:
+    if not f or f["purpose"]:            # Task 50 (SA-01): a classwork file is served only by /api/classwork/files, to its readers
         raise HTTPError(404, "Fayl tapılmadı")
-    if f["owner_id"] != u["id"] and learning.may_read_file(c, u, f["id"]):      # a submission to the user's course (Task 22)
-        req.read_owner, req.read_object = f["owner_id"], f["id"]
-        return f
     r = row(c, "SELECT * FROM requests WHERE id=?", (f["request_id"],)) if f["request_id"] and u["role"] in ACTORS and u["role"] not in STAFF else None
     if r and may_read_request(c, u, r):            # a request's attachment, to the role a step of it is assigned to (Task 46)
         req.read_owner, req.read_object = f["owner_id"], f["id"]

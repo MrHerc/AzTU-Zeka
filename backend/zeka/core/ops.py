@@ -1,6 +1,7 @@
 """The single server's warning signs (docs/runbooks/backup.md, "Xəbərdarlıqlar"): the newest backup older than its
 allowed age, too little free disk, a periodic job that failed again and again, a job runner whose lease ran out, a
-published syllabus whose seal failed (SA-4: its print or public check audits it as ``syllabus_integrity``).
+published syllabus whose seal failed (SA-4: its print or public check audits it as ``syllabus_integrity``), and the
+push channel (Task 50, docs/runbooks/push.md): a VAPID key that cannot be read, or push services refusing our requests.
 
 ``checks`` only reads: the hourly job ``ops.check`` (legacy/periodic.py) tells the administrators of each problem, the
 admin's status page shows the list, and ``manage.py jobs check`` runs it from the host's cron, so a dead runner (which
@@ -15,6 +16,7 @@ No path, file name or host name leaves this module: the admin's page must not re
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
@@ -103,6 +105,8 @@ def _seal(c: sqlite3.Connection, now_local: datetime) -> dict:
     found = [r[0] for r in c.execute("SELECT DISTINCT detail FROM audit WHERE ts>=? AND action='syllabus_integrity' ORDER BY detail LIMIT ?",
                                      (since, SEAL_SHOWN))]
     return {"key": "seal", "ok": not found, "versions": found}
+
+
 def sink_problem(folder: Path, data: Path) -> str | None:
     """Why a folder outside the database may not take the ledger's roots or the audit copy (Task 49, SA-30, SA-34), or
     None: a real folder (a symbolic link could lead the lines into another file), outside the data directory (whose
@@ -175,10 +179,27 @@ def _integrity(c: sqlite3.Connection, data: Path, now: datetime) -> dict:
     return {"key": "integrity", "ok": not found, "problems": found}
 
 
+def _push(c: sqlite3.Connection, now: datetime) -> dict:
+    """The key's state as the last start recorded it (comms.ensure_key), and the pushes a push service refused in the last
+    day as malformed or unauthorised (400, 401, 403, 413): our request is wrong, a retry will not help."""
+    try:
+        r = c.execute("SELECT value FROM settings WHERE key='push_key'").fetchone()
+        state = json.loads(r[0]) if r else {}
+        rejected = c.execute("SELECT COUNT(*) FROM push_outbox WHERE status='failed' AND last_status IN (400, 401, 403, 413) AND created_at>=?",
+                             ((now - timedelta(days=1)).isoformat(timespec="seconds"),)).fetchone()[0]
+    except (sqlite3.OperationalError, ValueError):        # a database older than the push channel: nothing to check
+        return {"key": "push", "ok": None, "key_ok": None, "rejected": None}
+    key_ok = state.get("ok") if isinstance(state, dict) else None
+    if key_ok is None and not rejected:
+        return {"key": "push", "ok": None, "key_ok": None, "rejected": 0}
+    return {"key": "push", "ok": key_ok is not False and not rejected, "key_ok": key_ok, "rejected": rejected}
+
+
 def checks(c: sqlite3.Connection, data: Path) -> list[dict]:
     """Each check: ``ok`` True (fine), False (a problem) or None (nothing to check here), its measured value and limit."""
     local = clock.local()
-    return [_backup(local), _disk(data), _jobs(c), _runner(c, clock.now()), _seal(c, local), _integrity(c, data, clock.now())]
+    return [_backup(local), _disk(data), _jobs(c), _runner(c, clock.now()), _seal(c, local), _integrity(c, data, clock.now()),
+            _push(c, clock.now())]
 
 
 def problems(c: sqlite3.Connection, data: Path) -> list[dict]:

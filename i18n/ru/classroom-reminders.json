@@ -1,0 +1,18 @@
+{
+ "Son tarix {due}: {title}": "Срок {due}: {title}",
+ "{course} · iş hələ təhvil verilməyib": "{course} · работа ещё не сдана",
+ "Son tarix keçdi: {title}": "Срок истёк: {title}",
+ "Tapşırıq hələ dərc olunmayıb": "Задание ещё не опубликовано",
+ "Müəllim xatırladır: {title}": "Напоминание преподавателя: {title}",
+ "{course} · gecikmiş iş hələ qəbul olunur": "{course} · работа с опозданием ещё принимается",
+ "{course} · son tarixdən sonra iş qəbul olunmur": "{course} · после срока работа не принимается",
+ "Yoxlanılmamış işlər: {n}": "Работ на проверке: {n}",
+ "Siniflərim · yoxlama növbəsi": "Мои классы · очередь проверки",
+ "Xatırladılıb: {d}": "Напомнено: {d}",
+ "Xatırlat": "Напомнить",
+ "Seçilən tələbələr son tarix haqqında bildiriş alacaq. Eyni tələbəyə 12 saatda bir dəfə göndərilir.": "Выбранные студенты получат уведомление о сроке. Одному студенту — не чаще раза в 12 часов.",
+ "12 saat içində xatırladılıb": "напомнено за последние 12 часов",
+ "Tələbə seçin": "Выберите студентов",
+ "{n} tələbəyə xatırlatma göndərildi, {m} tələbə atlandı": "Напоминание отправлено студентам: {n}, пропущено: {m}",
+ "{n} tələbəyə xatırlatma göndərildi": "Напоминание отправлено студентам: {n}"
+}

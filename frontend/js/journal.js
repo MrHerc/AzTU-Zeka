@@ -75,7 +75,7 @@ route("/journal", async (el, p, q) => {
         <td>${sheetBadge(g.status)}${g.status === "open" && g.returned_note ? html`<div class="tiny muted">${t("Qaytarılıb: {note}", { note: g.returned_note })}</div>` : ""}</td>
         <td class="nowrap">${g.status === "open" && mine(g) && !grid.term_closed ? html`<button class="btn btn-sm" data-submit="${g.group_id}">${t("Cədvəli təhvil ver")}</button>` : ""}
           ${g.status === "closed" && g.id ? html`<button class="btn btn-ghost btn-sm" data-fix="${g.id}" data-g="${g.group_id}">${t("Düzəliş sorğusu")}</button>` : ""}</td></tr>`)}
-      </tbody></table></div>${grid.overdue ? html`<p class="small muted" style="margin:8px 0 0">${t("Semestr bitəndən 14 gün keçib: təhvil verilməmiş cədvəldə dərc olunmuş bal dəyişmir.")}</p>` : ""}</div>`;
+      </tbody></table></div>${grid.overdue ? html`<p class="small muted" style="margin:8px 0 0">${t("Semestr bitdikdən 14 gün keçib: təhvil verilməmiş cədvəldə dərc olunmuş bal dəyişmir.")}</p>` : ""}</div>`;
   };
   const submitSheet = (gid) => {
     const exam = grid.columns.find((c) => c.kind === "exam");
@@ -85,7 +85,7 @@ route("/journal", async (el, p, q) => {
     modal({ title: t("Cədvəli təhvil ver"), size: "sm", body: html`<div class="stack"><p class="muted" style="margin:0">${t("Təhvildən sonra bal dəyişmir: cədvəli dekanlıq bağlayır və ya qaytarır.")}</p>
       ${missing.length ? html`<fieldset class="stack"><legend class="label">${t("İmtahana gəlməyənlər")}</legend>
         ${missing.map((s) => html`<label class="check"><input type="checkbox" data-absent="${s.id}"> ${s.full_name}</label>`)}</fieldset>` : ""}</div>`,
-      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Təhvil ver"), cls: "btn-primary", onClick: async (w) => {
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Cədvəli təhvil ver"), cls: "btn-primary", onClick: async (w) => {
         const absent = [...w.querySelectorAll("[data-absent]:checked")].map((x) => Number(x.dataset.absent));
         try { await api.post(`/api/journal/courses/${course}/groups/${gid}/submit`, { absent }); toast(t("Cədvəl təhvil verildi"), "ok"); drawGrades(); }
         catch (err) {
@@ -238,7 +238,7 @@ route("/journal/lesson/:id", async (el, p) => {
         crumbs(l.day))}
       ${l.status === "cancelled" ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${t("Dərs ləğv edilib")}${l.note ? ": " + l.note : ""}</div></div>` : ""}
       ${v.before_cutover ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${t("Bu dərs kəsid tarixindən əvvəldir: davamiyyəti köhnə sistemdən idxal olunur.")}</div></div>` : ""}
-      ${v.reader ? html`<div class="notice info mb">${ic("info", 16)}<div>${t("Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitəndən sonra isə kafedra müdiri yazır.")}</div></div>`
+      ${v.reader ? html`<div class="notice info mb">${ic("info", 16)}<div>${t("Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitdikdən sonra isə kafedra müdiri yazır.")}</div></div>`
         : !v.can_mark && !v.before_cutover && l.status !== "cancelled" ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${v.window_open ? t("Bu dərs hələ keçirilməyib.")
         : t("Düzəliş müddəti ({n} saat) bitib: dəyişikliyi kafedra müdiri səbəb göstərməklə edir.", { n: v.edit_hours })}</div></div>` : ""}
       <div class="card"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Siyahı: {n} tələbə", { n: v.students.length })}</h3>

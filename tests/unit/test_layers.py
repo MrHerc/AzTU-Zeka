@@ -33,8 +33,9 @@ def test_core_does_not_import_legacy_or_modules():
 def test_domain_files_have_no_io():
     """Rules and the timetable solver (Task 48) are pure: no database, no network, no clock (the solver takes one)."""
     solver = ZEKA / "modules" / "timetable" / "solver.py"
+    # a whole module name or its children: zeka.core.webpush (pure, Task 50) is not zeka.core.web
     bad = {str(f.relative_to(ZEKA)): m for f in [*ZEKA.glob("modules/*/domain.py"), solver] for m in _imports(f)
-           if m == "sqlite3" or m.startswith(FORBIDDEN_IN_DOMAIN)}
+           if m == "sqlite3" or any(m == x or m.startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN)}
     clock = [m for m in _imports(solver) if m.split(".")[0] in ("time", "datetime", "os") or m.endswith((".repo", ".service"))]
     if clock:
         bad["solver"] = ", ".join(clock)
@@ -111,3 +112,32 @@ def test_the_generic_writers_never_reach_the_journal_s_tables():
         with pytest.raises(ValueError):
             repo.update(None, name, 1, {"x": 1})
     assert not [k for k, (_, action) in INVENTORY.items() if k[0] in JOURNAL_TABLES and action == "delete"]
+def test_the_web_push_crypto_is_core_and_pure():
+    """Task 50 (CW-01): core/webpush.py imports the standard library only: no I/O, no clock, no legacy or modules."""
+    mods = _imports(ZEKA / "core" / "webpush.py")
+    assert not [m for m in mods if m.split(".")[0] in ("os", "socket", "http", "urllib", "sqlite3", "time", "datetime", "random", "zeka")], mods
+
+
+def test_a_domain_importing_core_web_is_still_caught():
+    # guards the boundary rule above: the web layer itself, or a name from it, is refused in a domain file
+    names = ["zeka.core.web", "zeka.core.web.HTTPError", "http.client", "urllib.parse"]
+    assert all(any(m == x or m.startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN) for m in names)
+    assert not any("zeka.core.webpush" == x or "zeka.core.webpush".startswith(x + ".") for x in FORBIDDEN_IN_DOMAIN)
+
+
+
+def test_the_classwork_file_checks_are_pure():
+    """Task 50 (CW-09): filecheck reads only the open file it is given: no database, network, clock, OS or unpacking library."""
+    mods = _imports(ZEKA / "modules" / "classwork" / "filecheck.py")
+    assert not [m for m in mods if m.split(".")[0] in ("os", "socket", "http", "urllib", "sqlite3", "time", "datetime", "zipfile", "shutil")
+                or (m.startswith("zeka.") and not m.startswith("zeka.core.i18n"))], mods
+
+
+def test_classwork_sends_no_work_to_an_llm_or_the_search_index():
+    """Task 50 (SA-18): a student's text and files stay with classwork: no LLM client, no tutor index, no engine; the file
+    reader the similarity job runs in a child process imports nothing of the package."""
+    for f in (ZEKA / "modules" / "classwork").glob("*.py"):
+        src = f.read_text(encoding="utf-8")
+        assert not any(x in src for x in ("llm_chat", "INDEX[", "log_index", "legacy.engine", "import engine")), f.name
+    mods = _imports(ZEKA / "modules" / "classwork" / "textx.py")
+    assert not [m for m in mods if m.startswith("zeka") or m.split(".")[0] in ("socket", "http", "urllib", "sqlite3", "subprocess")], mods

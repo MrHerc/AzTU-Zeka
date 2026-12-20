@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import engine
 from ..core import clock, config, ledger, migrate, reqctx, security, tenant
-from ..core.i18n import T3, tr3
+from ..core.i18n import T3, Lit, lit3, tr3
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/zeka/legacy/ -> repo
 DATA = Path(os.environ.get("ZEKA_DATA") or ROOT / "data")   # database and uploads; a volume in Docker
@@ -179,15 +179,34 @@ def _txt(v):
     return json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else (v or "")
 
 
-def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, email=True):
+def internal_link(link: object) -> bool:
+    """A path inside the portal: «/…», never «//host», «/\\host» or a control character (SA-33)."""
+    return isinstance(link, str) and link.startswith("/") and not link.startswith(("//", "/\\")) \
+        and len(link) <= 512 and not any(ord(ch) < 32 or ch == "\x7f" for ch in link)
+
+
+def notify(c, user_ids, kind, title, body="", link="", when=None, read=False, email=True, push=True, push_until=None):
+    """An in-app notification, and its e-mail and push copies in the same transaction (Task 36; Task 50). ``email`` /
+    ``push`` False: that channel is not used for this one (the person's own choice per kind still applies when True).
+    ``push_until`` (the wall clock, like now()): a push not delivered by then is dropped. The link is a path inside the
+    portal: one to another site is left out (SA-33). A bare ``Lit`` title or body (a course name, a post's text) is kept
+    as written in every language: stored, e-mailed or pushed, it is never looked up in the catalogue (CR-ACC-1)."""
+    title, body = (lit3(v) if isinstance(v, Lit) else v for v in (title, body))
+    if link and not internal_link(link):
+        link = ""
     t = iso(office_hours(when, now()) if when else now())       # explicit times come from the demo seed only
-    for uid in ([user_ids] if isinstance(user_ids, int) else user_ids):
+    ids = [user_ids] if isinstance(user_ids, int) else list(user_ids)
+    for uid in ids:
         c.execute("INSERT INTO notifications(user_id,kind,title,body,link,created_at,read_at) VALUES(?,?,?,?,?,?,?)",
                   (uid, kind, _txt(title), _txt(body), link, t, t if read else None))
-    if not when and email:                                      # a seeded (demo) notification is never e-mailed; the
-        # integrity alerts send their own copies (at most ten an hour a person, SA-29)
+    if not when:                                                # a seeded (demo) notification is never e-mailed or pushed; the
+        # integrity alerts send their own e-mail copies (email=False: at most ten an hour a person, SA-29)
         from ..modules.comms import service as comms               # Task 36: the e-mail copy, in the same transaction
-        comms.notify_email(c, [user_ids] if isinstance(user_ids, int) else list(user_ids), kind, title, body, link)
+        if email:
+            comms.notify_email(c, ids, kind, title, body, link)
+        if push:
+            until = push_until.replace(tzinfo=clock.zone()) if push_until is not None and push_until.tzinfo is None else push_until
+            comms.notify_push(c, ids, kind, title, body, link, until)
 
 
 # ---------------------------------------------------------------- files
@@ -209,6 +228,18 @@ def sniff(data: bytes) -> str | None:
     if data.startswith(b"PK\x03\x04"):
         return "docx"
     return None
+
+
+def clean_name(filename: str) -> str:
+    """A file name as it is stored and shown (SA-16; every upload path): its last part after / or \\, letters, digits and
+    ``.()-_`` and spaces only (a control, a direction mark or a line break becomes "_"), no dot or space at its end, at
+    most 120 characters with the extension kept. '' when nothing is left."""
+    base = re.split(r"[\\/]", str(filename))[-1]
+    safe = re.sub(r"[^\wəıöüşçğƏİÖÜŞÇĞ .()-]", "_", base).rstrip(". ").lstrip()
+    if len(safe) > 120:
+        stem, dot, ext = safe.rpartition(".")
+        safe = (stem[:119 - len(ext)].rstrip(". ") + "." + ext) if dot and stem and len(ext) <= 10 else safe[:120].rstrip(". ")
+    return safe
 
 
 def save_file(c, owner_id, filename, data: bytes, accept="doc", when=None) -> dict:
@@ -241,7 +272,7 @@ def save_file(c, owner_id, filename, data: bytes, accept="doc", when=None) -> di
     path = UPLOADS / f"{digest}.bin"
     if not path.exists():
         path.write_bytes(data)
-    safe = re.sub(r"[^\wəıöüşçğƏİÖÜŞÇĞ .()-]", "_", Path(filename).name)[:120] or f"fayl.{kind}"
+    safe = clean_name(filename) or f"fayl.{kind}"
     fid = c.execute("INSERT INTO files(owner_id,request_id,filename,mime,size,sha256,path,created_at) VALUES(?,?,?,?,?,?,?,?)",
                     (owner_id, None, safe, (MATERIAL if accept == "material" else ALLOWED)[kind], len(data), digest, path.name,
                      iso(when or now()))).lastrowid
@@ -1121,8 +1152,19 @@ def seed(c):
     from . import support
     support.seed(c, uid, t0)
     from . import radar_seed
-    radar_seed.seed(c, t0)
+    story = radar_seed.seed(c, t0)
     audit(c, None, "seed", "system", "Demo məlumatları yaradıldı")
+    return {"course": course_ids[_load("classwork.json")["course"]], "student": uid["aysel"], "at": t0, "story": story}
+
+
+def seed_classwork(c, seeded: dict):
+    """Task 50 (CW-53): the demo's assignments in every state, a post and a hint, after the grade ledger's genesis: their
+    scores reach the journal through journal.service, whose events need the chain started (Task 49). ``seeded``: what
+    ``seed`` answered (the course, the demo student, its clock and the Zəka Radar storylines' students, whose work stays
+    ungraded)."""
+    from ..modules.classwork import service as classwork
+    classwork.seed_demo(c, seeded["course"], seeded["student"], _load("classwork.json"), seeded["at"],
+                        ungraded=set(seeded["story"].values()))
 
 
 LEGACY_SCHEMA_VERSION = 4   # PRAGMA user_version of demo databases created before the migration engine
@@ -1145,6 +1187,18 @@ def _rebuild_reason() -> str | None:
     return None
 
 
+def _private(*folders: Path):
+    """The data and upload folders for this account only (0700, Task 50 SA-62), whatever the umask and wherever the VAPID
+    key comes from; a folder this account does not own keeps its mode (its files' own modes still hold)."""
+    if os.name != "posix":
+        return
+    for d in folders:
+        try:
+            os.chmod(d, 0o700)
+        except OSError:
+            pass
+
+
 def init(reset: bool = False):
     """Open or create the database: migrate the schema, seed an empty database, rebuild the search indexes.
 
@@ -1152,7 +1206,8 @@ def init(reset: bool = False):
     Only ``reset`` (``run.py --reset``), a file that is not a database or a demo database older than the migration
     engine is recreated. Raises ``migrate.MigrationError`` when the files and the database disagree.
     """
-    DATA.mkdir(exist_ok=True)
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    _private(DATA, UPLOADS)
     drain()
     ledger.load(DATA, config.prod())                # Task 49: no grade is written without the ledger's key (prod: never in DATA)
     reason = DB_PATH.exists() and ("reset" if reset else _rebuild_reason())
@@ -1162,7 +1217,7 @@ def init(reset: bool = False):
         for p in (DB_PATH, DB_PATH.with_suffix(".db-wal"), DB_PATH.with_suffix(".db-shm")):
             if p.exists():
                 p.unlink()
-    c, seeded = connect(), False
+    c, seeded = connect(), None
     try:
         migrate.apply(c, backup_dir=DATA / "backups")
         security.attach_database(DB_PATH)          # rate limits count across worker processes from now on
@@ -1177,21 +1232,23 @@ def init(reset: bool = False):
                 seed_catalog(c)        # product content only: accounts come from manage.py create-admin and imports
                 c.commit()
         elif not row(c, "SELECT 1 FROM users LIMIT 1"):
-            seed(c)
+            seeded = seed(c)
             c.execute(f"PRAGMA user_version={LEGACY_SCHEMA_VERSION}")
             c.commit()
-            seeded = True
         if row(c, "SELECT 1 FROM settings WHERE key='university'") and not row(c, "SELECT 1 FROM settings WHERE key='tenant'"):
             content = _load("seed.json").get("tenant")      # a database from before Task 17: the university's own rules
             if content:
                 set_setting(c, "tenant", content)
         _ensure_baseline(c)
         if seeded:
+            seed_classwork(c, seeded)
             seed_integrity(c)
         from ..modules.integrity import service as integrity
         integrity.sink_roots(c)                     # the start's roots, once committed (prod: the genesis root outside)
         purge_expired(c)
         c.commit()
+        from ..modules.comms import service as comms   # Task 50: the VAPID key, made once here before the workers fork
+        comms.ensure_key(c)
         build_indexes(c)
     finally:
         c.close()
@@ -1252,8 +1309,9 @@ def reseed():
             c.execute(f'DELETE FROM "{t}"')  # nosec B608
         for g in guards:
             c.execute(g["sql"])
-        seed(c)
+        seeded_demo = seed(c)
         _ensure_baseline(c)
+        seed_classwork(c, seeded_demo)
         seed_integrity(c)
     except BaseException:
         c.rollback()

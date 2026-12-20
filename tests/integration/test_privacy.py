@@ -489,9 +489,10 @@ def test_a_refused_deletion_tells_the_person_and_nobody_decides_their_own(app_db
 
 # ---------------------------------------------------------------- retention
 def test_the_retention_job_follows_the_university_settings(app_db, admin):
-    value = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365}
+    value = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365, "classwork_years": 0}
     for bad in ({**value, "chats_days": 5}, {**value, "audit_days": "365"}, {k: v for k, v in value.items() if k != "logs_days"},
-                {**value, "extra": 1}, {**value, "community_days": True}):
+                {**value, "extra": 1}, {**value, "community_days": True}, {**value, "classwork_years": 31}, {**value, "classwork_years": -1},
+                {**value, "classwork_years": False}):
         assert admin.put("/api/admin/settings/retention", {"value": bad}).status == 400, bad
     r = admin.put("/api/admin/settings/retention", {"value": value})
     assert r.status == 200 and r.json["retention"] == value
@@ -752,3 +753,123 @@ def test_a_failed_settings_request_keeps_the_settings_and_the_chats(app_db, monk
         assert q("SELECT COUNT(*) n FROM messages WHERE content='r1'")[0]["n"] == 1
     finally:
         run("DELETE FROM messages WHERE content='r1'")
+
+
+# ---------------------------------------------------------------- Task 50 (CW-50): classwork
+def _classwork_job(fn, *args):
+    c = store.connect()
+    try:
+        return fn(c, *args)
+    finally:
+        c.close()
+
+
+def test_the_classwork_export_is_the_student_s_own_work_without_what_is_not_returned(app_db):
+    """SA-06, SA-50: the student's works, versions and thread are in the export, another student's are not; a score, its
+    rubric levels and its reason only once returned; the similarity job's terms and hints never."""
+    from tests.integration.classfix import assignment, build_class, upload
+    from zeka.modules.classwork import service as classwork
+    k = build_class(app_db, "CW-501")
+    lead, s1, s2 = k["lead"], k["s1"], k["s2"]
+    rubric = {"criteria": [{"title": "Həll", "levels": [{"title": "Tam", "points": 3}, {"title": "Yox", "points": 0}]}]}
+    a = assignment(lead, k["course"], title="Məxfilik", max_score=3, rubric=rubric)
+    pdf = b"%PDF-1.4\n" + b"eyni fayl " * 30
+    w1 = s1.post(f"/api/assignments/{a['id']}/submit", {"text": "mənim öz cavabım", "file_ids": [upload(s1, "a.pdf", pdf).json["id"]]}).json
+    s2.post(f"/api/assignments/{a['id']}/submit", {"text": "başqasının cavabı", "file_ids": [upload(s2, "b.pdf", pdf).json["id"]]})
+    s1.post(f"/api/assignments/{a['id']}/comments", {"body": "Sualım var"})
+    _classwork_job(classwork.similarity)
+    assert q("SELECT 1 FROM submission_flags WHERE assignment_id=?", (a["id"],)), "a hint exists to be left out"
+    assert lead.post(f"/api/submissions/{w1['id']}/grade", {"version_no": 1, "rubric_marks": [1], "score": 2, "score_reason": "Gizli səbəb",
+                                                             "feedback": "Gizli rəy"}).status == 200
+    r = s1.get("/api/me/export")
+    t = r.json["tables"]
+    mine = next(x for x in t["submissions"] if x["id"] == w1["id"])
+    assert (mine["score"], mine["feedback"], mine["rubric_marks"], mine["score_reason"]) == (None, None, None, None)
+    assert "Gizli səbəb" not in r.text and "Gizli rəy" not in r.text
+    assert any(v["text"] == "mənim öz cavabım" for v in t["submission_versions"]) and "başqasının cavabı" not in r.text
+    assert any(x["body"] == "Sualım var" for x in t["work_comments"])
+    assert "submission_texts" not in t and "submission_flags" not in t and "flag" not in r.text
+    assert "submission_texts.student_id" in r.json["not_exported"]
+    assert lead.post(f"/api/submissions/{w1['id']}/return").status == 200
+    mine = next(x for x in s1.get("/api/me/export").json["tables"]["submissions"] if x["id"] == w1["id"])
+    assert (mine["score"], mine["rubric_marks"], mine["score_reason"], mine["feedback"]) == (2, "[1]", "Gizli səbəb", "Gizli rəy")
+
+
+def test_an_erasure_drops_the_person_s_push_rows_terms_and_hints_and_keeps_the_work(app_db):
+    from tests.integration.classfix import assignment, build_class, upload
+    from zeka.modules.classwork import service as classwork
+    k = build_class(app_db, "CW-502")
+    a = assignment(k["lead"], k["course"], title="Silinmə")
+    pdf = b"%PDF-1.4\n" + b"silinen " * 40
+    w1 = k["s1"].post(f"/api/assignments/{a['id']}/submit", {"file_ids": [upload(k["s1"], "a.pdf", pdf).json["id"]]}).json
+    k["s2"].post(f"/api/assignments/{a['id']}/submit", {"file_ids": [upload(k["s2"], "b.pdf", pdf).json["id"]]})
+    _classwork_job(classwork.similarity)
+    uid = k["s1"].user["id"]
+    t = store.iso(store.now())
+    run("INSERT INTO push_subscriptions(user_id, endpoint, host, p256dh, auth, created_at) VALUES(?,?,?,?,?,?)",
+        (uid, f"https://fcm.googleapis.com/fcm/send/erase-{uid}", "fcm.googleapis.com", "k", "a", t))
+    sub = q("SELECT id FROM push_subscriptions WHERE user_id=?", (uid,))[0]["id"]
+    run("INSERT INTO push_outbox(subscription_id, user_id, kind, status, created_at, next_at, expires_at) VALUES(?,?,?,?,?,?,?)",
+        (sub, uid, "assignment", "pending", t, t, t))
+    assert q("SELECT 1 FROM submission_flags WHERE submission_id=? OR other_submission_id=?", (w1["id"], w1["id"]))
+    c = store.connect()
+    try:
+        repo.erase(c, uid)
+        c.commit()
+    finally:
+        c.close()
+    for table in ("push_subscriptions", "push_outbox", "submission_texts", "classwork_reminders", "assignment_extensions"):
+        assert not q(f'SELECT 1 FROM "{table}" WHERE user_id=?' if table.startswith("push") else f'SELECT 1 FROM "{table}" WHERE student_id=?',  # nosec B608
+                     (uid,)), table
+    assert not q("SELECT 1 FROM submission_flags WHERE submission_id=? OR other_submission_id=?", (w1["id"], w1["id"]))
+    assert q("SELECT 1 FROM submissions WHERE id=? AND student_id=?", (w1["id"], uid)), "the academic record stays"
+
+
+def test_old_hints_and_work_files_follow_the_retention(app_db, admin):
+    """SA-50: a hint a year after its due time; a work's file once the university sets classwork_keep_years (0 keeps it)."""
+    import hashlib
+    from zeka.modules.classwork import service as classwork
+    t, uid = store.now(), q("SELECT id FROM users WHERE role='student' AND status='active' ORDER BY id LIMIT 1")[0]["id"]
+    made = {}
+    for name, days in (("old", 3 * 365 + 5), ("year", 400), ("fresh", 10)):
+        due = (t - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M")
+        c = store.connect()
+        try:
+            aid = c.execute("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,updated_at,"
+                            "published_at) VALUES(1,?,'x',?,3,'Sərbəst iş 2','mark',2,?,?,?)", (f"Saxlama {name}", due, due, due, due)).lastrowid
+            sid = c.execute("INSERT INTO submissions(assignment_id,student_id,submitted_at,version_no) VALUES(?,?,?,1)", (aid, uid, due)).lastrowid
+            vid = c.execute("INSERT INTO submission_versions(submission_id,version_no,submitted_at) VALUES(?,1,?)", (sid, due)).lastrowid
+            data = f"saxlama {name}".encode()
+            digest = hashlib.sha256(data).hexdigest()
+            store.UPLOADS.mkdir(parents=True, exist_ok=True)
+            (store.UPLOADS / f"{digest}.bin").write_bytes(data)
+            fid = c.execute("INSERT INTO files(owner_id,filename,size,sha256,path,created_at,purpose) VALUES(?,?,?,?,?,?,'submission')",
+                            (uid, f"{name}.txt", len(data), digest, f"{digest}.bin", due)).lastrowid
+            c.execute("INSERT INTO submission_files(version_id,file_id,position) VALUES(?,?,0)", (vid, fid))
+            c.execute("INSERT INTO submission_flags(assignment_id,submission_id,other_submission_id,kind,score,created_at) VALUES(?,?,?,?,1,?)",
+                      (aid, sid, sid, "file", due))
+            c.commit()
+        finally:
+            c.close()
+        made[name] = (aid, fid, digest)
+    _classwork_job(periodic.retention_purge)
+    flags = {n for n, (aid, _, _) in made.items() if q("SELECT 1 FROM submission_flags WHERE assignment_id=?", (aid,))}
+    assert flags == {"fresh"}, "a hint goes a year after the due time"
+    assert all(q("SELECT 1 FROM files WHERE id=? AND scan IS NULL", (fid,)) for _, fid, _ in made.values()), "0: the files are kept"
+    value = {**_classwork_job(privacy.retention), "classwork_years": 2}
+    assert admin.put("/api/admin/settings/retention", {"value": value}).status == 200
+    try:
+        _classwork_job(periodic.retention_purge)
+        kept = {n for n, (_, fid, _) in made.items() if q("SELECT 1 FROM files WHERE id=? AND scan IS NULL", (fid,))}
+        assert kept == {"year", "fresh"}
+        assert q("SELECT scan FROM files WHERE id=?", (made["old"][1],))[0]["scan"] == "purged", \
+            "the row stays (name, size, SHA-256: the version's receipt still checks), its bytes go"
+        assert _classwork_job(lambda c: classwork.file_for(c, {"id": uid, "role": "student"}, made["old"][1])) is None, \
+            "its owner downloads nothing: as no such file"
+        assert _classwork_job(lambda c: classwork.file_for(c, {"id": uid, "role": "student"}, made["year"][1]))
+        assert not (store.UPLOADS / f"{made['old'][2]}.bin").exists() and (store.UPLOADS / f"{made['year'][2]}.bin").exists()
+        assert q("SELECT 1 FROM submission_versions v JOIN submissions s ON s.id = v.submission_id WHERE s.assignment_id=?", (made["old"][0],)), \
+            "the version and its receipt stay"
+        assert app_db.client().get("/api/privacy").json["retention"]["classwork_years"] == 2
+    finally:
+        assert admin.put("/api/admin/settings/retention", {"value": {**value, "classwork_years": 0}}).status == 200

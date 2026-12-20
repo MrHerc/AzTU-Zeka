@@ -45,6 +45,9 @@ def on_open_roster(c, student_id: int) -> bool:
     """Whether the student is on the roster of an exam going on now: nobody hands out a way into the account then (Task 49,
     N7: an administrator would sit the exam in the student's name)."""
     return repo.on_open_roster(c, student_id)
+def taking(c, uids) -> set[int]:
+    """For other modules (Task 50, the push channel): the students with an exam attempt in progress."""
+    return repo.taking(c, sorted(set(uids)))
 
 
 def question_locked(c, q: dict) -> bool:
@@ -112,6 +115,11 @@ def list_for(c, user, cid: int) -> list[dict] | None:
     if journal.can_read_course(c, user, cid) or may_manage(c, user, cid):   # the journal's read rule: a dept head of this course only
         return repo.exams_of(c, cid)
     return None
+
+
+def dates_for(c, course_ids: list[int], frm: str | None, to: str | None) -> list[dict]:
+    """A student's exams of these courses as dates (Task 50, "My work"): the ones a student sees on the course page."""
+    return repo.dates_of(c, course_ids, ("open", "closed", "released"), frm, to)
 
 
 def manage(c, user, eid: int) -> dict | None:

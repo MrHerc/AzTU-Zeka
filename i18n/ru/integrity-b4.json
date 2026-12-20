@@ -82,7 +82,7 @@
  "Ehtiyat nüsxədən bərpa: itən aralıq ayrıca göstərilir": "Восстановление из резервной копии: утраченный диапазон показан отдельно",
  "Gecə yoxlamaları": "Ночные проверки",
  "Gecə yoxlaması hələ işləməyib": "Ночная проверка ещё не запускалась",
- "Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olanda gözləyir.": "Проверка запускается каждую ночь в 03:00; во время открытого экзамена она ждёт.",
+ "Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olduqda gözləyir.": "Проверка запускается каждую ночь в 03:00; во время открытого экзамена она ждёт.",
  "Gündəlik": "Ежедневный",
  "Kök dəftərin son hadisəsinin imzasıdır. O, hər gün tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçtla göndərilir və kənar fayla yazılır: bazanı dəyişən şəxs onu geri ala bilmir.": "Корень — это подпись последнего события журнала. Каждый день он отправляется по эл. почте в учебную часть и контакту по безопасности и записывается во внешний файл: тот, кто изменит базу, не сможет его вернуть.",
  "Köklər": "Корни",

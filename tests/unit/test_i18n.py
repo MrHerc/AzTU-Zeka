@@ -38,6 +38,9 @@ def test_s_formats_and_translates_params():
     assert S("{course} · {n} sual", "az", course="X", n=3) == "X · 3 sual"
     # i18n dict parameters resolve to the target language
     assert S("Mənbə: {ref}", "en", ref={"az": "a", "en": "e", "ru": "r"}).endswith("e")
+    assert S("Mənbə: {ref}", "en", ref='{"az": "a", "en": "e", "ru": "r"}').endswith(": e")
+    # a Lit is shown as written: neither looked up nor parsed as an i18n JSON literal (a typed title)
+    assert S("Mənbə: {ref}", "en", ref=i18n.Lit('{"az": "a", "en": "e", "ru": "r"}')).endswith(': {"az": "a", "en": "e", "ru": "r"}')
     assert S("Salam {x}", "az") == "Salam {x}"                 # missing parameter: left as written, no crash
 
 

@@ -24,16 +24,16 @@ const UNI = [t("Universitet"), [["news", t("Xəbərlər və tədbirlər"), "/new
 const UNI_STAFF = [t("Universitet"), [["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
 export const NAV = {
   student: [[t("Əsas"), [["home", t("Əsas səhifə"), "/student"], ["calendar", t("Dərs cədvəli"), "/student/schedule"]]],
-            [t("Təhsil"), [["book", t("Fənlərim"), "/student/courses"], ["sparkles", t("AI tutor"), "/student/tutor"], ["quiz", t("Testlər"), "/student/quizzes"],
+            [t("Təhsil"), [["file", t("İşlərim"), "/student/work", "work"], ["book", t("Fənlərim"), "/student/courses"], ["sparkles", t("AI tutor"), "/student/tutor"], ["quiz", t("Testlər"), "/student/quizzes"],
                            ["calcheck", t("Davamiyyət"), "/student/attendance", "absences"], ["target", t("Qiymətlərim"), "/student/grades"],
                            ["heart", t("Dəstək planım"), "/student/plan", "plan"], ["message", t("Sual-cavab"), "/qa"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"]]],
             [t("Xidmətlər"), [["grid", t("E-xidmətlər"), "/student/services"], ["inbox", t("Müraciətlərim"), "/student/requests", "requests"], ["help", t("Kampus köməkçisi"), "/student/campus"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   dept_head: [[t("Kafedra"), [["inbox", t("Müraciətlər"), "/office"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["calcheck", t("Elektron jurnal"), "/journal"],
-              ["calendar", t("Kafedra cədvəli"), "/dept/timetable"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
+              ["users", t("Siniflərim"), "/teacher/classes"], ["layers", t("Kafedranın sinifləri"), "/dept/classes"], ["calendar", t("Kafedra cədvəli"), "/dept/timetable"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   proctor: [[t("İmtahan"), [["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
   teacher: [[t("Əsas"), [["home", t("Əsas səhifə"), "/teacher"], ["calendar", t("Dərs cədvəli"), "/teacher/schedule"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"]]],
-            [t("Tədris"), [["calcheck", t("Elektron jurnal"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["book", t("Fənlərim"), "/teacher/courses"], ["layers", t("Sillabus"), "/teacher/syllabus"], ["wand", t("Test studiyası"), "/teacher/studio"], ["inbox", t("Tələbə sualları"), "/qa", "questions"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]],
+            [t("Tədris"), [["users", t("Siniflərim"), "/teacher/classes"], ["calcheck", t("Elektron jurnal"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["book", t("Fənlərim"), "/teacher/courses"], ["layers", t("Sillabus"), "/teacher/syllabus"], ["wand", t("Test studiyası"), "/teacher/studio"], ["inbox", t("Tələbə sualları"), "/qa", "questions"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]],
             [t("Peşəkar inkişaf"), [["cap", t("AI Akademiya"), "/teacher/academy"], ["cpu", t("Texnoloji həllər"), "/teacher/tools"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   office: [[t("Dekanlıq"), [["inbox", t("Müraciətlər"), "/office", "office"], ["calcheck", t("Davamiyyət"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["qr", t("Sənəd reyestri"), "/office/registry"], ["calendar", t("Fakültə cədvəli"), "/office/timetable"], ["shield", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["check", t("Qiymət cədvəlləri"), "/office/statements"], ["edit", t("Düzəliş sorğuları"), "/office/corrections"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["ticket", t("Dəstək sorğuları"), "/staff/support", "support"], ["alert", t("Forum şikayətləri"), "/staff/qa"], ["users", t("Klublar və şikayətlər"), "/staff/clubs"]]],
@@ -48,7 +48,7 @@ export const NAV = {
 };
 // Mobile bottom bar: 4 primary destinations per role (+ menu)
 const BOTTOM = {
-  student: [["home", t("Əsas"), "/student"], ["calendar", t("Cədvəl"), "/student/schedule"], ["sparkles", t("Tutor"), "/student/tutor"], ["grid", t("Xidmətlər"), "/student/services"]],
+  student: [["home", t("Əsas"), "/student"], ["file", t("İşlərim"), "/student/work"], ["calendar", t("Cədvəl"), "/student/schedule"], ["sparkles", t("Tutor"), "/student/tutor"]],
   teacher: [["home", t("Əsas"), "/teacher"], ["activity", t("Radar"), "/radar"], ["book", t("Fənlər"), "/teacher/courses"], ["wand", t("Studiya"), "/teacher/studio"]],
   office: [["inbox", t("Müraciətlər"), "/office"], ["qr", t("Reyestr"), "/office/registry"], ["ticket", t("Dəstək"), "/staff/support"], ["news", t("Xəbərlər"), "/news"]],
   leader: [["chart", t("Panel"), "/leader"], ["activity", t("Radar"), "/radar"], ["smile", t("Rəylər"), "/staff/feedback"], ["inbox", t("Xidmətlər"), "/office"]],
@@ -252,7 +252,7 @@ function userMenu(host) {
     try { const r = await api.post("/api/me/role", { role: b.dataset.roleTo }); S.user.role = r.role; document.getElementById("root").dataset.shell = ""; go(r.home); }
     catch (err) { toast(err.message, "err"); }
   });
-  on(dd, "click", "#logout", async () => { closeDropdowns(); await api.post("/api/auth/logout"); S.user = null; go("/login"); });
+  on(dd, "click", "#logout", async () => { closeDropdowns(); window.dispatchEvent(new Event("zeka:logout")); await api.post("/api/auth/logout"); S.user = null; go("/login"); });
 }
 
 export async function switchRole(role) {
@@ -334,8 +334,9 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Detail pages light up the menu section they were opened from, not the role's home page ("/student/course/1" -> "Fənlərim").
-const NAV_ALIAS = [[/^\/student\/course\//, "/student/courses"], [/^\/student\/apply\//, "/student/services"],
-  [/^\/student\/(quiz|attempt)\//, "/student/quizzes"], [/^\/teacher\/course\//, "/teacher/courses"]];
+const NAV_ALIAS = [[/^\/student\/course\//, "/student/courses"], [/^\/student\/apply\//, "/student/services"], [/^\/student\/work\//, "/student/work"],
+  [/^\/student\/(quiz|attempt)\//, "/student/quizzes"], [/^\/teacher\/course\//, "/teacher/courses"],
+  [/^\/teacher\/(class|assignment|grade)\/|^\/teacher\/review$/, "/teacher/classes"], [/^\/dept\/classes\//, "/dept/classes"]];
 export function setActiveNav(path) {
   const alias = NAV_ALIAS.find(([rx]) => rx.test(path));
   if (alias) path = alias[1];
@@ -383,7 +384,7 @@ export function mfaVerifyModal() {
       <div class="field"><label class="label" for="mfa-code">${t("Kod")}</label>
         <input class="input" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></div></div>`,
     actions: [
-      { label: t("Çıxış"), onClick: async () => { await api.post("/api/auth/logout").catch(() => {}); S.user = null; go("/login"); } },
+      { label: t("Çıxış"), onClick: async () => { window.dispatchEvent(new Event("zeka:logout")); await api.post("/api/auth/logout").catch(() => {}); S.user = null; go("/login"); } },
       { label: t("Təsdiqlə"), cls: "btn-primary", onClick: async (w) => {
         try {
           const r = await api.post("/api/auth/mfa/verify", { code: w.querySelector("#mfa-code").value });

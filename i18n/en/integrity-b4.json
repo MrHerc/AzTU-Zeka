@@ -91,7 +91,7 @@
  "Ehtiyat nüsxədən bərpa: itən aralıq ayrıca göstərilir": "Restore from a backup: the lost range is shown separately",
  "Gecə yoxlamaları": "Nightly checks",
  "Gecə yoxlaması hələ işləməyib": "The nightly check has not run yet",
- "Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olanda gözləyir.": "The check runs every night at 03:00; it waits while an exam is open.",
+ "Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olduqda gözləyir.": "The check runs every night at 03:00; it waits while an exam is open.",
  "Gündəlik": "Daily",
  "Kök dəftərin son hadisəsinin imzasıdır. O, hər gün tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçtla göndərilir və kənar fayla yazılır: bazanı dəyişən şəxs onu geri ala bilmir.": "A root is the signature of the ledger's last event. Every day it is e-mailed to the academic office and the security contact and written to an outside file: someone who changes the database cannot take it back.",
  "Köklər": "Roots",

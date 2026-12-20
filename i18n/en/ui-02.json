@@ -21,7 +21,10 @@
  "Yeni tədbirlər elan olunan kimi burada görünəcək.": "New events will appear here as soon as they are announced.",
  "Vacib elanlar və qeydiyyatdan keçdiyiniz tədbirlər barədə bildiriş alacaqsınız.": "You will be notified about important announcements and events you have registered for.",
  "Demo məzmunu — xəbərlər nümunə üçün hazırlanıb.": "Demo content — the news items are for demonstration purposes.",
- "{n} oxunma": {"one": "{n} read", "other": "{n} reads"},
+ "{n} oxunma": {
+  "one": "{n} read",
+  "other": "{n} reads"
+ },
  "İdarə et": "Manage",
  "Bu xəbər üçün ətraflı mətn əlavə edilməyib.": "No detailed text has been added for this news item.",
  "Tədbir": "Event",
@@ -115,7 +118,10 @@
  "Siyahı": "List",
  "Qaralama və dərc olunmuş xəbərləri redaktə edin, gizlədin və ya baxın.": "Edit, hide or view draft and published news.",
  "1 iş günü": "1 working day",
- "{n} iş günü": {"one": "{n} working day", "other": "{n} working days"},
+ "{n} iş günü": {
+  "one": "{n} working day",
+  "other": "{n} working days"
+ },
  "Dekanlıq": "Dean's office",
  "Ən çox istifadə olunanlar": "Most used",
  "Uyğun xidmət tapılmadı": "No matching service found",
@@ -135,7 +141,7 @@
  "Bütün xidmətlər": "All services",
  "Bütün müraciətlər": "All requests",
  "Başlama tarixi": "Start date",
- "Son tarix": "End date",
+ "Son tarix": "Due date",
  "Yalnız gələcək tarixlər seçilə bilər.": "Only future dates can be selected.",
  "Keçmiş tarixlər — buraxılmış dərslər üçün.": "Past dates — for missed classes.",
  "— seçin —": "— select —",
@@ -147,7 +153,10 @@
  "JPG və ya PNG": "JPG or PNG",
  "PDF, JPG, PNG və ya DOCX": "PDF, JPG, PNG or DOCX",
  "maks. 10 MB": "max. 10 MB",
- "ən çox {n} fayl": {"one": "up to {n} file", "other": "up to {n} files"},
+ "ən çox {n} fayl": {
+  "one": "up to {n} file",
+  "other": "up to {n} files"
+ },
  "yükləndi": "uploaded",
  "Faylı sil": "Delete file",
  "Xidmət haqqında": "About the service",
@@ -172,7 +181,10 @@
  "«{label}» sahəsini doldurun.": "Fill in the “{label}” field.",
  "«{label}» yüklənməlidir.": "“{label}” must be uploaded.",
  "Məlumatların düzgünlüyünü təsdiq edin.": "Confirm that the information is correct.",
- "Ən çox {n} fayl əlavə etmək olar.": {"one": "You can attach at most {n} file.", "other": "You can attach at most {n} files."},
+ "Ən çox {n} fayl əlavə etmək olar.": {
+  "one": "You can attach at most {n} file.",
+  "other": "You can attach at most {n} files."
+ },
  "{name}: fayl 10 MB-dan böyükdür.": "{name}: the file is larger than 10 MB.",
  "{name} yükləndi.": "{name} uploaded.",
  "Statusu izləyin, dekanlıqla yazışın, hazır sənədləri yükləyin.": "Track the status, message the dean's office and download completed documents.",
@@ -196,7 +208,10 @@
  "Təsdiqlə və tamamla": "Approve and complete",
  "Düzəliş edib göndər": "Correct and resubmit",
  "Düzəliş tələb olunur": "Correction required",
- "İcra müddəti {n} saat keçib.": {"one": "The deadline passed {n} hour ago.", "other": "The deadline passed {n} hours ago."},
+ "İcra müddəti {n} saat keçib.": {
+  "one": "The deadline passed {n} hour ago.",
+  "other": "The deadline passed {n} hours ago."
+ },
  "Sənəd hazırdır": "Document ready",
  "doğrulama kodu": "verification code",
  "Sənədə bax": "View document",
@@ -248,8 +263,14 @@
  "Göndərilib": "Submitted",
  "Status": "Status",
  "fayl": "file",
- "{n} saat gecikir": {"one": "{n} hour overdue", "other": "{n} hours overdue"},
- "{n} saat qalıb": {"one": "{n} hour left", "other": "{n} hours left"},
+ "{n} saat gecikir": {
+  "one": "{n} hour overdue",
+  "other": "{n} hours overdue"
+ },
+ "{n} saat qalıb": {
+  "one": "{n} hour left",
+  "other": "{n} hours left"
+ },
  "Bu bölmədə müraciət yoxdur": "No requests in this section",
  "Filtri dəyişin və ya digər statuslara baxın.": "Change the filter or look at other statuses.",
  "Tələbə müraciətlərinin yoxlanması, təsdiqi və sənədlərin elektron verilməsi.": "Reviewing and approving student requests and issuing documents electronically.",
@@ -262,7 +283,10 @@
  "Verilmiş bütün sənədlər QR kod və bütövlük imzası ilə onlayn doğrulanır.": "All issued documents are verified online with a QR code and an integrity signature.",
  "Sənədi reyestr nömrəsi, ad və ya növ üzrə axtarın. Doğrulama səhifəsi sənədin etibarlı olduğunu təsdiqləyir.": "Search for a document by registry number, name or type. The verification page confirms that the document is valid.",
  "Reyestr nömrəsi, ad və ya sənəd növü": "Registry number, name or document type",
- "{n} sənəd": {"one": "{n} document", "other": "{n} documents"},
+ "{n} sənəd": {
+  "one": "{n} document",
+  "other": "{n} documents"
+ },
  "Reyestr №": "Registry no.",
  "Sahibi": "Holder",
  "Verilib": "Issued",
@@ -408,9 +432,15 @@
  "Təsdiqlənmiş sual bankı": "Approved question bank",
  "Onlayn müraciət": "Online requests",
  "QR kodlu sənəd": "Documents with a QR code",
- "Davamiyyət · {n} üzrlü qayıb": {"one": "Attendance · {n} excused absence", "other": "Attendance · {n} excused absences"},
+ "Davamiyyət · {n} üzrlü qayıb": {
+  "one": "Attendance · {n} excused absence",
+  "other": "Attendance · {n} excused absences"
+ },
  "saat": "hours",
- "Müəllim təlimi · {n} sertifikat": {"one": "Teacher training · {n} certificate", "other": "Teacher training · {n} certificates"},
+ "Müəllim təlimi · {n} sertifikat": {
+  "one": "Teacher training · {n} certificate",
+  "other": "Teacher training · {n} certificates"
+ },
  "Tutor sualları (həftəlik)": "Tutor questions (weekly)",
  "Tutor sualları, həftəlik": "Tutor questions, weekly",
  "Arayışın hazırlanma müddəti, saat": "Certificate preparation time, hours",
@@ -419,7 +449,10 @@
  "E-xidmətlər üzrə müraciətlər": "E-service requests",
  "Hələ müraciət yoxdur": "No requests yet",
  "Ən çox oxunan xəbərlər": "Most read news",
- "{n} qeydiyyat": {"one": "{n} registration", "other": "{n} registrations"},
+ "{n} qeydiyyat": {
+  "one": "{n} registration",
+  "other": "{n} registrations"
+ },
  "Hələ xəbər dərc edilməyib": "No news published yet",
  "Fənlər üzrə": "By course",
  "Tutor sualları": "Tutor questions",
@@ -498,7 +531,10 @@
  "Bütün istifadəçilər": "All users",
  "Tarix": "Date",
  "Filtrləri sıfırla": "Reset filters",
- "{n} qeyd": {"one": "{n} entry", "other": "{n} entries"},
+ "{n} qeyd": {
+  "one": "{n} entry",
+  "other": "{n} entries"
+ },
  "Bu filtrlərə uyğun qeyd yoxdur": "No entries match these filters",
  "Filtrləri dəyişin və ya sıfırlayın.": "Change or reset the filters.",
  "Vaxt": "Time",
@@ -523,7 +559,10 @@
  "Sualınızı AI tutora verin — cavablar fənn materiallarına əsaslanır.": "Ask the AI tutor your question — the answers are based on course materials.",
  "Məsələn: Paralel birləşmədə müqavimət necə hesablanır?": "For example: How is resistance calculated in a parallel connection?",
  "Soruş": "Ask",
- "{n} üzrsüz qayıbınız var.": {"one": "You have {n} unexcused absence.", "other": "You have {n} unexcused absences."},
+ "{n} üzrsüz qayıbınız var.": {
+  "one": "You have {n} unexcused absence.",
+  "other": "You have {n} unexcused absences."
+ },
  "Təsdiqedici sənəd varsa, onu yükləyin — dekanlıq təsdiqlədikdə qayıb üzrlü sayılır.": "If you have a supporting document, upload it — once the dean's office approves it, the absence is counted as excused.",
  "Davamiyyətə bax": "View attendance",
  "Təyinata uyğun, QR kodlu": "For the stated purpose, with a QR code",

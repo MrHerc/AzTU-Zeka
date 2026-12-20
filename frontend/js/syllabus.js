@@ -302,11 +302,11 @@ function myTimetable(mine, plan, own = true) {
         ${Array.from({ length: a.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row" class="nowrap">${PAIR(p)}<div class="tiny muted">${(a.times[p - 1] || []).join("–")}</div></th>
           ${a.days.map((d) => { const c = cells.get(`${d}:${p}`); return html`<td><span class="tt-cell lv-${c ? c.level : "free"}">${c ? LEVEL_SHORT()[c.level] : "—"}</span></td>`; })}</tr>`)}</tbody></table></div>`
         : own ? html`<p class="small muted" style="margin:0">${t("Əvvəlcə məşğulluq vaxtlarınızı qeyd edin: dekanlıq təsdiqlədikdən sonra cədvəl qurulur və sillabusun həftəlik planı dərs tarixlərinə bağlanır.")}
-          <a href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`
+          <a class="in-text" href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`
           : html`<p class="small muted" style="margin:0">${t("Müəllimin məşğulluq vaxtları dekanlıq təsdiqlədikdən sonra burada görünür. Təsdiqsiz vaxtlar sillabusun təsdiqinə mane olmur.")}</p>`}
       <p class="small" style="margin:0">${count && !plan.length ? t("Semestrdə bu fənnin {n} dərsi var.", { n: count })
         : count ? t("Semestrdə bu fənnin {n} dərsi var: həftəlik planda hər həftənin dərs tarixləri göstərilir.", { n: count })
-        : mine.published ? t("Semestrin cədvəli dərc olunub, amma bu fənnin dərsi yoxdur.") : t("Cədvəl dərc olunandan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p>
+        : mine.published ? t("Semestrin cədvəli dərc olunub, amma bu fənnin dərsi yoxdur.") : t("Cədvəl dərc olunduqdan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p>
       ${extra.length ? html`<div class="notice warn">${ic("info", 16)}<div><div class="small">${own ? t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.")
         : t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur.")}</div>
         ${extra.map((w) => weekLessons(mine, w.week, t("Həftə {n}", { n: w.week })))}</div></div>` : ""}</div></div>`;

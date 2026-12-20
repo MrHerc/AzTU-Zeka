@@ -1,6 +1,6 @@
 """Administration commands:  python backend/manage.py status | migrate | create-admin | backup | restore | import |
 reconcile | activation-codes | export | jobs | exam-verify | import-routes | forma3-check | import-framework |
-timetable-replay | integrity-check | integrity-restore  (--help for each)
+timetable-replay | integrity-check | integrity-restore | push-test | push-key  (--help for each)
 
 The commands that only read (status, export, exam-verify, integrity-check, jobs status) open the database read-only
 (Task 49, I-27): a mistake in them cannot change a record. An export writes nothing but its own audit row."""
@@ -102,6 +102,12 @@ def main(argv=None) -> int:
                                                   "outside roots show was lost (Task 49, SA-12)")
     ir.add_argument("--by", required=True, help="the staff account (username) that ordered the restore")
     ir.add_argument("--reason", required=True, help="why the database was restored (at least 10 characters)")
+    pt = sub.add_parser("push-test", help="queue a fixed test push to each browser an account subscribed, and send it now "
+                                          "(docs/runbooks/push.md; audited; Task 50)")
+    pt.add_argument("--user", required=True, help="username")
+    pk = sub.add_parser("push-key", help="the push channel's VAPID key: its fingerprint, or --rotate to replace it (every "
+                                         "subscription is removed and the change audited; Task 50)")
+    pk.add_argument("--rotate", action="store_true")
     args = ap.parse_args(argv)
     token = reqctx.start(role="system", request_id=f"cli:{args.cmd}")     # Task 49: the audit log and the ledger name the command
     try:
@@ -118,6 +124,8 @@ def _run(args) -> int:
         return integrity_check(args.json, args.root, args.backup)
     if args.cmd == "integrity-restore":
         return integrity_restore(args.by, args.reason)
+    if args.cmd in ("push-test", "push-key"):
+        return push_command(args.cmd, getattr(args, "user", None), getattr(args, "rotate", False))
     if args.cmd == "timetable-replay":
         return timetable_replay(args.version)
     if args.cmd == "import-framework":
@@ -542,18 +550,63 @@ def compare_previous_backup(dest: Path, key_file: str) -> int:
     return 6
 
 
+def push_command(cmd: str, username: str | None, rotate: bool) -> int:
+    """push-test: one fixed push to each subscription of the account, sent at once by the job's own code. push-key: the
+    key's fingerprint and source (never the key), or a new key. Both read the database as it is after store.init()."""
+    from zeka.modules.comms import service as comms
+    store.init()
+    c = store.connect()
+    try:
+        if cmd == "push-key":
+            if rotate:
+                try:
+                    said = comms.rotate_key(c)
+                except OSError as ex:
+                    print(f"error: the key file cannot be written: {type(ex).__name__}", file=sys.stderr)
+                    return 2
+                if said is None:
+                    print("error: ZEKA_VAPID_PRIVATE is set: that value is the key; change it there and restart", file=sys.stderr)
+                    return 2
+                c.commit()
+                print(f"rotated: {said}")
+            key = comms.push_key()
+            if key is None:
+                print("error: no readable VAPID key (data/vapid.json or ZEKA_VAPID_PRIVATE); push is off", file=sys.stderr)
+                return 2
+            print(f"source: {key['source']}  fingerprint: {key['fp'][:16]}  subscriptions: {comms.admin_status(c)['subscriptions']}")
+            return 0
+        u = store.row(c, "SELECT id, status FROM users WHERE username=?", (username,))
+        if not u or u["status"] != "active":
+            print(f"error: no active account {username!r}", file=sys.stderr)
+            return 2
+        if not comms.available(c):
+            print("error: push is off (no key, turned off by the administrator, or an open demo)", file=sys.stderr)
+            return 2
+        n = comms.send_test(c, u["id"], "manage.py")
+        c.commit()
+        if not n:
+            print(f"{username} has no subscribed browser: open the portal there and turn notifications on (Profile → Notifications)")
+            return 1
+        print(f"queued for {n} browser(s); push.send: {comms.send_push(c)}")
+        return 0
+    finally:
+        c.close()
+
+
 def run_backup(dest: Path, key_file: str, remote: str) -> int:
+    from zeka.modules.comms import service as comms
     try:
         compared = compare_previous_backup(dest, key_file)
     except (sqlite3.Error, OSError, backup.BackupError) as ex:        # reported, and the day's backup is still made
         print(f"error: comparing the newest set with the live ledger failed: {ex}", file=sys.stderr)
         compared = 6
     try:
-        m = backup.create(store.DB_PATH, store.UPLOADS, dest, key_file)
+        m = backup.create(store.DB_PATH, store.UPLOADS, dest, key_file, files={comms.KEY_FILE: comms.key_file()})
     except (backup.BackupError, sqlite3.Error, OSError) as ex:
         print(f"error: backup failed: {ex}", file=sys.stderr)
         return 2
-    print(f"backup: {dest / m['db']}: {len(m['tables'])} tables, {sum(m['tables'].values())} rows, {len(m['uploads'])} uploads")
+    print(f"backup: {dest / m['db']}: {len(m['tables'])} tables, {sum(m['tables'].values())} rows, {len(m['uploads'])} uploads"
+          + (f", {', '.join(m['files'])}" if m.get("files") else ""))
     if not remote:
         if config.prod():
             print("error: BACKUP_REMOTE is empty: in prod every backup must also be on a second host", file=sys.stderr)
@@ -583,8 +636,8 @@ def run_restore(enc: Path, target: Path, key_file: str) -> int:
     except (backup.BackupError, sqlite3.Error, OSError) as ex:
         print(f"error: restore failed: {ex}", file=sys.stderr)
         return 2
-    print(f"restored into {target}: {r['tables']} tables, {r['rows']} rows, {r['uploads']} uploads; integrity_check ok, "
-          "row counts match the manifest")
+    print(f"restored into {target}: {r['tables']} tables, {r['rows']} rows, {r['uploads']} uploads"
+          + (f", {', '.join(r['files'])}" if r.get("files") else "") + "; integrity_check ok, row counts match the manifest")
     return 0
 
 

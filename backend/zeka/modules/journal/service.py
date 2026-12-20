@@ -445,8 +445,8 @@ def scope_students(c, user, course_id: int) -> set[int] | None:
     """The course's students whose records this user reads (Task 49, S1): None for every one of them (the course's own
     teacher, a teacher of its lecture, a department head covering it, the offices and leadership: a dean's office is
     limited to its faculty's students by its routes); else the students on the lists of the user's own units of the
-    course, a seminar's or a lab's group; an empty set for anyone else. The grade table, its log, the standing and the
-    assignments' submissions (learning, classroom) read through it."""
+    course, a seminar's or a lab's group; an empty set for anyone else. The grade table, its log and the standing read
+    through it; classwork's lists read ``unit_scope``, the narrower rule of whose scores one writes (Task 50)."""
     co = repo.course(c, course_id)
     if not co:
         return set()
@@ -468,12 +468,22 @@ def _writable(c, user, co: dict, students: list[dict]) -> set[int]:
     """The students whose scores this user writes: the students on the lists of their own units of the course (all of them
     for the course's teacher when the course has no units). Nobody else writes a score: not a department head, whose
     correction of a closed statement is a request (Task 49, SA-04), nor the administrator (V6)."""
+    sc = unit_scope(c, user, co)
+    return {s["id"] for s in students if any(timetable_rules.attends(s, groups, sub) for groups, sub in sc)} if sc else set()
+
+
+def unit_scope(c, user, co: dict) -> list[tuple[list[int], int | None]] | None:
+    """The groups and subgroup of each of the user's own units of the course: whose scores the user writes (``_writable``)
+    and whose classwork a teacher reaches (Task 50, ``classwork.service.scope``: its lists, queues and counts read these as
+    one SQL condition; SA-37). [([], None)], every student, for the course's teacher when the course has no units; None
+    for anyone else."""
     if user["role"] not in ("teacher", "dept_head"):
-        return set()
+        return None
     mine = repo.units_of(c, co["id"], user["id"])
     if not mine:
-        return {s["id"] for s in students} if co["teacher_id"] == user["id"] and not repo.units_of(c, co["id"]) else set()
-    return _on_units(c, mine, students)
+        return [([], None)] if co["teacher_id"] == user["id"] and not repo.units_of(c, co["id"]) else None
+    aud = timetable.audience(c, [u["id"] for u in mine])
+    return [aud[u["id"]] for u in mine]
 
 
 def _attendance_cell(c, co: dict, cols: list[dict], standing: dict | None, rules: dict | None = None) -> float | None:
@@ -944,6 +954,13 @@ def debts(c, scope: str = "1=1", args: tuple = (), page: int | None = None) -> d
                                 "letter")} for r in repo.failed_finals(c, scope, args, limit, offset)]
     total = repo.count_failed(c, scope, args) if page else len(items)
     return {"items": items, "total": total, "page": page or 1, "pages": max(1, -(-total // DEBT_PAGE)) if page else 1}
+
+
+def published_cells(c, course_id: int, component: str, uids: list[int]) -> set[int]:
+    """The students among ``uids`` whose score of ``component`` is published (classwork writes only what the student may
+    see into such a cell: SA-06 of Task 50)."""
+    want = set(uids)
+    return {u for (u, key), r in repo.grade_rows(c, course_id).items() if key == component and u in want and r["status"] == "published"}
 
 
 def write_cell(c, user, course_id: int, student_id: int, component: str, value: float | None, reason: str) -> tuple[str, object]:

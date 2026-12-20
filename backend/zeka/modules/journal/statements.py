@@ -34,7 +34,7 @@ CLOSED = E("Cədvəl dekanlıqda bağlanıb: bu xana yalnız düzəliş sorğusu
 LATE = E("Tələbə bağlanmış cədvəldə yoxdur: əvvəlcə dekanlıq onun üçün əlavə vərəq açmalıdır")
 SUBMITTED = E("Cədvəl dekanlığa təhvil verilib: dəyişmək üçün dekanlıq onu geri qaytarmalıdır")
 TERM_CLOSED = E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir")
-OVERDUE = E("Semestr bitəndən {n} gün sonra təhvil verilməmiş cədvəldə dərc olunmuş bal dəyişmir: düzəliş sorğusu ilə dəyişir", n=OVERDUE_DAYS)
+OVERDUE = E("Semestr bitdikdən {n} gün sonra təhvil verilməmiş cədvəldə dərc olunmuş bal dəyişmir: düzəliş sorğusu ilə dəyişir", n=OVERDUE_DAYS)
 
 
 def group_of(s: dict) -> int:

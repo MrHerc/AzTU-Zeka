@@ -18,6 +18,26 @@
   "perm": null,
   "slow": false
  },
+ "DELETE /api/assignments/{id:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "DELETE /api/assignments/{id:int}/files/{fid:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "DELETE /api/materials/{id:int}": {
   "access": [
    "teacher"
@@ -46,6 +66,23 @@
    "admin",
    "leader"
   ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "DELETE /api/posts/{id:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "DELETE /api/push/subscriptions/{id:int}": {
+  "access": "any",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -128,6 +165,24 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/admin/classwork": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/admin/push": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/admin/request-types": {
   "access": [
    "admin"
@@ -199,12 +254,44 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/assignments/{id:int}": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/assignments/{id:int}/comments": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": "thread",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/assignments/{id:int}/status": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": "class_list",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/assignments/{id:int}/submissions": {
   "access": [
    "dept_head",
    "teacher"
   ],
-  "audit_read": null,
+  "audit_read": "class_list",
   "demo": false,
   "perm": null,
   "slow": false
@@ -269,6 +356,65 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/classes": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/classes/department": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/classes/department/{course:int}": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/classes/review": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": "class_list",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/classes/{course:int}/{group:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": "class_list",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/classwork/files/{id:int}": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": "file",
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/clubs": {
   "access": "any",
   "audit_read": null,
@@ -329,7 +475,21 @@
   "slow": false
  },
  "GET /api/courses/{id:int}/assignments": {
-  "access": "any",
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/courses/{id:int}/assignments/sources": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -377,6 +537,17 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/courses/{id:int}/posts": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/courses/{id:int}/qa": {
   "access": [
    "dept_head",
@@ -401,6 +572,16 @@
  },
  "GET /api/courses/{id:int}/syllabus": {
   "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/courses/{id:int}/weeks": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -1015,6 +1196,13 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/me/push": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/me/roles": {
   "access": "any",
   "audit_read": null,
@@ -1031,6 +1219,15 @@
  },
  "GET /api/me/sso": {
   "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/me/work": {
+  "access": [
+   "student"
+  ],
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -1151,6 +1348,13 @@
    "proctor",
    "teacher"
   ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/push/key": {
+  "access": "any",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -1316,7 +1520,11 @@
   "slow": false
  },
  "GET /api/submissions/{id:int}": {
-  "access": "any",
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
   "audit_read": "submission",
   "demo": false,
   "perm": null,
@@ -1797,6 +2005,13 @@
   "perm": null,
   "slow": false
  },
+ "GET /sw.js": {
+  "access": "public",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /syllabus/{cid:int}": {
   "access": [
    "academic_office",
@@ -1994,6 +2209,97 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/assignments/{id:int}/comments": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/extend": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/files": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/grades": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/publish": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/remind": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/restore": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/return": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/assignments/{id:int}/students/{uid:int}/grade": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/assignments/{id:int}/submit": {
   "access": [
    "student"
@@ -2131,6 +2437,18 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/classwork/files": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "upload": 26214400
+ },
  "POST /api/club-messages/{id:int}/hide": {
   "access": "any",
   "audit_read": null,
@@ -2214,6 +2532,16 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/courses/{id:int}/assignments/copy": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/courses/{id:int}/exams": {
   "access": [
    "dept_head",
@@ -2226,6 +2554,16 @@
  },
  "POST /api/courses/{id:int}/materials": {
   "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/courses/{id:int}/posts": {
+  "access": [
+   "dept_head",
    "teacher"
   ],
   "audit_read": null,
@@ -2836,6 +3174,13 @@
   "perm": "privacy.decide",
   "slow": false
  },
+ "POST /api/push/subscribe": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/qa/replies/{id:int}/accept": {
   "access": [
    "dept_head",
@@ -2991,6 +3336,26 @@
   "slow": false
  },
  "POST /api/submissions/{id:int}/grade": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/submissions/{id:int}/return": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/submissions/{id:int}/revision": {
   "access": [
    "dept_head",
    "teacher"
@@ -3298,6 +3663,24 @@
   "perm": null,
   "slow": false
  },
+ "PUT /api/admin/classwork": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/admin/push": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "PUT /api/admin/request-types/{code}": {
   "access": [
    "admin"
@@ -3334,6 +3717,16 @@
   "audit_read": null,
   "demo": false,
   "perm": "integration.manage",
+  "slow": false
+ },
+ "PUT /api/assignments/{id:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
   "slow": false
  },
  "PUT /api/courses/{id:int}/tutor": {
@@ -3465,6 +3858,16 @@
    "admin",
    "leader",
    "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/posts/{id:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
   ],
   "audit_read": null,
   "demo": false,

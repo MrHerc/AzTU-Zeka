@@ -4,6 +4,8 @@ import { shell, setActiveNav, ROLES, HOME, ROLE_LABEL, refreshBadges, switchLang
 import { LANGS } from "./i18n.js";
 import { startTour, tourDone, startPageTour, maybeHint, clearHint, tourCatalog } from "./tour.js";
 import "./student.js";
+import "./work.js";
+import "./classes.js";
 import "./services.js";
 import "./news.js";
 import "./teacher.js";
@@ -31,6 +33,7 @@ import "./records.js";
 import "./integrity.js";
 import { privacyCard } from "./privacy.js";
 import { demoButton } from "./demo.js";
+import { syncPush } from "./push.js";
 
 document.documentElement.dataset.theme = S.theme;
 { const sk = document.getElementById("skip-link");      // its "#content" would be a route here (Səhifə tapılmadı): focus the page instead
@@ -223,7 +226,7 @@ async function render() {
   if (S.user.scope === "mfa") { root.dataset.shell = ""; mount(root, html`<div class="login"></div>`); return mfaVerifyModal(); }
   if (S.user.scope === "mfa_enroll") { root.dataset.shell = ""; mount(root, html`<div class="login"></div>`); return mfaEnrollModal(true); }
   if (path === "/" || path === "/login") return go(HOME[S.user.role]);
-  if (root.dataset.shell !== `${S.user.role}:${S.user.id}:${LANG}`) shell(root);
+  if (root.dataset.shell !== `${S.user.role}:${S.user.id}:${LANG}`) { shell(root); syncPush(S.user); }
   const r = matchRoute(path);
   const content = $("#content", root);
   const seq = ++renderSeq;
@@ -295,7 +298,9 @@ route("/profile", async (el) => {
         ${["student", "teacher", "dept_head"].includes(me.role) ? html`<div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Təqvim lenti")}</h3></div>
           <div class="card-b stack" id="cal-box"><span class="small muted">…</span></div></div>` : ""}
         <div class="card"><div class="card-h"><h3>${ic("lock", 17)} ${t("Sessiyalarım")}</h3></div><div class="card-b stack" id="sessions-box"><span class="small muted">…</span></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("bell", 17)} ${t("E-poçt bildirişləri")}</h3></div><div class="card-b stack" id="mail-box"><span class="small muted">…</span></div></div>
+        <div class="card"><div class="card-h"><h3>${ic("bell", 17)} ${t("Bildirişlər")}</h3></div><div class="card-b stack">
+          <p class="small muted" style="margin:0">${t("Bu cihazda push bildirişləri, e-poçt, sakit saatlar və bildiriş alan cihazlar.")}</p>
+          <button class="btn btn-sm" data-go="/profile/notifications" style="align-self:flex-start">${ic("sliders", 15)} ${t("Bildiriş ayarları")}</button></div></div>
         <div class="card"><div class="card-h"><h3>${ic("compass", 17)} ${t("Bələdçilər")}</h3><span class="badge b-blue">${done} / ${tours.length}</span></div><div class="card-b stack">
           <div class="small muted">${t("Səhifə bələdçilərinin neçəsini keçdiyinizi göstərir.")}</div>
           <div class="progress"><span style="width:${tours.length ? Math.round((100 * done) / tours.length) : 0}%"></span></div>
@@ -316,7 +321,7 @@ route("/profile", async (el) => {
   };
   on(el, "click", "[data-end-session]", async (e, b) => {
     const r = await api.del(`/api/me/sessions/${b.dataset.endSession}`);
-    if (r.current) { S.user = null; go("/login"); return; }
+    if (r.current) { window.dispatchEvent(new Event("zeka:logout")); S.user = null; go("/login"); return; }
     toast(t("Sessiya sonlandırıldı"), "ok");
     drawSessions();
   });
@@ -326,21 +331,6 @@ route("/profile", async (el) => {
     drawSessions();
   });
   drawSessions();
-  // Task 36: which notification kinds also come by e-mail (in the language chosen above)
-  const drawMail = async () => {
-    const box = $("#mail-box", el);
-    if (!box) return;
-    let m;
-    try { m = await api.get("/api/me/notifications"); } catch { return mount(box, html`<span class="small muted">—</span>`); }
-    mount(box, html`<p class="small muted" style="margin:0">${m.address ? t("Ünvan: {address}. Portaldakı bildirişlər həmişə görünür; burada isə hansı bildirişlərin e-poçtla da göndəriləcəyini seçirsiniz.", { address: m.address })
-        : t("Hesabınızda e-poçt ünvanı yoxdur: bildirişlər yalnız portalda görünür.")}${m.relay ? "" : html` ${t("Universitet e-poçt göndərişini hələ qoşmayıb.")}`}</p>
-      <div class="mail-kinds">${m.kinds.map((k) => html`<label class="check"><input type="checkbox" data-mail-kind="${k.kind}" ${k.email ? "checked" : ""}> ${k.label}</label>`)}</div>`);
-  };
-  on(el, "change", "[data-mail-kind]", async (e, b) => {
-    try { await api.put("/api/me/notifications", { email: { [b.dataset.mailKind]: b.checked } }); toast(t("Saxlanıldı"), "ok"); }
-    catch (err) { b.checked = !b.checked; toast(err.message, "err"); }
-  });
-  drawMail();
   const drawSso = async () => {
     const box = $("#sso-box", el);
     if (!box) return;
@@ -414,7 +404,7 @@ route("/notifications", async (el, p, q) => {
     const r = await api.get("/api/notifications");
     const only = q.filter === "unread";
     const items = only ? r.items.filter((n) => !n.read_at) : r.items;
-    mount(el, html`${pageHead(t("Bildirişlər"), t("Müraciətlər, testlər, elanlar və dəstək cavabları."), html`<button class="btn" id="all-read" ${r.unread ? "" : "disabled"}>${ic("check", 15)} ${t("Hamısını oxunmuş kimi qeyd et")}</button>`, [[t("Əsas"), HOME[S.user.role]], [t("Bildirişlər")]])}
+    mount(el, html`${pageHead(t("Bildirişlər"), t("Müraciətlər, testlər, elanlar və dəstək cavabları."), html`<button class="btn btn-ghost" data-go="/profile/notifications">${ic("sliders", 15)} ${t("Ayarlar")}</button> <button class="btn" id="all-read" ${r.unread ? "" : "disabled"}>${ic("check", 15)} ${t("Hamısını oxunmuş kimi qeyd et")}</button>`, [[t("Əsas"), HOME[S.user.role]], [t("Bildirişlər")]])}
       <div class="tabs"><button class="tab ${only ? "" : "active"}" data-go="/notifications">${t("Hamısı")} <span class="count-pill">${r.items.length}</span></button>
         <button class="tab ${only ? "active" : ""}" data-go="/notifications?filter=unread">${t("Oxunmamış")} <span class="count-pill">${r.unread}</span></button></div>
       <div class="card"><div class="card-b list">${items.length ? items.map((n) => { const [i, c] = notifIcon(n.kind);

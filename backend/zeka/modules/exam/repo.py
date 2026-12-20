@@ -42,6 +42,22 @@ def exams_of(c, cid: int, statuses: tuple[str, ...] | None = None) -> list[dict]
     return rows(c, f"SELECT {EXAM_PUBLIC} FROM exams WHERE course_id=?{extra} ORDER BY opens_at DESC", (cid, *(statuses or ())))  # nosec B608
 
 
+def dates_of(c, course_ids: list[int], statuses: tuple[str, ...], frm: str | None, to: str | None) -> list[dict]:
+    """The exams of these courses in these states, opening within [frm, to] (days, both optional), as dates."""
+    if not course_ids:
+        return []
+    where = [f"e.course_id IN ({','.join('?' * len(course_ids))})", f"e.status IN ({','.join('?' * len(statuses))})"]
+    args: list = [*course_ids, *statuses]
+    if frm:
+        where.append("e.opens_at >= ?")
+        args.append(frm)
+    if to:
+        where.append("e.opens_at < ?")
+        args.append(to + "T99")                        # the whole last day
+    return rows(c, "SELECT e.id, e.course_id, e.kind, e.title, e.opens_at, e.closes_at, e.status, co.name AS course FROM exams e "  # nosec B608
+                   f"JOIN courses co ON co.id = e.course_id WHERE {' AND '.join(where)} ORDER BY e.opens_at", tuple(args))
+
+
 def set_exam(c, eid: int, **values):
     c.execute(f"UPDATE exams SET {', '.join(k + '=?' for k in values)} WHERE id=?", (*values.values(), eid))  # nosec B608 (keyword names)
 
@@ -356,3 +372,11 @@ def released_exams_for_office(c, uid: int) -> list[dict]:
 
 def is_enrolled(c, cid: int, uid: int) -> bool:
     return row(c, "SELECT 1 FROM enrollments WHERE course_id=? AND user_id=? LIMIT 1", (cid, uid)) is not None
+
+
+def taking(c, uids: list[int]) -> set[int]:
+    """Who of these students has an exam attempt in progress (Task 50: their push notifications wait, SA-37)."""
+    if not uids:
+        return set()
+    return {r["student_id"] for r in rows(c, "SELECT DISTINCT student_id FROM exam_attempts WHERE status='in_progress' AND student_id IN "
+                                             f"({','.join('?' * len(uids))})", tuple(uids))}  # nosec B608 (placeholders only)

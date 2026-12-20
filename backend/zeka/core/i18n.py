@@ -66,6 +66,12 @@ class Lit(str):
     («Fizika» in a Forma №3 cell is that cell's text, not the catalogue's course name; Checkpoint F, L2)."""
 
 
+def lit3(text):
+    """A text shown as written in every language: what a person typed, carried as an i18n dict, so neither localize()
+    nor the reader of a stored notification looks it up in the catalogue (CR-ACC-1). Anything but a str is unchanged."""
+    return dict.fromkeys(LANGS, str(text)) if isinstance(text, str) else text
+
+
 def date3(d, time: bool = False) -> dict:
     """A date (and time) as each interface language writes it: dd.mm.yyyy in az and ru, dd/mm/yyyy in en (L15)."""
     t = d.strftime(" %H:%M") if time else ""
@@ -75,7 +81,8 @@ def date3(d, time: bool = False) -> dict:
 def _fmt(s: str, params: dict, lang: str) -> str:
     if not params:
         return s
-    vals = {k: L(tr(v, lang) if isinstance(v, str) and not isinstance(v, Lit) else v, lang) for k, v in params.items()}
+    # a Lit is shown as written: never looked up, never parsed as an i18n JSON literal (a typed '{"az": …}' title)
+    vals = {k: v if isinstance(v, Lit) else L(tr(v, lang) if isinstance(v, str) else v, lang) for k, v in params.items()}
     try:
         return s.format(**vals)
     except (KeyError, IndexError, ValueError):

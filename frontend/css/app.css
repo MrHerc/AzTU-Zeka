@@ -34,7 +34,7 @@
   --text: #e8ecf8; --text-2: #c7cfe4; --muted: #8f9abb; --faint: #848eb0;
   --navy-50: #18214a; --navy-100: #1f2a5c; --blue-50: #13284a; --blue-100: #183460; --coral-50: #3a1c26;
   --green-50: #09211a; --amber-50: #2f2410; --red-50: #35161b; --violet-50: #221d4a; --teal-50: #0d2a33; --link: #8fbde8; --focus: #8fbde8;
-  --green: #0e9f6e; --amber: #ce9335; --red: #e07074; --teal: #0e8aa8; --coral-700: #c94b4e;     /* the light theme's darker ones are too dark here */
+  --green: #0e9f6e; --amber: #ce9335; --red: #e07074; --teal: #22a6c4; --violet: #9d8ff0; --coral-700: #c94b4e;     /* the light theme's darker ones are too dark here (4.5:1 on their 50 tints) */
   /* text colours reach 4.5:1 on the page, on surface-3 and on their own -50 background here too (axe at 1280 and 390 px, 2026-11-24) */
   --shadow: 0 1px 3px rgba(0, 0, 0, .3), 0 12px 30px -12px rgba(0, 0, 0, .55);
 }
@@ -47,7 +47,7 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: #c9dcf3; }
-.hidden { display: none !important; } .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hidden, [hidden] { display: none !important; } .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12.5px; } .tiny { font-size: 11.5px; }
 .mono { font-family: var(--mono); } .bold { font-weight: 650; } .nowrap { white-space: nowrap; } .center { text-align: center; } .right { text-align: right; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -284,6 +284,7 @@ button { font: inherit; color: inherit; }
 .tl-item.done::before { background: var(--green); border-color: var(--green); } .tl-item.bad::before { background: var(--red); border-color: var(--red); } .tl-item.wait::before { border-color: var(--border-2); }
 .notice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; font-size: 13px; border: 1px solid; }
 .notice > svg { flex: none; margin-top: 1px; }
+.notice a:not(.btn), a.in-text { text-decoration: underline; text-underline-offset: 2px; }   /* a link inside a sentence is told by more than its colour (WCAG 1.4.1) */
 .notice.info { background: var(--blue-50); border-color: var(--blue-100); color: var(--text-2); } .notice.info > svg { color: var(--blue-700); }
 .notice.warn { background: var(--amber-50); border-color: color-mix(in srgb, var(--amber) 25%, transparent); color: var(--text-2); } .notice.warn > svg { color: var(--amber); }
 .notice.ok { background: var(--green-50); border-color: color-mix(in srgb, var(--green) 25%, transparent); color: var(--text-2); } .notice.ok > svg { color: var(--green); }

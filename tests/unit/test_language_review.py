@@ -103,8 +103,8 @@ def test_the_leaders_lines_write_numbers_and_dates_in_the_readers_language(monke
 
 
 BANNED = [
-    (re.compile(r"\b\w+(edəndə|olanda|olunanda|bitəndən|açıqlayandan|açılanda|açıqlayanda|olunandan|dəyişəndə|götürəndə|göndərəndə|"
-                r"veriləndə|təsdiqlənəndə)\b|\bSaxlananda\b"), "L12: time clauses with -dıqda / -dıqdan sonra"),
+    (re.compile(r"\b\w*(edəndə|olanda|olunanda|bitəndən|bitəndə|açıqlayandan|açılanda|açıqlayanda|olunandan|dəyişəndə|götürəndə|göndərəndə|"
+                r"veriləndə|təsdiqlənəndə|qaytaranda|qaytarandan)\b|\bSaxlananda\b"), "L12: time clauses with -dıqda / -dıqdan sonra"),
     (re.compile(r"\bolmaz\b"), "L13: «mümkün deyil»"),
     (re.compile(r"\b[Gg]ünlük (və|cüt)"), "L13: «gündəlik»"),
     (re.compile(r"pəncərəsi açıq|pəncərənin uzunluğu"), "L13: an exam's time is «keçirilmə vaxtı»"),
@@ -123,9 +123,11 @@ SYLLABUS_BANNED = [
 
 
 def test_the_style_guides_forms_hold_in_the_interface_and_server_texts():
+    """A banned form anywhere in the text, a word of its own too («veriləndə», not only «…veriləndə»)."""
     keys = [k for f in ("ui", "server") for k in json.loads((ROOT / "i18n" / "source" / f"{f}.json").read_text(encoding="utf-8"))]
     bad = [(why, k[:80]) for k in keys for pat, why in BANNED if pat.search(k)]
     assert not bad, bad
+    assert BANNED[0][0].search("Yeni tapşırıq veriləndə") and BANNED[0][0].search("saat bitəndə gəlir"), "a standalone form is caught"
     own = [k for f in sorted((ROOT / "i18n" / "en").glob("syllabus-*.json")) for k in json.loads(f.read_text(encoding="utf-8"))]
     assert len(own) > 100
     bad = [(why, k[:80]) for k in own for pat, why in SYLLABUS_BANNED if pat.search(k)]

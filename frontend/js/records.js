@@ -103,7 +103,7 @@ route("/office/statements", async (el, p, q) => {
         <label class="sr-only" for="st-status">${t("Vəziyyət")}</label><select class="input input-sm" id="st-status" style="max-width:220px">
           ${[["", t("Hamısı")], ["open", t("Açıq")], ["submitted", t("Təhvil verilib")], ["closed", t("Bağlanıb")]].map(([k, l]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}</select></div>
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymət cədvəlləri")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Qrup")}</th>
-        <th>${t("Cəhd")}</th><th>${t("Tələbə")}</th><th>${t("Vəziyyət")}</th><th>${t("Təhvil")}</th><th></th></tr></thead><tbody>
+        <th>${t("Cəhd")}</th><th>${t("Tələbə")}</th><th>${t("Vəziyyət")}</th><th>${t("Təhvil verilib")}</th><th></th></tr></thead><tbody>
         ${r.items.map((x) => html`<tr><td class="small">${x.course_code} · ${x.course_name}</td><td>${x.group_name || t("Qrupsuz tələbələr")}</td><td>${x.attempt_no}</td><td>${x.students}</td>
           <td>${sheetBadge(x.status)}${x.overdue ? html` <span class="badge b-red">${t("Gecikir")}</span>` : ""}</td><td class="small nowrap">${fmtDateTime(x.submitted_at)}</td>
           <td>${x.id ? html`<button class="btn btn-sm" data-st="${x.id}">${t("Aç")}</button>` : ""}</td></tr>`)}</tbody></table></div>${pager(r, "data-page")}`
@@ -224,7 +224,7 @@ route("/academic/records", async (el, p, q) => {
   const schemes = async () => {
     let r;
     try { r = await api.get("/api/academic/schemes"); } catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
-    const STATE = { pending: t("Gözləyir"), approved: t("Təsdiqləndi"), rejected: t("Rədd edildi") };
+    const STATE = { pending: t("Təsdiq gözləyir"), approved: t("Təsdiqləndi"), rejected: t("Rədd edildi") };
     mount(el, html`${head()}<div class="card"><div class="card-h"><h3>${t("Qiymətləndirmə və davamiyyət ayarlarının dəyişməsi")}</h3></div>
       ${r.items.length ? html`<div class="list card-b">${r.items.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${x.section === "grading" ? t("Qiymətləndirmə") : t("Davamiyyət")}</b>
           · <span class="small">${t("Qüvvəyə minir: {term}", { term: x.term_name || "—" })}</span> · <span class="small muted">${x.proposed_by_name || ""}</span>
@@ -232,7 +232,7 @@ route("/academic/records", async (el, p, q) => {
           ${x.note ? html`<div class="tiny muted">${x.note}</div>` : ""}</div>
         ${x.status === "pending" && S.user.role === "academic_office" ? html`<button class="btn btn-sm btn-primary" data-sok="${x.id}">${t("Təsdiqlə")}</button>
           <button class="btn btn-sm btn-ghost" data-sno="${x.id}">${t("Rədd et")}</button>` : html`<span class="badge b-gray">${STATE[x.status] || x.status}</span>`}</div>`)}</div>`
-        : html`<div class="card-b">${empty("check", t("Təklif yoxdur"), t("Administrator ayarlarda qiymətləndirmə və ya davamiyyət qaydasını dəyişəndə təklif burada görünür."))}</div>`}</div>`);
+        : html`<div class="card-b">${empty("check", t("Təklif yoxdur"), t("Administrator ayarlarda qiymətləndirmə və ya davamiyyət qaydasını dəyişdikdə təklif burada görünür."))}</div>`}</div>`);
   };
   let terms = null, termId = /^\d+$/.test(q.term || "") ? q.term : "";
   const term = async () => {

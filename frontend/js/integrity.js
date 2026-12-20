@@ -91,7 +91,7 @@ async function runsTab(box) {
       ${r.items.map((x) => html`<tr><td class="small nowrap">${fmtDateTime(x.started_at)}</td><td>${runBadge(x.status)}</td>
         ${Object.keys(CHECKS()).map((k) => { const v = x.summary[k] || {}; return html`<td class="center">${v.status === "ok" ? ok() : v.status === "skipped" ? "—" : html`<b class="int-bad">${v.findings}</b>`}</td>`; })}
         <td><button class="btn btn-ghost btn-sm" data-run="${x.id}">${t("Ətraflı")}</button></td></tr>`)}</tbody></table></div>`
-    : empty("clock", t("Gecə yoxlaması hələ işləməyib"), t("Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olanda gözləyir.")));
+    : empty("clock", t("Gecə yoxlaması hələ işləməyib"), t("Yoxlama hər gecə 03:00-da işləyir; açıq imtahan olduqda gözləyir.")));
   on(box, "click", "[data-run]", (e, b) => runModal(b.dataset.run));
 }
 

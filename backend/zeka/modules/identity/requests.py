@@ -247,7 +247,7 @@ def _carry_out(c, admin, r: dict, target, payload: dict, result: str) -> dict:
         if result == "link":
             repo.clear_password(c, target["id"])                # the old password stops working; the owner sets a new one
             repo.unlock(c, target)
-            repo.end_sessions(c, target["id"])
+            service.end_sessions(c, target["id"], "temp_password")   # with the push subscriptions (Task 50, SA-30)
             t = now()
             repo.queue_reset(c, target["id"], "admin", r["id"], iso(t), iso(t + timedelta(seconds=domain.RESET_TTL["admin"])), None)
             audit(c, admin["id"], "temp_password", "user", f"{target['username']} · link")

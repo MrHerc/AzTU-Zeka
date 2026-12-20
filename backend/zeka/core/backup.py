@@ -8,6 +8,9 @@ A backup directory holds:
     uploads/index.tsv             "<sha256 of the upload> <sha256 of its .enc>" for the hash check on the second host
     latest.enc                    link to the newest set
 
+A set may also carry small files of the data directory (the push channel's VAPID key, ``data/vapid.json``: Task 50),
+stored like an upload and named in the manifest's ``files``; a restore writes them back beside the database (0600).
+
 Encryption: ``openssl enc -aes-256-cbc -pbkdf2 -iter 10000 -md sha256`` with ``-pass file:KEY``. The key file holds one
 random line of at least 32 characters (``openssl rand -base64 48``); a weak passphrase is refused. Plaintext never
 leaves the private temporary directory, which is removed on success and on failure.
@@ -214,8 +217,9 @@ def sets(dest: Path) -> dict[datetime, str]:
     return out
 
 
-def create(db_path: Path, uploads: Path, dest: Path, key_file) -> dict:
-    """Write one set into ``dest`` and prune it; returns the manifest."""
+def create(db_path: Path, uploads: Path, dest: Path, key_file, files: dict[str, Path] | None = None) -> dict:
+    """Write one set into ``dest`` and prune it; returns the manifest. ``files``: {name: path} of data-directory files the
+    set also keeps (those that exist)."""
     key = read_key(key_file)                                # before anything is written
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "uploads").mkdir(exist_ok=True)
@@ -245,9 +249,20 @@ def create(db_path: Path, uploads: Path, dest: Path, key_file) -> dict:
             index[digest] = sha256(enc)
             enc.replace(dest / "uploads" / f"{digest}.enc")
             needed.append(digest)
+        kept = {}
+        for fname, path in sorted((files or {}).items()):
+            if not path.is_file():
+                continue
+            digest = sha256(path)
+            if not (digest in index and (dest / "uploads" / f"{digest}.enc").exists()):
+                enc = work / f"{digest}.enc"
+                encrypt(path, enc, key_file)
+                index[digest] = sha256(enc)
+                enc.replace(dest / "uploads" / f"{digest}.enc")
+            kept[fname] = digest
         _write_index(dest, index)
         manifest = {"format": 1, "created_at": clock.local().isoformat(timespec="seconds"), "db": f"{name}.enc",
-                    "db_sha256": sha256(work / f"{name}.enc"), "tables": counts, "uploads": needed, "damaged": damaged}
+                    "db_sha256": sha256(work / f"{name}.enc"), "tables": counts, "uploads": needed, "damaged": damaged, "files": kept}
         manifest["hmac"] = _sign(key, manifest)
         (work / f"{name}.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
         (work / f"{name}.enc").replace(dest / f"{name}.enc")
@@ -271,7 +286,9 @@ def prune(dest: Path) -> list[str]:
     gone, needed = [], set()
     for when, name in all_sets.items():
         if when in kept:
-            needed.update(_manifest(dest / f"{name}.json")["uploads"])
+            m = _manifest(dest / f"{name}.json")
+            needed.update(m["uploads"])
+            needed.update((m.get("files") or {}).values())
             continue
         for ext in ("json", "enc"):
             (dest / f"{name}.{ext}").unlink(missing_ok=True)
@@ -445,4 +462,16 @@ def _restore_into(enc: Path, manifest: dict, target: Path, key_file) -> dict:
         decrypt(src, out, key_file)
         if sha256(out) != digest:
             raise BackupError(f"upload {digest} is damaged")
-    return {"tables": len(counts), "rows": sum(counts.values()), "uploads": len(manifest["uploads"])}
+    files = manifest.get("files") or {}
+    for fname, digest in files.items():
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", fname) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise BackupError(f"the manifest names a file it may not: {fname!r}")
+        out, src = target / fname, enc.parent / "uploads" / f"{digest}.enc"
+        if not src.exists():
+            raise BackupError(f"{fname} is missing from {src.parent}")
+        os.close(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))      # private before a byte of it is written
+        os.chmod(out, 0o600)
+        decrypt(src, out, key_file)
+        if sha256(out) != digest:
+            raise BackupError(f"{fname} is damaged")
+    return {"tables": len(counts), "rows": sum(counts.values()), "uploads": len(manifest["uploads"]), "files": sorted(files)}

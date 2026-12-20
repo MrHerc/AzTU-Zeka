@@ -42,7 +42,26 @@ ekran öyrənməyə kömək edir, ixrac isə şəxsin öz məlumatına çıxış
 
 Şəxsi sütunu olmayan, amma şəxsin öz işinə aid sətirlər (`VIA`): `exam_answers` (açıqlanmış cəhdin cavabları),
 `request_events` və `request_messages` (öz müraciətlərinin tarixçəsi), `support_messages` (öz dəstək sorğusuna
-cavablar; dəstək xidmətinin daxili qeydləri yox).
+cavablar; dəstək xidmətinin daxili qeydləri yox), `submission_versions` və `submission_files` (öz tapşırıq işinin
+təhvil verilmiş versiyaları, mətni, qəbzi və fayllarının siyahısı; Task 50), `submission_revisions` (işi yenidən
+işləməyə qaytaranda əvvəlki balı, rəyi və müəllimin qeydi; bal və rəy yalnız iş o vaxt tələbəyə qaytarılmışdısa ixraca
+düşür).
+
+`notify_fanout` sütunla deyil, `recipients` JSON siyahısında şəxsləri saxlayır: yüzdən çox alıcıya gedən bildirişin
+niyyəti (Task 50, SA-40). Sətir job onu bitirən kimi (adətən 30 saniyə ərzində) silinir; ixraca düşmür, çünki bildirişin
+özü hər alıcının `notifications` sətrindədir.
+
+**Tapşırıq balı qaytarılana qədər ixraca düşmür** (Task 50, SA-06). Müəllim balı və rəyi yazır, tələbə onları işi
+qaytarılandan sonra görür (Classroom qaydası). İxrac eyni qaydanı tətbiq edir: `submissions.score`, `feedback` və
+`graded_at` yalnız `returned_at` olanda doludur. Rubrika üzrə seçilmiş səviyyələr (`rubric_marks`) və balın rubrikadan
+fərqlənmə səbəbi (`score_reason`) də eyni qaydaya tabedir. Rəsmi bal jurnalda dərc olunandan sonra `grades`-də görünür.
+
+**Oxşarlıq işarəsi ixraca düşmür** (Task 50, CW-43, SA-50). `classwork.similarity` işi hər təhvilin mətnindən və
+fayllarından törəmə surət saxlayır: `submission_texts` (sözlərin üçlüklərinin heşləri, mətnin uzunluğu, faylların
+SHA-256-sı; mətnin özü yox) və iki iş arasında `submission_flags` (eyni fayl və ya mətnin ≥ 85%-i ortaq). İşarə müəllimin
+yoxlama üçün ipucusudur, qərar deyil: tələbəyə heç bir cavabda göstərilmir və ixraca da düşmür, çünki o başqa tələbənin
+işinə də aiddir və onun adını açardı. Şəxsin silinməsində onun işlərinin heşləri və işarələri silinir; işarə son tarixdən
+365 gün sonra silinir. Mətn və fayllar heç vaxt kənar LLM-ə və ya repetitorun axtarış indeksinə getmir (SA-18).
 
 **Silmə.** Şəxs profildən silmə sorğusu göndərir (`POST /api/me/erase`). Qərarı `privacy.decide` icazəsi olan rol verir:
 **tədris şöbəsi** (`academic_office`, `backend/zeka/core/perms.py`), öz əhatəsində (fakültə qrantı olan yalnız öz
@@ -137,7 +156,10 @@ hissələrlə silinir və hər hissədən sonra tranzaksiya təsdiqlənir: müdd
 | `community_days` (`limits.community_retention_days`) | 180 | 1–3650 | `club_messages` və onların şikayətləri |
 | `notifications_days` | 365 | 30–3650 | `notifications` |
 | `logs_days` | 90 | 7–3650 | `job_runs`, göndərilmiş `outbox`, bitmiş `webhook_deliveries` |
+| — (sabit) | 30 gün | — | `push_outbox` sətirləri (mətni göndəriləndə, vaxtı keçəndə və ya rədd olunanda dərhal boşaldılır; göndərilməmiş sətir 24 saatdan sonra atılır) |
 | `audit_days` | 1825 | 365–3650 | `audit` |
+| `classwork_years` (`limits.classwork_keep_years`) | 0 | 0–30 il | Təhvil verilmiş işlərin faylları (`files`, son tarixi bu qədər il əvvəl olan tapşırıqlar): 0 müddətsiz saxlayır, müddəti sahib təyin edir (Task 50, SA-50). Versiyanın mətni, qəbzi və fayl siyahısı qalır (yalnız əlavə olunur), silinmiş fayl siyahıda görünmür |
+| — (sabit) | 365 gün | — | `submission_flags`: oxşarlıq işarələri, tapşırığın son tarixindən 365 gün sonra (Task 50, CW-43) |
 
 Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blocks` (1 gün), `sessions` (boş qalma həddi),
 `sso_pending` (10 dəqiqə). "Q-müddət": qanunun tələb etdiyi müddət; platforma bu qeydləri silmir, müddəti sahib təyin edir.
@@ -146,7 +168,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 
 | Sütun | Məqsəd | İxrac | Silmə | Saxlama | Əsas |
 |---|---|---|---|---|---|
-| `users.id` | Hesab: ad, rol, qrup, tələbə bileti, e-poçt, parol, MFA, seçimlər | bəli (sirlər yox) | anonimləşdir | Q-müddət | T, Q |
+| `users.id` | Hesab: ad, rol, qrup, tələbə bileti, e-poçt, parol, MFA, seçimlər (dil, bildiriş kanalları növ üzrə, sakit saatlar: Task 50) | bəli (sirlər yox) | anonimləşdir | Q-müddət | T, Q |
 | `study_groups.monitor_user_id` | Qrupun starostası (cədvəl dəyişikliyi müraciətini qrup adından verən tələbə) | bəli | boşaldılır | qrup qədər | T |
 | `academy_progress.user_id` | Müəllimin AI Akademiya irəliləyişi | bəli | sil | hesab qədər | T |
 | `activation_codes.user_id` | Birdəfəlik aktivləşdirmə kodu | bəli (hash yox) | sil | kodun müddəti | S |
@@ -240,6 +262,8 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `outcome_items.mapped_by` | Təlim nəticəsinə çərçivə bəndini əlavə edən | yox: iş məhsulu | saxla | fənn qədər | İ |
 | `privacy_requests.user_id` | Silmə sorğusu | bəli | saxla (sübut) | Q-müddət | S |
 | `privacy_requests.decided_by` | Qərarı verən | yox: icraçı | saxla | Q-müddət | İ |
+| `push_outbox.user_id` | Push bildirişlərinin növbəsi: növ, vəziyyət, vaxtlar; mətn yalnız göndərilənədək (Task 50) | bəli (mətn yox) | sil | 30 gün | T |
+| `push_subscriptions.user_id` | Brauzerin push abunəsi: xidmət (Google, Mozilla, Apple, Microsoft), cihaz, tarixlər; ünvan və açarlar | bəli (ünvan və açarlar yox) | sil; parol dəyişəndə, bütün sessiyalar bitəndə, çıxışda da silinir | hesab qədər | T |
 | `qa_replies.author_id` | Forumda öz cavabları | bəli | sil | fənn qədər | T |
 | `qa_reports.reporter_id` | Forumda öz şikayətləri | bəli | sil | fənn qədər | T |
 | `qa_reports.resolved_by` | Şikayətə baxan | yox: icraçı | saxla | fənn qədər | İ |
@@ -259,6 +283,16 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `student_status_events.entered_by` | Əmri daxil edən | yox: icraçı | saxla | Q-müddət | İ |
 | `submissions.student_id` | Tapşırıq işləri və balları | bəli | saxla | Q-müddət | Q |
 | `submissions.graded_by` | Qiymətləndirən | yox: icraçı | saxla | Q-müddət | İ |
+| `submissions.returned_by` | Qiyməti və rəyi tələbəyə qaytaran müəllim (Task 50) | yox: icraçı | saxla | Q-müddət | İ |
+| `work_comments.student_id` | Tapşırıq üzrə tələbə ilə müəllim arasında şəxsi şərh zənciri: zəncir kimin işinə aiddir (Task 50) | bəli | saxla | Q-müddət | Q |
+| `work_comments.author_id` | Şərhi yazan (tələbə və ya müəllim) | bəli (öz şərhləri) | saxla; müəllif anonimləşdirilmiş hesaba bağlı qalır | Q-müddət | Q |
+| `assignment_extensions.student_id` | Tələbəyə verilmiş son tarix uzatması (Task 50) | bəli | sil | Q-müddət | Q |
+| `assignment_extensions.granted_by` | Uzatmanı verən müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `submission_texts.student_id` | Oxşarlıq işinin törəmə surəti: işin sözlərinin üçlüklərinin heşləri, mətnin uzunluğu, faylların SHA-256-sı (Task 50, CW-43) | yox: törəmə surət, başqa işlə müqayisə üçündür | sil (işarələri ilə birlikdə) | iş qədər; yeni versiya köhnəsini əvəz edir | Q |
+| `classwork_reminders.student_id` | Son tarix xatırlatmasının pillələri (48 s, 24 s, 2 s, son tarix) və müəllimin «Xatırlat»ı: hansı xatırlatma hansı son tarix üçün nə vaxt getdi və ya keçdi (Task 50, CW-30, CW-32) | bəli | sil | son tarixdən 60 gün (`retention.purge`) | Q |
+| `submission_revisions.graded_by` | Yenidən işləməyə qaytarılan işi əvvəl qiymətləndirən müəllim (Task 50) | yox: icraçı | saxla | Q-müddət | İ |
+| `submission_revisions.revised_by` | İşi yenidən işləməyə qaytaran müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `class_posts.author_id` | Müəllimin sinif elanı (mətni, faylları, hədəf qrupları; Task 50) | bəli (öz elanları) | saxla; müəllif anonimləşdirilmiş hesaba bağlı qalır | fənn qədər | Q |
 | `support_messages.author_id` | Dəstək sorğusunda öz mesajları | bəli | sil | sorğu qədər | T |
 | `support_tickets.user_id` | Dəstək sorğuları | bəli | sil | hesab qədər | T |
 | `support_tickets.assignee_id` | Sorğuya baxan işçi | yox: icraçı | saxla | sorğu qədər | İ |

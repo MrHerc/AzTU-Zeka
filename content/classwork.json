@@ -1,0 +1,36 @@
+{
+ "_comment": "Task 50 (CW-53): the demo's classwork, seeded by store.seed through classwork.service.seed_demo. Days are from the seed's today; 'aysel' is the demo student's own state in each. Teacher-written text: shown as written, never translated.",
+ "course": "ELM-2105",
+ "assignments": [
+  {"key": "lab1", "title": "Laboratoriya işi 1: Om qanunu", "published": -20, "due": -13, "max": 2, "component": "Sərbəst iş 2",
+   "body": "Stenddə üç müqaviməti ardıcıl və paralel birləşdirin, hər qolda cərəyanı və gərginliyi ölçün. Ölçmələri cədvəl şəklində yazın və Om qanunu ilə hesablanmış qiymətlərlə müqayisə edin. Fərqin səbəbini bir abzasla izah edin.",
+   "handed": 0.92, "graded": 1.0, "returned": 1.0, "aysel": "returned",
+   "feedback": "Ölçmələr dəqiqdir, cədvəl səliqəlidir. Xətanın səbəbini daha konkret yazın: ampermetrin daxili müqaviməti."},
+  {"key": "kirchhoff", "title": "Hesablama işi: Kirxhof qanunları", "published": -14, "due": -6, "max": 3, "component": "Sərbəst iş 2",
+   "body": "Verilmiş iki konturlu dövrə üçün Kirxhof qanunlarına əsasən tənliklər sistemini qurun və hər qolun cərəyanını tapın. Nəticəni güc balansı ilə yoxlayın.",
+   "rubric": {"criteria": [{"title": "Tənliklər sistemi", "levels": [{"title": "Tam və düzgün", "points": 2}, {"title": "Qismən", "points": 1}, {"title": "Yoxdur", "points": 0}]},
+                           {"title": "Güc balansı ilə yoxlama", "levels": [{"title": "Var", "points": 1}, {"title": "Yoxdur", "points": 0}]}]},
+   "handed": 0.85, "graded": 0.8, "returned": 0.5, "aysel": "graded", "aysel_marks": [0, 1]},
+  {"key": "essay", "title": "Referat: Sinusoidal cərəyanın tətbiqləri", "published": -12, "due": -2, "max": 4, "component": "Kollokvium 1",
+   "body": "Sinusoidal cərəyanın sənayedə və məişətdə tətbiqlərindən birini seçin, iş prinsipini və effektiv qiymətin mənasını 1–2 səhifədə izah edin.",
+   "handed": 0.75, "graded": 0.15, "returned": 0.0, "aysel": "missing", "alike": 2},
+  {"key": "lab2", "title": "Laboratoriya işi 2: Gərginlik rezonansı", "published": -10, "due": -3, "max": 3, "component": "Kollokvium 1",
+   "body": "RLC dövrəsində tezliyi dəyişərək cərəyanın amplitud-tezlik xarakteristikasını qurun, rezonans tezliyini və keyfiyyət əmsalını tapın.",
+   "handed": 0.8, "graded": 0.55, "returned": 0.8, "revision": 0.1, "aysel": "revision",
+   "note": "Xarakteristikanın qrafikində ox vahidləri yoxdur, keyfiyyət əmsalının hesablanması da göstərilməyib. Düzəldib yenidən təhvil verin."},
+  {"key": "home3", "title": "Ev tapşırığı: Üçfazalı dövrələr", "published": -2, "due": 4, "max": 3, "component": "Kollokvium 1",
+   "body": "Ulduz və üçbucaq birləşmələrində xətt və faza gərginlikləri arasındakı əlaqəni çıxarın, kitabdakı 4.3 və 4.7 məsələlərini həll edin.",
+   "handed": 0.3, "graded": 0.0, "returned": 0.0, "aysel": "assigned"},
+  {"key": "project", "title": "Kurs layihəsinin planı", "publish_at": 2, "due": 16, "max": 3, "component": "Kollokvium 1",
+   "body": "Kurs layihəsinin mövzusunu, məqsədini və mərhələlərini bir səhifədə yazın. Planı təsdiq üçün göndərin.", "handed": 0.0}
+ ],
+ "answers": [
+  "Dövrəni yığdım və hər qolda ölçmələri apardım. Hesablanmış və ölçülmüş qiymətlər arasında fərq 3 %-dən azdır.",
+  "Tənlikləri yazdım, determinantlar üsulu ilə həll etdim. Güc balansı yerinə yetirilir.",
+  "Ölçmələri cədvəldə verdim. Fərq cihazların dəqiqliyi ilə bağlıdır.",
+  "Hesablamalar əlavə olunub, qrafik əl ilə çəkilib.",
+  "İşi tam yerinə yetirdim, nəticələr sonda yekunlaşdırılıb."
+ ],
+ "alike": "Sinusoidal cərəyan elektrik enerjisinin istehsalında və ötürülməsində əsas formadır: generatorlar fırlanan maqnit sahəsində sinusoidal elektrik hərəkət qüvvəsi yaradır, transformatorlar isə yalnız dəyişən cərəyanla işlədiyi üçün gərginliyi yüksəldib uzaq məsafəyə az itki ilə ötürməyə imkan verir. Effektiv qiymət eyni müqavimətdə eyni miqdarda istilik ayıran sabit cərəyanın qiymətidir və amplitudun kökaltı ikiyə bölünməsinə bərabərdir, buna görə məişət şəbəkəsinin 220 voltu effektiv qiymətdir.",
+ "post": "Laboratoriya işi 2-nin hesabatına amplitud-tezlik xarakteristikasının qrafikini mütləq əlavə edin: oxların adı və vahidləri yazılmalıdır. Sual olarsa, işin səhifəsində şəxsi şərh yazın."
+}

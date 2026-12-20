@@ -60,6 +60,10 @@ def start_session(req, u, how: str, scope: str = "full") -> tuple[str, list]:
     c = req.db
     old = _sid(req)
     if old:                                   # no parallel sessions per browser; a sign-in always gets a fresh id
+        prev = row(c, "SELECT id, user_id FROM sessions WHERE id_hash=?", (identity.session_hash(old),))
+        if prev and prev["user_id"] != u["id"]:          # Task 50: another person's pushes stop on this browser
+            from ..modules.comms import service as comms
+            comms.drop_session(c, prev["id"])
         c.execute("DELETE FROM sessions WHERE id_hash=?", (identity.session_hash(old),))
     t = now()
     c.execute("DELETE FROM sessions WHERE last_seen<?", (iso(t - timedelta(seconds=identity.MAX_IDLE)),))
@@ -359,7 +363,7 @@ def after(req, ok):
 # an audit row though its transaction rolled back: who tried, in which role and session, the request's id and the answer.
 # Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
 TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
-                 "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/courses/", "/api/integration/")
+                 "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/assignments/", "/api/courses/", "/api/integration/")
 UNTRACED_CODES = frozenset({"step_up_required"})
 # the audit is append-only: one person's refusals are traced up to LIMITS["refusal_trace"] a minute across the workers (a
 # loop of 403s does not grow it without end); the first ones name the attempt, the rest add nothing an auditor needs

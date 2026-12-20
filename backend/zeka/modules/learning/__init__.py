@@ -1,1 +1,1 @@
-"""Learning: assignments and their submissions, graded into the journal (tasks/todo.md, Task 22)."""
+"""Learning: who teaches a course and who is enrolled in it (Task 22). The assignment flow is in modules/classwork (Task 50)."""

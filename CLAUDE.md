@@ -28,6 +28,7 @@ python backend/manage.py activation-codes --faculty CODE --out codes.csv   # one
 python backend/manage.py export --kind grades|attendance|oneroster|registry|status-changes [--since ISO] [--out F]   # Task 37
 python backend/manage.py export --kind timetable [--term T] [--version V] [--out F]   # a term's rows in force or a builder version's placements (Task 48)
 python backend/manage.py jobs status | run          # periodic jobs (Task 36): each job's last run; run what is due now
+python backend/manage.py push-key [--rotate] | push-test --user U   # Task 50: the VAPID key's fingerprint or a new key; a fixed test push
 python backend/manage.py exam-verify ID [--root HEX]  # an exam's hash chain, frozen answers and scores (Task 30)
 python backend/manage.py integrity-check [--json] [--root HEX] [--backup SET]   # the grade ledger's 7 checks, read-only: 0 clean, 1 findings, 2 no database or key (Task 49)
 python backend/manage.py integrity-restore --by USER --reason "..."   # record a restore from backup in the ledger (docs/runbooks/integrity.md)
@@ -325,6 +326,22 @@ rather than share it between, say, a load type and a tip label.
   seeded demo: the summer school before the demo term (code `YYYY-S`) with course ELM-2190 (group KM-25-1, teacher t00),
   its statement closed, two orders, a correction waiting for the academic office and two `after_close` alerts
   (`docs/DEMO.md` §10). The demo term stays unfrozen (no snapshot); a query over every course or the ledger counts it.
+- **Classroom (Task 50, `modules/classwork`, push in `modules/comms`; `docs/plans/classroom/`).** A teacher reaches only
+  their own units' students (`classwork.service.scope`); every list, count, reminder and thread reads `repo._audience`,
+  one SQL condition (its `+u.role` keeps SQLite on the course's enrolments). A missing id and someone else's answer the
+  same 404. A student's answer always goes through `domain.student_view`: score, feedback, rubric levels and their
+  reason appear only once the work is returned (the export too). A score reaches the journal only through
+  `journal.service`. A draft or scheduled assignment (`published_at` NULL) is 404 to students everywhere and tells
+  nobody until `classwork.publish` or «Dərc et». Work files come only by the raw upload `POST /api/classwork/files`
+  (`filecheck.py`; served by `/api/classwork/files/{id}`, never `/api/files`, as an attachment marked «yoxlanılmayıb»).
+  `submission_versions` and `submission_files` are append-only; each version has a receipt (`domain.receipt`) that the
+  teacher's page recomputes. A due-time reminder goes once per student, tier and due time (`classwork_reminders`,
+  `due_set_at`); a moved due time plans the tiers again. The similarity hint is the job `classwork.similarity` (files read in
+  a limited child process, `textx.py`): never computed on a request, never in a student's or a department head's answer,
+  and another class's student is not named. A rubric is frozen after the first score. The VAPID key is `data/vapid.json`
+  (or `ZEKA_VAPID_PRIVATE`), never in the database; a changed key drops every subscription (`docs/runbooks/push.md`).
+  The demo seeds its classwork through `classwork.service.seed_demo` (`content/classwork.json`): a test counting the
+  demo teacher's work to check or the demo student's work counts those too.
 
 ## Branch state (2026-11-25)
 

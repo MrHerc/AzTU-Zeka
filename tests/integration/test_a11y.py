@@ -1,11 +1,12 @@
 """axe-core on the ten main pages (tasks/todo.md, Task 42): no WCAG 2.2 AA violation of impact "serious" or "critical",
 on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
-report, the timetable hours report and the builder's pages) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
+report, the timetable hours report and the builder's pages and the notification settings) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
 the light and the dark theme; the user menu and the picker work by keyboard. The syllabus program's screens (S16): the
 overview of the department head, the read screen of the dean's office with its notes and the public verification page. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
+from datetime import timedelta
 import os
 import shutil
 import subprocess
@@ -26,7 +27,9 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "syllabus-overview", "syllabus-read", "syllabus-verify",
            "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit",
            "office-statements", "office-statement", "office-corrections", "journal-corrections", "academic-records", "academic-orders",
-           "academic-term", "step-up", "password-forgot")
+           "academic-term", "step-up", "password-forgot",
+           "notification-settings", "student-work", "student-assignment", "teacher-classes", "teacher-class", "assignment-status",
+           "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class", "rubric-grading", "rubric-assignment")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -167,6 +170,48 @@ def _integrity():
         c.close()
 
 
+def _work(teacher, app_db) -> int:
+    """Task 50: an assignment of the demo teacher's course with a version the demo student handed in (text and a file), so
+    "My work" lists it and its page shows the form, the version, its file and the comment thread."""
+    c = store.connect()
+    try:
+        cid = store.row(c, "SELECT id FROM courses WHERE code='ELM-2105'")["id"]
+    finally:
+        c.close()
+    a = teacher.post(f"/api/courses/{cid}/assignments", {"title": "Om qanunu üzrə hesabat", "body": "Üç məsələni həll edin.",
+                                                         "due_at": (store.now() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"),
+                                                         "max_score": 3, "component": "Sərbəst iş 2", "late_rule": "mark"}).json["id"]
+    s = app_db.client("student")
+    f = s.request("POST", "/api/classwork/files?name=hesabat.pdf", raw=store.demo_pdf(["Hesabat"]),
+                  headers={"Content-Type": "application/octet-stream"}).json["id"]
+    assert s.post(f"/api/assignments/{a}/submit", {"text": "R = U / I", "file_ids": [f]}).status == 200
+    assert s.post(f"/api/assignments/{a}/comments", {"body": "Üçüncü məsələdə şərt aydın deyil."}).status == 200
+    return a
+
+
+def _class(teacher) -> dict:
+    """Task 50 (CW-23, CW-24): the demo teacher's class of the demo student's group in ELM-2105, with a post that has a file."""
+    c = store.connect()
+    try:
+        cid = store.row(c, "SELECT id FROM courses WHERE code='ELM-2105'")["id"]
+        group = store.row(c, "SELECT group_id FROM users WHERE username='aysel'")["group_id"]
+    finally:
+        c.close()
+    f = teacher.request("POST", "/api/classwork/files?name=plan.pdf", raw=store.demo_pdf(["Plan"]),
+                        headers={"Content-Type": "application/octet-stream"}).json["id"]
+    assert teacher.post(f"/api/courses/{cid}/posts", {"body": "Sabahkı laboratoriya 304-cü otaqdadır.", "file_ids": [f]}).status == 200
+    return {"cw_course": cid, "cw_group": group}
+
+
+def _rubric() -> int:
+    """Task 50 (CW-53): the demo's published assignment with a rubric."""
+    c = store.connect()
+    try:
+        return store.row(c, "SELECT id FROM assignments WHERE rubric IS NOT NULL AND published_at IS NOT NULL ORDER BY id LIMIT 1")["id"]
+    finally:
+        c.close()
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -186,7 +231,7 @@ def seen(app_db):
     finally:
         c.close()
     more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "published": published, "code": code,
-            "summer": summer}
+            "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric()}
     _admin_request(app_db)
     _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],

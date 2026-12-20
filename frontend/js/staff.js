@@ -110,6 +110,7 @@ const OPS = {
   // SYL-R5: a published syllabus whose seal failed in the last day (course code · version)
   seal: [t("Dərc olunmuş sillabusların bütövlüyü"), (x) => x.versions.length ? t("Son sutkada yoxlamadan keçməyən: {list}", { list: x.versions.join(", ") }) : t("Pozuntu yoxdur")],
   integrity: [t("Qiymət dəftərinin qorunması"), (x) => x.problems.length ? x.problems.map((k) => (LEDGER_GUARDS()[k] || k)).join(", ") : t("Yoxdur")],
+  push: [t("Push bildirişləri"), (x) => x.key_ok === false ? t("Açar oxunmur") : x.rejected ? t("Son sutkada rədd olunan: {n}", { n: x.rejected }) : x.ok === null ? "—" : t("İşləyir")],
 };
 // Task 49 (I-27, SA-13, SA-34): what the ops check says of the grade ledger's guards (core/ops.py _integrity)
 const LEDGER_GUARDS = () => ({ key: t("açar faylı uyğun deyil"), db_mode: t("baza faylını başqaları oxuya bilir"), sink_unset: t("köklərin kənar qovluğu təyin edilməyib"),

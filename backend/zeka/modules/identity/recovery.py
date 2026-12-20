@@ -163,7 +163,7 @@ def reset(c, token: str, password: str, code: str) -> tuple[str, object]:
     repo.set_password(c, u["id"], new_hash, must_change=False)
     repo.unlock(c, u)
     repo.void_resets(c, u["id"])
-    repo.end_sessions(c, u["id"])
+    service.end_sessions(c, u["id"], "password_reset")     # with the push subscriptions (Task 50, SA-30)
     audit(c, u["id"], "password_reset", "user", r["kind"])
     notify(c, u["id"], "security", T3("Parolunuz dəyişdi"), T3("Bunu siz etməmisinizsə, dərhal universitetin İT xidmətinə xəbər verin."),
            "/profile")

@@ -461,6 +461,8 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("outbox", "user_id"): ("user_id = :uid", D),
     ("outcome_items", "mapped_by"): (None, K),
     ("privacy_requests", "user_id"): ("user_id = :uid", K),
+    ("push_outbox", "user_id"): ("user_id = :uid", D),
+    ("push_subscriptions", "user_id"): ("user_id = :uid", D),
     ("privacy_requests", "decided_by"): (None, K),
     ("qa_replies", "author_id"): ("author_id = :uid", D),
     ("qa_reports", "reporter_id"): ("reporter_id = :uid", D),
@@ -482,6 +484,18 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("student_status_events", "entered_by"): (None, K),
     ("submissions", "student_id"): ("student_id = :uid", K),
     ("submissions", "graded_by"): (None, K),
+    ("submissions", "returned_by"): (None, K),
+    # Task 50 (classwork): the private comment thread of a student's work, extensions and the reminders of their deadlines
+    ("work_comments", "student_id"): ("student_id = :uid", K),
+    ("work_comments", "author_id"): ("author_id = :uid", K),
+    ("assignment_extensions", "student_id"): ("student_id = :uid", D),
+    ("assignment_extensions", "granted_by"): (None, K),
+    ("classwork_reminders", "student_id"): ("student_id = :uid", D),
+    # CW-43: the similarity job's terms of a work, a derived copy: not exported, deleted (its flags first, ERASE_FIRST)
+    ("submission_texts", "student_id"): (None, D),
+    ("submission_revisions", "graded_by"): (None, K),
+    ("submission_revisions", "revised_by"): (None, K),
+    ("class_posts", "author_id"): ("author_id = :uid", K),
     ("support_messages", "author_id"): ("author_id = :uid", D),
     ("support_tickets", "user_id"): ("user_id = :uid", D),
     ("support_tickets", "assignee_id"): (None, K),
@@ -526,11 +540,29 @@ VIA = {
     "support_messages": "internal = 0 AND ticket_id IN (SELECT id FROM support_tickets WHERE user_id = :uid)",
     "tt_availability": "subject_type = 'teacher' AND subject_id = :uid",
     "tt_blocks": "subject_type = 'teacher' AND subject_id = :uid",
+    # Task 50: the versions of the student's own work and their files (the files' rows are in files.owner_id)
+    "submission_versions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
+    "submission_files": "version_id IN (SELECT v.id FROM submission_versions v JOIN submissions s ON s.id = v.submission_id "
+                        "WHERE s.student_id = :uid)",
+    "submission_revisions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
 }
 # An attempt's score is in the export only once its exam is released; a ledger event without the session and request id.
 SELECTS = {
     "grade_events": f"SELECT seq, at, kind, actor_id, course_id, user_id, component, lesson_id, old, new, reason FROM grade_events "
                     f"WHERE {LEDGER_OWN} ORDER BY seq",
+    # Task 50 (SA-06): a score and its feedback are the student's only once the work is returned to them
+    "submissions": "SELECT id, assignment_id, student_id, submitted_at, late, version_no, returned_at, revision_at, revision_note, "
+                   "revision_due, CASE WHEN returned_at IS NOT NULL THEN score END AS score, CASE WHEN returned_at IS NOT NULL "
+                   "THEN feedback END AS feedback, CASE WHEN returned_at IS NOT NULL THEN graded_at END AS graded_at, "
+                   "CASE WHEN returned_at IS NOT NULL THEN rubric_marks END AS rubric_marks, "
+                   "CASE WHEN returned_at IS NOT NULL THEN score_reason END AS score_reason "
+                   "FROM submissions WHERE student_id = :uid ORDER BY id",
+    # Task 50: a work sent back for revision keeps its earlier score; the student's only if it had been returned to them
+    "submission_revisions": "SELECT id, submission_id, version_no, CASE WHEN returned_at IS NOT NULL THEN score END AS score, "
+                            "CASE WHEN returned_at IS NOT NULL THEN feedback END AS feedback, "
+                            "CASE WHEN returned_at IS NOT NULL THEN rubric_marks END AS rubric_marks, "
+                            "CASE WHEN returned_at IS NOT NULL THEN score_reason END AS score_reason, returned_at, note, due_at, revised_at "
+                            "FROM submission_revisions WHERE submission_id IN (SELECT id FROM submissions WHERE student_id = :uid) ORDER BY id",
     "exam_attempts": "SELECT a.id, a.exam_id, a.student_id, a.started_at, a.deadline_at, a.submitted_at, a.auto, a.status, a.paused_at, "
                      "CASE WHEN e.status = 'released' THEN a.score END AS score, CASE WHEN e.status = 'released' THEN a.max_score END "
                      "AS max_score FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE a.student_id = :uid ORDER BY a.id",
@@ -549,6 +581,9 @@ ERASE_FIRST = (
     "UPDATE tt_availability_status SET pending = NULL, pending_at = NULL, return_note = NULL WHERE teacher_id = :uid",
     "UPDATE study_groups SET monitor_user_id = NULL WHERE monitor_user_id = :uid",
     "UPDATE tt_blocks SET note = NULL WHERE subject_type = 'teacher' AND subject_id = :uid",
+    # Task 50 (CW-43): the similarity hints of the person's works go with their derived terms (submission_texts)
+    "DELETE FROM submission_flags WHERE submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
+    "DELETE FROM submission_flags WHERE other_submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
 )
 # The users row stays (the kept records point at it) without what identifies or reaches the person; the student number
 # stays as the link to the state register (an owner's decision, docs/privacy/data-inventory.md).

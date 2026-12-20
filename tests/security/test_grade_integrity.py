@@ -293,8 +293,9 @@ def seminar(app_db):
     for name in ids:
         s = app_db.client()
         assert s.post("/api/auth/demo", {"role": "student", "user": name}).status == 200
-        files[name] = s.post("/api/files", {"filename": f"{name}.pdf", "content_b64": base64.b64encode(store.demo_pdf([name])).decode()}).json["id"]
-        assert s.post(f"/api/assignments/{a}/submit", {"text": name, "file_id": files[name]}).status == 200
+        files[name] = s.request("POST", f"/api/classwork/files?name={name}.pdf", raw=store.demo_pdf([name]),        # Task 50's upload
+                                headers={"Content-Type": "application/octet-stream"}).json["id"]
+        assert s.post(f"/api/assignments/{a}/submit", {"text": name, "file_ids": [files[name]]}).status == 200
         subs[name] = q("SELECT id FROM submissions WHERE assignment_id=? AND student_id=?", (a, ids[name]))[0]["id"]
     rauf.put(f"/api/journal/courses/{course}/grades", {"cells": [{"student_id": i, "component": "Kollokvium 1", "score": 5} for i in ids.values()]})
     rauf.post(f"/api/journal/courses/{course}/grades/publish")
@@ -311,11 +312,12 @@ def test_a_seminar_teacher_sees_and_grades_only_its_own_group(app_db, seminar):
     assert {x["student_id"] for x in leyla.get(f"/api/journal/courses/{course}/standing").json} == {own}
     assert {x["student_id"] for x in leyla.get(f"/api/assignments/{seminar['assignment']}/submissions").json} == {own}
     assert leyla.get(f"/api/submissions/{seminar['subs']['s1.a']}").status == 404
-    assert leyla.get(f"/api/files/{seminar['files']['s1.a']}").status in (403, 404)
-    traced(leyla, leyla.post(f"/api/submissions/{seminar['subs']['s1.a']}/grade", {"score": 5}), 404)
+    assert leyla.get(f"/api/classwork/files/{seminar['files']['s1.a']}").status in (403, 404)
+    traced(leyla, leyla.post(f"/api/submissions/{seminar['subs']['s1.a']}/grade", {"score": 5, "version_no": 1}), 404)
     assert leyla.get(f"/api/submissions/{seminar['subs']['s1.b']}").status == 200
-    assert leyla.get(f"/api/files/{seminar['files']['s1.b']}").status == 200
-    assert leyla.post(f"/api/submissions/{seminar['subs']['s1.b']}/grade", {"score": 4}).status == 200
+    assert leyla.get(f"/api/classwork/files/{seminar['files']['s1.b']}").status == 200
+    assert leyla.get(f"/api/files/{seminar['files']['s1.b']}").status == 404, "a work file only by its own route (Task 50, SA-01)"
+    assert leyla.post(f"/api/submissions/{seminar['subs']['s1.b']}/grade", {"score": 4, "version_no": 1}).status == 200
     # the course's own teacher, who also gives the lecture to both groups, sees everyone
     assert {s["id"] for s in rauf.get(f"/api/journal/courses/{course}/grades").json["students"]} == {own, other}
     assert {x["student_id"] for x in rauf.get(f"/api/assignments/{seminar['assignment']}/submissions").json} == {own, other}

@@ -158,6 +158,36 @@ hadisəsi var, `python backend/manage.py integrity-check` təmizdir.
 | 6 | Tədris hissəsi | **Akademik qeyd** → **Semestrin bağlanması** → semestr: yay məktəbi → **Semestri bağla**: bütün cədvəlləri bağlıdır. Bundan sonra yay məktəbinin balı yalnız əmrli düzəlişlə dəyişir. |
 | 7 | Terminal | `python backend/manage.py integrity-check` → «CLEAN». Müdaxilə məşqi: `docs/runbooks/integrity.md` «Müdaxilə məşqi». |
 
+## 11. Əlavə demo: sinif işi, «İşlərim» və «Siniflərim» (≈ 4 dəq.)
+
+Demo «Elektrik dövrələrinin nəzəriyyəsi» (ELM-2105) fənnində tapşırıqları hər vəziyyətdə yaradır. Mənbə
+`content/classwork.json`-dur, səpən `classwork.service.seed_demo`-dur. Yaradılanlar:
+
+- dərc olunmuş beş tapşırıq: biri rubrikalıdır, biri bu həftəyə düşür;
+- planlı qaralama: iki gündən sonra özü dərc olunacaq;
+- 120 tələbənin təhvilləri: hər vəziyyətdə, bəziləri gecikib;
+- yenidən işləməyə qaytarılmış işlər;
+- müəllimin sinif elanı;
+- iki tələbənin bir-birinə çox oxşayan referatı.
+
+Ballar jurnala qaralama kimi düşür. Zəka Radar hekayələrinin tələbələrinin işləri qiymətləndirilməyib: Radar hekayəsi
+dəyişmir.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Tələbə (Aysel) | Əsas səhifə: «Bu həftənin son tarixləri» kartında ev tapşırığı var. **İşlərim** beş vəziyyəti göstərir. «Görüləcək»də ev tapşırığı və yenidən işləməyə qaytarılmış «Laboratoriya işi 2» var. «Çatışmır»da referat var. «Göndərilib»də Kirxhof işi var: qiymətlənib, amma bal görünmür, çünki iş hələ qaytarılmayıb. «Qaytarılıb»da «Laboratoriya işi 1» balı və rəyi ilə var. |
+| 2 | Tələbə | «Laboratoriya işi 2»-ni açın: müəllimin qeydi və yeni son tarix görünür. Mətn yazın, fayl əlavə edin, **Yeni versiyanı təhvil ver**. Qəbz görünür. Müəllimə şəxsi şərh yazın. |
+| 3 | Müəllim (Rauf Əliyev) | **Siniflərim**: hər qrupun kartında yoxlanılmamış, çatışmayan, gecikmiş və qaytarılmamış işlərin sayı var. **Yoxlama növbəsi**ndə ən köhnə iş birinci gəlir. |
+| 4 | Müəllim | «Hesablama işi: Kirxhof qanunları» → **Qiymətləndir**: rubrikada səviyyələri seçin, bal özü hesablanır. Balı əl ilə dəyişsəniz səbəb sahəsi açılır. **Saxla və növbəti** (J/K, Ctrl+Enter). Sonra **Hamısını qaytar**: tələbələr balı indi görür və bildiriş alır. |
+| 5 | Müəllim | «Referat»ın status səhifəsində iki iş «oxşarlıq» nişanı daşıyır. İşi açın: «Oxşarlıq işarəsi, qərar deyil» qutusu digər tələbənin adını göstərir. Tələbə bu işarəni heç yerdə görmür. |
+| 6 | Müəllim | «Kurs layihəsinin planı» qaralamadır: **Dərc et** basın, tələbələr bildiriş alır. Bir sinifdə **Əvvəlkindən köçür** ilə öz tapşırığınızı yeni son tarixlə qaralama kimi köçürün. Rubrikası, faylları və həftəsi də köçür. |
+| 7 | Müəllim | Status səhifəsində çatışmayan tələbələri seçin, **Xatırlat**. Bir tələbəyə 12 saatda bir dəfə gedir. |
+| 8 | Kafedra müdiri | **Kafedranın sinifləri**: kafedranın fənləri yalnız saylarla görünür. Tələbə adı, iş, bal və işarə yoxdur. |
+| 9 | İstənilən rol | **Profil → Bildirişlər**: kanalları növ üzrə seçin, sakit saatları qurun, **Bu cihazda bildirişləri aç**. Push yalnız HTTPS-də və ya `localhost`-da işləyir. iOS-da portal ana ekrana əlavə olunmalıdır. |
+
+Bilinməli: fayllar yalnız növünə görə yoxlanır, antivirusla yoxlanmır, ona görə «yoxlanılmayıb» kimi göstərilir. Oxşarlıq
+işi iki dəqiqədən bir işləyir: yeni təhvilin işarəsi dərhal yaranmır.
+
 ---
 
 ## English quick start

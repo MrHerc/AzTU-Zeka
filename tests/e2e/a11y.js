@@ -1,7 +1,9 @@
 // axe-core on the ten main pages (tasks/todo.md, Task 42: WCAG 2.2 AA) and on the screens added since Checkpoint F,
 // driven by tests/integration/test_a11y.py:
 //   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>,
-//     "published": <course with a published syllabus>, "code": <its verification code>, "summer": <term>}'
+//     "published": <course with a published syllabus>, "code": <its verification code>, "summer": <term>,
+//     "work": <an assignment the demo student handed a version in for>, "cw_course": <the demo teacher's ELM-2105>,
+//     "cw_group": <the demo student's group>, "rubric": <the demo's published assignment with a rubric>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
@@ -79,6 +81,20 @@ const SCREENS = X ? [
   ["academic-term", "academic_office", `/#/academic/records?tab=term&term=${X.summer}`],   // E5: the term's close (all closed)
   ["step-up", "teacher", "/#/journal", null, stepUp],                                  // E8: the second factor again
   ["password-forgot", null, "/#/login", null, forgot, asProd],                         // E8: «Parolu unutmuşam»
+  ["notification-settings", "student", "/#/profile/notifications"],
+  ["student-work", "student", "/#/student/work?tab=submitted"],
+  ["student-assignment", "student", `/#/student/work/${X.work}`],
+  ["teacher-classes", "teacher", "/#/teacher/classes"],
+  ["teacher-class", "teacher", `/#/teacher/class/${X.cw_course}/${X.cw_group}?tab=students`],
+  ["assignment-status", "teacher", `/#/teacher/assignment/${X.work}`],
+  ["teacher-grading", "teacher", `/#/teacher/grade/${X.work}`, null, async (p) => { await p.waitForSelector("#gr-score"); }],
+  ["class-stream", "teacher", `/#/teacher/class/${X.cw_course}/${X.cw_group}?tab=stream`],
+  ["student-stream", "student", `/#/student/course/${X.cw_course}`],
+  ["dept-classes", "dept_head", "/#/dept/classes"],
+  ["dept-class", "dept_head", `/#/dept/classes/${X.cw_course}`],
+  // the demo's rubric assignment (CW-53): the teacher picks levels, the student reads the rubric
+  ["rubric-grading", "teacher", `/#/teacher/grade/${X.rubric}`, null, async (p) => { await p.waitForSelector("#gr-score"); }],
+  ["rubric-assignment", "student", `/#/student/work/${X.rubric}`],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
@@ -87,7 +103,8 @@ const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: dev
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function signedIn(browser, role, granted, view) {
-  const ctx = await browser.newContext({ ...VIEWS[view] });
+  // reduced motion: no card waits below the fold for the scroll that reveals it (opacity 0 is only "incomplete" to axe)
+  const ctx = await browser.newContext({ ...VIEWS[view], reducedMotion: "reduce" });
   await ctx.addInitScript((dark) => {
     try { localStorage.setItem("zeka-lang", "az"); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
   }, view.endsWith("dark"));
