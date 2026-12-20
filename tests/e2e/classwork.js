@@ -153,13 +153,14 @@ async function typed(size, lang) {
     return await p.evaluate(() => {
       const box = (x) => { const r = x.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const text = (x) => x.textContent.trim();
+      const shown = (x) => x.innerText.trim();             // as rendered: a text-transform shows here (round 2, problem 2)
       const wrap = document.querySelector(".rub-table").closest(".table-wrap");
       const result = document.querySelector("#res-h").closest("section");
       return {
         title: text(document.querySelector(".page-head h1")),
-        criteria: [...document.querySelectorAll(".rub-table tbody th[scope=row] > span.small")].map(text),
-        criterionText: [...document.querySelectorAll(".rub-table tbody th[scope=row] > .tiny")].map(text),
-        levels: [...document.querySelectorAll(".rub-levels")].map((ul) => [...ul.children].map((li) => text(li.querySelector(":scope > span.small")))),
+        criteria: [...document.querySelectorAll(".rub-table tbody th[scope=row] > span.small")].map(shown),
+        criterionText: [...document.querySelectorAll(".rub-table tbody th[scope=row] > .tiny")].map(shown),
+        levels: [...document.querySelectorAll(".rub-levels")].map((ul) => [...ul.children].map((li) => shown(li.querySelector(":scope > span.small")))),
         feedback: text(result.querySelector("p.small.pre-wrap")),
         body: text(document.querySelector("#as-h").closest("section").querySelector("p.pre-wrap")),
         comments: [...document.querySelectorAll("#thread .comment p")].map(text),

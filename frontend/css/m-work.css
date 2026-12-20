@@ -32,5 +32,7 @@
 }
 /* the rubric as a table (CW-40): the student's page and the teacher's status page */
 .rub-table { width: 100%; }
+.rub-table tbody th { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--text); background: none; }   /* typed text, as written («Tənliklər», never «TƏNLIKLƏR» under lang=en) */
+.rub-table tbody th .tiny { font-weight: 400; }
 .rub-table .rub-levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .rub-table .rub-chosen { background: var(--navy-50); border-radius: 6px; padding: 2px 6px; margin: 0 -6px; }

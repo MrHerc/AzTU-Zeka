@@ -167,7 +167,7 @@ function myTimetable(mine, plan) {
         ${Array.from({ length: a.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row" class="nowrap">${PAIR(p)}<div class="tiny muted">${(a.times[p - 1] || []).join("–")}</div></th>
           ${a.days.map((d) => { const c = cells.get(`${d}:${p}`); return html`<td><span class="tt-cell lv-${c ? c.level : "free"}">${c ? LEVEL_SHORT()[c.level] : "—"}</span></td>`; })}</tr>`)}</tbody></table></div>`
         : html`<p class="small muted" style="margin:0">${t("Əvvəlcə məşğulluq vaxtlarınızı qeyd edin: dekanlıq təsdiqlədikdən sonra cədvəl qurulur və sillabusun həftəlik planı dərs tarixlərinə bağlanır.")}
-          <a href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`}
+          <a class="in-text" href="#/teacher/availability?term=${mine.term.id}">${t("Məşğulluq vaxtlarım")}</a></p>`}
       <p class="small" style="margin:0">${count ? t("Semestrdə bu fənnin {n} dərsi var: həftəlik planda hər həftənin dərs tarixləri göstərilir.", { n: count })
         : t("Cədvəl dərc olunandan sonra fənnin dərsləri burada və həftəlik planda görünəcək.")}</p>
       ${extra.length ? html`<div class="notice warn">${ic("info", 16)}<div><div class="small">${t("Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur: həftə əlavə edin.")}</div>

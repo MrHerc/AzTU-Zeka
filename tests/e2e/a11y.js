@@ -66,7 +66,8 @@ const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: dev
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function signedIn(browser, role, granted, view) {
-  const ctx = await browser.newContext({ ...VIEWS[view] });
+  // reduced motion: no card waits below the fold for the scroll that reveals it (opacity 0 is only "incomplete" to axe)
+  const ctx = await browser.newContext({ ...VIEWS[view], reducedMotion: "reduce" });
   await ctx.addInitScript((dark) => {
     try { localStorage.setItem("zeka-lang", "az"); localStorage.setItem("zeka-theme", dark ? "dark" : "light"); } catch { /* defaults */ }
   }, view.endsWith("dark"));

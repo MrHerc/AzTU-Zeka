@@ -118,6 +118,7 @@ def test_the_grading_page_reads_the_typed_rubric_work_and_comments_as_written(se
     """CR-ACC-1: the levels the teacher typed («Tam / Qismən / Yoxdur») are the ones offered in en and ru as well."""
     v, lang = got(seen, view), view.split("/")[1]
     assert v["statusTitle"] == "Referat" and "Referat" in v["subtitle"]
+    assert v["statusCriteria"] == ["Tam", "Referat"] and v["matrixTitle"] == "Referat", "a table header shows typed text as written"
     assert v["criteria"] == ["Tam", "Referat"] and v["levels"] == [["Tam", "Qismən", "Yoxdur"], ["Yaxşı", "Yoxdur"]] and v["checked"] == [1, 1]
     assert v["text"] == "Tam" and v["feedback"] == "Əla" and v["comments"] == ["Bəli", "Əla"]
     assert v["state"] == label("Qaytarılıb", lang) and v["feedbackLabel"] == label("Rəy", lang), "the page's labels are the reader's"

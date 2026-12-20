@@ -88,6 +88,21 @@ də onu dəyişmir. Testlər: `tests/integration/test_classwork_typed.py` (düz�
 `test_classwork_page.py` və `test_classes_page.py`-nin `typed/*` brauzer yoxlamaları (az/en/ru, 1440x900 və 390x844).
 Köhnə bildiriş sətirləri (düz mətnlə saxlanmış) miqrasiya ilə dəyişdirilmədi.
 
+Qəbulun 2-ci dövrü (2026-12-20). Müstəqil yoxlama əsas düzəlişi təkzib edə bilmədi və üç qalıq tapdı; üçü də kodda
+təsdiqləndi və düzəldildi:
+- JSON literalı kimi yazılmış başlıq (`{"az":"A1","en":"B1","ru":"C1"}`) bildirişin başlığında dilə görə açılırdı:
+  `i18n._fmt` `Lit` parametrini `L()`-dən keçirirdi. İndi `Lit` parametri nə kataloqa baxır, nə də literal kimi açılır.
+  Test: `test_classwork_typed.py` (tətbiqdaxili az/en/ru, e-poçt, push; düzəlişsiz yıxılır), `tests/unit/test_i18n.py`.
+- Rubrikanın meyar başlığı və təsviri `.table th`-nin `text-transform: uppercase`-i ilə böyük hərflə görünürdü; en/ru
+  səhifəsində «İ» «I» olurdu. `.rub-table tbody th` və sinif matrisinin tapşırıq başlığı (`.cls-matrix thead th a`)
+  artıq yazıldığı kimi görünür. Brauzer testləri mətni `innerText` ilə oxuyur (az/en/ru, 1440 və 390; düzəlişsiz 12 yoxlama yıxılır).
+- Tələbənin ana səhifəsində fənn nişanlarının ağ yazısı fənnin rənginə görə 3,2–3,7:1 idi. Nişanlar avatarların
+  mövcud `avatarBg` köməkçisi ilə ən azı 4,5:1-ə qədər tündləşdirilir (tələbə və müəllim səhifələri). a11y testi
+  bunu görmürdü: görünüşdən kənar kartlar sürüşdürmə gözləyib şəffaf qalırdı, axe onları yalnız «incomplete» sayırdı.
+  `tests/e2e/a11y.js` indi `reducedMotion: "reduce"` ilə işləyir və bütün səhifəni ölçür. Bu, iki köhnə qüsuru da
+  göstərdi və ikisi düzəldildi: rəhbər panelindəki bildirişin «Aç» keçidi və sillabus redaktorundakı «Məşğulluq
+  vaxtlarım» keçidi mətnin içində yalnız rənglə seçilirdi (`link-in-text-block`); indi altından xətt çəkilir.
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - O-1. Eyni fənnin seminar müəllimi (elcin) başqa qrupa verilmiş tapşırığın səhifəsini açır: başlıq, mətn, fayllar

@@ -227,6 +227,12 @@ async function typed(size, lang) {
     await p.goto(`${base}/#/teacher/assignment/${X.typed.id}`);
     await p.waitForSelector(".cls-columns");
     out.statusTitle = await p.$eval(".page-head h1", (h) => h.textContent.trim());
+    await p.$eval("details:has(.rub-table)", (d) => { d.open = true; });
+    // as rendered (innerText): typed text is never upper-cased by a table header's style (round 2, problem 2)
+    out.statusCriteria = await p.$$eval(".rub-table tbody th[scope=row] > span.small", (xs) => xs.map((x) => x.innerText.trim()));
+    await p.goto(`${base}/#/teacher/class/${X.course}/${X.group}?tab=students`);
+    await p.waitForSelector(".cls-matrix");
+    out.matrixTitle = await p.$eval(`.cls-matrix thead a[href="#/teacher/assignment/${X.typed.id}"]`, (a) => a.innerText.trim());
     await p.goto(`${base}/#/teacher/grade/${X.typed.id}?student=${X.typed.student}`);
     await p.waitForSelector("#gr-rub");
     await p.waitForSelector("#gr-work .thread .comment");

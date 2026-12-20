@@ -21,7 +21,8 @@ details > summary.card-h::-webkit-details-marker { display: none; }
 .cls-table th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--text); background: none; }
 .cls-table td .tiny, .cls-table th .tiny { font-weight: 400; }
 .cls-matrix th, .cls-matrix td { white-space: nowrap; }
-.cls-matrix thead th a { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: inherit; }
+.cls-matrix thead th a { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: inherit;
+  text-transform: none; letter-spacing: 0; }   /* an assignment's title is typed text: shown as written */
 .cls-targets { border: 0; margin: 0; padding: 0; min-width: 0; }
 .cls-grade { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .cls-roster { max-height: calc(100vh - 220px); overflow-y: auto; }

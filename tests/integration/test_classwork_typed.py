@@ -181,3 +181,28 @@ def test_a_crowd_told_by_the_fan_out_job_reads_the_typed_text(app_db):
     got = q("SELECT body FROM notifications WHERE link='/student/course/99999' AND kind='announcement' AND user_id IN "
             f"({','.join('?' * len(ids))})", tuple(ids))           # nosec B608
     assert len(got) == len(ids) and {json.dumps(json.loads(r["body"]), ensure_ascii=False) for r in got} == {json.dumps(lit3("Bəli"), ensure_ascii=False)}
+
+
+def test_a_title_typed_like_an_i18n_literal_stays_as_written_in_every_copy(w, monkeypatch):
+    """A Lit parameter is never parsed as an i18n JSON literal: a title typed as '{"az": …}' reads the same in the
+    notification's title in every language, in the e-mail and in the push (acceptance, round 2, problem 1)."""
+    monkeypatch.setenv("ZEKA_SMTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("ZEKA_SMTP_TLS", "none")
+    monkeypatch.setenv("ZEKA_SMTP_FROM", "zeka@aztu.test")
+    run("UPDATE users SET prefs=? WHERE id=?", (json.dumps({"email": {"announcement": True, "assignment": True}}), w["me"]))
+    typed = '{"az":"A1","en":"B1","ru":"C1"}'
+    since = {t: q(f"SELECT COALESCE(MAX(id), 0) m FROM {t}")[0]["m"] for t in ("outbox", "push_outbox", "notifications")}  # nosec B608
+    a = assignment(w["lead"], w["course"], title=typed, due_at=due(9), targets=[{"group_id": w["group"]}])
+    assert w["lead"].post(f"/api/courses/{w['course']}/posts", {"body": typed, "targets": [{"group_id": w["group"]}]}).status == 200
+    for lang in ("az", *LANGS):
+        told = [n for n in get(w["s"], "/api/notifications", lang)["items"] if n["id"] > since["notifications"]]
+        new = next(n for n in told if n["link"] == f"/student/work/{a['id']}")
+        assert new["title"] == S("Yeni tapşırıq: {title}", lang, title=Lit(typed)) and new["title"].endswith(typed), lang
+        assert next(n for n in told if n["kind"] == "announcement")["body"] == typed, lang
+        mail = q("SELECT kind, params FROM outbox WHERE id > ? AND user_id = ? ORDER BY id", (since["outbox"], w["me"]))
+        push = q("SELECT kind, topic, payload FROM push_outbox WHERE id > ? AND user_id = ? ORDER BY id", (since["push_outbox"], w["me"]))
+        assert [m["kind"] for m in mail] == [p["kind"] for p in push] == ["assignment", "announcement"]
+        subject, _ = comms.render("notification", json.loads(mail[0]["params"]), lang, "https://zeka.test")
+        assert subject == new["title"] and json.loads(comms._message(push[0], lang))["title"] == new["title"]
+        assert comms.render("notification", json.loads(mail[1]["params"]), lang, "https://zeka.test")[1].split("\n")[2] == typed
+        assert json.loads(comms._message(push[1], lang))["body"] == typed

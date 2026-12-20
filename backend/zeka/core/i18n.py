@@ -81,7 +81,8 @@ def date3(d, time: bool = False) -> dict:
 def _fmt(s: str, params: dict, lang: str) -> str:
     if not params:
         return s
-    vals = {k: L(tr(v, lang) if isinstance(v, str) and not isinstance(v, Lit) else v, lang) for k, v in params.items()}
+    # a Lit is shown as written: never looked up, never parsed as an i18n JSON literal (a typed '{"az": …}' title)
+    vals = {k: v if isinstance(v, Lit) else L(tr(v, lang) if isinstance(v, str) else v, lang) for k, v in params.items()}
     try:
         return s.format(**vals)
     except (KeyError, IndexError, ValueError):
