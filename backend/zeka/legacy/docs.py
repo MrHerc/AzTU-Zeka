@@ -63,8 +63,9 @@ def dmy(iso_ts: str, with_time: bool = False) -> str:
     return dt.strftime("%d.%m.%Y %H:%M" if with_time else "%d.%m.%Y")
 
 
-def page(title: str, body: str) -> str:
-    return f"""<!doctype html><html lang="az"><head><meta charset="utf-8">
+def page(title: str, body: str, lang: str = "az") -> str:
+    """An official document is Azerbaijani (C8); a verification page says the language it is written in (WCAG 3.1.1, LA-3)."""
+    return f"""<!doctype html><html lang="{lang if lang in ('az', 'en', 'ru') else 'az'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)}</title>
 <link rel="icon" href="/static/img/brand/icon.png"><link rel="stylesheet" href="/static/css/doc.css"></head><body>{body}
 <script src="/static/js/print.js"></script></body></html>"""
@@ -292,7 +293,7 @@ def render_unverified(doc: dict, ctx: dict, lang: str, state: str) -> str:
     """/doc of a document that cannot be shown from its stored content: it is never rebuilt from live rows."""
     uni = ctx["university"]
     body = f'<div class="verify"><div class="v-brand"><b>{e(uni["name"])}</b></div>{unverified_card(doc, lang, state)}</div>'
-    return page(f"{doc['title']} · {doc['reg_no']}", body)
+    return page(f"{doc['title']} · {doc['reg_no']}", body, lang)
 
 
 def _chain_row(doc: dict, s) -> list[tuple[str, str]]:
@@ -330,7 +331,7 @@ def render_verify(doc: dict | None, holder: dict | None, ctx: dict, lang: str = 
     body = f"""<div class="verify"><div class="v-brand"><img src="/static/img/brand/icon.png" alt="{e(uni['short'])}" class="v-logo">
 <div><b>{e(uni['name'])}</b><br><span>{e(s("Sənədlərin onlayn doğrulanması"))}</span></div></div>
 {card}<p class="v-note">{e(_privacy_note(s))}</p></div>"""
-    return page(s("Sənədin doğrulanması · {x}", x=uni["short"]), body)
+    return page(s("Sənədin doğrulanması · {x}", x=uni["short"]), body, lang)
 
 
 def _privacy_note(s) -> str:
@@ -349,7 +350,7 @@ def render_syllabus_verify(info: dict | None, ctx: dict, lang: str = "az") -> st
                 f'<p>{e(s("Bu doğrulama koduna uyğun dərc olunmuş sillabus yoxdur. Kodu yenidən yoxlayın."))}</p></div>')
     elif not info["intact"]:
         card = (f'<div class="v-card bad"><div class="v-icon">!</div><h1>{e(s("Bütövlük yoxlaması keçmədi"))}</h1>'
-                f'<p>{e(s("Reyestrdəki sillabus dərc olunanda möhürlənmiş məzmunla uyğun gəlmir. Ona etibar etməyin və universitetlə əlaqə saxlayın."))}</p>'
+                f'<p>{e(s("Reyestrdəki sillabus dərc olunduqda möhürlənmiş məzmuna uyğun gəlmir. Ona etibar etməyin və universitetlə əlaqə saxlayın."))}</p>'
                 f'<table><tr><th>{e(s("Doğrulama kodu"))}</th><td>{e(info["code"])}</td></tr></table></div>')
     else:
         now_ = info["replaced_by"] is None
@@ -366,4 +367,4 @@ def render_syllabus_verify(info: dict | None, ctx: dict, lang: str = "az") -> st
     body = f"""<div class="verify"><div class="v-brand"><img src="/static/img/brand/icon.png" alt="{e(uni['short'])}" class="v-logo">
 <div><b>{e(uni['name'])}</b><br><span>{e(s("Sillabusun onlayn doğrulanması"))}</span></div></div>
 {card}<p class="v-note">{e(_privacy_note(s))}</p></div>"""
-    return page(s("Sillabusun doğrulanması · {x}", x=uni["short"]), body)
+    return page(s("Sillabusun doğrulanması · {x}", x=uni["short"]), body, lang)

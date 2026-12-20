@@ -36,6 +36,9 @@ SPLIT = [
     ("timetable-prep.js", "Hazırlıq bəndi", "Item", "Пункт"),
     ("teacher.js", "Bağlıdır", "Disabled", "Отключён"),
     ("staff.js", "Cədvəl otaqlarla əlaqələndirildi", "Timetable linked to rooms", "Расписание связано с аудиториями"),   # L17
+    ("syllabus.js", "Qiymətləndirmək", "Evaluate", "Оценивать"),           # SYL-W8: Bloom's level, not «Qiymətləndirmə» (Assessment)
+    ("syllabus.js", "Təhlil etmək", "Analyse", "Анализировать"),
+    ("syllabus.js", "Sonra", "After", "Стало"),                           # LA-4: a diff's pair of «Əvvəl», not the clock's «İndi»
 ]
 
 
@@ -44,6 +47,7 @@ def test_each_sense_has_its_own_key():
         assert uses(js, key), (js, key)
         assert (UI["en"].get(key), UI["ru"].get(key)) == (en, ru), key
     assert not uses("news.js", "Auditoriya") and not uses("admin-import.js", "Qeydiyyat") and not uses("admin-import.js", "Sahələr")
+    assert not uses("syllabus.js", "İndi") and not uses("syllabus.js", "Təhlil") and not uses("syllabus.js", "Tətbiq")
     assert "rooms_linked:" in (JS / "staff.js").read_text(encoding="utf-8")
 
 
@@ -51,6 +55,7 @@ def test_russian_statuses_are_neutral_and_the_news_button_is_a_verb():
     """L10, L20: style.md §6."""
     assert (UI["ru"]["Aktiv"], UI["ru"]["Etibarlıdır"], UI["ru"]["Yeni xəbər"]) == ("Активно", "Действует", "Создать новость")
     assert UI["en"]["Yeni xəbər"] == "Create a news item"         # not "New news item" (the browser pass after Checkpoint F)
+    assert UI["ru"]["Dərc olunub, yeni versiya hazırlanır"] == "Опубликовано, готовится новая версия"    # LA-5, as «Опубликовано»
 
 
 def test_levels_and_grade_components_have_their_own_translations():
@@ -108,9 +113,22 @@ BANNED = [
 ]
 
 
+# the syllabus program's own texts (its catalogue files), checked for what the review of 2026-12 found in them (LA-5)
+SYLLABUS_BANNED = [
+    (re.compile(r"\b(olanda|olunanda|\w*ənəndə)\b"), "LA-5: a time clause with -dıqda (style.md §3)"),
+    (re.compile(r"(hissəsinə|bildiriş|bildirişi) (gedir|gedəcək)\b"), "LA-5: «göndərilir», not «gedir» (style.md §4)"),
+    (re.compile(r"\w+(la|lə) uyğun gəl"), "LA-5: «uyğun gəlmək» takes the dative (style.md §3)"),
+    (re.compile(r"bildirişə düşmür"), "LA-5: «daxil edilmir» (style.md §4)"),
+]
+
+
 def test_the_style_guides_forms_hold_in_the_interface_and_server_texts():
     keys = [k for f in ("ui", "server") for k in json.loads((ROOT / "i18n" / "source" / f"{f}.json").read_text(encoding="utf-8"))]
     bad = [(why, k[:80]) for k in keys for pat, why in BANNED if pat.search(k)]
+    assert not bad, bad
+    own = [k for f in sorted((ROOT / "i18n" / "en").glob("syllabus-*.json")) for k in json.loads(f.read_text(encoding="utf-8"))]
+    assert len(own) > 100
+    bad = [(why, k[:80]) for k in own for pat, why in SYLLABUS_BANNED if pat.search(k)]
     assert not bad, bad
 
 

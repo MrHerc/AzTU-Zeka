@@ -44,7 +44,7 @@
   "one": "{id}: {n} item",
   "other": "{id}: {n} items"
  },
- "Versiya {n} kafedranın adından təsdiqlənsin? Sonra dərc üçün tədris hissəsinə gedir.": "Approve version {n} on behalf of the department? It then goes to the academic office for publication.",
+ "Versiya {n} kafedranın adından təsdiqlənsin? Sonra dərc üçün tədris hissəsinə göndərilir.": "Approve version {n} on behalf of the department? It then goes to the academic office for publication.",
  "Versiya {n} dərc edilsin? Fənnin qiymətləndirmə sxemi və davamiyyət həddi bu versiyadan götürülür, tələbələr onu görür.": "Publish version {n}? The course's grading scheme and absence limit are taken from this version, and students will see it.",
  "İlk dərc: bu fənnin dərc olunmuş sillabusu yoxdur.": "First publication: this course has no published syllabus.",
  "Kafedra iclasının protokolu": "Minutes of the department meeting",

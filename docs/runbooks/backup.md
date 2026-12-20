@@ -89,12 +89,14 @@ gündə bir dəfə portalda və e-poçtla bildiriş göndərilir (`outbox`). Eyn
 | Məlumat və ya backup diskində boş yer azdır | 20% | `ZEKA_ALERT_DISK_PCT` |
 | Bir dövri iş son uğurlu icradan sonra ardıcıl uğursuz olub | 3 dəfə | `ZEKA_ALERT_JOB_FAILS` |
 | İş icraçısının icarəsi (`job_lease`) çoxdan bitib: icraçı işləmir | 10 dəqiqə | `ZEKA_ALERT_LEASE_MINUTES` |
+| Dərc olunmuş sillabusun möhürü tutmur: çap və ya ictimai yoxlama son sutkada `syllabus_integrity` audit sətri yazıb (SA-4) | 0 | — |
 
 Backup qovluğu `BACKUP_DIR`-dir (Docker-də `app` konteyneri `zeka-backups` həcmini görür). İcraçı dayananda e-poçt
 növbəsi də dayanır. Buna görə eyni yoxlama hostun cron-undan da işlədilir: problem olarsa, kod 1 qaytarır. Bazanı
 olduğu kimi oxuyur: miqrasiya etmir, axtarış indeksini qurmur, baza yoxdursa yaratmır (kod 2). Universitet ölçüsündə
 bir yoxlama bir saniyədən az çəkir (əvvəl `store.init()` ilə 20 s CPU və 0,8 GB idi, SEC-27F-1). Hər problem gündə bir
-dəfə deyilir: hər uğursuz iş ayrıca, «nüsxə yoxdur» və «nüsxə köhnədir» də ayrıca.
+dəfə deyilir: hər uğursuz iş ayrıca, «nüsxə yoxdur» və «nüsxə köhnədir» də ayrıca, möhürü tutmayan hər sillabus versiyası da
+ayrıca. Möhür yalnız versiya açılanda yoxlanır: heç kimin açmadığı dəyişdirilmiş versiyanı saatlıq nüsxə ilə müqayisə üzə çıxarır.
 
 `jobs check`-in kodları: 0 problem yoxdur, 1 problem var, 2 yoxlamaq olmur (baza yoxdur və ya sxem bu koddan köhnədir).
 

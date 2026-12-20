@@ -68,7 +68,7 @@ function view(s) {
     ${card("syllabus", "book", t("Sillabus"), html`<div class="row wrap">${field("y-hours_per_credit", t("Bir kreditin saatı"), s.syllabus.hours_per_credit, "number")}
         ${field("y-min_outcomes", t("Təlim nəticələrinin ən az sayı"), s.syllabus.min_outcomes, "number")}
         ${field("y-min_literature", t("Ədəbiyyat mənbələrinin ən az sayı"), s.syllabus.min_literature, "number")}</div>
-      <p class="small muted" style="margin:0">${t("Saatların cəmi kredit × saatdan fərqlənəndə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.")}</p>`)}
+      <p class="small muted" style="margin:0">${t("Saatların cəmi kredit × saatdan fərqləndikdə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.")}</p>`)}
     ${card("sessions", "lock", t("Sessiyalar"), html`<div class="row wrap">${field("s-staff-idle", t("İşçi: boş qalma, dəq."), s.sessions.staff.idle_minutes, "number")}
         ${field("s-staff-abs", t("İşçi: ümumi, saat"), s.sessions.staff.absolute_hours, "number")}</div>
       <div class="row wrap">${field("s-student-idle", t("Tələbə: boş qalma, dəq."), s.sessions.student.idle_minutes, "number")}

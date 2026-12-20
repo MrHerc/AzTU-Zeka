@@ -8,8 +8,10 @@ import { api, html, raw, mount, on, ic, toast, route, go, t, pageHead, fmtDate, 
 import { HOME } from "./shell.js";
 import { DAYS, PAIR } from "./timetable-prep.js";
 
-const BLOOM = () => [["remember", t("Xatırlama")], ["understand", t("Anlama")], ["apply", t("Tətbiq")], ["analyze", t("Təhlil")],
-  ["evaluate", t("Qiymətləndirmə")], ["create", t("Yaratma")]];
+// the levels as the revised taxonomy names them (verbs), the built-in Bloom framework's own keys: «Qiymətləndirmə» is the
+// assessment section's key, «Təhlil» and «Tətbiq» are other senses elsewhere (SYL-W8: one key, one sense)
+const BLOOM = () => [["remember", t("Xatırlamaq")], ["understand", t("Anlamaq")], ["apply", t("Tətbiq etmək")], ["analyze", t("Təhlil etmək")],
+  ["evaluate", t("Qiymətləndirmək")], ["create", t("Yaratmaq")]];
 const KIND = () => [["component", t("Cari qiymətləndirmə")], ["attendance", t("Davamiyyət")], ["exam", t("İmtahan")]];
 const AI = () => [["allowed", t("İcazə verilir")], ["limited", t("Məhdud: izah və məşq üçün")], ["forbidden", t("Qadağandır")]];
 const LIT = () => [["main", t("Əsas")], ["extra", t("Əlavə")]];
@@ -60,7 +62,7 @@ function diffList(changes) {
       <span class="badge ${CHANGE()[x.change][1]}">${CHANGE()[x.change][0]}</span></div>
     ${changeRows(x).map(([what, a, b]) => html`<div class="syl-diff">${what ? html`<div class="tiny muted">${what}</div>` : ""}
       <div><b class="tiny">${t("Əvvəl")}:</b> <span class="syl-pre">${a}</span></div>
-      <div><b class="tiny">${t("İndi")}:</b> <span class="syl-pre">${b}</span></div></div>`)}</div></div>`)}</div>`;
+      <div><b class="tiny">${t("Sonra")}:</b> <span class="syl-pre">${b}</span></div></div>`)}</div></div>`)}</div>`;
 }
 
 // The checklist (S3, S12): the server's findings ({id, level, where, text}), blocks first. A block stops the submission and the
@@ -161,7 +163,8 @@ function readOnly(d, tags = {}) {
 // The reviewers' notes on the sections (S4, C1): open ones first, each with its version, author and role; the course's head
 // teacher closes one with «Həll olundu». A note is the reviewer's text, as written.
 function notesCard(n, form = "") {
-  return html`<div class="card" id="syl-notes" data-where="notes"><div class="card-h wrap"><h3>${ic("message", 17)} ${t("Rəy şərhləri")}</h3>
+  // the heading is where a jump lands (data-focus): the first field of the card is a resolve button (LA-1)
+  return html`<div class="card" id="syl-notes" data-where="notes"><div class="card-h wrap"><h3 data-focus>${ic("message", 17)} ${t("Rəy şərhləri")}</h3>
       <span class="badge ${n.open ? "b-blue" : "b-gray"}" data-open-notes="${n.open}">${t("Açıq şərhlər: {n}", { n: n.open })}</span></div>
     <div class="card-b stack sm">${form}
       ${n.items.length ? html`<div class="list">${n.items.map((x) => html`<div class="list-item" data-note="${x.id}" style="flex-wrap:wrap"><div class="grow">
@@ -670,8 +673,10 @@ async function decide(x, done) {
       api.get(`/api/syllabi/${x.course_id}/notes`)]);
   } catch (err) { toast(err.message, "err"); return; }
   const open = notes.items.filter((n) => !n.resolved_at);
+  // a publication over a published version tells the enrolled students only with a comment (C6): the window says so (SYL-W7)
+  const tells = x.actions.includes("publish") && !!x.published_id;
   const DONE = { approve: t("Sillabus təsdiqləndi"), return: t("Sillabus geri qaytarıldı"), publish: t("Sillabus dərc olundu") };
-  const ASK = { approve: () => t("Versiya {n} kafedranın adından təsdiqlənsin? Sonra dərc üçün tədris hissəsinə gedir.", { n: x.version }),
+  const ASK = { approve: () => t("Versiya {n} kafedranın adından təsdiqlənsin? Sonra dərc üçün tədris hissəsinə göndərilir.", { n: x.version }),
     publish: () => t("Versiya {n} dərc edilsin? Fənnin qiymətləndirmə sxemi və davamiyyət həddi bu versiyadan götürülür, tələbələr onu görür.", { n: x.version }) };
   const act = async (action, w) => {
     const $w = (sel) => w.querySelector(sel);
@@ -683,17 +688,26 @@ async function decide(x, done) {
       await api.post(`/api/syllabi/${x.course_id}/versions/${x.id}/${action}`, body);
       toast(DONE[action], "ok"); done(); return true;
     } catch (err) {
+      // what the refusal is about gets the focus inside the window (LA-2): the gate's list, the permission (SYL-W1), the
+      // protocol of an approval, else the comment. After the confirmation's own focus restore (170 ms), which finds its
+      // button disabled while the request runs and would leave the focus on the page behind the dialog.
+      let to = $w("#sv-note");
       if (err.status === 409 && err.data && Array.isArray(err.data.items)) {
         const gate = $w("#sv-gate");
+        gate.hidden = false;                      // shown first: the alert is announced as it is filled
         mount(gate, html`<div class="notice warn">${ic("alert", 16)}<div class="grow stack sm"><b>${err.message}</b>${checkList(err.data.items)}</div></div>`);
-        gate.hidden = false;
-        gate.scrollIntoView({ block: "nearest" });
-      } else if (err.status === 409 && action === "publish") $w("#sv-override").hidden = false;
+        to = gate;
+      } else if (err.status === 409 && action === "publish" && !$w("#sv-ok").checked) {
+        $w("#sv-override").hidden = false;
+        to = $w("#sv-ok");
+      } else if (err.status === 400 && action === "approve") to = $w("#sv-pno");
+      setTimeout(() => { if (w.isConnected) { to.scrollIntoView({ block: "nearest" }); to.focus(); } }, REDUCED ? 0 : 200);
       toast(err.message, "err"); return false;
     }
   };
   modal({ title: `${x.code} · ${t("Versiya {n}", { n: x.version })}`, size: "lg", body: html`<div class="stack">
-      <div id="sv-gate" role="alert" hidden></div>
+      <div id="sv-gate" role="alert" tabindex="-1" hidden></div>
+      <div id="sv-override" class="notice warn" ${x.override && x.actions.includes("publish") ? "" : "hidden"}><label class="row small"><input type="checkbox" id="sv-ok"> ${t("Bu fənn üzrə artıq bal qoyulub: dərcə icazə verirəm (səbəb şərhdə göstərilir və audit jurnalında qeydə alınır)")}</label></div>
       ${x.forma3.length ? html`<div class="notice warn">${ic("alert", 16)}<div><b>${t("Forma №3-dən fərq")}</b>: ${x.forma3.map((f) => html`${label(WORK, f.kind)} ${f.imported} → ${f.syllabus}; `)}</div></div>` : ""}
       ${x.returned_id ? html`<div><b class="small">${t("Geri qaytarılmış versiyadan fərq (versiya {n})", { n: x.returned_version })}</b>
         ${x.returned_note ? html`<div class="tiny muted">${t("Geri qaytarma şərhi")}: ${x.returned_note}</div>` : ""}${diffList(back)}</div>` : ""}
@@ -709,8 +723,8 @@ async function decide(x, done) {
         <div class="row wrap"><div class="field"><label class="label" for="sv-pno">${t("Protokolun nömrəsi")}</label><input class="input" id="sv-pno" maxlength="40" autocomplete="off"></div>
           <div class="field"><label class="label" for="sv-pdate">${t("Protokolun tarixi")}</label><input class="input" id="sv-pdate" type="date" max="${isoDay(new Date())}"></div></div>
         <div class="tiny muted">${t("İstəyə görə yazılır və çap olunmuş sillabusun təsdiq blokunda görünür. Öz sillabusunuzu yalnız protokolla təsdiqləyə bilərsiniz.")}</div></fieldset>` : ""}
-      <div class="field"><label class="label" for="sv-note">${t("Şərh")}</label><textarea class="textarea" id="sv-note" style="min-height:60px"></textarea></div>
-      <div id="sv-override" ${x.graded && x.actions.includes("publish") ? "" : "hidden"}><label class="row small"><input type="checkbox" id="sv-ok"> ${t("Bu fənn üzrə artıq bal qoyulub: dərcə icazə verirəm (səbəb şərhdə göstərilir və audit jurnalında qeydə alınır)")}</label></div></div>`,
+      <div class="field"><label class="label" for="sv-note">${t("Şərh")}</label><textarea class="textarea" id="sv-note" style="min-height:60px"${tells ? raw(' aria-describedby="sv-tells"') : ""}></textarea>
+        ${tells ? html`<div class="tiny muted" id="sv-tells">${t("Şərh yazılsa, fənnə yazılmış tələbələrə «Fənnin sillabusu yeniləndi» bildirişi göndərilir; şərhin mətni bildirişə daxil edilmir.")}</div>` : ""}</div></div>`,
     actions: [
       ...(x.actions.includes("return") ? [{ label: STEP().return, onClick: (w) => act("return", w) }] : []),
       ...(x.actions.includes("approve") ? [{ label: STEP().approve, cls: "btn-primary", onClick: (w) => act("approve", w) }] : []),
@@ -753,13 +767,14 @@ route("/syllabi/course/:id", async (el, p, qs) => {
   try {
     [st, notes, mine] = await Promise.all([api.get(`/api/syllabi/${cid}`), api.get(`/api/syllabi/${cid}/notes`),
       MINE_ROLES.includes(S.user.role) ? api.get(`/api/timetable/courses/${cid}/mine`).catch(() => null) : null]);
-    const vid = +qs.v || (st.latest ? st.latest.id : 0);
+    // a reviewer whose step it is opens the version waiting for it, not a newer draft (SYL-W2)
+    const vid = +qs.v || (st.pending_actions.length ? st.pending_id : st.latest ? st.latest.id : 0);
     if (vid) v = await api.get(`/api/syllabi/${cid}/versions/${vid}`);
   } catch (err) { return mount(el, failed(err.message)); }
   const co = st.course;
   const crumbs = [[t("Əsas"), HOME[S.user.role] || "/"], ...(OVERVIEW_ROLES.includes(S.user.role) ? [[t("Sillabus icmalı"), "/syllabi/overview"]]
     : QUEUE_ROLES.includes(S.user.role) ? [[t("Sillabus təsdiqi"), "/syllabi"]] : []), [co.code]];
-  const decides = v && st.latest && v.id === st.latest.id && st.actions.some((a) => a !== "submit");
+  const decides = v && v.id === st.pending_id && st.pending_actions.length > 0;
   const prev = (x) => st.versions.find((y) => y.version === x.version - 1);
   const draw = () => mount(el, html`${pageHead(`${co.code} · ${co.name}`, t("Sillabusun mətni, yoxlama siyahısı, təsdiq addımları, versiyaları və rəy şərhləri. Mətni yalnız fənnin rəhbər müəllimi dəyişir."),
       html`${st.versions.length ? html`<select class="select" id="rd-v" style="width:auto" aria-label="${t("Versiya")}">${st.versions.map((x) => html`<option value="${x.id}" ${v && x.id === v.id ? "selected" : ""}>${t("Versiya {n}", { n: x.version })} · ${(STATUS()[x.status] || [x.status])[0]}</option>`)}</select>` : ""}
@@ -862,7 +877,7 @@ route("/syllabi/overview", async (el, p, qs) => {
     b.disabled = true;
     try {
       const x = await api.post("/api/syllabi/drafts", { term: r.term.id });
-      toast(x.queued ? t("Köməkçi {n} fənn üçün ilk layihəni hazırlayır: hazır olanda müəllimlərə bildiriş gedəcək.", { n: x.queued })
+      toast(x.queued ? t("Köməkçi {n} fənn üçün ilk layihəni hazırlayır: layihələr hazır olduqda müəllimlərə bildiriş göndəriləcək.", { n: x.queued })
         : t("Sillabussuz fənlərin hamısı artıq növbədədir və ya rəhbər müəllimi yoxdur."), "ok");
       if (x.queued) { to({}); return; }
     } catch (err) { toast(err.message, "err"); }

@@ -197,7 +197,7 @@ route("/student/tutor/:cid?", async (el, p, q) => {
     <div id="chat" data-tour="tutor-chat"></div>`);
   await chatView($("#chat", el), {
     kind: "tutor", base: `/api/tutor/${course.id}`, modes: course.modes, mode: q.mode && course.modes.includes(q.mode) ? q.mode : course.modes[0],
-    suggestions: course.suggestions, locked: !!course.tutor_locked, canForward: true, prefill: q.q || "", title: t("{course} üzrə AI tutor", { course: course.name }),
+    suggestions: course.suggestions, locked: !!course.tutor_locked || !!course.tutor_policy_locked, policyLocked: !!course.tutor_policy_locked, canForward: true, prefill: q.q || "", title: t("{course} üzrə AI tutor", { course: course.name }),
     text: t("Salam! Sualınızı yazın — {teacher} tərəfindən yüklənmiş materiallar əsasında cavab verəcəyəm. Sokratik rejimdə hazır cavab vermirəm: düşünməyə kömək edən ipucu və suallar təqdim edirəm.", { teacher: course.teacher }),
   });
 });

@@ -48,7 +48,7 @@
   "few": "{id}: {n} элемента",
   "many": "{id}: {n} элементов"
  },
- "Versiya {n} kafedranın adından təsdiqlənsin? Sonra dərc üçün tədris hissəsinə gedir.": "Утвердить версию {n} от имени кафедры? Затем она передаётся в учебную часть для публикации.",
+ "Versiya {n} kafedranın adından təsdiqlənsin? Sonra dərc üçün tədris hissəsinə göndərilir.": "Утвердить версию {n} от имени кафедры? Затем она передаётся в учебную часть для публикации.",
  "Versiya {n} dərc edilsin? Fənnin qiymətləndirmə sxemi və davamiyyət həddi bu versiyadan götürülür, tələbələr onu görür.": "Опубликовать версию {n}? Схема оценивания и лимит пропусков дисциплины берутся из этой версии, студенты её увидят.",
  "İlk dərc: bu fənnin dərc olunmuş sillabusu yoxdur.": "Первая публикация: у этой дисциплины нет опубликованного силлабуса.",
  "Kafedra iclasının protokolu": "Протокол заседания кафедры",

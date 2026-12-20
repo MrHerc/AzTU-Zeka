@@ -267,6 +267,11 @@ def test_an_unknown_or_malformed_code_is_the_same_404_and_a_malformed_one_reads_
         r = anon.get(f"/verify/syllabus/{bad}")
         assert r.status == 404 and r.text == unknown.text, bad
     assert seen == ["ABCDEFGHJKMN"], "a malformed code never reaches the database"
+    # LA-3 (WCAG 3.1.1): the page says the language it is written in
+    assert '<html lang="az">' in unknown.text
+    for lang in ("en", "ru"):
+        r = anon.get(f"/verify/syllabus/ABCDEFGHJKMN?lang={lang}")
+        assert f'<html lang="{lang}">' in r.text and "Sillabus tapılmadı" not in r.text, lang
 
 
 def test_an_old_code_says_replaced_after_a_new_publication(actors, published, anon):
@@ -307,18 +312,25 @@ def _playwright() -> bool:
 
 
 @pytest.mark.skipif(not _playwright(), reason="node with Playwright is not installed")
-def test_the_page_and_the_check_fit_a_phone_without_sideways_scrolling(app_db, published):
+def test_the_page_and_the_check_fit_a_phone_without_sideways_scrolling(app_db, actors, published):
     # K6: the printed page had no viewport and a fixed 794 px sheet; the check page is read from a phone's camera
     script = Path(__file__).resolve().parents[1] / "e2e" / "syllabus_print.js"
-    r = subprocess.run([shutil.which("node"), str(script), app_db.url, str(published["course"]), published["v1"]["verify_code"]],
+    levels = course(actors, "PR-110")                    # SYL-W5: every Bloom level, «Qiymətləndirmə» the longest
+    save(actors, levels, lambda d: d["outcomes"].extend({"id": f"N{i}", "text": f"Nəticə {i}: dövrəni təhlil edir və hesablayır",
+                                                         "bloom": b} for i, b in enumerate(("remember", "understand", "apply", "evaluate", "create"), 2)))
+    r = subprocess.run([shutil.which("node"), str(script), app_db.url, str(published["course"]), published["v1"]["verify_code"], str(levels)],
                        capture_output=True, text=True, timeout=240)
     assert r.stdout.strip(), r.stderr
     seen = json.loads(r.stdout.strip().splitlines()[-1])
     assert "fatal" not in seen, seen["fatal"]
     for key, s in seen.items():
+        if key.startswith("bloom@"):
+            continue
         assert "error" not in s and s["status"] == 200 and not s["errors"], (key, s)
         assert s["scrollWidth"] <= s["width"], (key, s)
     assert seen["print@390"]["svg"] and seen["print@1280"]["svg"]
+    bloom = {k: v for k, v in seen.items() if k.startswith("bloom@")}
+    assert len(bloom) == 5 and all(v == {"split": []} for v in bloom.values()), bloom   # SYL-W5: a Bloom level is never split
 
 
 # ---------------------------------------------------------------- S15: the stamp and the capitals of every official page

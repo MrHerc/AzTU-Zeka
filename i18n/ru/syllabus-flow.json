@@ -37,8 +37,8 @@
  "Bir kreditin saatı": "Часов на кредит",
  "Təlim nəticələrinin ən az sayı": "Наименьшее число результатов обучения",
  "Ədəbiyyat mənbələrinin ən az sayı": "Наименьшее число источников литературы",
- "Saatların cəmi kredit × saatdan fərqlənəndə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.": "Если сумма часов отличается от «кредиты × часы», в силлабусе появляется предупреждение. Наименьшие числа проверяются при сохранении.",
- "Dərc olunub, yeni versiya hazırlanır": "Опубликован, готовится новая версия",
+ "Saatların cəmi kredit × saatdan fərqləndikdə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.": "Если сумма часов отличается от «кредиты × часы», в силлабусе появляется предупреждение. Наименьшие числа проверяются при сохранении.",
+ "Dərc olunub, yeni versiya hazırlanır": "Опубликовано, готовится новая версия",
  "Sillabusu təsdiqlə": "Утвердить",
  "Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur.": "В эти недели есть занятия, но в недельном плане для них нет строки.",
  "Semestrdə bu fənnin {n} dərsi var.": {

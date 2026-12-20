@@ -420,8 +420,7 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
     changed = graded = False
     if action == "publish":
         grading, limit = domain.course_grading(data, tenant.load(c)["grading"]), data["rules"]["attendance_limit"]
-        # SA-13: a scheme and a limit that stay as they are need no permission and recompute nothing
-        changed = J(co["grading"], None) != grading or co["attendance_limit"] != limit
+        changed = _rescheme(co, data, tenant.load(c))
         graded = changed and journal.has_scores(c, cid)
         if graded and body.get("override") is True and len(note) < 3:      # the box is ticked: only the reason is missing (D7)
             return "blocked", E("Xüsusi icazənin səbəbini şərhdə yazın")
@@ -455,6 +454,13 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
         audit(c, user["id"], "syllabus_self_approve", "course", f"{co['code']} · v{v['version']} · protocol {seal['protocol_no']} ({seal['protocol_date']})")
     _tell(c, user, co, v, action, note, before is not None)
     return "ok", state(c, user, cid)
+
+
+def _rescheme(co: dict, data: dict, rules: dict) -> bool:
+    """SA-13: the publication changes the course's grading scheme or attendance limit. One that keeps both needs no
+    permission over scores and recomputes nothing; the decision window shows the permission only when this holds."""
+    return (J(co["grading"], None) != domain.course_grading(data, rules["grading"])
+            or co["attendance_limit"] != data["rules"]["attendance_limit"])
 
 
 def _tutor_after(co: dict, before, policy: str) -> tuple[list[str], int]:
@@ -539,14 +545,16 @@ def queue(c, user, page: int = 1, course: int | None = None) -> dict:
     for u in repo.units_of(c, cids):
         units.setdefault(u["course_id"], []).append(u)
     from ..journal import service as journal
-    graded, today = journal.graded_of(c, cids), now().date()
+    graded, today, rules = journal.graded_of(c, cids), now().date(), tenant.load(c)
     items = []
     for v in part:
         d, pub, back = data[v["id"]], pubs.get(v["course_id"]), backs[v["id"]]
+        # SYL-W1: the publication's permission is asked only for a course with scores whose scheme it changes (SA-13)
+        over = v["status"] == "approved" and v["course_id"] in graded and _rescheme(v, d, rules)
         current = not any(x["version"] > v["version"] and x["status"] in ("submitted", "approved", "published") for x in decided.get(v["course_id"], []))
         items.append({k: v[k] for k in ("id", "course_id", "version", "status", "created_at", "code", "name", "author")} |
                      {"actions": _actions(user, {"id": v["course_id"], "teacher_id": v["teacher_id"]}, v, current, True),
-                      "graded": v["course_id"] in graded, "waiting_days": _days(v["decided_at"] or v["created_at"], today),
+                      "graded": v["course_id"] in graded, "override": over, "waiting_days": _days(v["decided_at"] or v["created_at"], today),
                       "published_id": pub["id"] if pub else None,
                       "forma3": domain.workload_diff(d.get("workload", {}), domain.workload_from_units(units.get(v["course_id"], []))),
                       "changes": len(domain.diff(data[pub["id"]], d)) if pub else None,

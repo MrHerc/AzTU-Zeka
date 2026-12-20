@@ -57,6 +57,12 @@ const api = async (x, method, path, data) => {
 const confirmed = async (p) => { await p.waitForSelector(".modal-back:nth-child(2) .modal-f .btn-primary"); await p.click(".modal-back:nth-child(2) .modal-f .btn-primary"); };
 const XSS = '"><img src=x onerror=window.__x=1>';
 const ran = (p) => p.evaluate(() => window.__x === 1);
+// where the keyboard is: the focused element's id, tag, data-resolve and whether it is inside the open dialog (LA-1, LA-2)
+const focusAt = (p) => p.evaluate(() => { const a = document.activeElement, m = document.querySelector(".modal-back:last-child .modal");
+  return { id: a.id || "", tag: a.tagName, resolve: a.dataset.resolve || "", inModal: !!m && m.contains(a) }; });
+// an element of the decision window is on the window's visible screen (SYL-W1)
+const inView = (p, sel) => p.evaluate((x) => { const n = document.querySelector(x), b = document.querySelector(".modal .modal-b").getBoundingClientRect();
+  const r = n.getBoundingClientRect(); return !n.hidden && r.top >= b.top && r.bottom <= b.bottom; }, sel);
 // the checklist's lines as the author reads them (the level's badge aside)
 const checkLines = (p) => p.$$eval("#syl-checks li", (xs) => xs.map((li) => li.querySelector("button, span:not(.badge)").innerText.trim()));
 async function run(id, fn, out) {
@@ -252,9 +258,18 @@ async function run(id, fn, out) {
     await x.p.route("**/approve", (q) => q.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Sillabusda düzəldilməli problemlər var",
       items: [{ id: "rule", level: "block", where: "assessment.2.weight", text: "İmtahanın çəkisi universitetin qaydasına görə 40 olmalıdır" }] }) }));
     const gated = await said(x.p, async () => { await x.p.click(".modal .modal-f button:has-text('Təsdiqlə')"); await confirmed(x.p); });
+    await sleep(400);
     const gate = await x.p.$eval("#sv-gate", (n) => ({ hidden: n.hidden, text: n.innerText }));
+    const gateFocus = await focusAt(x.p);                                // LA-2: the list of what to fix, inside the dialog
+    // a 400 of an approval (its protocol) after a slow answer: the focus is on the protocol's number, never on the page behind
+    await x.p.unroute("**/approve");
+    await x.p.route("**/approve", async (q) => { await sleep(600); await q.fulfill({ status: 400, contentType: "application/json",
+      body: JSON.stringify({ error: "Protokolun tarixi düzgün deyil" }) }); });
+    await said(x.p, async () => { await x.p.click(".modal .modal-f button:has-text('Təsdiqlə')"); await confirmed(x.p); });
+    await sleep(400);
+    const badFocus = await focusAt(x.p);
     await x.ctx.close();
-    return { ...r, gated, gate, errors: x.S.errors };
+    return { ...r, gated, gate, gateFocus, badFocus, errors: x.S.errors };
   }, out);
 
   await run("resubmit", async () => {
@@ -278,14 +293,19 @@ async function run(id, fn, out) {
     await open(office.p, "/syllabi");
     await office.p.click(`[data-open="${out.resubmit.v2}"]`);
     await office.p.waitForSelector(".modal #sv-note");
-    const first = await office.p.$eval("#sv-override", (n) => !n.hidden);          // scores exist: the permission on the first screen
+    await sleep(300);
+    const first = await inView(office.p, "#sv-override");               // scores exist: the permission on the first screen (SYL-W1)
+    const tells = await office.p.$eval("#sv-tells", (n) => n.innerText).catch(() => "");   // SYL-W7: none on a first publication
     const publish = async () => { await office.p.click(".modal .modal-f button:has-text('Dərc et')"); await confirmed(office.p); };
+    await office.p.$eval(".modal .modal-b", (n) => { n.scrollTop = n.scrollHeight; });   // the office read to the end
     const blocked = await said(office.p, publish);
+    await sleep(400);
+    const okFocus = { ...(await focusAt(office.p)), inView: await inView(office.p, "#sv-ok") };
     await office.p.check("#sv-ok");
     const noReason = await said(office.p, publish);
     await office.p.fill("#sv-note", "Qiymət sxemi dəyişmir");
     const done = await said(office.p, publish);
-    return { first, blocked, noReason, done, ran: await ran(office.p), errors: office.S.errors };
+    return { first, tells, okFocus, blocked, noReason, done, ran: await ran(office.p), errors: office.S.errors };
   }, out);
 
   // E8: after the publication the tutor's settings show the modes the syllabus's AI policy (limited) does not allow as disabled
@@ -312,6 +332,7 @@ async function run(id, fn, out) {
     const wrote = await said(office.p, () => office.p.click("#note-form button[type=submit]"));
     const officeCount = await office.p.$eval("[data-open-notes]", (n) => n.dataset.openNotes);
     await open(teacher.p, `/teacher/syllabus?course=${course}&notes=1`);
+    const landed = await focusAt(teacher.p);                             // LA-1: the notes' heading, not a «Həll olundu» button
     const seen = await teacher.p.$eval("#syl-notes", (n) => n.innerText);
     const before = await teacher.p.$eval("[data-open-notes]", (n) => n.dataset.openNotes);
     const resolved = await said(teacher.p, () => teacher.p.click("[data-resolve]"));
@@ -321,7 +342,7 @@ async function run(id, fn, out) {
     await open(head.p, "/syllabi/overview");
     const ranHead = await ran(head.p);
     await head.ctx.close();
-    const r = { hash, wrote, officeCount, seen, before, resolved, after, nav, ran: (await ran(office.p)) || (await ran(teacher.p)) || ranHead,
+    const r = { hash, wrote, officeCount, landed, seen, before, resolved, after, nav, ran: (await ran(office.p)) || (await ran(teacher.p)) || ranHead,
       errors: [...office.S.errors, ...teacher.S.errors, ...head.S.errors] };
     await office.ctx.close();
     return r;
@@ -359,6 +380,34 @@ async function run(id, fn, out) {
     const paths = await x.p.$$eval(".bottom-nav a", (xs) => xs.map((a) => a.dataset.path));
     await x.ctx.close();
     return { paths, errors: x.S.errors };
+  }, out);
+
+  // SYL-R2, SYL-W2: the head teacher submits a version, then saves a newer draft; the department head's read screen opens
+  // the waiting version, offers «Qərar ver» on it and the window decides it
+  await run("pending", async () => {
+    const d = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.data;
+    const waiting = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: { ...d, aim: "Gözləyən versiyanın məqsədi" } })).latest.id;
+    await api(teacher, "POST", `/api/syllabi/${course}/versions/${waiting}/submit`, {});
+    const draft = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: { ...d, aim: "Sonrakı qaralama" } })).latest.id;
+    const x = await viaCard("dept_head");
+    await open(x.p, `/syllabi/course/${course}`);
+    const shown = await x.p.$eval("#rd-v", (n) => +n.value);
+    const offered = !!(await x.p.$("#rd-decide"));
+    await x.p.click("#rd-decide");
+    await x.p.waitForSelector(".modal #sv-note");
+    const title = await x.p.$eval(".modal .modal-h h3", (n) => n.textContent);
+    const approved = await said(x.p, async () => { await x.p.click(".modal .modal-f button:has-text('Təsdiqlə')"); await confirmed(x.p); });
+    await x.ctx.close();
+    // SYL-W7: the academic office's window over a published version says what a comment does; the version goes back
+    const office = await viaCard("academic_office");
+    await open(office.p, "/syllabi");
+    await office.p.click(`[data-open="${waiting}"]`);
+    await office.p.waitForSelector(".modal #sv-note");
+    const tells = await office.p.$eval("#sv-tells", (n) => n.innerText).catch(() => "");
+    const described = await office.p.$eval("#sv-note", (n) => n.getAttribute("aria-describedby"));
+    const returned = await said(office.p, async () => { await office.p.fill("#sv-note", "Gözləyən versiya qaytarılır"); await office.p.click(".modal .modal-f button:has-text('Geri qaytar')"); });
+    await office.ctx.close();
+    return { waiting, draft, shown, offered, title, approved, tells, described, returned, errors: [...x.S.errors, ...office.S.errors] };
   }, out);
 
   await browser.close();

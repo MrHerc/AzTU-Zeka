@@ -96,8 +96,9 @@ def test_the_editors_outcome_and_week_fields_are_readable_and_warn(seen):
     assert "N2: həftəlik planın heç bir həftəsində tədris olunmur" in lines, lines          # SYL-T1 (mutant M13: untaught: [])
     assert "N1: həftəlik planın heç bir həftəsində tədris olunmur" not in lines, lines
     assert {"N1: heç bir qiymətləndirmə komponentində yoxlanmır", "N2: heç bir qiymətləndirmə komponentində yoxlanmır"} <= set(lines), lines
-    # SYL-T4: N1 (Tətbiq) is tagged evaluate, apply and a NICE item: only the Bloom tag of another level is named (M14, M15)
-    assert "N1: Bloom səviyyəsi «Tətbiq», Bloom bəndi isə «Qiymətləndirmə»" in lines, lines
+    # SYL-T4: N1 (apply) is tagged evaluate, apply and a NICE item: only the Bloom tag of another level is named (M14, M15),
+    # by the level's own key, never the assessment section's «Qiymətləndirmə» (SYL-W8)
+    assert "N1: Bloom səviyyəsi «Tətbiq etmək», Bloom bəndi isə «Qiymətləndirmək»" in lines, lines
     # the checklist follows the editor: N2 is assessed once a component names it, N1 still is not
     assert "N1: heç bir qiymətləndirmə komponentində yoxlanmır" in s["after"], s["after"]
     assert "N2: heç bir qiymətləndirmə komponentində yoxlanmır" not in s["after"], s["after"]
@@ -179,7 +180,10 @@ def test_the_decision_window_shows_each_value_before_and_after_and_the_protocol_
 def test_a_ticked_permission_without_a_reason_says_so_and_publication_is_named(seen):
     # walk D7
     s = got(seen, "publish")
-    assert s["first"] and not s["ran"], s                       # S16: scores exist, the permission is on the first screen
+    assert s["first"] and not s["ran"], s                       # S16, SYL-W1: scores exist, the permission is on the first screen
+    # SYL-W1, LA-2: refused for want of the permission, the box is in view and its checkbox has the focus, in the dialog
+    assert s["okFocus"] == {"id": "sv-ok", "tag": "INPUT", "resolve": "", "inModal": True, "inView": True}, s
+    assert s["tells"] == "", s                                  # SYL-W7: a first publication tells no student (C6)
     assert "xüsusi icazəsi" in s["blocked"] and s["noReason"] == "Xüsusi icazənin səbəbini şərhdə yazın" and s["done"] == "Sillabus dərc olundu", s
 
 
@@ -196,6 +200,7 @@ def test_the_dean_s_office_writes_a_note_from_the_overview_and_the_teacher_resol
     s = got(seen, "notes")
     assert s["hash"].startswith("#/syllabi/course/") and s["wrote"].startswith("Şərh yazıldı") and s["officeCount"] == "1", s
     assert 'N2 ölçülə bilən deyil "><img src=x onerror=window.__x=1>' in s["seen"] and s["before"] == "1", s["seen"]
+    assert s["landed"]["tag"] == "H3" and not s["landed"]["resolve"], s   # LA-1: a second Enter resolves nothing
     assert s["resolved"] == "Şərh həll olundu" and s["after"] == "0", s
     assert s["nav"] == 1 and not s["ran"], s
 
@@ -207,6 +212,18 @@ def test_the_reviewers_window_fits_a_phone(seen):
     # S16: a refusal of the gate (409 with items) lists what to fix in the window
     assert s["gated"] == "Sillabusda düzəldilməli problemlər var" and not s["gate"]["hidden"], s
     assert "İmtahanın çəkisi universitetin qaydasına görə 40 olmalıdır" in s["gate"]["text"] and "Blok" in s["gate"]["text"], s
+    # LA-2: the refusal keeps the focus in the dialog: the gate's list, a slow 400 of an approval its protocol's number
+    assert s["gateFocus"]["id"] == "sv-gate" and s["gateFocus"]["inModal"], s
+    assert s["badFocus"]["id"] == "sv-pno" and s["badFocus"]["inModal"], s
+
+
+def test_the_read_screen_decides_the_version_waiting_under_a_newer_draft(seen):
+    # SYL-R2, SYL-W2: the waiting version opens by default with «Qərar ver», and the window decides it
+    s = got(seen, "pending")
+    assert s["draft"] > s["waiting"] and s["shown"] == s["waiting"] and s["offered"], s
+    assert s["approved"] == "Sillabus təsdiqləndi" and s["returned"] == "Sillabus geri qaytarıldı", s
+    # SYL-W7: over a published version the office's window says a comment tells the enrolled students, and the field names it
+    assert "tələbələrə «Fənnin sillabusu yeniləndi» bildirişi göndərilir" in s["tells"] and s["described"] == "sv-tells", s
 
 
 def test_the_user_menu_fits_the_screen_and_has_one_switcher_per_kind(seen):

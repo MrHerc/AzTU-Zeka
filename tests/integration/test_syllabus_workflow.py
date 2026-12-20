@@ -382,7 +382,8 @@ def test_a_course_with_scores_is_published_only_with_the_office_s_audited_permis
         "ON CONFLICT(user_id,course_id,component) DO UPDATE SET score=30", (sid, cid))
     vid = version(actors, lambda d: d["assessment"][1].update(name="Kurs işi"))
     assert step(t, actors, vid, "submit").status == 200 and step(head, actors, vid, "approve").status == 200
-    assert next(x for x in reg.get("/api/syllabi/queue").json["items"] if x["id"] == vid)["graded"] is True
+    item = next(x for x in reg.get("/api/syllabi/queue").json["items"] if x["id"] == vid)
+    assert item["graded"] is True and item["override"] is True, "the scheme changes: the window asks the permission (SYL-W1)"
     assert step(reg, actors, vid, "publish").status == 409
     assert step(reg, actors, vid, "publish", override=True).status == 409, "a reason too"
     r = step(reg, actors, vid, "publish", override=True, note="Kafedranın qərarı №12")
@@ -407,6 +408,8 @@ def test_an_unchanged_scheme_is_published_without_a_permission_and_recomputes_no
     vid = version(actors, lambda d: (d["assessment"][1].update(name="Kurs işi"), d["rules"].update(attendance_limit=current["attendance_limit"]),
                                      d.update(literature=[{"title": "Yeni dərslik", "kind": "main"}])))
     assert step(t, actors, vid, "submit").status == 200 and step(head, actors, vid, "approve").status == 200
+    item = next(x for x in reg.get("/api/syllabi/queue").json["items"] if x["id"] == vid)
+    assert item["graded"] is True and item["override"] is False, "no permission is asked for a scheme that stays (SYL-W1)"
     assert step(reg, actors, vid, "publish").status == 200 and calls == []
 
 

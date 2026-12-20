@@ -320,7 +320,7 @@ def publish_course(c, cid: int, grading: str, limit: float, modes: str, locked: 
 def pending(c, statuses: tuple[str, ...]) -> list[dict]:
     """The versions waiting in these statuses, without their data: the queue reads the data of one page only (AR-11)."""
     return rows(c, "SELECT v.id, v.course_id, v.version, v.status, v.created_at, v.decided_at, v.author_id, co.code, co.name, "  # nosec B608
-                   "co.teacher_id, co.department_id, "
+                   "co.teacher_id, co.department_id, co.grading, co.attendance_limit, "
                    "d.faculty_id, u.full_name author FROM syllabus_versions v JOIN courses co ON co.id=v.course_id "
                    "LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN users u ON u.id=v.author_id "
                    f"WHERE v.status IN ({_marks(len(statuses))}) ORDER BY v.created_at, v.id", statuses)
