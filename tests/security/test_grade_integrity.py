@@ -2,6 +2,9 @@
 
 Demo course 1 (ELM-2105) is in the demo department head's department and taught by the demo teacher."""
 import base64
+import json
+import sqlite3
+from datetime import timedelta
 
 import pytest
 
@@ -24,6 +27,16 @@ def course(app_db):
             (COURSE, store.now().date().isoformat()))[0]["id"]
     students = [s["id"] for s in app_db.client("teacher").get(f"/api/journal/lessons/{old}").json["students"]]
     return {"old": old, "students": students}
+
+
+def traced(client, r, status: int) -> dict:
+    """I-28: the attack's answer, and the audit row its request id names: who tried, in which role, the path and the answer,
+    kept though the request's own transaction rolled back."""
+    assert r.status == status, (r.status, r.text)
+    rows = q("SELECT * FROM audit WHERE request_id=? AND action='refused'", (r.headers["X-Request-Id"],))
+    assert [x["user_id"] for x in rows] == [client.user["id"]], rows
+    assert f"→ {status}" in rows[0]["detail"] and rows[0]["role"] and rows[0]["ip"], rows[0]
+    return rows[0]
 
 
 def state(sid: int):
@@ -66,7 +79,7 @@ def test_the_administrator_writes_no_score_mark_opening_exception_or_close(app_d
     sid = course["students"][0]
     before = state(sid)
     r = admin.request(method, path.format(course=COURSE, old=course["old"], student=sid), body(course))
-    assert r.status == 403, (path, r.status, r.text)
+    traced(admin, r, 403)
     assert state(sid) == before, "nothing written, not even a ledger event"
 
 
@@ -137,7 +150,7 @@ def test_an_unscoped_department_head_or_dean_s_office_grant_is_refused_and_an_ol
     from zeka.modules.journal import service as journal
     admin = app_db.client("admin")
     leader = q("SELECT id FROM users WHERE username='rektorluq'")[0]["id"]      # no academic role of its own
-    assert admin.post(f"/api/admin/users/{leader}/roles", {"role": role}).status == 400
+    traced(admin, admin.post(f"/api/admin/users/{leader}/roles", {"role": role}), 400)
     assert not q("SELECT 1 FROM role_grants WHERE user_id=? AND role=?", (leader, role))
     c = store.connect()
     try:
@@ -298,7 +311,7 @@ def test_a_seminar_teacher_sees_and_grades_only_its_own_group(app_db, seminar):
     assert {x["student_id"] for x in leyla.get(f"/api/assignments/{seminar['assignment']}/submissions").json} == {own}
     assert leyla.get(f"/api/submissions/{seminar['subs']['s1.a']}").status == 404
     assert leyla.get(f"/api/files/{seminar['files']['s1.a']}").status in (403, 404)
-    assert leyla.post(f"/api/submissions/{seminar['subs']['s1.a']}/grade", {"score": 5}).status == 404
+    traced(leyla, leyla.post(f"/api/submissions/{seminar['subs']['s1.a']}/grade", {"score": 5}), 404)
     assert leyla.get(f"/api/submissions/{seminar['subs']['s1.b']}").status == 200
     assert leyla.get(f"/api/files/{seminar['files']['s1.b']}").status == 200
     assert leyla.post(f"/api/submissions/{seminar['subs']['s1.b']}/grade", {"score": 4}).status == 200
@@ -319,3 +332,411 @@ def test_a_seminar_teacher_opens_no_other_group_s_statement(app_db, seminar):
     assert rauf.get(f"/api/journal/statements/{sid}").status == 200
     assert leyla.get(f"/api/journal/statements/{sid}").status == 404
     assert leyla.post(f"/api/journal/courses/{course}/groups/{ga}/submit", {}).status == 404
+
+
+# ================================================================ I-28: one attack per weakness of the audit of 2026-12-06
+# V1-V9, S1 and N1-N10 (docs/plans/integrity/final-plan.md §1): each attack that once went through now answers 4xx, changes
+# nothing and leaves a trace (``traced``: an audit row under the answer's request id); an act that stays allowed by design
+# (N6) is an alert. The world, all written through the application: course AT-101 of the demo term (department 1, the demo
+# department head's) with the demo teacher's lecture for groups AT-1 (the demo dean's office's faculty: at.a, at.b, at.c) and
+# AT-2 (another faculty: at.d) and t00's seminar for AT-2 only; two lessons marked, an opening balance, published scores and
+# AT-1's statement closed by the dean's office. Course AX-101: an online exam at.a and at.b sat, released. The academic
+# office «at.ao», the other faculty's dean's office «at.of2».
+KEYS = ["Sərbəst iş 1", "Sərbəst iş 2", "Laboratoriya / məşğələ", "Kollokvium 1", "Kollokvium 2", "İmtahan"]
+REASON = "Yazılı işin yenidən yoxlanması"
+
+
+def run(sql, args=()):
+    c = store.connect()
+    try:
+        cur = c.execute(sql, args)
+        c.commit()
+        return cur.lastrowid
+    finally:
+        c.close()
+
+
+def uid(name: str) -> int:
+    return q("SELECT id FROM users WHERE username=?", (name,))[0]["id"]
+
+
+def _exam(app_db, teacher, course: int, students: list[str]) -> int:
+    for i in range(3):
+        run("INSERT INTO questions(course_id,qtype,text,options,answer,unit,explanation,difficulty,topic,status,purpose,created_at) "
+            "VALUES(?,'numeric',?,'[]',?,'','izah','Asan','Om','approved','exam','x')", (course, f"hücum sualı {i}", str(i)))
+    eid = teacher.post(f"/api/courses/{course}/exams", {"title": "Hücum imtahanı", "day": store.now().date().isoformat(), "start": "00:01",
+                                                        "end": "23:59", "duration_min": 60, "plan": [{"count": 3}]}).json["id"]
+    assert teacher.post(f"/api/exams/{eid}/open").status == 200
+    for n in students:
+        s = app_db.client()
+        assert s.post("/api/auth/demo", {"role": "student", "user": n}).status == 200
+        assert s.post(f"/api/exams/{eid}/enter").status == 200
+        for x in s.post(f"/api/exams/{eid}/start").json["questions"]:
+            assert s.put(f"/api/exams/{eid}/answers/{x['id']}", {"value": "1"}).status == 200
+        assert s.post(f"/api/exams/{eid}/submit").status == 200
+    assert teacher.post(f"/api/exams/{eid}/close").status == 200
+    assert teacher.post(f"/api/exams/{eid}/release").status == 200
+    return eid
+
+
+@pytest.fixture(scope="module")
+def world(app_db):
+    from zeka.modules.journal import service as journal
+    admin, teacher, office = app_db.client("admin"), app_db.client("teacher"), app_db.client("office")
+    term = q("SELECT t.* FROM academic_terms t JOIN courses co ON co.term_id=t.id WHERE co.id=?", (COURSE,))[0]
+    other = admin.post("/api/directory/faculties", {"code": "ATF", "name": "Hücum fakültəsi"}).json["id"]
+    g1 = admin.post("/api/directory/groups", {"name": "AT-1", "year": 2025, "faculty_id": 1}).json["id"]
+    g2 = admin.post("/api/directory/groups", {"name": "AT-2", "year": 2025, "faculty_id": other}).json["id"]
+    courses = {}
+    for code in ("AT-101", "AX-101"):
+        courses[code] = admin.post("/api/directory/courses", {"code": code, "name": f"Hücum {code}", "credits": 5, "term_id": term["id"],
+                                                              "teacher_id": teacher.user["id"], "department_id": 1}).json["id"]
+    cid = courses["AT-101"]
+    lec = admin.post("/api/directory/units", {"course_id": cid, "kind": "lecture", "teacher_id": teacher.user["id"]}).json["id"]
+    admin.put(f"/api/directory/units/{lec}/groups", {"group_ids": [g1, g2]})
+    sem = admin.post("/api/directory/units", {"course_id": cid, "kind": "seminar", "teacher_id": uid("t00")}).json["id"]
+    admin.put(f"/api/directory/units/{sem}/groups", {"group_ids": [g2]})
+    ids = {}
+    for name, grp in (("at.a", g1), ("at.b", g1), ("at.c", g1), ("at.d", g2)):
+        ids[name] = admin.post("/api/directory/users", {"username": name, "full_name": f"Hücum {name}", "role": "student", "group_id": grp,
+                                                        "student_no": name.upper()}).json["id"]
+        for code in ("AT-101", "AX-101") if name in ("at.a", "at.b") else ("AT-101",):
+            admin.post(f"/api/directory/courses/{courses[code]}/enrollments", {"user_id": ids[name]})
+    lessons = []
+    for k in (0, 1):                                       # today's and yesterday's: within the teacher's 48 hours
+        d = (store.now().date() - timedelta(days=k)).isoformat()
+        lessons.append(run("INSERT INTO lessons(course_id,day,start,end,kind,unit_id,teacher_id,academic_hours,slot_day,slot_start) "
+                           "VALUES(?,?,'00:00','00:30','Mühazirə',?,?,2,?,'00:00')", (cid, d, lec, teacher.user["id"], d)))
+    for lid in lessons:
+        r = teacher.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(ids["at.b"]): "late"}, "all_present": 3})
+        assert r.status == 200, r.text
+    c = store.connect()
+    try:
+        opening = journal.import_opening(c, None, {"student_id": ids["at.c"], "course_id": cid, "term_id": term["id"], "held_hours": 4,
+                                                   "unexcused_hours": 0, "excused_hours": 0,
+                                                   "as_of": (store.now().date() - timedelta(days=30)).isoformat()},
+                                         admin.user["id"], "köhnə sistemdən", store.iso(store.now()))
+        c.commit()
+    finally:
+        c.close()
+    cells = [{"student_id": ids[n], "component": k, "score": (20 if n == "at.b" else 40) if k == "İmtahan" else 4}
+             for n in ("at.a", "at.b", "at.c", "at.d") for k in KEYS]
+    assert teacher.put(f"/api/journal/courses/{cid}/grades", {"cells": cells}).status == 200
+    assert teacher.post(f"/api/journal/courses/{cid}/grades/publish").status == 200
+    r = teacher.post(f"/api/journal/courses/{cid}/groups/{g1}/submit", {"absent": []})
+    assert r.status == 200, r.text
+    sheet = r.json["statement"]["id"]
+    assert office.post(f"/api/journal/statements/{sheet}/close").status == 200
+    eid = _exam(app_db, teacher, courses["AX-101"], ["at.a", "at.b"])
+    admin.post("/api/directory/users", {"username": "at.ao", "full_name": "Hücum tədris hissəsi", "role": "academic_office"})
+    of2 = admin.post("/api/directory/users", {"username": "at.of2", "full_name": "Hücum dekanlığı", "role": "office"}).json["id"]
+    run("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'office','faculty',?,'x')", (of2, other))
+    return {"course": cid, "exam_course": courses["AX-101"], "exam": eid, "ids": ids, "g1": g1, "g2": g2, "lessons": lessons, "term": term,
+            "sheet": sheet, "opening": opening, "teacher": teacher, "office": office, "admin": admin,
+            "ao": _as(app_db, "academic_office", "at.ao"), "office2": _as(app_db, "office", "at.of2"), "t00": _as(app_db, "teacher", "t00"),
+            "leyla": _as(app_db, "teacher", "leyla")}
+
+
+def cell(world, name, key, course=None):
+    r = q("SELECT * FROM grades WHERE user_id=? AND course_id=? AND component=?", (world["ids"][name], course or world["course"], key))
+    return r[0] if r else None
+
+
+def final(world, name):
+    return q("SELECT score, letter, passed FROM final_grades WHERE user_id=? AND course_id=?", (world["ids"][name], world["course"]))[0]
+
+
+def order(world, no):
+    ao = world["ao"]
+    f = ao.post("/api/files", {"filename": "emr.pdf", "content_b64": base64.b64encode(store.demo_pdf(["EMR " + no])).decode()}).json["id"]
+    r = ao.post("/api/academic/orders", {"order_no": no, "order_date": "2026-11-10", "kind": "grade_correction", "subject": "Bal düzəlişi",
+                                         "file_id": f})
+    assert r.status == 200, r.text
+    return r.json["id"]
+
+
+def ask(world, name, key, new, no, **kw):
+    return world["teacher"].post("/api/journal/corrections", {"statement_id": world["sheet"], "student_id": world["ids"][name],
+                                                              "component": key, "new": new, "reason": REASON, "order_no": no,
+                                                              "order_date": "2026-11-10", **kw})
+
+
+def test_v1_n4_an_online_exam_score_changes_on_the_exam_s_page_only_with_both_chains(app_db, world):
+    t, sid, cid, eid = world["teacher"], world["ids"]["at.a"], world["exam_course"], world["exam"]
+    key = q("SELECT component FROM grades WHERE user_id=? AND course_id=? AND exam_id=?", (sid, cid, eid))[0]["component"]
+    before = cell(world, "at.a", key, cid)
+    r = t.put(f"/api/journal/courses/{cid}/grades", {"cells": [{"student_id": sid, "component": key, "score": 30}], "reason": REASON})
+    assert traced(t, r, 403)["detail"].endswith("exam_cell")
+    assert cell(world, "at.a", key, cid) == before
+    # N4: the teacher's lawful way, with a reason, written in the exam's chain and in the grade ledger
+    r = t.post(f"/api/exams/{eid}/scores/{sid}/regrade", {"score": 30, "reason": REASON})
+    assert r.status == 200, r.text
+    assert q("SELECT kind FROM exam_events WHERE exam_id=? ORDER BY seq DESC LIMIT 1", (eid,))[0]["kind"] == "score.changed"
+    ev = q("SELECT * FROM grade_events WHERE kind='regrade' AND user_id=? ORDER BY seq DESC LIMIT 1", (sid,))[0]
+    assert (ev["reason"], ev["actor_id"], ev["request_id"]) == (REASON, t.user["id"], r.headers["X-Request-Id"])
+
+
+def test_v2_v3_after_the_close_no_component_paper_exam_mark_or_opening_changes(app_db, world):
+    t, a, cid = world["teacher"], world["ids"]["at.a"], world["course"]
+    before = q("SELECT * FROM grades WHERE user_id=? AND course_id=? ORDER BY component", (a, cid))
+    assert cell(world, "at.a", "İmtahan")["exam_id"] is None, "V3: a paper exam's cell"
+    for key in KEYS:
+        r = t.put(f"/api/journal/courses/{cid}/grades", {"cells": [{"student_id": a, "component": key, "score": 5}], "reason": REASON})
+        assert traced(t, r, 403)["detail"].endswith("statement_closed"), key
+    r = t.put(f"/api/journal/lessons/{world['lessons'][0]}/attendance", {"marks": {str(a): "absent"}})
+    traced(t, r, 403)
+    head = app_db.client("dept_head")
+    r = head.put(f"/api/journal/openings/{world['opening']}", {"held_hours": 4, "unexcused_hours": 2, "excused_hours": 0, "reason": REASON})
+    traced(head, r, 403)
+    c = store.connect()
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            c.execute("UPDATE grades SET score=10 WHERE user_id=? AND course_id=?", (a, cid))
+    finally:
+        c.close()
+    assert q("SELECT * FROM grades WHERE user_id=? AND course_id=? ORDER BY component", (a, cid)) == before
+
+
+def test_v4_the_dean_s_office_alone_never_changes_a_closed_score(app_db, world):
+    office, ao, sid = world["office"], world["ao"], world["ids"]["at.a"]
+    assert office.put(f"/api/exams/{world['exam']}/scores/{sid}", {"score": 40, "reason": "apellyasiya", "order_no": "15/3"}).status == 404, \
+        "the office's old route is gone"
+    world["order"] = order(world, "41/H")
+    r = ask(world, "at.a", "Kollokvium 1", 5, "41/H")
+    assert r.status == 200, r.text
+    kid = r.json["id"]
+    assert office.post(f"/api/journal/corrections/{kid}/approve").json["status"] == "office_ok"
+    assert cell(world, "at.a", "Kollokvium 1")["score"] == 4, "the dean's office's approval alone changes nothing"
+    registrar = app_db.client("office")                         # the same person in its academic office grant
+    assert registrar.post("/api/me/role", {"role": "academic_office"}).status == 200
+    traced(registrar, registrar.post(f"/api/journal/corrections/{kid}/approve"), 403)
+    assert cell(world, "at.a", "Kollokvium 1")["score"] == 4
+    assert ao.post(f"/api/journal/corrections/{kid}/approve").json["status"] == "applied"
+    assert cell(world, "at.a", "Kollokvium 1")["score"] == 5
+    assert q("SELECT 1 FROM integrity_alerts WHERE rule='after_close' AND course_id=? AND actor_id=?", (world["course"], ao.user["id"]))
+
+
+def test_v5_a_partial_grading_rule_is_refused_and_a_whole_one_waits_for_the_academic_office(app_db, world):
+    admin = world["admin"]
+    finals = q("SELECT user_id, course_id, score, letter, passed FROM final_grades ORDER BY user_id, course_id")
+    traced(admin, admin.put("/api/admin/settings/grading", {"value": {"pass_mark": 51}}), 400)
+    assert q("SELECT user_id, course_id, score, letter, passed FROM final_grades ORDER BY user_id, course_id") == finals
+    grading = admin.get("/api/admin/settings").json["grading"]
+    r = admin.put("/api/admin/settings/grading", {"value": {**grading, "pass_mark": 61, "scale": [["A", 91], ["B", 81], ["C", 71], ["D", 61]]}})
+    assert r.status == 202 and admin.get("/api/admin/settings").json["grading"]["pass_mark"] == grading["pass_mark"], "a proposal"
+    world["proposal"] = r.json["proposal"]["id"]
+    traced(admin, admin.post(f"/api/academic/schemes/{world['proposal']}/approve"), 403)
+    assert q("SELECT status FROM scheme_proposals WHERE id=?", (world["proposal"],))[0]["status"] == "pending"
+
+
+def test_v7_scores_and_opening_balances_are_never_imported_from_the_screen(app_db, world):
+    admin = world["admin"]
+    seq = q("SELECT MAX(seq) n FROM grade_events")[0]["n"]
+    csv = b"student_no,course_code,component,score\nAT.A,AT-101,Kollokvium 2,1\n"
+    for kind in ("grades", "attendance-opening"):
+        r = admin.post("/api/admin/import", {"kind": kind, "source": "old-sis", "filename": "x.csv", "content_b64": base64.b64encode(csv).decode(),
+                                             "dry_run": False})
+        traced(admin, r, 400)
+    assert q("SELECT MAX(seq) n FROM grade_events")[0]["n"] == seq
+
+
+def test_v8_attendance_changes_only_the_students_named(app_db, course):
+    head, lid = app_db.client("dept_head"), course["old"]
+    fifteen = course["students"][2:17]
+    r = head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(s): "absent" for s in fifteen}, "reason": "Müəllimin yazılı müraciəti"})
+    assert r.status == 200, r.text
+    marks = {x["user_id"]: x["status"] for x in q("SELECT user_id, status FROM attendance WHERE lesson_id=?", (lid,))}
+    seq = q("SELECT MAX(seq) n FROM grade_events")[0]["n"]
+    r = head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {str(fifteen[0]): "present"}, "reason": "Müəllimin yazılı müraciəti"})
+    assert r.status == 200, r.text
+    after = {x["user_id"]: x["status"] for x in q("SELECT user_id, status FROM attendance WHERE lesson_id=?", (lid,))}
+    assert after == {**marks, fifteen[0]: "present"} and sum(after[s] == "absent" for s in fifteen) == 14, "the fourteen stay absent"
+    ev = q("SELECT new FROM grade_events WHERE seq>? AND kind='attendance'", (seq,))
+    assert [list(json.loads(e["new"])) for e in ev] == [[str(fifteen[0])]], "one mark changed, one mark in the ledger"
+    traced(head, head.put(f"/api/journal/lessons/{lid}/attendance", {"marks": {}, "all_present": 99, "reason": "Hamı iştirak etdi deyə"}), 400)
+
+
+def test_n1_a_syllabus_published_again_never_rewrites_a_closed_course_s_scheme(app_db, world):
+    t, cid, ao = world["teacher"], world["course"], world["ao"]
+    d = t.post(f"/api/syllabi/{cid}/draft").json["data"]
+    d["outcomes"] = [{"id": "N1", "text": "Dövrəni təhlil edir və hesablayır", "bloom": "analyze"}]
+    d["plan"] = [{"week": 1, "topic": "Giriş mövzusu", "outcomes": ["N1"], "activity": ""}]
+    d["assessment"] = [{"name": "Davamiyyət", "kind": "attendance", "weight": 10}, {"name": "Layihə işi", "kind": "component", "weight": 40},
+                       {"name": "İmtahan", "kind": "exam", "weight": 50}]
+    vid = t.put(f"/api/syllabi/{cid}", {"data": d}).json["latest"]["id"]
+    assert t.post(f"/api/syllabi/{cid}/versions/{vid}/submit").status == 200
+    assert app_db.client("dept_head").post(f"/api/syllabi/{cid}/versions/{vid}/approve").status == 200
+    grading = q("SELECT grading FROM courses WHERE id=?", (cid,))[0]["grading"]
+    finals = q("SELECT * FROM final_grades WHERE course_id=? ORDER BY user_id", (cid,))
+    r = ao.post(f"/api/syllabi/{cid}/versions/{vid}/publish", {"override": True, "note": "Kafedranın qərarı №7"})
+    assert traced(ao, r, 409)["detail"].endswith("statement_closed")
+    assert q("SELECT grading FROM courses WHERE id=?", (cid,))[0]["grading"] == grading
+    assert q("SELECT * FROM final_grades WHERE course_id=? ORDER BY user_id", (cid,)) == finals
+
+
+def test_n3_neither_the_administrator_nor_the_academic_office_closes_returns_or_opens_a_retake(app_db, world):
+    for who in (world["admin"], world["ao"]):
+        for act, body in (("close", {}), ("return", {"note": "Qaytarılır"}), ("retake", {"student_ids": [world["ids"]["at.b"]]})):
+            traced(who, who.post(f"/api/journal/statements/{world['sheet']}/{act}", body), 403)
+    assert q("SELECT status FROM grade_statements WHERE id=?", (world["sheet"],))[0]["status"] == "closed"
+    assert not q("SELECT 1 FROM grade_statements WHERE course_id=? AND attempt_no>1", (world["course"],))
+
+
+def test_n5_a_retake_is_written_only_on_its_own_sheet(app_db, world):
+    t, b, cid = world["teacher"], world["ids"]["at.b"], world["course"]
+    traced(t, t.put(f"/api/journal/courses/{cid}/grades", {"cells": [{"student_id": b, "component": "İmtahan", "score": 45}],
+                                                          "reason": REASON}), 403)
+    r = world["office"].post(f"/api/journal/statements/{world['sheet']}/retake", {"student_ids": [b]})
+    assert r.status == 200 and r.json["statement"]["attempt_no"] == 2, r.text
+    assert t.put(f"/api/journal/courses/{cid}/grades", {"cells": [{"student_id": b, "component": "İmtahan", "score": 45}]}).status == 200
+    assert (cell(world, "at.b", "İmtahan")["attempt_no"], cell(world, "at.b", "İmtahan")["status"]) == (2, "draft")
+    r = t.put(f"/api/journal/courses/{cid}/grades", {"cells": [{"student_id": b, "component": "Kollokvium 1", "score": 9}], "reason": REASON})
+    assert traced(t, r, 403)["detail"].endswith("statement_closed"), "the semester's components stay closed"
+    assert q("SELECT 1 FROM grade_events WHERE kind='retake' AND course_id=?", (cid,))
+
+
+def test_n6_a_course_given_to_another_teacher_after_its_term_began_is_an_alert(app_db, world):
+    admin, cid = world["admin"], world["course"]
+    try:
+        assert admin.put(f"/api/directory/courses/{cid}", {"teacher_id": uid("t00")}).status == 200
+        a = q("SELECT * FROM integrity_alerts WHERE rule='teacher_reassigned' AND course_id=?", (cid,))
+        assert a and a[0]["actor_id"] == admin.user["id"] and a[0]["severity"] == "high"
+    finally:
+        assert admin.put(f"/api/directory/courses/{cid}", {"teacher_id": world["teacher"].user["id"]}).status == 200
+
+
+def test_n8_an_appeal_counts_once_and_the_change_log_is_never_rewritten(app_db, world):
+    a = world["ids"]["at.a"]
+    appeal = run("INSERT INTO requests(type_code,student_id,data,status,created_at) VALUES('grade_appeal',?,'{}','submitted','x')", (a,))
+    assert ask(world, "at.a", "Sərbəst iş 1", 5, "41/H", appeal_id=appeal).status == 200
+    traced(world["teacher"], ask(world, "at.a", "Sərbəst iş 2", 5, "41/H", appeal_id=appeal), 400)
+    c = store.connect()
+    try:
+        for sql in ("UPDATE grade_changes SET reason='apellyasiya' WHERE user_id=?", "DELETE FROM grade_changes WHERE user_id=?"):
+            with pytest.raises(sqlite3.IntegrityError):
+                c.execute(sql, (a,))
+            c.rollback()
+    finally:
+        c.close()
+
+
+def test_n9_a_cancelled_lesson_moves_no_closed_final_and_a_closed_term_s_lessons_do_not_change(app_db, world):
+    admin, ao = world["admin"], world["ao"]
+    before = final(world, "at.c")
+    held = run("INSERT INTO lessons(course_id,day,start,end,kind,unit_id,teacher_id,academic_hours,slot_day,slot_start) "
+               "SELECT course_id,date(day,'-2 days'),start,end,kind,unit_id,teacher_id,academic_hours,date(day,'-2 days'),slot_start "
+               "FROM lessons WHERE id=?", (world["lessons"][1],))          # held, not marked: a lesson that can still be cancelled
+    assert admin.post(f"/api/lessons/{held}/cancel", {"reason": "Sınaq üçün ləğv"}).status == 200
+    assert final(world, "at.c") == before, "a closed row's final is the frozen one"
+    nxt = q("SELECT * FROM academic_terms WHERE teaching_start>? ORDER BY teaching_start LIMIT 1", (world["term"]["teaching_start"],))[0]
+    course = q("SELECT id FROM courses WHERE term_id=? LIMIT 1", (nxt["id"],))[0]["id"]
+    lid = run("INSERT INTO lessons(course_id,day,start,end,kind,status) VALUES(?,?,'09:00','10:20','Mühazirə','scheduled')",
+              (course, nxt["teaching_start"]))
+    assert ao.post(f"/api/academic/terms/{nxt['id']}/close").status == 200
+    r = admin.post(f"/api/lessons/{lid}/cancel", {"reason": "Bağlı semestr"})
+    assert traced(admin, r, 403)["detail"].endswith("term_closed")
+    assert q("SELECT status FROM lessons WHERE id=?", (lid,))[0]["status"] == "scheduled"
+
+
+# ---------------------------------------------------------------- SA-18: an id outside one's scope reads as one that does not exist
+@pytest.fixture(scope="module")
+def targets(app_db, world):
+    """A request waiting for the dean's office, a scheme proposal and an alert of AT-101, besides the closed statement and its
+    order: what the parametrised attacks aim at."""
+    r = ask(world, "at.c", "Kollokvium 2", 3, "41/H")
+    assert r.status == 200, r.text
+    grading = world["admin"].get("/api/admin/settings").json["grading"]
+    pid = run("INSERT INTO scheme_proposals(section,value,effective_term_id,status,proposed_by,proposed_at) VALUES('grading',?,?,'pending',?,'x')",
+              (json.dumps(grading), world["term"]["id"], world["admin"].user["id"]))
+    alert = q("SELECT id FROM integrity_alerts WHERE course_id=? ORDER BY id LIMIT 1", (world["course"],))[0]["id"]
+    return {"sheet": world["sheet"], "kid": r.json["id"], "order": world["order"], "proposal": pid, "alert": alert,
+            "course": world["course"], "student": world["ids"]["at.a"]}
+
+
+AIMS = [  # (method, path, body): the path names its targets; the one aimed at is the last, replaced by an id that does not exist
+    ("GET", "/api/journal/statements/{sheet}", None),
+    ("POST", "/api/journal/statements/{sheet}/close", {}),
+    ("POST", "/api/journal/statements/{sheet}/return", {"note": "Qaytarılır"}),
+    ("POST", "/api/journal/statements/{sheet}/retake", {"student_ids": []}),
+    ("POST", "/api/journal/corrections/{kid}/approve", {}),
+    ("POST", "/api/journal/corrections/{kid}/reject", {"note": "Rədd edilir"}),
+    ("POST", "/api/journal/corrections/{kid}/cancel", {}),
+    ("GET", "/api/academic/orders/{order}/file", None),
+    ("POST", "/api/academic/schemes/{proposal}/approve", {}),
+    ("POST", "/api/academic/schemes/{proposal}/reject", {"note": "Rədd edilir"}),
+    ("POST", "/api/integrity/alerts/{alert}/ack", {"note": "Baxıldı"}),
+    ("GET", "/api/integrity/ledger?course={course}&student={student}", None),      # a student of a course the caller may read
+]
+WHO = ["office2", "leyla", "t00", "student", "admin"]
+
+
+@pytest.mark.parametrize("who", WHO)
+@pytest.mark.parametrize("method, path, body", AIMS, ids=[f"{m} {p.split('{')[0]}" for m, p, _ in AIMS])
+def test_sa18_another_faculty_course_group_a_student_or_the_administrator_reach_nothing(app_db, world, targets, who, method, path, body):
+    if who == "admin" and method == "GET":
+        pytest.skip("the administrator reads the academic record (I-04)")
+    client = app_db.client("student") if who == "student" else app_db.client("admin") if who == "admin" else world[who]
+    before = (q("SELECT status FROM grade_statements WHERE id=?", (targets["sheet"],)), q("SELECT status FROM grade_corrections WHERE id=?", (targets["kid"],)),
+              q("SELECT status FROM scheme_proposals WHERE id=?", (targets["proposal"],)), q("SELECT ack_at FROM integrity_alerts WHERE id=?", (targets["alert"],)))
+    aimed = client.request(method, path.format(**targets), body)
+    aim = path.rsplit("{", 1)[1].split("}")[0]
+    missing = client.request(method, path.format(**{**targets, aim: 999999}), body)
+    assert aimed.status in (403, 404), (who, path, aimed.status, aimed.text)
+    assert (aimed.status, aimed.body) == (missing.status, missing.body), "out of scope answers as an id that does not exist"
+    if method != "GET":
+        traced(client, aimed, aimed.status)
+    assert before == (q("SELECT status FROM grade_statements WHERE id=?", (targets["sheet"],)), q("SELECT status FROM grade_corrections WHERE id=?", (targets["kid"],)),
+                      q("SELECT status FROM scheme_proposals WHERE id=?", (targets["proposal"],)), q("SELECT ack_at FROM integrity_alerts WHERE id=?", (targets["alert"],)))
+
+
+# ---------------------------------------------------------------- N2, N7, N10: one administrator, in prod
+@pytest.fixture
+def admins(app_db, monkeypatch):
+    """Prod: two administrators signed in with their password and second factor (tests/integration/staff_accounts.py)."""
+    from tests.integration.staff_accounts import patch_clock, secure, sign_in
+    from zeka.core import config
+    patch_clock(monkeypatch)
+    monkeypatch.setattr(config, "MODE", "prod")
+    monkeypatch.delenv("ZEKA_SMTP_HOST", raising=False)
+    out = []
+    for name in ("atk.alpha", "atk.beta"):
+        secret = secure(name, "admin")
+        out.append((sign_in(app_db, name, secret), secret))
+    return out
+
+
+def test_n2_one_administrator_neither_links_an_identity_to_a_staff_account_nor_changes_single_sign_on(app_db, admins):
+    from tests.integration.staff_accounts import code
+    (a, secret), _ = admins
+    teacher = uid("rauf")
+    traced(a, a.post(f"/api/admin/users/{teacher}/sso", {"sub": "admin-own-sub"}), 409)
+    assert not q("SELECT 1 FROM sso_identities WHERE sub='admin-own-sub'")
+    value = {"enabled": True, "issuer": "https://idp.example.org", "client_id": "zeka", "label": "AzTU"}
+    traced(a, a.put("/api/admin/settings/sso", {"value": value, "code": code(secret)}), 409)
+    assert not q("SELECT 1 FROM settings WHERE key='sso' AND value LIKE '%idp.example.org%'")
+
+
+def test_n7_nobody_is_given_a_way_into_a_student_s_account_while_the_student_sits_an_exam(app_db, admins):
+    (a, _), _ = admins
+    student = uid("at.d")
+    t = store.iso(store.now())
+    exam = run("INSERT INTO exams(course_id, title, opens_at, closes_at, duration_min, plan, status, secret, created_by, created_at) "
+               "VALUES(?, 'N7', ?, ?, 60, '{}', 'open', 'x', ?, ?)", (COURSE, t, t, a.user["id"], t))
+    run("INSERT INTO exam_roster(exam_id, student_id, status, added_at) VALUES(?, ?, 'allowed', ?)", (exam, student, t))
+    before = q("SELECT password_hash FROM users WHERE id=?", (student,))
+    try:
+        traced(a, a.post(f"/api/admin/users/{student}/temp-password"), 409)
+        assert q("SELECT password_hash FROM users WHERE id=?", (student,)) == before
+    finally:
+        run("UPDATE exams SET status='closed' WHERE id=?", (exam,))
+
+
+def test_n10_a_staff_account_imported_from_the_screen_gets_no_way_in_and_is_an_alert(app_db, admins):
+    (a, _), _ = admins
+    csv = "sourcedId,username,givenName,familyName,role,email\nT-88,atk.yeni,Yeni,Müəllim,teacher,atk.yeni@aztu.edu.az\n".encode()
+    r = a.post("/api/admin/import", {"kind": "users", "source": "hr", "filename": "users.csv", "content_b64": base64.b64encode(csv).decode(),
+                                     "dry_run": False, "prefer_source": True})
+    assert r.status == 200, r.text
+    made = q("SELECT id, password_hash, role FROM users WHERE username='atk.yeni'")[0]
+    assert made["role"] == "teacher" and made["password_hash"] is None, "its first way in is the two administrators' request"
+    assert q("SELECT 1 FROM integrity_alerts WHERE rule='staff_account' AND actor_id=? AND detail LIKE 'import%'", (a.user["id"],))

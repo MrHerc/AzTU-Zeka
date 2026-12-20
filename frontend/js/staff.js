@@ -177,6 +177,7 @@ const ACTIONS = {
   certificate_issue: [t("Sertifikat verildi"), "b-green"], syllabus_generate: [t("Sillabus hazırlandı"), "b-violet"], forward_question: [t("Sual müəllimə göndərildi"), "b-blue"],
   support_create: [t("Dəstək sorğusu yaradıldı"), "b-blue"], support_update: [t("Dəstək sorğusu yeniləndi"), "b-navy"], feedback: [t("Rəy bildirildi"), "b-gray"],
   seed: [t("Demo məlumatları yaradıldı"), "b-gray"], rooms_linked: [t("Cədvəl otaqlarla əlaqələndirildi"), "b-navy"],
+  refused: [t("Rədd edilmiş yazı cəhdi"), "b-red"],             // Task 49 (I-28): a refused write, with the answer in the detail
 };
 const actionLabel = (code) => (ACTIONS[code] || [code, "b-gray"]);
 

@@ -254,7 +254,8 @@ def require_stepup(c, user, what: str) -> None:
 
 def second_admin_response(req, requests: list[dict]):
     """Task 49 (I-17, SA-01): 409 ``second_admin_required`` with the request(s) the page opens for a second administrator
-    to approve (nothing was written)."""
+    to approve (nothing was written). The attempt is audited like a refused write (I-28)."""
+    store.audit(req.db, req.user["id"], "refused", req.path.split("/")[2], f"{req.method} {req.path} → 409 second_admin_required")
     return json_resp({"error": S("Bu əməliyyatı ikinci administrator təsdiqləyir: sorğu açın", req.lang), "code": "second_admin_required",
                       "requests": requests}, 409)
 
@@ -340,8 +341,32 @@ def after(req, ok):
             req.db.commit()
         else:
             req.db.rollback()
+            _trace_refusal(req)
         req.db.close()
         req.db = None
+
+
+# Task 49 (I-28): a refused write to the academic record, the syllabus, the integrity screens or the administration leaves
+# an audit row though its transaction rolled back: who tried, in which role and session, the request's id and the answer.
+# Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
+TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
+                 "/api/lessons/", "/api/submissions/")
+UNTRACED_CODES = frozenset({"step_up_required"})
+
+
+def _trace_refusal(req) -> None:
+    ex = sys.exc_info()[1]
+    if not (isinstance(ex, HTTPError) and 400 <= ex.status < 500 and ex.status not in (401, 429) and ex.code not in UNTRACED_CODES
+            and req.user and req.method in ("POST", "PUT", "DELETE") and req.path.startswith(TRACED_WRITES)
+            and getattr(req, "route_scope", None) != "exam"):
+        return
+    try:
+        store.audit(req.db, req.user["id"], "refused", req.path.split("/")[2],
+                    f"{req.method} {req.path} → {ex.status}" + (f" {ex.code}" if ex.code else ""))
+        req.db.commit()
+    except sqlite3.OperationalError as e:            # the trace never turns the refusal into a server error
+        req.db.rollback()
+        print(f"refusal not audited: {req.path}: {e}", file=sys.stderr, flush=True)
 
 
 # ---------------------------------------------------------------- dean's office scope (Task 13, slice 2)
