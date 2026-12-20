@@ -1,6 +1,6 @@
 // axe-core on the ten main pages (tasks/todo.md, Task 42: WCAG 2.2 AA) and on the screens added since Checkpoint F,
 // driven by tests/integration/test_a11y.py:
-//   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>, "summer": <term>}'
+//   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>, "summer": <term>, "lesson": <lesson>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
@@ -84,6 +84,8 @@ const SCREENS = X ? [
   ["journal-grades", "admin", `/#/journal?view=grades&course=${course}`, null, readOnly],
   ["journal-standing", "dept_head", `/#/journal?view=standing&course=${course}`, null, async (p) => { await p.waitForSelector(".card.mt .table-wrap"); }],
   ["journal-debts", "office", "/#/journal?view=debts"],
+  // a held lesson the department head may still mark: each unselected mark is a radio with aria-checked="false", never ""
+  ["journal-lesson", "dept_head", `/#/journal/lesson/${X.lesson}`, null, async (p) => { await p.waitForSelector('[role="radio"]'); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

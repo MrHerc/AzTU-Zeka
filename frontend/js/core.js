@@ -9,9 +9,11 @@ export const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").mat
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const raw = (s) => ({ __html: String(s ?? "") });
 const val = (v) => (v == null || v === false ? "" : Array.isArray(v) ? v.map(val).join("") : v.__html !== undefined ? v.__html : esc(v));
+// A boolean ARIA state reads "true" or "false": val() writes false as "", and aria-checked="" counts as missing (WCAG 4.1.2).
+const STATE = /aria-(?:checked|pressed|selected|expanded|current|disabled|hidden|invalid|busy|modal|required|readonly)="$/;
 export function html(strings, ...vals) {
   let out = strings[0];
-  vals.forEach((v, i) => { out += val(v) + strings[i + 1]; });
+  vals.forEach((v, i) => { out += (typeof v === "boolean" && STATE.test(strings[i]) ? String(v) : val(v)) + strings[i + 1]; });
   return raw(out);
 }
 export function mount(el, tpl) { el.innerHTML = tpl && tpl.__html !== undefined ? tpl.__html : String(tpl ?? ""); return el; }

@@ -2,7 +2,7 @@
 on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
 report, the timetable hours report and the builder's pages, the journal's grades, standing and debts as roles that only
-read them) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
+read them, a lesson's marks as the department head who corrects them) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
 the light and the dark theme, and none scrolls sideways (1.4.10, which axe does not check); the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
@@ -24,7 +24,7 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
            "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit",
            "office-statements", "office-statement", "office-corrections", "journal-corrections", "academic-records", "academic-orders",
-           "academic-term", "step-up", "password-forgot", "journal-grades", "journal-standing", "journal-debts")
+           "academic-term", "step-up", "password-forgot", "journal-grades", "journal-standing", "journal-debts", "journal-lesson")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -151,7 +151,12 @@ def seen(app_db):
         summer = store.row(c, "SELECT id FROM academic_terms WHERE code LIKE '%-S'")["id"]          # the demo's closed statement
     finally:
         c.close()
-    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "summer": summer}
+    head = app_db.client("dept_head")                      # a held lesson of the course: its marks are the head's to correct
+    today = store.now().date().isoformat()
+    lesson = next(x["id"] for x in head.get(f"/api/journal/courses/{course}/lessons").json if x["day"] < today and x["status"] != "cancelled")
+    view = head.get(f"/api/journal/lessons/{lesson}").json
+    assert view["can_mark"] and view["students"], view
+    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "summer": summer, "lesson": lesson}
     _admin_request(app_db)
     _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
