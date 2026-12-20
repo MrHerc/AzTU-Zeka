@@ -64,5 +64,8 @@
  "Meyar": "Criterion",
  "Səviyyələr": "Levels",
  "seçilib": "chosen",
- "Müəllim işi bu meyarlarla qiymətləndirir. Seçilən səviyyələr iş qaytarıldıqdan sonra görünür.": "The teacher assesses the work by these criteria. The levels chosen are shown once the work is returned."
+ "Müəllim işi bu meyarlarla qiymətləndirir. Seçilən səviyyələr iş qaytarıldıqdan sonra görünür.": "The teacher assesses the work by these criteria. The levels chosen are shown once the work is returned.",
+ "oxşarlıq": "similarity",
+ "bu tapşırığın köçürməsi": "a copy of this assignment",
+ "bu tapşırığın köçürməsində oxşar iş var": "similar work in a copy of this assignment"
 }

@@ -450,3 +450,59 @@ def reminder_channels(tier: str, due: datetime, quiet, now: datetime) -> tuple[b
     if tier == "due":
         return False, quiet_start(quiet, due) is None and quiet_start(quiet, now) is None
     return tier == EMAIL_TIER, True
+
+
+# ---------------------------------------------------------------- similarity hints (CW-43, decision 20)
+# A text's terms are its word trigrams (case folded), hashed; those of the assignment's own text and files are dropped,
+# so answers that repeat the task or fill in its template do not look alike. A text keeps at most SKETCH of them, the
+# smallest hashes (a bottom-k sketch): two texts' resemblance is exact below that size and an estimate above it.
+SIMILAR, MIN_CHARS, SKETCH = 0.85, 200, 2048
+WORD = re.compile(r"[^\W_]+")
+
+
+def _gram(words: list[str]) -> int:
+    return int.from_bytes(hashlib.blake2b(" ".join(words).encode("utf-8"), digest_size=8).digest(), "big")
+
+
+def grams(text: str) -> set[int]:
+    words = WORD.findall(text.casefold())
+    return {_gram(words[i:i + 3]) for i in range(len(words) - 2)}
+
+
+def terms_of(text: str, own: set[int]) -> tuple[int, list[int]]:
+    """(the characters of the words no trigram of the assignment's own covers, the sketch of the other trigrams)."""
+    words = WORD.findall(text.casefold())
+    hashes = [_gram(words[i:i + 3]) for i in range(len(words) - 2)]
+    covered = [False] * len(words)
+    for i, h in enumerate(hashes):
+        if h in own:
+            covered[i] = covered[i + 1] = covered[i + 2] = True
+    chars = sum(len(w) + 1 for w, cov in zip(words, covered, strict=True) if not cov)
+    return max(chars - 1, 0), sorted({h for h in hashes if h not in own})[:SKETCH]
+
+
+def resemblance(a: list[int] | set[int], b: list[int] | set[int]) -> float:
+    """Jaccard of two sketches: exact when both hold all their terms, else estimated on the union's smallest SKETCH."""
+    sa, sb = set(a), set(b)
+    if not sa or not sb:
+        return 0.0
+    both = sa & sb
+    if len(sa) < SKETCH and len(sb) < SKETCH:
+        return len(both) / len(sa | sb)
+    if len(both) < SIMILAR * SKETCH:                    # the estimate below cannot reach the threshold: skip the sort
+        return len(both) / SKETCH
+    union = sorted(sa | sb)[:SKETCH]
+    return sum(1 for h in union if h in both) / len(union)
+
+
+def similar(mine: dict, other: dict) -> list[tuple[str, float]]:
+    """The flags of a pair of works ({chars, terms, files}): the same file bytes ('file', 1.0), and texts of at least
+    MIN_CHARS own characters each that share at least SIMILAR of their terms ('text', the share)."""
+    out: list[tuple[str, float]] = []
+    if set(mine["files"]) & set(other["files"]):
+        out.append(("file", 1.0))
+    if mine["chars"] >= MIN_CHARS and other["chars"] >= MIN_CHARS:
+        r = resemblance(mine["terms"], other["terms"])
+        if r >= SIMILAR:
+            out.append(("text", round(r, 3)))
+    return out

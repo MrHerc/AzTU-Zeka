@@ -611,3 +611,84 @@ def told_today(c, uids: list[int], link: str, since: str) -> set[int]:
         out |= {r["user_id"] for r in rows(c, f"SELECT DISTINCT user_id FROM notifications WHERE user_id IN ({','.join('?' * len(part))}) "  # nosec B608
                                               "AND link = ? AND created_at >= ?", (*part, link, since))}
     return out
+
+
+# ---------------------------------------------------------------- similarity hints (CW-43)
+def queue_text(c, vid: int, sid: int, aid: int, student_id: int, at: str):
+    """A new version is compared afresh: its submission's earlier text row and every flag it is in go."""
+    c.execute("DELETE FROM submission_flags WHERE submission_id = ?", (sid,))
+    c.execute("DELETE FROM submission_flags WHERE other_submission_id = ?", (sid,))
+    c.execute("DELETE FROM submission_texts WHERE submission_id = ?", (sid,))
+    c.execute("INSERT INTO submission_texts(version_id, submission_id, assignment_id, student_id, queued_at) VALUES(?,?,?,?,?)",
+              (vid, sid, aid, student_id, at))
+
+
+def queued_texts(c, limit: int) -> list[dict]:
+    return rows(c, "SELECT version_id, submission_id, assignment_id, student_id FROM submission_texts INDEXED BY idx_submission_texts_queued "
+                   "WHERE state = 'queued' ORDER BY queued_at LIMIT ?", (limit,))
+
+
+def version_text(c, vid: int) -> str:
+    r = row(c, "SELECT text FROM submission_versions WHERE id = ?", (vid,))
+    return (r and r["text"]) or ""
+
+
+def version_blobs(c, vid: int) -> list[dict]:
+    return rows(c, "SELECT f.filename, f.sha256, f.path FROM submission_files x JOIN files f ON f.id = x.file_id WHERE x.version_id = ? "
+                   "ORDER BY x.position", (vid,))
+
+
+def assignment_blobs(c, aid: int) -> list[dict]:
+    return rows(c, "SELECT f.filename, f.sha256, f.path FROM assignment_files x JOIN files f ON f.id = x.file_id WHERE x.assignment_id = ? "
+                   "ORDER BY x.position", (aid,))
+
+
+def related(c, a: dict) -> list[int]:
+    """The assignment, the one it was copied from and those copied from it: the works compared with each other."""
+    return [a["id"], *([a["copied_from"]] if a["copied_from"] else []),
+            *(r["id"] for r in rows(c, "SELECT id FROM assignments WHERE copied_from = ?", (a["id"],)))]
+
+
+def compared(c, aid: int) -> list[dict]:
+    return rows(c, "SELECT version_id, submission_id, student_id, chars, terms, files FROM submission_texts "
+                   "WHERE assignment_id = ? AND state = 'done'", (aid,))
+
+
+def set_text(c, vid: int, chars: int, terms: str, files: str, at: str) -> bool:
+    """False when the version is no longer the one to compare (a newer one came in meanwhile)."""
+    return c.execute("UPDATE submission_texts SET state = 'done', chars = ?, terms = ?, files = ?, done_at = ? "
+                     "WHERE version_id = ? AND state = 'queued'", (chars, terms, files, at, vid)).rowcount > 0
+
+
+def drop_text(c, vid: int):
+    c.execute("DELETE FROM submission_texts WHERE version_id = ?", (vid,))
+
+
+def still_compared(c, vids: list[int]) -> set[int]:
+    out: set[int] = set()
+    for i in range(0, len(vids), 500):
+        part = vids[i:i + 500]
+        out |= {r["version_id"] for r in rows(c, f"SELECT version_id FROM submission_texts WHERE version_id IN ({','.join('?' * len(part))}) "  # nosec B608
+                                                 "AND state = 'done'", tuple(part))}
+    return out
+
+
+def add_flags(c, aid: int, sid: int, flags: list[tuple[int, str, float]], at: str):
+    c.executemany("INSERT OR IGNORE INTO submission_flags(assignment_id, submission_id, other_submission_id, kind, score, created_at) "
+                  "VALUES(?,?,?,?,?,?)", [(aid, sid, other, kind, score, at) for other, kind, score in flags])
+
+
+def flags_of(c, sid: int) -> list[dict]:
+    """A work's flags, each with the other work's assignment, course and student."""
+    cols = ("f.kind, f.score, s.id AS other_id, s.assignment_id, s.student_id, a.course_id, u.full_name FROM submission_flags f "
+            "JOIN submissions s ON s.id = f.{} JOIN assignments a ON a.id = s.assignment_id JOIN users u ON u.id = s.student_id ")
+    return rows(c, "SELECT " + cols.format("other_submission_id") + "WHERE f.submission_id = ? UNION ALL "
+                   "SELECT " + cols.format("submission_id") + "WHERE f.other_submission_id = ? ORDER BY 1, 2 DESC, 3", (sid, sid))
+
+
+def flagged_of(c, aid: int) -> set[int]:
+    """The works of an assignment that are in a flag (the status page's mark): a flag is filed under the assignment of
+    the work compared last, its other work may be this assignment's too or the one it was copied from."""
+    return {r["sid"] for r in rows(c, "SELECT submission_id AS sid FROM submission_flags WHERE assignment_id = ? UNION "
+                                      "SELECT f.other_submission_id FROM submissions s JOIN submission_flags f ON f.other_submission_id = s.id "
+                                      "WHERE s.assignment_id = ?", (aid, aid))}

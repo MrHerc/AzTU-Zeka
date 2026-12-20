@@ -372,8 +372,10 @@ const draftBadge = (a) => (a.publish_at ? html`<span class="badge b-gray">${t("p
 function flagsBox(flags) {
   return html`<div class="notice info cls-flags" role="note">${ic("alert", 18)}<div><b class="small">${t("Oxşarlıq işarəsi, qərar deyil")}</b>
     <ul class="tiny" style="margin:4px 0 0;padding-left:18px">${flags.map((f) => html`<li>${f.kind === "file" ? t("Eyni fayl") : t("Mətn {p}% oxşardır", { p: Math.round(f.score * 100) })}:
-      ${f.other ? html`${f.other.student}${f.where === "source" ? html` <span class="muted">(${t("köçürülmüş tapşırığın mənbəyi")})</span>` : ""}`
-        : f.where === "source" ? t("əvvəlki tapşırıqda oxşar iş var") : t("başqa qrupda oxşar iş var")}</li>`)}</ul>
+      ${f.other ? html`${f.other.student}${f.where === "same" ? "" : html` <span class="muted">(${f.where === "source" ? t("köçürülmüş tapşırığın mənbəyi")
+          : t("bu tapşırığın köçürməsi")})</span>`}`
+        : f.where === "source" ? t("əvvəlki tapşırıqda oxşar iş var") : f.where === "copy" ? t("bu tapşırığın köçürməsində oxşar iş var")
+          : t("başqa qrupda oxşar iş var")}</li>`)}</ul>
     <div class="tiny muted">${t("Yalnız müəllim görür. Avtomatik tədbir görülmür: işləri özünüz müqayisə edin.")}</div></div></div>`;
 }
 
@@ -426,7 +428,7 @@ route("/teacher/assignment/:id", async (el, p, q) => {
           ${s.rows.length ? region(t("Tələbələrin vəziyyəti"), html`<table class="table cls-table"><thead><tr><th scope="col">${t("Tələbə")}</th><th scope="col">${t("Vəziyyət")}</th>
             <th scope="col">${t("Təhvil")}</th><th scope="col">${t("Bal")}</th><th scope="col"><span class="sr-only">${t("Əməllər")}</span></th></tr></thead><tbody>
             ${s.rows.map((r) => html`<tr><th scope="row"><span class="small">${r.full_name}</span><div class="tiny muted">${groupName(r)}${r.left ? html` · <span class="badge b-gray">${t("fəndən çıxıb")}</span>` : ""}</div></th>
-              <td>${stateBadge(r.state, r.late)}${r.extended ? html`<div class="tiny muted">${t("uzadılıb: {d}", { d: fmtDateTime(r.extended) })}</div>` : ""}</td>
+              <td>${stateBadge(r.state, r.late)}${r.flagged ? html` <span class="badge b-amber" title="${t("Oxşarlıq işarəsi, qərar deyil")}">${t("oxşarlıq")}</span>` : ""}${r.extended ? html`<div class="tiny muted">${t("uzadılıb: {d}", { d: fmtDateTime(r.extended) })}</div>` : ""}</td>
               <td class="small nowrap">${r.submitted_at ? fmtDateTime(r.submitted_at) : "—"}${r.version_no > 1 ? html`<div class="tiny muted">${t("Versiya {n}", { n: r.version_no })}</div>` : ""}</td>
               <td class="small">${r.score != null ? html`<b>${num(r.score, 2)}</b> / ${num(s.max_score, 2)}` : "—"}</td>
               <td class="nowrap"><a class="btn btn-sm" href="#/teacher/grade/${s.id}?student=${r.student_id}">${t("Aç")}</a>
@@ -533,7 +535,7 @@ route("/teacher/grade/:id", async (el, p, q) => {
   const list = $("#gr-list", el), work = $("#gr-work", el);
   const drawList = () => mount(list, html`${rows.map((r, i) => html`<li><button type="button" class="list-item click cls-who ${i === at ? "active" : ""}" data-i="${i}" ${i === at ? 'aria-current="true"' : ""}>
       <div class="grow"><b class="small">${r.full_name}</b><div class="tiny muted">${groupName(r)}</div></div>
-      <div class="work-state">${stateBadge(r.state, r.late)}${r.score != null ? html`<div class="tiny mt-sm"><b>${num(r.score, 2)}</b></div>` : ""}</div></button></li>`)}`);
+      <div class="work-state">${stateBadge(r.state, r.late)}${r.flagged ? html` <span class="badge b-amber">${t("oxşarlıq")}</span>` : ""}${r.score != null ? html`<div class="tiny mt-sm"><b>${num(r.score, 2)}</b></div>` : ""}</div></button></li>`)}`);
   const show = async (focus) => {
     const r = rows[at];
     drawList();

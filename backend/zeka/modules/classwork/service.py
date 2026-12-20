@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess  # nosec B404: textx.py only, fixed argv
+import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -19,7 +21,7 @@ from pathlib import Path
 from ...core import jobs
 from ...core.i18n import S_, E, Lit, T3, date3
 from ...core.web import HTTPError
-from ...legacy import store
+from ...legacy import pdftext, store
 from ...legacy.store import audit, iso, notify, now
 from ..comms import service as comms
 from ..exam import service as exam
@@ -621,6 +623,7 @@ def submit(c, user, aid: int, body) -> tuple[str, object]:
     receipt = domain.receipt(aid, user["id"], no, at, text, [by_id[i]["sha256"] for i in ids])
     vid = repo.add_version(c, sid, no, text, at, late, receipt)
     repo.add_version_files(c, vid, ids)
+    repo.queue_text(c, vid, sid, aid, user["id"], at)              # the similarity job compares it later (CW-43)
     audit(c, user["id"], "work_submitted", "submission", f"#{sid} · v{no} · {receipt[:16]}")
     # the receipt leaves the database with the student (SA-20); the device that just handed it in is not buzzed
     notify(c, user["id"], "assignment", T3("Təhvil qəbul olundu: {title}", title=Lit(a["title"])),
@@ -669,7 +672,7 @@ def submission(c, user, sid: int) -> dict | None:
     return {**s, "rubric_marks": domain.marks_of(s["rubric_marks"]), "state": domain.state(s, due, iso(now())), "due_at": due,
             "versions": _versions(c, s, a, check=True),
             "revisions": [{**r, "rubric_marks": domain.marks_of(r["rubric_marks"])} for r in repo.revisions(c, s["id"])],
-            "flags": flags_for(c, user, s)}
+            "flags": flags_for(c, user, s, a)}
 
 
 # ---------------------------------------------------------------- grading, returning, revision (CW-21)
@@ -901,9 +904,110 @@ def revision(c, user, sid: int, body) -> tuple[str, object]:
     return "ok", submission(c, user, sid)
 
 
-# ---------------------------------------------------------------- similarity hints (CW-43)
-def flags_for(c, user, s: dict) -> list[dict]:
-    return []
+# ---------------------------------------------------------------- similarity hints (CW-43, decision 20)
+def flags_for(c, user, s: dict, a: dict) -> list[dict]:
+    """A work's similarity hints, for a teacher who reads it (never a student, never a department head's counts): what
+    the job found, nothing computed here. The other work's student is named only when this teacher reads that work too
+    (SA-05); otherwise the hint says only where it is: another class of the assignment, the assignment it was copied
+    from ('source') or one copied from it ('copy')."""
+    out, scopes = [], {}
+    for f in repo.flags_of(c, s["id"]):
+        if f["course_id"] not in scopes:
+            t = _teaching(c, user, f["course_id"])
+            scopes[f["course_id"]] = t[1] if t else None
+        named = covers(scopes[f["course_id"]], repo.enrolment(c, f["course_id"], f["student_id"]))
+        where = "same" if f["assignment_id"] == s["assignment_id"] else "source" if f["assignment_id"] == a["copied_from"] else "copy"
+        out.append({"kind": f["kind"], "score": f["score"], "where": where,
+                    "other": {"student": f["full_name"], "submission_id": f["other_id"]} if named else None})
+    return out
+
+
+SIM_ROWS, SIM_BUDGET_S, SIM_ROW_S = 200, 20.0, 30.0       # works and seconds of one run; seconds of one work's files
+TEXT_FILES = frozenset({"txt", "md", "csv", "py", "c", "cpp", "h", "java", "m"})
+PACKED_FILES = frozenset({"docx", "pptx", "xlsx", "ipynb"})
+TEXTX = Path(__file__).with_name("textx.py")
+
+
+def _isolated_text(kind: str, raw: bytes, timeout: float) -> str:
+    """textx.py in its own limited interpreter (SA-18): no text when it fails, overruns or is refused."""
+    try:
+        p = subprocess.run([sys.executable, "-I", str(TEXTX), kind], input=raw, capture_output=True,  # nosec B603: fixed argv, no shell
+                           timeout=timeout, check=False)
+        out = json.loads(p.stdout.decode("utf-8")) if p.returncode == 0 else {}
+        return out.get("text") or "" if isinstance(out, dict) else ""
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return ""
+
+
+def _file_text(f: dict, deadline: float) -> str:
+    """A work file's text by its kind: a PDF's pages and an Office or notebook file's text in a child process, a text
+    file as it is; an image or an archive has none. Never raises: the file is a student's."""
+    ext, left = filecheck.extension(f["filename"] or ""), deadline - time.monotonic()
+    if left < 1 or not (ext == "pdf" or ext in TEXT_FILES or ext in PACKED_FILES):
+        return ""
+    try:
+        raw = (store.UPLOADS / f["path"]).read_bytes()
+    except (OSError, TypeError):
+        return ""
+    if ext == "pdf":
+        return "\n".join(pdftext.extract_pages_isolated(raw, 60, min(pdftext.CHILD_TIMEOUT, left)))
+    if ext in TEXT_FILES:
+        return raw[:800_000].decode("utf-8", "replace")
+    return _isolated_text(ext, raw, min(pdftext.CHILD_TIMEOUT, left))
+
+
+def _own_of(c, a: dict, deadline: float) -> tuple[set[int], set[str]]:
+    """The assignment's own trigrams (its title, text and files) and its files' SHA-256s: a work that repeats them is
+    not alike for that."""
+    blobs = repo.assignment_blobs(c, a["id"])
+    text = "\n".join([a["title"], a["body"] or "", *(_file_text(f, deadline) for f in blobs)])
+    return domain.grams(text), {f["sha256"] for f in blobs if f["sha256"]}
+
+
+def similarity(c, at: datetime | None = None) -> str:
+    """The job classwork.similarity (every 2 minutes): each queued work's text and files are read (outside any write
+    lock, a file in a limited child process) and compared with the other students' works of the same assignment and of
+    the one it was copied from or to; a pair alike is a flag. At most SIM_ROWS works and SIM_BUDGET_S seconds a run;
+    the rest waits for the next. Waits while an exam is open. Nothing is sent anywhere: the text stays on the server."""
+    if exam.open_count(c):
+        return "waiting, an exam is open"
+    start, stamp = time.monotonic(), iso(at or now())
+    own: dict[int, tuple[set[int], set[str]]] = {}
+    peers: dict[int, dict[int, dict]] = {}
+    done = flagged = 0
+    for r in repo.queued_texts(c, SIM_ROWS):
+        if time.monotonic() - start >= SIM_BUDGET_S:
+            break
+        deadline = time.monotonic() + SIM_ROW_S
+        a = repo.assignment(c, r["assignment_id"], archived=True)
+        if not a:
+            repo.lock(c)
+            repo.drop_text(c, r["version_id"])
+            c.commit()
+            continue
+        if a["id"] not in own:
+            own[a["id"]] = _own_of(c, a, deadline)
+        terms_own, files_own = own[a["id"]]
+        blobs = repo.version_blobs(c, r["version_id"])
+        text = "\n".join([repo.version_text(c, r["version_id"]), *(_file_text(f, deadline) for f in blobs)])
+        chars, terms = domain.terms_of(text, terms_own)
+        mine = {"chars": chars, "terms": terms, "files": sorted({f["sha256"] for f in blobs if f["sha256"]} - files_own)}
+        hits: list[tuple[int, int, str, float]] = []
+        for x in repo.related(c, a):
+            if x not in peers:
+                peers[x] = {p["version_id"]: {**p, "terms": json.loads(p["terms"] or "[]"), "files": json.loads(p["files"] or "[]")}
+                            for p in repo.compared(c, x)}
+            hits += [(vid, p["submission_id"], kind, score) for vid, p in peers[x].items() if p["student_id"] != r["student_id"]
+                     for kind, score in domain.similar(mine, p)]
+        repo.lock(c)
+        if repo.set_text(c, r["version_id"], chars, json.dumps(terms), json.dumps(mine["files"]), stamp):
+            alive = repo.still_compared(c, [h[0] for h in hits])
+            flags = [(sid, kind, score) for vid, sid, kind, score in hits if vid in alive]
+            repo.add_flags(c, a["id"], r["submission_id"], flags, stamp)
+            peers.setdefault(a["id"], {})[r["version_id"]] = {**mine, "submission_id": r["submission_id"], "student_id": r["student_id"]}
+            done, flagged = done + 1, flagged + len(flags)
+        c.commit()
+    return f"compared {done}, flags {flagged}"
 
 
 # ---------------------------------------------------------------- private comments (CW-12)
@@ -1317,6 +1421,7 @@ def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dic
     left = [s for s in repo.students_ever(c, co["id"], [u for u in work if u not in here]) if covers(sc, s)]
     exts = repo.extensions(c, aid)
     reminded = repo.manual_reminders(c, aid, [s["id"] for s in students]) if students else {}
+    flagged = repo.flagged_of(c, aid)
     recent = iso(now() - domain.MANUAL_EVERY)
     rows_ = []
     for s in students + left:
@@ -1330,7 +1435,7 @@ def status(c, user, aid: int, group_id: int | None, subgroup: int | None) -> dic
                       "reminded_recently": (reminded.get(s["id"]) or "") > recent,
                       "state": domain.state(w, due, t_now) if a["published_at"] else "assigned",
                       **({k: w[k] for k in ("submitted_at", "late", "version_no", "score", "feedback", "returned_at", "revision_at")}
-                         | {"submission_id": w["id"]} if w else {"submission_id": None, "version_no": 0, "score": None})})
+                         | {"submission_id": w["id"], "flagged": w["id"] in flagged} if w else {"submission_id": None, "version_no": 0, "score": None})})
     return {**view, "rows": rows_, "group_extensions": [x for x in exts if x["group_id"]], "counts": domain.counts([r["state"] for r in rows_]),
             "components": [{"key": k, "max": v} for k, v in _components(c, co).items()]}
 
@@ -1541,3 +1646,4 @@ jobs.periodic("classwork.files", timedelta(hours=1), clean_files)
 jobs.periodic("classwork.remind", timedelta(minutes=5), remind)
 jobs.periodic("classwork.digest", timedelta(hours=1), digest)
 jobs.periodic("classwork.publish", timedelta(minutes=1), publish_due)
+jobs.periodic("classwork.similarity", timedelta(minutes=2), similarity)

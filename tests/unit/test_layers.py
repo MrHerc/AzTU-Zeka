@@ -88,3 +88,13 @@ def test_the_classwork_file_checks_are_pure():
     mods = _imports(ZEKA / "modules" / "classwork" / "filecheck.py")
     assert not [m for m in mods if m.split(".")[0] in ("os", "socket", "http", "urllib", "sqlite3", "time", "datetime", "zipfile", "shutil")
                 or (m.startswith("zeka.") and not m.startswith("zeka.core.i18n"))], mods
+
+
+def test_classwork_sends_no_work_to_an_llm_or_the_search_index():
+    """Task 50 (SA-18): a student's text and files stay with classwork: no LLM client, no tutor index, no engine; the file
+    reader the similarity job runs in a child process imports nothing of the package."""
+    for f in (ZEKA / "modules" / "classwork").glob("*.py"):
+        src = f.read_text(encoding="utf-8")
+        assert not any(x in src for x in ("llm_chat", "INDEX[", "log_index", "legacy.engine", "import engine")), f.name
+    mods = _imports(ZEKA / "modules" / "classwork" / "textx.py")
+    assert not [m for m in mods if m.startswith("zeka") or m.split(".")[0] in ("socket", "http", "urllib", "sqlite3", "subprocess")], mods
