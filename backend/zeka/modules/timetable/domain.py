@@ -63,6 +63,12 @@ def week_no(day: date, teaching_start: date) -> int:
     return (day - monday).days // 7 + 1
 
 
+def teaching_week(day: date, teaching_start: date) -> int:
+    """The week of the term a day is in, counted in 7-day blocks from the first teaching day: the weekly plan's week.
+    ``week_no`` counts Monday weeks; for a term that starts on a Tuesday the two differ (the «16th week» of «Cədvəlim»)."""
+    return (day - teaching_start).days // 7 + 1
+
+
 # ---------------------------------------------------------------- week sets (Task 48)
 MAX_WEEK = 53
 WEEK_LIST = re.compile(r"^\d{1,2}(-\d{1,2})?(,\d{1,2}(-\d{1,2})?)*$")

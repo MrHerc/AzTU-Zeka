@@ -10,13 +10,47 @@ def course(c, cid: int):
     return row(c, "SELECT * FROM courses WHERE id=?", (cid,))
 
 
+def lock(c):
+    """Take the write lock before a step reads the state it checks (as the exam's ``repo.lock``): two steps at once on
+    one course see each other's result. sqlite3 opens a transaction only at the first write."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+
+
+def course_scope(c, cid: int):
+    """What a role's scope is matched against (``builder.covers``): the course, its department and the faculty."""
+    return row(c, "SELECT co.id course_id, co.department_id, d.faculty_id, co.teacher_id FROM courses co "
+                  "LEFT JOIN departments d ON d.id=co.department_id WHERE co.id=?", (cid,))
+
+
+def teaches(c, uid: int, cid: int) -> bool:
+    """The course's head or the teacher of one of its active teaching units (Task 13)."""
+    return row(c, "SELECT 1 FROM courses WHERE id=? AND teacher_id=? UNION ALL SELECT 1 FROM teaching_units WHERE course_id=? "
+                  "AND teacher_id=? AND active=1 LIMIT 1", (cid, uid, cid, uid)) is not None
+
+
+def unit_teachers(c, cid: int) -> list[int]:
+    return [r["teacher_id"] for r in rows(c, "SELECT DISTINCT teacher_id FROM teaching_units WHERE course_id=? AND active=1 "
+                                             "AND teacher_id IS NOT NULL", (cid,))]
+
+
 def units(c, cid: int) -> list[dict]:
     return rows(c, "SELECT kind, hours, students FROM teaching_units WHERE course_id=? AND active=1", (cid,))
 
 
-def versions(c, cid: int) -> list[dict]:
+def versions(c, cid: int, limit: int) -> list[dict]:
     return rows(c, f"SELECT {META} FROM syllabus_versions v LEFT JOIN users u ON u.id=v.author_id "  # nosec B608 (constant columns)
-                   "WHERE v.course_id=? ORDER BY v.version DESC", (cid,))
+                   "WHERE v.course_id=? ORDER BY v.version DESC LIMIT ?", (cid, limit))
+
+
+def version_count(c, cid: int) -> int:
+    return row(c, "SELECT COUNT(*) n FROM syllabus_versions WHERE course_id=?", (cid,))["n"]
+
+
+def newer_decided(c, cid: int, version: int) -> bool:
+    """A later version of the course was submitted, approved or published: this one is no longer decided on (S1)."""
+    return row(c, "SELECT 1 FROM syllabus_versions WHERE course_id=? AND version>? AND status IN ('submitted','approved','published') "
+                  "LIMIT 1", (cid, version)) is not None
 
 
 def version(c, cid: int, vid: int):
@@ -29,6 +63,12 @@ def latest(c, cid: int):
 
 def published(c, cid: int):
     return row(c, "SELECT * FROM syllabus_versions WHERE course_id=? AND status='published' ORDER BY version DESC LIMIT 1", (cid,))
+
+
+def waiting(c, cid: int):
+    """The course's version waiting for a decision (submitted or approved): at most one, since a submission withdraws
+    the earlier ones (S1, 0254); a newer draft does not hide it (SYL-W2)."""
+    return row(c, "SELECT * FROM syllabus_versions WHERE course_id=? AND status IN ('submitted','approved') ORDER BY version DESC LIMIT 1", (cid,))
 
 
 def published_of(c, cids: list[int]) -> dict[int, dict]:
@@ -96,6 +136,16 @@ def registry_match(c, texts: list[str]) -> dict[str, str]:
     return {r["name"]: r["code"] for r in found} | {r["code"]: r["code"] for r in found}
 
 
+def earlier_published(c, cid: int, code: str, start: str) -> dict | None:
+    """The latest published version of the same course (its code) in the latest term that starts before ``start``: what a
+    batch draft is copied from (C5). Only this rule chooses it: nothing a request or the queue holds."""
+    return row(c, "SELECT co.id course_id, co.code, co.name, t.name term, v.id version_id, v.version FROM syllabus_versions v "
+                  "JOIN courses co ON co.id=v.course_id JOIN academic_terms t ON t.id=co.term_id WHERE v.status='published' "
+                  "AND co.code=? AND co.id<>? AND t.teaching_start<? "
+                  "AND v.version=(SELECT MAX(x.version) FROM syllabus_versions x WHERE x.course_id=co.id AND x.status='published') "
+                  "ORDER BY t.teaching_start DESC, co.id DESC LIMIT 1", (code, cid, start))
+
+
 def term_start(c, term_id: int | None) -> str | None:
     t = row(c, "SELECT teaching_start FROM academic_terms WHERE id=?", (term_id,)) if term_id else None
     return t["teaching_start"] if t else None
@@ -136,13 +186,30 @@ def terms(c) -> list[dict]:
     return rows(c, "SELECT id, code, name FROM academic_terms ORDER BY teaching_start DESC, id DESC")
 
 
+# What a batch draft of a course could start from, as one value (Q-1): its newest material, the newest syllabus of its
+# code published in an earlier term (C5) and its head teacher (a new head must be told). A course told it needs content
+# waits while this is unchanged. The description is not in it: no route or import writes one (only the demo seed).
+# CROSS JOIN keeps the code's few courses outside: the planner would otherwise walk every published version.
+CONTENT_MARK = ("(IFNULL((SELECT MAX(m.id) FROM materials m WHERE m.course_id=co.id), 0) || ':' || "
+                "IFNULL((SELECT MAX(v.id) FROM courses x CROSS JOIN syllabus_versions v JOIN academic_terms t ON t.id=x.term_id "
+                "WHERE x.code=co.code AND x.id<>co.id AND v.course_id=x.id AND v.status='published' "
+                "AND t.teaching_start<(SELECT s.teaching_start FROM academic_terms s WHERE s.id=co.term_id)), 0) || ':' || IFNULL(co.teacher_id, 0))")
+
+
 def term_courses(c, term_id: int) -> list[dict]:
-    """Every active course of a term with its department, head and the state of its syllabus (indexed lookups per course)."""
-    return rows(c, "SELECT co.id, co.id course_id, co.code, co.name, co.department_id, d.faculty_id, d.name department, "
-                   "u.full_name teacher, (SELECT v.status FROM syllabus_versions v WHERE v.course_id=co.id ORDER BY v.version DESC LIMIT 1) status, "
+    """Every active course of a term with its department, head and the state of its syllabus (indexed lookups per course);
+    ``told``/``mark``: the content its head was told the course needs and what there is now (Q-1)."""
+    # the waiting version (submitted or approved) first, then the latest: a newer draft does not hide a version that
+    # waits for a decision, nor its waiting days (SYL-W2, C7)
+    first = "ORDER BY v.status IN ('submitted','approved') DESC, v.version DESC LIMIT 1"
+    return rows(c, "SELECT co.id, co.id course_id, co.code, co.name, co.department_id, d.faculty_id, d.name department, co.teacher_id, "  # nosec B608
+                   f"u.full_name teacher, (SELECT v.status FROM syllabus_versions v WHERE v.course_id=co.id {first}) status, "
+                   f"(SELECT v.decided_at FROM syllabus_versions v WHERE v.course_id=co.id {first}) decided_at, "
                    "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id) latest, "
-                   "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id AND v.status='published') published "
+                   "(SELECT MAX(v.version) FROM syllabus_versions v WHERE v.course_id=co.id AND v.status='published') published, "
+                   f"w.mark told, CASE WHEN w.mark IS NOT NULL THEN {CONTENT_MARK} END mark "     # only a course told it needs content
                    "FROM courses co LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN users u ON u.id=co.teacher_id "
+                   "LEFT JOIN syllabus_draft_waits w ON w.course_id=co.id "
                    "WHERE co.term_id=? AND co.active=1 ORDER BY co.code, co.id", (term_id,))
 
 
@@ -152,8 +219,35 @@ def legacy(c, cid: int):
 
 
 # ---------------------------------------------------------------- approval and publication (Task 25)
-def set_status(c, vid: int, status: str, note: str, by: int, at: str):
-    c.execute("UPDATE syllabus_versions SET status=?, note=?, decided_by=?, decided_at=? WHERE id=?", (status, note or None, by, at, vid))
+SEALS = ("protocol_no", "protocol_date", "verify_code", "digest")      # what a step writes once with its status (0251, 0252)
+
+
+def set_status(c, vid: int, was: str, status: str, note: str, by: int, at: str, **seal) -> bool:
+    """The step's new status, only from the status it was read in (K10): False when another step changed it first.
+    ``seal``: what the step writes with it in the same statement (an approval its protocol, a publication its code and
+    digest), of ``SEALS`` only. A code taken by another version raises sqlite3.IntegrityError (the caller draws again)."""
+    cols = [k for k in SEALS if k in seal]
+    return c.execute(f"UPDATE syllabus_versions SET status=?, note=?, decided_by=?, decided_at=?{''.join(f', {k}=?' for k in cols)} "  # nosec B608 (SEALS)
+                     "WHERE id=? AND status=?", (status, note or None, by, at, *(seal[k] for k in cols), vid, was)).rowcount == 1
+
+
+def withdraw(c, cid: int, version: int) -> list[int]:
+    """The course's earlier submitted and approved versions become ``withdrawn`` (a new submission replaces them)."""
+    return [r[0] for r in c.execute("UPDATE syllabus_versions SET status='withdrawn' WHERE course_id=? AND version<? "
+                                    "AND status IN ('submitted','approved') RETURNING id", (cid, version)).fetchall()]
+
+
+def superseded(c) -> list[dict]:
+    """The latest submitted, approved or published version of each course that still has an earlier submitted or approved
+    one (written before a submission withdrew them, SYL-R3), with who wrote it and when it was submitted. From the waiting
+    versions (the status index): few, whatever the number of publications."""
+    return rows(c, "SELECT n.id, n.course_id, n.version, COALESCE(n.author_id, co.teacher_id) by_id, "
+                   "COALESCE((SELECT MIN(s.at) FROM syllabus_steps s WHERE s.version_id=n.id AND s.action='submit'), n.decided_at, n.created_at) at "
+                   "FROM (SELECT DISTINCT course_id FROM syllabus_versions WHERE status IN ('submitted','approved')) w "
+                   "JOIN syllabus_versions n ON n.id=(SELECT x.id FROM syllabus_versions x WHERE x.course_id=w.course_id "
+                   "AND x.status IN ('submitted','approved','published') ORDER BY x.version DESC LIMIT 1) "
+                   "JOIN courses co ON co.id=n.course_id WHERE EXISTS (SELECT 1 FROM syllabus_versions o WHERE o.course_id=n.course_id "
+                   "AND o.version<n.version AND o.status IN ('submitted','approved')) ORDER BY n.course_id")
 
 
 def add_step(c, vid: int, action: str, by: int, note: str, at: str):
@@ -165,8 +259,83 @@ def steps(c, vid: int) -> list[dict]:
                    "WHERE s.version_id=? ORDER BY s.id", (vid,))
 
 
-def has_grades(c, cid: int) -> bool:
-    return row(c, "SELECT 1 FROM grades WHERE course_id=? AND score IS NOT NULL LIMIT 1", (cid,)) is not None
+def sealed_steps(c, vid: int) -> list[list]:
+    """[action, user id, time] of a version's submission and approval, in order: what its digest seals (SA-4)."""
+    return [[r["action"], r["user_id"], r["at"]] for r in rows(c, "SELECT action, user_id, at FROM syllabus_steps WHERE version_id=? "
+                                                                 "AND action IN ('submit','approve') ORDER BY id", (vid,))]
+
+
+def unsealed(c) -> list[dict]:
+    """Published versions without a digest: published before 0251, sealed once by store.init()."""
+    return rows(c, "SELECT * FROM syllabus_versions WHERE status='published' AND digest IS NULL ORDER BY id")
+
+
+def seal(c, vid: int, digest: str):
+    c.execute("UPDATE syllabus_versions SET digest=? WHERE id=? AND digest IS NULL", (digest, vid))
+
+
+def by_code(c, code: str):
+    """A published version by its verification code (the partial unique index), with its course's code, name and term,
+    and the time of its publication as the append-only chain holds it (the printed page reads the same step)."""
+    return row(c, "SELECT v.*, co.code, co.name, t.name term, (SELECT s.at FROM syllabus_steps s WHERE s.version_id=v.id "
+                  "AND s.action='publish' ORDER BY s.id LIMIT 1) published_at FROM syllabus_versions v JOIN courses co ON co.id=v.course_id "
+                  "LEFT JOIN academic_terms t ON t.id=co.term_id WHERE v.verify_code=? AND v.status='published'", (code,))
+
+
+def newer_published(c, cid: int, version: int):
+    """The latest published version of the course after ``version``: a printed or verified one it replaced."""
+    return row(c, "SELECT version FROM syllabus_versions WHERE course_id=? AND status='published' AND version>? "
+                  "ORDER BY version DESC LIMIT 1", (cid, version))
+
+
+def print_header(c, cid: int) -> dict:
+    """What the printed syllabus's header names from the database (C10): the faculty, the department, the term and the
+    specialties whose groups the course's active units teach (none: no line)."""
+    head = row(c, "SELECT f.name faculty, d.name department, t.name term FROM courses co LEFT JOIN departments d ON d.id=co.department_id "
+                  "LEFT JOIN faculties f ON f.id=d.faculty_id LEFT JOIN academic_terms t ON t.id=co.term_id WHERE co.id=?", (cid,)) or {}
+    return head | {"specialties": rows(c, "SELECT DISTINCT s.code, s.name FROM teaching_units u JOIN teaching_unit_groups ug ON ug.unit_id=u.id "
+                                          "JOIN study_groups g ON g.id=ug.group_id JOIN specialties s ON s.id=g.specialty_id "
+                                          "WHERE u.course_id=? AND u.active=1 ORDER BY s.code", (cid,))}
+
+
+def warn_once(c, vid: int, day: str) -> bool:
+    """True the first time today a version's failed integrity check is seen (one audit row a day, whoever reads it)."""
+    return c.execute("INSERT OR IGNORE INTO reminders_sent(kind,obj_id,threshold,sent_at) VALUES('syllabus_integrity',?,?,?)",
+                     (vid, day, day)).rowcount == 1
+
+
+# ---------------------------------------------------------------- section notes (S4, SA-9)
+NOTE = "n.id, n.version_id, v.version, n.section, n.item, n.text, n.author_role, n.created_at, n.resolved_at, u.full_name author, r.full_name resolver"
+
+
+def notes(c, cid: int) -> list[dict]:
+    """A course's notes, open ones first (the index on course and resolution), each with its version and people's names."""
+    return rows(c, f"SELECT {NOTE} FROM syllabus_notes n JOIN syllabus_versions v ON v.id=n.version_id LEFT JOIN users u ON u.id=n.author_id "  # nosec B608
+                   "LEFT JOIN users r ON r.id=n.resolved_by WHERE n.course_id=? ORDER BY n.resolved_at IS NOT NULL, n.id DESC", (cid,))
+
+
+def open_notes(c, cid: int) -> int:
+    return row(c, "SELECT COUNT(*) n FROM syllabus_notes WHERE course_id=? AND resolved_at IS NULL", (cid,))["n"]
+
+
+def add_note(c, cid: int, vid: int, section: str, item: str | None, by: int, role: str, text: str, at: str) -> int:
+    return c.execute("INSERT INTO syllabus_notes(course_id,version_id,section,item,author_id,author_role,text,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                     (cid, vid, section, item, by, role, text, at)).lastrowid
+
+
+def note(c, cid: int, nid: int):
+    return row(c, "SELECT * FROM syllabus_notes WHERE id=? AND course_id=?", (nid, cid))
+
+
+def resolve_note(c, cid: int, nid: int, by: int, at: str) -> bool:
+    """Once: False when it was resolved already."""
+    return c.execute("UPDATE syllabus_notes SET resolved_by=?, resolved_at=? WHERE id=? AND course_id=? AND resolved_at IS NULL",
+                     (by, at, nid, cid)).rowcount == 1
+
+
+def unread_note_notice(c, uid: int, link: str) -> bool:
+    """The head teacher has an unread note notification for this course already (SA-9: one, however many notes)."""
+    return row(c, "SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='syllabus' AND link=? LIMIT 1", (uid, link)) is not None
 
 
 def publish_course(c, cid: int, grading: str, limit: float, modes: str, locked: int):
@@ -176,19 +345,22 @@ def publish_course(c, cid: int, grading: str, limit: float, modes: str, locked: 
 
 def pending(c, statuses: tuple[str, ...]) -> list[dict]:
     """The versions waiting in these statuses, without their data: the queue reads the data of one page only (AR-11)."""
-    return rows(c, "SELECT v.id, v.course_id, v.version, v.status, v.created_at, co.code, co.name, co.teacher_id, co.department_id, "  # nosec B608
+    return rows(c, "SELECT v.id, v.course_id, v.version, v.status, v.created_at, v.decided_at, v.author_id, co.code, co.name, "  # nosec B608
+                   "co.teacher_id, co.department_id, co.grading, co.attendance_limit, "
                    "d.faculty_id, u.full_name author FROM syllabus_versions v JOIN courses co ON co.id=v.course_id "
                    "LEFT JOIN departments d ON d.id=co.department_id LEFT JOIN users u ON u.id=v.author_id "
                    f"WHERE v.status IN ({_marks(len(statuses))}) ORDER BY v.created_at, v.id", statuses)
 
 
 def decided(c, cids: list[int]) -> list[dict]:
-    """The returned, approved and published versions of these courses, without data: a queue page's published versions
-    and the returns its resubmissions answer."""
+    """The decided versions of these courses, without data: a queue page's published versions, the returns its
+    resubmissions answer and whether a later version replaced one. ``approved``: a withdrawn version was approved first."""
     if not cids:
         return []
-    return rows(c, "SELECT id, course_id, version, status, note FROM syllabus_versions "  # nosec B608 (placeholders)
-                   f"WHERE course_id IN ({_marks(len(cids))}) AND status IN ('returned','approved','published')", tuple(cids))
+    return rows(c, "SELECT v.id, v.course_id, v.version, v.status, v.note, v.status='withdrawn' AND EXISTS (SELECT 1 FROM syllabus_steps s "  # nosec B608
+                   "WHERE s.version_id=v.id AND s.action='approve') approved FROM syllabus_versions v "
+                   f"WHERE v.course_id IN ({_marks(len(cids))}) AND v.status IN ('submitted','returned','approved','published','withdrawn')",
+                tuple(cids))
 
 
 def data_of(c, ids: list[int]) -> dict[int, str]:
@@ -210,6 +382,12 @@ def enrolled(c, cid: int, uid: int) -> bool:
 
 def students(c, cid: int) -> list[int]:
     return [r["user_id"] for r in rows(c, "SELECT user_id FROM enrollments WHERE course_id=?", (cid,))]
+
+
+def active_students(c, cid: int, today: str) -> list[int]:
+    """The course's students now: an enrolment not ended before today and an active account (C6, SA-8)."""
+    return [r["user_id"] for r in rows(c, "SELECT e.user_id FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.course_id=? "
+                                          "AND (e.end_date IS NULL OR e.end_date>=?) AND u.status='active'", (cid, today))]
 
 
 # ---------------------------------------------------------------- frameworks and the outcome map (Task 24)
@@ -377,6 +555,26 @@ def programme_courses(c, sid: int) -> list[dict]:
 
 def user(c, uid: int):
     return row(c, "SELECT * FROM users WHERE id=?", (uid,))
+
+
+def unread_notice(c, user_id: int, link: str) -> bool:
+    """The user has an unread syllabus notification leading to ``link`` (idx_notif_user)."""
+    return bool(row(c, "SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='syllabus' AND link=? LIMIT 1",
+                    (user_id, link)))
+
+
+def contents(c, cids: list[int]) -> list[dict]:
+    """Of these courses, the ``mark`` of what a batch draft could start from, the mark its head was last told it needs
+    content with (``told``), the registry's ``description`` and whether a syllabus saved before Task 23 is there (``legacy``)."""
+    if not cids:
+        return []
+    return rows(c, f"SELECT co.id, co.description, {CONTENT_MARK} mark, w.mark told, "  # nosec B608
+                   "EXISTS(SELECT 1 FROM syllabi s WHERE s.course_id=co.id) legacy "
+                   f"FROM courses co LEFT JOIN syllabus_draft_waits w ON w.course_id=co.id WHERE co.id IN ({_marks(len(cids))}) ORDER BY co.id", tuple(cids))
+
+
+def wait_for_content(c, cid: int, mark: str):
+    c.execute("INSERT INTO syllabus_draft_waits(course_id, mark) VALUES(?,?) ON CONFLICT(course_id) DO UPDATE SET mark=excluded.mark", (cid, mark))
 
 
 def draftless(c, cids: list[int]) -> list[int]:

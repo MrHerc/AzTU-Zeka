@@ -83,14 +83,16 @@ def test_a_draft_is_copied_from_the_course_s_earlier_offering_and_names_its_sour
 def test_a_prerequisite_is_picked_from_the_registry_and_kept_by_its_name(seen):
     s = got(seen, "prereq")
     assert any(x.startswith("RİY-1101") for x in s["offered"]), s
-    assert any(x.startswith("RİY-1101 · Ali riyaziyyat I") for x in s["chips"]), s
-    assert s["saved"] == "Versiya 3 saxlanıldı" and any(x.startswith("RİY-1101 · Ali riyaziyyat I") for x in s["after"]), s
+    # the code and the name are joined by a no-break space before «·»: a wrapped line never starts with it (Q-5)
+    assert any(x.startswith("RİY-1101\xa0· Ali riyaziyyat I") for x in s["chips"]), s
+    assert s["saved"] == "Versiya 3 saxlanıldı" and any(x.startswith("RİY-1101\xa0· Ali riyaziyyat I") for x in s["after"]), s
     assert s["narrow"] <= 0, s
 
 
 def test_the_overview_filters_by_state_and_offers_a_csv(seen):
     s = got(seen, "overview")
-    assert s["counts"]["approved"] >= 55 and s["counts"]["none"] > 0 and s["counts"]["draft"] >= 1, s
+    # ELM-2105: published, then copied and saved again: still in force, a new version in progress (S9)
+    assert s["counts"]["approved"] >= 55 and s["counts"]["none"] > 0 and s["counts"]["revising"] >= 1, s
     assert "format=csv" in s["csv"], s
     assert s["states"] == ["Sillabus yoxdur"] and s["rows"] == s["counts"]["none"], s
     assert s["narrow"] <= 0, s

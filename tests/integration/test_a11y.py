@@ -2,7 +2,8 @@
 on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
 report, the timetable hours report and the builder's pages) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
-the light and the dark theme; the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
+the light and the dark theme; the user menu and the picker work by keyboard. The syllabus program's screens (S16): the
+overview of the department head, the read screen of the dean's office with its notes and the public verification page. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
 import os
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import manage
+from tests.sylhelp import aligned
 from zeka.legacy import store
 
 SCRIPT = Path(__file__).resolve().parents[1] / "e2e" / "a11y.js"
@@ -20,7 +22,8 @@ SAMPLE = Path(__file__).resolve().parents[1] / "fixtures" / "nice_sample.json"
 PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "teacher-home", "teacher-course",
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
-           "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable")
+           "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
+           "syllabus-overview", "syllabus-read", "syllabus-verify")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -41,7 +44,9 @@ pytestmark = [pytest.mark.skipif(not _node_has("require('playwright')"), reason=
 
 def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     """A syllabus of the demo teacher's course with two outcomes, a week and a book, N1 tagged with Bloom and NICE (what
-    the picker and the reviewer show); submitted to the department head when ``submit``. Returns (course, version)."""
+    the picker and the reviewer show); submitted to the department head when ``submit``, then aligned first (N2 taught,
+    both assessed by the exam: the submission's blocks, C2), the components' empty outcomes stay a warning. Returns
+    (course, version)."""
     c = store.connect()
     try:
         cid = store.row(c, "SELECT id FROM courses WHERE code=?", (code,))["id"]
@@ -54,6 +59,8 @@ def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     d["literature"] = [{"title": "Elektrik dövrələrinin nəzəriyyəsi, dərslik", "kind": "main"}]
     for a in d["assessment"]:
         a["outcomes"] = []
+    if submit:
+        aligned(d)
     assert teacher.put(f"/api/syllabi/{cid}", {"data": d}).status == 200
     fws = teacher.get("/api/frameworks").json
     bloom = next(f for f in fws if f["key"] == "bloom")
@@ -65,6 +72,33 @@ def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     if submit:
         assert teacher.post(f"/api/syllabi/{cid}/versions/{vid}/submit", {}).status == 200
     return cid, vid
+
+
+def _published(app_db, teacher) -> tuple[int, str]:
+    """A course of the demo department head's department with a published syllabus (submitted, approved with the
+    department meeting's protocol, published with the permission) and an open note of the dean's office: the read screen
+    with its notes and the public verification page (S16). Returns (course, verification code)."""
+    c = store.connect()
+    try:
+        term = store.row(c, "SELECT id FROM academic_terms WHERE active=1")["id"]
+        dep = store.row(c, "SELECT department_id FROM users WHERE username='kafedra'")["department_id"]
+    finally:
+        c.close()
+    cid = app_db.client("admin").post("/api/directory/courses", {"code": "A11-SYL", "name": "Elektrik ölçmələri", "credits": 5, "term_id": term,
+                                                                   "teacher_id": teacher.user["id"], "department_id": dep}).json["id"]
+    d = teacher.post(f"/api/syllabi/{cid}/draft", {}).json["data"]
+    d["aim"] = "Elektrik kəmiyyətlərinin ölçülməsi üzrə bacarıq formalaşdırmaq"
+    d["outcomes"] = [{"id": "N1", "text": "Ölçü cihazlarının xətasını hesablayır", "bloom": "apply"}]
+    d["literature"] = [{"title": "Elektrik ölçmələri, dərslik", "kind": "main"}]
+    vid = teacher.put(f"/api/syllabi/{cid}", {"data": aligned(d)}).json["latest"]["id"]
+    base = f"/api/syllabi/{cid}/versions/{vid}"
+    assert teacher.post(f"{base}/submit", {}).status == 200
+    assert app_db.client("dept_head").post(f"{base}/approve", {"protocol_no": "4", "protocol_date": "2026-11-18"}).status == 200
+    registrar = app_db.client("academic_office")
+    assert registrar.post(f"{base}/publish", {"override": True, "note": "Kafedranın qərarı"}).status == 200
+    assert app_db.client("office").post(f"/api/syllabi/{cid}/notes", {"version": vid, "section": "outcomes", "item": "N1",
+                                                                     "text": "Nəticənin ölçü vahidini göstərin"}).status == 200
+    return cid, registrar.get(f"/api/syllabi/{cid}").json["published"]["verify_code"]
 
 
 def _draft(office) -> int:
@@ -112,7 +146,8 @@ def seen(app_db):
     editor, _ = _syllabus(teacher, "ELM-2105", submit=False)          # the teacher's next draft, open in the editor
     office = app_db.client("office")
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
-    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office)}
+    published, code = _published(app_db, teacher)
+    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "published": published, "code": code}
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr

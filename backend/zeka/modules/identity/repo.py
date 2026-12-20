@@ -313,6 +313,10 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("support_tickets", "user_id"): ("user_id = :uid", D),
     ("support_tickets", "assignee_id"): (None, K),
     ("syllabi", "user_id"): (None, K),
+    # the syllabus program (S4, SA-17): a reviewer's note is part of the approval record, like the steps; its author
+    # exports it (the text with it), the head teacher who resolved it does not
+    ("syllabus_notes", "author_id"): ("author_id = :uid", K),
+    ("syllabus_notes", "resolved_by"): (None, K),
     ("syllabus_steps", "user_id"): (None, K),
     ("syllabus_versions", "author_id"): (None, K),
     ("syllabus_versions", "decided_by"): (None, K),

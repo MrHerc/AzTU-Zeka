@@ -22,6 +22,7 @@ const READ = {
   journal: (w) => ({ cutover_date: $("[name=j-cutover]", w).value || null, edit_hours: Number($("[name=j-hours]", w).value) }),
   calendar: (w) => ({ lesson_times: lines($("[name=c-times]", w).value).map((x) => x.split(/\s*[-–]\s*/)), holidays: lines($("[name=c-holidays]", w).value) }),
   registry: (w) => ({ prefix: $("[name=r-prefix]", w).value.trim() }),
+  syllabus: (w) => Object.fromEntries(["hours_per_credit", "min_outcomes", "min_literature"].map((k) => [k, num($(`[name=y-${k}]`, w).value)])),
   sessions: (w) => ({ staff: { idle_minutes: num($("[name=s-staff-idle]", w).value), absolute_hours: num($("[name=s-staff-abs]", w).value) },
     student: { idle_minutes: num($("[name=s-student-idle]", w).value), absolute_hours: num($("[name=s-student-abs]", w).value) } }),
   sso: (w) => ({ enabled: $("[name=o-enabled]", w).checked, issuer: $("[name=o-issuer]", w).value.trim() || null, client_id: $("[name=o-client]", w).value.trim() || null,
@@ -64,6 +65,10 @@ function view(s) {
       ${area("c-holidays", t("Bayram günləri"), cal.holidays.join("\n"), t("Hər sətirdə bir tarix: İİİİ-AA-GG"))}`)}
     ${card("registry", "file", t("Sənəd reyestri"), html`${field("r-prefix", t("Reyestr prefiksi"), s.registry.prefix)}
       <p class="small muted" style="margin:0">${t("Yeni sənədlərin nömrəsi bununla başlayır; verilmiş sənədlərin nömrəsi dəyişmir.")}</p>`)}
+    ${card("syllabus", "book", t("Sillabus"), html`<div class="row wrap">${field("y-hours_per_credit", t("Bir kreditin saatı"), s.syllabus.hours_per_credit, "number")}
+        ${field("y-min_outcomes", t("Təlim nəticələrinin ən az sayı"), s.syllabus.min_outcomes, "number")}
+        ${field("y-min_literature", t("Ədəbiyyat mənbələrinin ən az sayı"), s.syllabus.min_literature, "number")}</div>
+      <p class="small muted" style="margin:0">${t("Saatların cəmi kredit × saatdan fərqləndikdə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.")}</p>`)}
     ${card("sessions", "lock", t("Sessiyalar"), html`<div class="row wrap">${field("s-staff-idle", t("İşçi: boş qalma, dəq."), s.sessions.staff.idle_minutes, "number")}
         ${field("s-staff-abs", t("İşçi: ümumi, saat"), s.sessions.staff.absolute_hours, "number")}</div>
       <div class="row wrap">${field("s-student-idle", t("Tələbə: boş qalma, dəq."), s.sessions.student.idle_minutes, "number")}

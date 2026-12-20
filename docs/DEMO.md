@@ -118,6 +118,25 @@ saatların həftələrə bölgü qaydası demoda təsdiqlənib: layihə ayar add
 Ölçmə (4 vCPU-lu inkişaf maşını): 50 000 addımlıq hesablama 3–4 s, səhifənin standart 20 000 addımı 1,5 s. Render-in
 pulsuz planında CPU-nun onda biri var: demo bazası bir dövri iş addımına 60 s verir ki, hesablama bir addımda bitsin.
 
+## 9. Əlavə demo: sillabus layihədən dərcə və QR yoxlamasına (≈ 4 dəq.)
+
+ELM-2105 «Elektrik dövrələrinin nəzəriyyəsi» fənninin mühazirə materialları var, sillabusu isə yoxdur. Fəndə bal artıq
+yazılıb. Mətni yalnız fənnin rəhbər müəllimi dəyişir. Kafedra, dekanlıq və tədris hissəsi bölməyə şərh yazır, amma
+mətni redaktə etmir.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Müəllim (Rauf Əliyev) | **Sillabus** → ELM-2105 → **Layihə hazırla**. Nəticələri mühazirə başlıqlarından qurulur, kollokvium öz həftəsinin fəaliyyətidir. **Yoxlama siyahısı**nda «Blok» sətri varsa, ona klikləyin: sahə açılır. Düzəldin → **Yeni versiya kimi saxla**. Blok qalmayanda **Təsdiqə göndər** açılır. |
+| 2 | Dekanlıq (Nigar Rzayeva) | **Sillabus icmalı** → ELM-2105 sətri → oxu ekranı → **Rəy şərhləri**: bölmə «Həftəlik plan», mətn → **Şərh yaz**. Müəllim bildiriş alır və redaktorda **Həll olundu** düyməsini basır. |
+| 3 | Müəllim | **Təsdiqə göndər**. Göndərilən versiya dəyişmir; yeni saxlama yeni versiyadır. |
+| 4 | Kafedra müdiri (Vüsal Məmmədzadə) | **Sillabus təsdiqi** → **Bax**: fərq, yoxlama siyahısı, açıq şərhlər. **Geri qaytar** (şərhlə) müəllimə qayıdır. **Sillabusu təsdiqlə** pəncərəsində kafedra iclasının protokolunun nömrəsi və tarixi yazıla bilər: çapda görünür. |
+| 5 | Tədris hissəsi (Səadət Hacıyeva) | **Sillabus təsdiqi** → **Bax**. Fəndə bal olduğu üçün icazə qutusu görünür: işarələyin, səbəbi şərhdə yazın (audit jurnalına düşür) → **Dərc et**. |
+| 6 | Tələbə (Aysel Məmmədova) | Fənnin səhifəsi → **Sillabus**. Çap olunan sənəddə Azərbaycan dilində etiketlər, təsdiq bloku, QR və doğrulama kodu var. QR-i telefonla oxuyun: `/verify/syllabus/<kod>` girişsiz açılır və yalnız status və metadatanı göstərir. Sonrakı versiya dərc olunanda köhnə kod «Sillabus əvəzlənib» deyir. |
+| 7 | Tədris hissəsi | **Sillabus icmalı** → semestr 2027-Y → **Layihələri hazırla**. Eyni kodla əvvəlki semestrdə dərc olunmuş sillabus varsa, köçürülür. Materialı olmayan fənnin (məsələn ELM-2206) müəllimi «Sillabus üçün məzmun lazımdır» bildirişi alır. Cavab layihə alacaq və məzmun gözləyən fənləri ayrıca sayır. İş bitəndə tədris hissəsi nəticə bildirişi alır, ELM-2206 icmalda «Məzmun gözlənilir» olur. Düyməni təkrar bassanız, o fənn yenidən növbəyə yazılmır. |
+
+Dürüstlük qeydi: elektron imza (ASAN İmza / SİMA) hələ yoxdur. Prod-da çap «Elektron imza ilə təsdiqlənməyib», demoda
+«DEMO» damğası daşıyır. Avtomatik gəzinti: `tests/e2e/syllabus_walk.js`, nəticəsi `docs/review/syllabus-walk-2026-12.md`.
+
 ---
 
 ## English quick start

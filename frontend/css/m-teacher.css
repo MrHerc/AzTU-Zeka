@@ -40,3 +40,22 @@
 .syl-row-h .select { width: auto; }
 .syl-text { min-height: 0; }
 .syl-pre { white-space: pre-line; }
+.syl-item { flex: 1 1 10rem; min-width: 0; }
+
+/* The syllabus program, batch 4 (S12, S16): the checklist with a jump to each field, a refused field, the notes, a change
+   with its value before and after, the department meeting's protocol */
+.syl-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.syl-checks li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.syl-checks .badge { flex: none; }
+.syl-jump { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.syl-jump:hover { text-decoration-thickness: 2px; }
+.syl-err, .syl-why { color: var(--red); font-size: 12.5px; }
+.syl-why { margin: -6px 0 12px; }
+[aria-invalid="true"] { border-color: var(--red) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 25%, transparent); }
+.syl-nb { border: 0; cursor: pointer; font: inherit; }
+.syl-diff { display: grid; gap: 2px; font-size: 13px; padding-left: 10px; border-left: 2px solid var(--border-2); }
+.syl-proto { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; margin: 0; min-width: 0; }
+.syl-proto legend { padding: 0 4px; }
+/* a phone's keyboard leaves little room: the page tour's hint never covers the field being typed into */
+@media (max-width: 720px) { body:has(textarea:focus, input:focus, select:focus) .tour-hint { display: none; } }
+#syl-mine p a { text-decoration: underline; text-underline-offset: 2px; }   /* a link in a sentence is told by more than its colour */

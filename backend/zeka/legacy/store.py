@@ -994,6 +994,9 @@ def init(reset: bool = False):
         security.attach_database(DB_PATH)          # rate limits count across worker processes from now on
         from ..modules.syllabus import frameworks  # Bloom and EQF are built in, in prod too (Task 24)
         frameworks.ensure_builtin(c)
+        from ..modules.syllabus import service as syllabus   # a syllabus published before 0251 is sealed once (SA-4)
+        syllabus.seal_published(c)
+        syllabus.withdraw_superseded(c)                      # a version a later one replaced before the program (SYL-R3)
         c.commit()
         if config.prod():
             if not row(c, "SELECT 1 FROM settings WHERE key='university'"):

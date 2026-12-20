@@ -6,9 +6,10 @@ import json
 from datetime import datetime
 
 from .engine import translit
-from ..core import tenant
+from ..core import config, tenant
 from ..core.i18n import S
 from .qr import qr_svg
+from ..modules.syllabus.domain import AZ_UPPER
 
 e = html.escape
 
@@ -42,13 +43,29 @@ def az_ordinal(n: int) -> str:
     return f"{n}-{suffix}"
 
 
+def az_upper(s: str) -> str:
+    """Azerbaijani capitals: i is İ and ı is I (Python's upper() makes «TEXNIKI» of «Texniki»)."""
+    return s.translate(AZ_UPPER).upper()
+
+
+STAMP = {"demo": ("DEMO — hüquqi qüvvəsi yoxdur", "DEMO — not legally valid"),
+         "prod": ("Elektron imza ilə təsdiqlənməyib", "Not confirmed by an electronic signature")}
+
+
+def stamp(en: bool = False) -> str:
+    """What every official page says of its legal force (C16): the demo is a demo; a real deployment has no electronic
+    signature yet (ASAN İmza / SİMA), so its pages say exactly that, never «DEMO»."""
+    return STAMP["prod" if config.prod() else "demo"][1 if en else 0]
+
+
 def dmy(iso_ts: str, with_time: bool = False) -> str:
     dt = datetime.fromisoformat(iso_ts)
     return dt.strftime("%d.%m.%Y %H:%M" if with_time else "%d.%m.%Y")
 
 
-def _page(title: str, body: str) -> str:
-    return f"""<!doctype html><html lang="az"><head><meta charset="utf-8">
+def page(title: str, body: str, lang: str = "az") -> str:
+    """An official document is Azerbaijani (C8); a verification page says the language it is written in (WCAG 3.1.1, LA-3)."""
+    return f"""<!doctype html><html lang="{lang if lang in ('az', 'en', 'ru') else 'az'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)}</title>
 <link rel="icon" href="/static/img/brand/icon.png"><link rel="stylesheet" href="/static/css/doc.css"></head><body>{body}
 <script src="/static/js/print.js"></script></body></html>"""
@@ -56,7 +73,7 @@ def _page(title: str, body: str) -> str:
 
 def _head(uni, unit_az, unit_en, en):
     return f"""<header class="doc-head"><img class="crest" src="/static/img/brand/icon.png" alt="{e(uni['short'])}">
-  <div><div class="org">{e((uni['name_en'] if en else uni['name']).upper())}</div>
+  <div><div class="org">{e(uni['name_en'].upper() if en else az_upper(uni['name']))}</div>
   <div class="sub">{e(unit_en if en else unit_az)} · {e(uni['address'])} · {e(uni['site'])}</div></div></header>"""
 
 
@@ -70,10 +87,13 @@ def _sign(doc, issuer, qr, en, role_az="Tədris hissəsi", role_en="Registrar's 
 def _foot(doc, verify_url, platform, en):
     if en:
         return (f'<footer class="doc-foot">Verify this document by scanning the QR code or at {e(verify_url)}.<br>'
-                f'SHA-256: {e(doc["hash"][:16])}… · generated on the {e(platform)} platform · DEMO — not legally valid.</footer>')
+                f'SHA-256: {e(doc["hash"][:16])}… · generated on the {e(platform)} platform · {e(stamp(True))}.</footer>')
+    pilot = "" if config.prod() else " " + PILOT
     return (f'<footer class="doc-foot">Sənədin həqiqiliyini QR kodu skan etməklə və ya {e(verify_url)} ünvanında yoxlaya bilərsiniz.<br>'
-            f'SHA-256: {e(doc["hash"][:16])}… · {e(platform)} platformasında yaradılıb · DEMO — hüquqi qüvvəsi yoxdur. '
-            f'Pilotda ASAN İmza / SİMA ilə imzalanacaq.</footer>')
+            f'SHA-256: {e(doc["hash"][:16])}… · {e(platform)} platformasında yaradılıb · {e(stamp())}.{e(pilot)}</footer>')
+
+
+PILOT = "Pilotda ASAN İmza / SİMA ilə imzalanacaq."     # the demo's promise; a real deployment says what is true (C16)
 
 
 def enrollment_body(holder, data, ctx, en):
@@ -214,7 +234,7 @@ def render_document(doc: dict, holder: dict, issuer: dict, ctx: dict, transcript
   <p class="cert-lead">«{e(data.get('program', 'Təhsildə süni intellekt'))}» peşəkar inkişaf proqramını ({e(str(data.get('modules', '')))} modul,
   {e(str(data.get('hours', '')))} saat) uğurla başa vurmuşdur.</p>
   <div class="cert-foot">
-    <div><b>Reyestr №</b> {e(doc['reg_no'])}<br><b>Tarix:</b> {dmy(doc['issued_at'])}<br><span class="muted">DEMO — hüquqi qüvvəsi yoxdur</span></div>
+    <div><b>Reyestr №</b> {e(doc['reg_no'])}<br><b>Tarix:</b> {dmy(doc['issued_at'])}<br><span class="muted">{e(stamp())}</span></div>
     <div class="qr">{qr}<small>{e(doc['verify_code'])}</small></div>
   </div>
 </div>"""
@@ -235,7 +255,7 @@ def render_document(doc: dict, holder: dict, issuer: dict, ctx: dict, transcript
         copies = data.get("copies")
         body = f"""
 <div class="paper">
-  <div class="watermark">DEMO</div>
+  {'' if config.prod() else '<div class="watermark">DEMO</div>'}
   {_head(uni, 'Tədris hissəsi', "Registrar's Office", en)}
   <div class="doc-meta"><span>№ {e(doc['reg_no'])}</span><span>{e(uni.get('city_en' if en else 'city') or '')}, {dmy(doc['issued_at'])}</span></div>
   <h1>{e(title)}</h1>
@@ -250,7 +270,7 @@ def render_document(doc: dict, holder: dict, issuer: dict, ctx: dict, transcript
     if doc["status"] == "revoked":
         status = (f'<div class="revoked no-print">⚠ '
                   f'{e(S("Bu sənəd {date} tarixində ləğv edilib: {reason}", lang, date=dmy(doc["revoked_at"]), reason=doc["revoked_reason"] or ""))}</div>')
-    return _page(f"{doc['title']} · {doc['reg_no']}", toolbar + status + body)
+    return page(f"{doc['title']} · {doc['reg_no']}", toolbar + status + body)
 
 
 def _initials(name: str) -> str:
@@ -273,7 +293,7 @@ def render_unverified(doc: dict, ctx: dict, lang: str, state: str) -> str:
     """/doc of a document that cannot be shown from its stored content: it is never rebuilt from live rows."""
     uni = ctx["university"]
     body = f'<div class="verify"><div class="v-brand"><b>{e(uni["name"])}</b></div>{unverified_card(doc, lang, state)}</div>'
-    return _page(f"{doc['title']} · {doc['reg_no']}", body)
+    return page(f"{doc['title']} · {doc['reg_no']}", body, lang)
 
 
 def _chain_row(doc: dict, s) -> list[tuple[str, str]]:
@@ -310,5 +330,41 @@ def render_verify(doc: dict | None, holder: dict | None, ctx: dict, lang: str = 
         card = f'<div class="v-card {"good" if ok else "bad"}">{head}<table>{rows_html}</table></div>'
     body = f"""<div class="verify"><div class="v-brand"><img src="/static/img/brand/icon.png" alt="{e(uni['short'])}" class="v-logo">
 <div><b>{e(uni['name'])}</b><br><span>{e(s("Sənədlərin onlayn doğrulanması"))}</span></div></div>
-{card}<p class="v-note">{e(s("Şəxsi məlumatların qorunması məqsədilə yalnız minimal məlumat göstərilir. DEMO versiya."))}</p></div>"""
-    return _page(s("Sənədin doğrulanması · {x}", x=uni["short"]), body)
+{card}<p class="v-note">{e(_privacy_note(s))}</p></div>"""
+    return page(s("Sənədin doğrulanması · {x}", x=uni["short"]), body, lang)
+
+
+def _privacy_note(s) -> str:
+    """The verification pages' last line: the demo says it is one (C16)."""
+    return s("Şəxsi məlumatların qorunması məqsədilə yalnız minimal məlumat göstərilir.") + ("" if config.prod() else " " + s("DEMO versiya."))
+
+
+def render_syllabus_verify(info: dict | None, ctx: dict, lang: str = "az") -> str:
+    """/verify/syllabus/{code} (C12, SA-6): a published syllabus's code, course, term, version, day of publication, the
+    start of its digest, and whether it is in force or replaced; never its text, a person or a department. A code that
+    is unknown or of another shape gets the same page."""
+    uni = ctx["university"]
+    s = lambda text, **k: S(text, lang, **k)  # noqa: E731
+    if not info:
+        card = (f'<div class="v-card bad"><div class="v-icon">?</div><h1>{e(s("Sillabus tapılmadı"))}</h1>'
+                f'<p>{e(s("Bu doğrulama koduna uyğun dərc olunmuş sillabus yoxdur. Kodu yenidən yoxlayın."))}</p></div>')
+    elif not info["intact"]:
+        card = (f'<div class="v-card bad"><div class="v-icon">!</div><h1>{e(s("Bütövlük yoxlaması keçmədi"))}</h1>'
+                f'<p>{e(s("Reyestrdəki sillabus dərc olunduqda möhürlənmiş məzmuna uyğun gəlmir. Ona etibar etməyin və universitetlə əlaqə saxlayın."))}</p>'
+                f'<table><tr><th>{e(s("Doğrulama kodu"))}</th><td>{e(info["code"])}</td></tr></table></div>')
+    else:
+        now_ = info["replaced_by"] is None
+        rows_html = "".join(f"<tr><th>{e(k)}</th><td>{v}</td></tr>" for k, v in [
+            (s("Doğrulama kodu"), e(info["code"])), (s("Fənn"), e(f'{info["course_code"]} · {info["course_name"]}')),
+            (s("Semestr"), e(info["term"] or "—")), (s("Versiya"), e(str(info["version"]))),
+            (s("Dərc tarixi"), e(dmy(info["published_at"])) if info["published_at"] else "—"),
+            (s("Məzmun bütövlüyü"), f"SHA-256 ✓ <code>{e(info['sha'])}</code>")])
+        head = (f'<div class="v-icon">✓</div><h1>{e(s("Sillabus qüvvədədir"))}</h1><p>{e(s("Bu, fənnin qüvvədə olan dərc olunmuş sillabusudur."))}</p>'
+                if now_ else
+                f'<div class="v-icon">↻</div><h1>{e(s("Sillabus əvəzlənib"))}</h1>'
+                f'<p>{e(s("Bu versiya dərc olunub, lakin onu sonrakı versiya əvəzləyib: qüvvədə olan versiya {n}.", n=info["replaced_by"]))}</p>')
+        card = f'<div class="v-card {"good" if now_ else "warn"}">{head}<table>{rows_html}</table></div>'
+    body = f"""<div class="verify"><div class="v-brand"><img src="/static/img/brand/icon.png" alt="{e(uni['short'])}" class="v-logo">
+<div><b>{e(uni['name'])}</b><br><span>{e(s("Sillabusun onlayn doğrulanması"))}</span></div></div>
+{card}<p class="v-note">{e(_privacy_note(s))}</p></div>"""
+    return page(s("Sillabusun doğrulanması · {x}", x=uni["short"]), body, lang)

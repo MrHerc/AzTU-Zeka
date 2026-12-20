@@ -1228,6 +1228,7 @@
  "GET /api/syllabi/overview": {
   "access": [
    "academic_office",
+   "dept_head",
    "leader",
    "office"
   ],
@@ -1278,6 +1279,21 @@
   "slow": false
  },
  "GET /api/syllabi/{id:int}/frameworks": {
+  "access": [
+   "academic_office",
+   "admin",
+   "dept_head",
+   "leader",
+   "office",
+   "proctor",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/syllabi/{id:int}/notes": {
   "access": [
    "academic_office",
    "admin",
@@ -1461,6 +1477,9 @@
  },
  "GET /api/timetable/courses/{id:int}/mine": {
   "access": [
+   "academic_office",
+   "dept_head",
+   "office",
    "teacher"
   ],
   "audit_read": null,
@@ -1655,9 +1674,17 @@
    "admin",
    "dept_head",
    "leader",
+   "office",
    "student",
    "teacher"
   ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /verify/syllabus/{code}": {
+  "access": "public",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -2689,6 +2716,26 @@
   "slow": false
  },
  "POST /api/syllabi/{id:int}/draft": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/syllabi/{id:int}/notes": {
+  "access": [
+   "academic_office",
+   "dept_head",
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/syllabi/{id:int}/notes/{nid:int}/resolve": {
   "access": [
    "teacher"
   ],

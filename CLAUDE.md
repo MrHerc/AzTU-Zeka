@@ -36,7 +36,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 2177 tests, about 13 min; uses a temp database, never touches data/
+python -m pytest -q                               # 2426 tests, about 13 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -193,6 +193,44 @@ rather than share it between, say, a load type and a tip label.
   registry; old free text stays readable. A new exam's defaults are read live from the published version
   (`/api/courses/{id}/exam-defaults`), never stored; an exam title is 2–200 characters, like a component name. The
   approval queue answers `{items, total, page, pages}` with a constant number of queries per page.
+- **Syllabus lifecycle (the syllabus program, 2026-12; `docs/plans/syllabus/`).**
+  - *Steps and status.* draft → submitted → approved → published; `returned` goes back to the head teacher. Only the
+    course's head teacher edits; every save is a new version. A step acts on the current version only, through a
+    conditional `set_status` after `BEGIN IMMEDIATE`. Submitting a newer version turns an earlier submitted or
+    approved, unpublished one `withdrawn` (a `withdraw` step; `store.init()` does it once for rows written before, `withdraw_superseded`). A newer
+    draft does not hide the waiting version: the state's `pending_id`/`pending_actions` and the overview read it.
+  - *Scope.* `syllabus.service.covers` (= `builder.scope_of`): a department head its grants or department; a dean's
+    office its faculty; an academic office all, or its faculties with a scoped grant. Anything outside is 404.
+  - *The gate (C2, `service.gate`).* It runs at submit and publish against today's university rules and answers 409
+    with `checks.items`. Blocks: an outcome taught in no week, assessed by no component, a placeholder week topic, a
+    broken university rule. Warnings: hours ≠ credits × `tenant.syllabus.hours_per_credit`, an unmeasurable or double
+    Bloom verb. Each item's `where` is a field path (`^[a-z_]+(\.\d+(\.[a-z_]+)?)?$`) the editor focuses.
+    `tenant.syllabus` (`hours_per_credit` 1–60, `min_outcomes` 1–20, `min_literature` 0–50) changes through the admin
+    route only, audited with the old and new value.
+  - *Review notes (`syllabus_notes`, 0251).* The department head, dean's office and academic office write a note on a
+    section (C1: a note, never an edit). Only the head teacher resolves one. A note on someone's own course tells
+    nobody.
+  - *Approval.* Optional `protocol_no`/`protocol_date` (0252), printed in the approval block. Approving one's own
+    syllabus needs the protocol; nobody publishes a version they wrote. A publication over a recorded score needs
+    `override` and a reason only when it changes the scheme or the limit (the queue's `override`): the audit
+    `syllabus_publish_override` holds both schemes' SHA-256, and `refresh_finals` runs only if the scheme changed.
+  - *Publication.* It seals a `digest` and a 12-character Crockford `verify_code`. 0251's triggers keep a published
+    version's text, tags, code and digest unchanged, 0253's its decision (tests lift them with `sylhelp.tamper`); the
+    public check dates it by its `publish` step. A failed seal is audited (`syllabus_integrity`) and `ops.check` tells
+    the admins. The staff are told; the enrolled students only when it replaces a published version with a note (C6).
+    The AI policy is the tutor's ceiling: the teacher's own lock and narrower modes stay (`_tutor_after`).
+  - *Print and check.* `/syllabus/{cid}` is an official document: Azerbaijani labels (C8), the QR to
+    `/verify/syllabus/{code}` on the deployment's address, and the stamp «Elektron imza ilə təsdiqlənməyib» in prod
+    («DEMO» in the demo). The check is public: status and metadata only, never the text or a person, behind
+    `LIMITS["verify"]`.
+  - *Batch drafts.* «Layihələri hazırla» queues a term's courses with no syllabus and answers how many get a draft and
+    how many have nothing to draft from. The job `syllabus.drafts` (5 per 30 s) copies the same code's latest earlier
+    published syllabus (C5), else the assistant's draft. The C4 minimums never refuse a batch draft (the gate names them
+    at submission); a draft still refused is audited (`syllabus_draft_refused`). A course with nothing to draft from
+    gets no draft. Either way its head is told once until they read it. Q-1: such a course's content mark (newest
+    material, the code's newest earlier publication, the head) is kept in `syllabus_draft_waits` (0255); while it is
+    unchanged no batch or import queues the course again and the overview shows it as `content` («Məzmun gözlənilir»).
+    The person who started a batch is told its outcome when the job has worked it (setting `syllabus_draft_batches`).
 - **Accessibility (Task 42).** A screen built since Checkpoint F is in `SCREENS` of `tests/integration/test_a11y.py`
   and `tests/e2e/a11y.js`: axe at 1280 and 390 px, light and dark, no violation of any impact (`EXCLUDED` is empty); the
   10 core pages allow none serious or critical. Dark-theme text colours are tokens checked to 4.5:1; a table that
@@ -249,7 +287,7 @@ rather than share it between, say, a load type and a tip label.
   any other zone: never fall back to the host's time.
 - **Ops checks (2026-11-25).** `manage.py jobs check` runs from the host's cron in the app container: it reads the
   database as it is (no `store.init()`, migration or index build; exit 2 without a database). `ops.check` tells each
-  problem once a day by its mark (`periodic.ops_marks`). Workflow actions are pinned to commit SHAs (`test_workflow_pins.py`).
+  problem once a day by its mark (`periodic.ops_marks`), a failed syllabus seal per version. Workflow actions are pinned to commit SHAs (`test_workflow_pins.py`).
 
 ## Branch state (2026-11-25)
 

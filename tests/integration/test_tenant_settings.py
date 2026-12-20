@@ -112,7 +112,7 @@ def test_a_second_made_up_university_runs_on_the_same_code(app_db):
         c.close()
     assert doc["reg_no"].startswith("XTU-TR-")
     page = app_db.client("office").get(f"/doc/{doc['id']}").text
-    assert "Gəncə" in page and 'alt="XTU"' in page and "XƏZƏR TEXNOLOGIYA" in page.upper()
+    assert "Gəncə" in page and 'alt="XTU"' in page and "XƏZƏR TEXNOLOGİYA UNİVERSİTETİ" in page, "in Azerbaijani capitals (S15)"
     assert "Qiymət şkalası: A 91–100" in page and "51 baldan aşağı" in page
     verify = app_db.client().get(f"/verify/{doc['verify_code']}").text
     assert "XTU" in verify and "AzTU" not in verify

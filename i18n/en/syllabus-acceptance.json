@@ -1,0 +1,11 @@
+{
+ "{term}: hazırlanmış layihələr: {n}.": "{term}: drafts prepared: {n}.",
+ "{text} Məzmun gözləyən fənlər: {n}. Onların rəhbər müəllimlərinə layihə üçün mühazirə materiallarının və ya fənnin təsvirinin lazım olduğu bildirilib.": "{text} Courses awaiting content: {n}. Their lead teachers have been told that a draft needs lecture materials or a course description.",
+ "{text} Layihəsi universitetin qaydalarına uyğun gəlməyən fənlər: {n}. Onların rəhbər müəllimlərinə bildirilib.": "{text} Courses whose draft does not meet the university's rules: {n}. Their lead teachers have been told.",
+ "Sillabus layihələrinin hazırlanması başa çatdı": "Syllabus draft preparation finished",
+ "Məzmun gözlənilir": "Awaiting content",
+ "Əvvəlki sillabusdan, materiallardan və ya təsvirdən layihə hazırlanacaq fənlər: {n}.": "Courses to get a draft from an earlier syllabus, materials or a description: {n}.",
+ "Əvvəlki sillabusu, materialı və təsviri olmayan fənlər: {n}. Onlar üçün layihə hazırlanmayacaq: rəhbər müəllimlərindən məzmun istəniləcək.": "Courses with no earlier syllabus, materials or description: {n}. No draft will be prepared for them: their lead teachers will be asked for content.",
+ "Hazırlıq başa çatdıqda nəticə sizə bildiriləcək.": "You will be notified of the outcome when the preparation is finished.",
+ "Məzmun gözləyən fənlər ({n}) yenidən növbəyə yazılmadı: rəhbər müəllimlərinə bildirilib, yeni məzmun əlavə olunmayıb.": "Courses awaiting content ({n}) were not queued again: their lead teachers have been told and no new content has been added."
+}

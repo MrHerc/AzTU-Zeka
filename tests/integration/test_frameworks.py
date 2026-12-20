@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import manage
+from tests.sylhelp import aligned, tamper
 from zeka.legacy import store
 from zeka.modules.syllabus import frameworks
 
@@ -518,7 +519,8 @@ def test_the_printed_and_the_published_syllabus_show_the_tags_it_was_submitted_w
     head = signed_in(app_db, "t04", "dept_head", ("course", cid))
 
     def publish():
-        vid = t.get(f"/api/syllabi/{cid}").json["latest"]["id"]
+        d = aligned(t.get(f"/api/syllabi/{cid}").json["latest"]["data"])      # the submission's blocks (C2)
+        vid = t.put(f"/api/syllabi/{cid}", {"data": d}).json["latest"]["id"]
         for client, action in ((t, "submit"), (head, "approve"), (office(app_db), "publish")):
             assert client.post(f"/api/syllabi/{cid}/versions/{vid}/{action}", {}).status == 200, action
         return vid
@@ -531,12 +533,16 @@ def test_the_printed_and_the_published_syllabus_show_the_tags_it_was_submitted_w
     lab = signed_in(app_db, "t05")
     assert admin.post("/api/directory/units", {"course_id": cid, "kind": "lab", "teacher_id": lab.user["id"]}).status == 200
     assert lab.get(f"/api/syllabi/{cid}").json["can_edit"] is False
-    assert lab.put(f"/api/syllabi/{cid}/outcomes/N2/items", {"items": [remember]}).status == 200, "a unit teacher tags the working map"
+    # S7: a unit's teacher reads the map and cannot tag it: the syllabus and its tags are the head teacher's
+    assert lab.put(f"/api/syllabi/{cid}/outcomes/N2/items", {"items": [remember]}).status == 403
+    assert lab.get(f"/api/syllabi/{cid}/frameworks").json["can_map"] is False
+    assert t.get(f"/api/syllabi/{cid}/frameworks").json["can_map"] is True
     for page in (student.get(f"/syllabus/{cid}").text, head.get(f"/syllabus/{cid}?v={vid}").text):
         assert "BLOOM 2001 · create — Yaratmaq" in page and "Xatırlamaq" not in page, "the published version keeps its map"
     assert covered() == ["N2"], "the report reads the published version's map"
     d = t.get(f"/api/syllabi/{cid}").json["latest"]["data"]
-    without = {**d, "outcomes": d["outcomes"][:1], "plan": [{**w, "outcomes": ["N1"]} for w in d["plan"]]}
+    without = {**d, "outcomes": d["outcomes"][:1], "plan": [{**w, "outcomes": ["N1"]} for w in d["plan"]],
+               "assessment": [{**a, "outcomes": [o for o in a["outcomes"] if o == "N1"]} for a in d["assessment"]]}
     assert t.put(f"/api/syllabi/{cid}", {"data": without}).status == 200
     assert covered() == ["N2"], "a draft without N2 does not change what the published syllabus covers"
     assert t.put(f"/api/syllabi/{cid}", {"data": d}).status == 200
@@ -569,7 +575,11 @@ def test_a_department_head_reads_the_department_s_programmes_and_no_other_depart
         rep = head.get(url)
         assert rep.status == 200 and draft not in rep.text and draft not in head.get(url + "&format=csv").text
         assert draft in admin.get(url).text, "a reader of the course sees its latest version"
-        before = admin.get(url).json["courses"]
+        every = admin.get(url).json
+        # S9: the head counts the course it may not read, and is told its outcomes are not among those it sees
+        assert rep.json["courses"] == every["courses"] and rep.json["readable_courses"] <= every["readable_courses"] - 1
+        assert every["readable_courses"] <= every["courses"]
+        before = every["courses"]
         run("UPDATE teaching_units SET active=0 WHERE course_id=?", (cid,))
         rep = admin.get(url)
         assert rep.json["courses"] == before - 1 and draft not in rep.text, "an inactive unit does not make the course the programme's"
@@ -659,7 +669,7 @@ def test_the_coverage_report_costs_the_same_statements_whatever_the_programme_s_
         assert statements() == before
     finally:
         for cid, unit in added:
-            run("DELETE FROM syllabus_versions WHERE course_id=?", (cid,))
+            tamper("DELETE FROM syllabus_versions WHERE course_id=?", (cid,))       # a published version is never deleted (SA-4)
             run("DELETE FROM teaching_unit_groups WHERE unit_id=?", (unit,))
             run("DELETE FROM teaching_units WHERE id=?", (unit,))
             run("DELETE FROM courses WHERE id=?", (cid,))

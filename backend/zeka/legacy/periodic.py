@@ -157,6 +157,8 @@ def ops_title(x: dict):
         return T3("Diskdə boş yer {pct}% qalıb (hədd {limit}%)", pct=num3(x["free_pct"]), limit=num3(x["limit"]))
     if x["key"] == "jobs":
         return T3("Dövri işlər ardıcıl uğursuz olur: {names}", names=Lit(", ".join(f"{j['name']} ({j['fails']})" for j in x["failing"])))
+    if x["key"] == "seal":
+        return T3("Dərc olunmuş sillabusun bütövlük yoxlaması keçmədi: {names}", names=Lit(", ".join(x["versions"])))
     return (T3("Dövri işlərin icraçısı heç işləməyib") if x["expired_min"] is None
             else T3("Dövri işlərin icraçısı {n} dəqiqədir işləmir", n=x["expired_min"]))
 
@@ -169,6 +171,8 @@ def ops_marks(x: dict) -> list[str]:
         return ["backup:none" if x["newest"] is None else "backup:old"]
     if x["key"] == "runner":
         return ["runner:never" if x["expired_min"] is None else "runner:stopped"]
+    if x["key"] == "seal":
+        return [f"seal:{v}" for v in x["versions"]]      # each changed publication is its own problem
     return [x["key"]]
 
 

@@ -104,6 +104,24 @@ def test_a_lease_that_ran_out_long_ago_means_the_runner_stopped(copy, backups, m
     assert _check(copy, "runner")["ok"] is None, "a runner turned off on purpose is not a problem"
 
 
+def test_a_published_syllabus_whose_seal_failed_today_is_a_problem_told_once_a_day(copy, backups):
+    """SYL-R5 (SA-4): the print or the public check audits a failed seal as ``syllabus_integrity``; the operators hear of
+    it here, by the course code and version, once a day per version; a day-old row is no longer a problem."""
+    assert _check(copy, "seal") == {"key": "seal", "ok": True, "versions": []}
+    _lease(copy, -2)
+    copy.execute("INSERT INTO audit(ts,user_id,action,entity,detail) VALUES(?,NULL,'syllabus_integrity','course','OLD-1 · v1')",
+                 ((clock.local() - timedelta(days=2)).isoformat(timespec="seconds"),))
+    copy.execute("INSERT INTO audit(ts,user_id,action,entity,detail) VALUES(?,NULL,'syllabus_integrity','course','ELM-2105 · v2')",
+                 (clock.local().isoformat(timespec="seconds"),))
+    copy.commit()
+    assert _check(copy, "seal") == {"key": "seal", "ok": False, "versions": ["ELM-2105 · v2"]}
+    out = periodic.ops_check(copy)
+    assert out.startswith("problems 1 · told 1") and out.endswith("seal"), out
+    title = copy.execute("SELECT title FROM notifications WHERE kind='ops' ORDER BY id DESC LIMIT 1").fetchone()["title"]
+    assert "ELM-2105 · v2" in title and "bütövlük" in title
+    assert periodic.ops_check(copy).startswith("problems 1 · told 0"), "the same version is told once a day"
+
+
 def test_the_administrators_are_told_once_a_day_in_the_portal_and_by_e_mail(copy, backups, monkeypatch):
     monkeypatch.setenv("ZEKA_SMTP_HOST", "127.0.0.1")
     monkeypatch.setattr(config, "MODE", "prod")
@@ -129,7 +147,7 @@ def test_ops_check_is_an_hourly_job():
 def test_the_admin_status_page_shows_the_checks_without_paths_and_healthz_shows_none(app_db, admin, student, backups):
     _set(backups, 1)
     s = admin.get("/api/admin/status").json
-    assert [x["key"] for x in s["ops"]] == ["backup", "disk", "jobs", "runner"]
+    assert [x["key"] for x in s["ops"]] == ["backup", "disk", "jobs", "runner", "seal"]
     assert s["ops"][0]["ok"] is True and s["ops"][0]["age_h"] == 1.0
     assert str(backups) not in str(s["ops"]) and str(store.DATA) not in str(s["ops"])
     assert student.get("/api/admin/status").status == 403
@@ -175,7 +193,7 @@ def test_manage_jobs_check_exits_0_when_nothing_is_wrong_and_reads_no_index(app_
     import manage
     monkeypatch.setenv("ZEKA_JOBS", "0")                    # the runner is off: nothing to check there (ok None)
     monkeypatch.setattr(store, "init", lambda *a, **k: pytest.fail("jobs check must not run store.init()"))
-    assert _check_all(store.connect()) == {"backup": None, "disk": True, "jobs": True, "runner": None}
+    assert _check_all(store.connect()) == {"backup": None, "disk": True, "jobs": True, "runner": None, "seal": True}
     assert manage.run_jobs("check") == 0, capsys.readouterr().out
     assert "problems 0 · told 0" in capsys.readouterr().out
 

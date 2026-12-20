@@ -405,3 +405,21 @@ def row_label(c, rid) -> dict | None:
     return {"id": r["id"], "term_id": r["term_id"], "unit_id": r["unit_id"], "course_id": r["course_id"], "repair": repair,
             "label": T3("{course} · {kind} · {day}, {start}–{end}", course=r["course"] or "", kind=kind or "—",
                         day=DAY_NAMES[r["weekday"]] if 0 < r["weekday"] < 8 else "", start=Lit(r["start"]), end=Lit(r["end"]))}
+
+
+# ---------------------------------------------------------------- for other modules (the syllabus's steps and overview)
+def heads_of(c, department_id: int | None, faculty_id: int | None, course_id: int | None = None) -> list[int]:
+    return repo.heads_of(c, department_id, faculty_id, course_id)
+
+
+def timetable_office(c) -> list[int]:
+    return repo.timetable_office(c)
+
+
+def academic_offices_of(c, faculty_id: int | None, department_id: int | None = None, course_id: int | None = None) -> list[int]:
+    return repo.academic_offices_of(c, faculty_id, department_id, course_id)
+
+
+def availability_approved(c, term_id: int) -> set[int]:
+    """The teachers whose availability grid of the term the dean's office approved, with no change waiting since (C14)."""
+    return {tid for tid, st in repo.availability_status(c, term_id).items() if st["approved_at"] and not st["pending"]}

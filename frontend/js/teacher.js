@@ -211,13 +211,15 @@ function tutorTab(tgt, c) {
     ["practice", t("Məşq"), t("Sual bankından sual verir və cavabı dərhal yoxlayır.")]];
   mount(tgt, html`<div class="grid g-12"><div class="card" data-tour="modes"><div class="card-b stack">
       <div class="label">${t("Aktiv rejimlər")}</div>
-      ${MODES.map(([k, l, dsc]) => html`<label class="row card pad switch-row"><span class="switch"><input type="checkbox" data-mode="${k}" ${c.modes.includes(k) ? "checked" : ""}><span></span></span>
-        <div class="grow"><b>${l}</b>${k === "socratic" ? html` <span class="badge b-navy">${t("Tövsiyə olunur")}</span>` : ""}<div class="small muted">${dsc}</div></div></label>`)}
+      ${MODES.map(([k, l, dsc]) => { const off = !!c.tutor_allowed && !c.tutor_allowed.includes(k);   // E8: the published syllabus's AI policy
+        return html`<label class="row card pad switch-row"><span class="switch"><input type="checkbox" data-mode="${k}" aria-describedby="mode-d-${k}" ${c.modes.includes(k) && !off ? "checked" : ""} ${off ? "disabled" : ""}><span></span></span>
+        <div class="grow"><b>${l}</b>${k === "socratic" ? html` <span class="badge b-navy">${t("Tövsiyə olunur")}</span>` : ""}<div class="small muted" id="mode-d-${k}">${dsc}
+          ${off ? html`<div class="small" data-mode-off>${ic("lock", 12)} ${t("Sillabusun AI siyasəti icazə vermir")}</div>` : ""}</div></div></label>`; })}
       <div class="field"><label class="label" for="rules">${t("Fənnə xas qaydalar")}</label>
         <textarea class="textarea" id="rules" placeholder="${t("Məsələn: Vahidləri həmişə SI sistemində göstər.")}">${c.tutor_rules}</textarea>
         <span class="hint">${t("LLM qoşulduqda tutor bu qaydalara əməl edir.")}</span></div>
-      <label class="row card pad switch-row"><span class="switch"><input type="checkbox" id="lock" ${c.tutor_locked ? "checked" : ""}><span></span></span>
-        <div class="grow"><b>${t("Tutoru müvəqqəti bağla")}</b><div class="small muted">${t("Məsələn, auditoriyada test və ya imtahan zamanı.")}</div></div></label>
+      <label class="row card pad switch-row"><span class="switch"><input type="checkbox" id="lock" aria-describedby="lock-d" ${c.tutor_locked || c.tutor_policy_locked ? "checked" : ""} ${c.tutor_policy_locked ? "disabled" : ""}><span></span></span>
+        <div class="grow"><b>${t("Tutoru müvəqqəti bağla")}</b><div class="small muted" id="lock-d">${c.tutor_policy_locked ? t("Sillabusun AI siyasəti süni intellekti qadağan edir: tutor bağlı qalır") : t("Məsələn, auditoriyada test və ya imtahan zamanı.")}</div></div></label>
       <div class="row"><button class="btn btn-primary" id="save">${ic("check", 15)} ${t("Yadda saxla")}</button></div></div></div>
     <div class="stack"><div class="notice ai">${ic("shield", 16)}<div><b>${t("Qoruyucu qaydalar həmişə aktivdir:")}</b>
       <div class="small mt-sm">${[t("cavablar yalnız fənn materiallarına əsaslanır"), t("mənbəsiz fakt uydurulmur"), t("şəxsi məlumatlar maskalanır"), t("gündəlik limit: 50 sual")].map((x) => html`<div>· ${x}</div>`)}</div></div></div>

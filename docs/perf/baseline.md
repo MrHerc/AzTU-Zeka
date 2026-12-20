@@ -175,3 +175,5 @@ python -m pytest tests/integration/test_multiworker_state.py tests/load/test_que
 Başlanğıc, PSS və axtarış gecikməsi birdəfəlik skriptlə ölçülüb. Skript `tests/integration/test_multiworker_state.py`-nin
 köməkçilərini işlədir: server `--workers N` ilə başladılır, işçilərin `/proc/<pid>/smaps_rollup` Pss dəyəri oxunur, bir
 işçidə material yüklənir və digər işçidə axtarış edilir.
+
+Sillabusun saxlanması (S12, 2026-12-19; demo ELM-2105, 15 həftəlik plan, 39 mətn sahəsi, Chromium 1280 px): `PUT /api/syllabi/{id}` serverdə 8–11 ms, klikdən cavaba 11–16 ms, redaktorun yenidən çəkilməsinə 36–50 ms, ekrana 50–75 ms; maşın başqa testlərlə yüklü olanda 13–55 / 52–115 / 136–155 ms. 1 saniyə həddi aşılmır, düzəldiləcək səbəb yoxdur. Əvvəlki 1,2–2,1 s ölçüsünün hesabatı itib. Playwright-ın `click` ilə ölçülən vaxta klikdən əvvəlki gözləmə də düşür (ilk klikdə 0,3–0,95 s, səhifənin giriş animasiyası): fərq, ehtimal ki, oradandır.

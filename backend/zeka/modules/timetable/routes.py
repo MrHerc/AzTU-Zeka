@@ -164,10 +164,18 @@ def feed(req):
     return Response(body, 200, "text/calendar; charset=utf-8", [("Cache-Control", "private, max-age=900")])
 
 
-@R("GET", "/api/timetable/courses/{id:int}/mine", roles=("teacher",))
+@R("GET", "/api/timetable/courses/{id:int}/mine", roles=("teacher", "dept_head", "office", "academic_office"))
 def tt_course_mine(req):
-    """The teacher's «Cədvəlim» of a course they teach: approved availability and the term's lessons week by week."""
-    return builder.my_course(req.db, req.user, course_access(req, req.params["id"]))
+    """«Cədvəlim» of a course: a teacher's own approved availability (of a course they teach) and the term's lessons by
+    teaching week. A reviewer whose scope covers the course (the syllabus's rule) reads the course head's; any other
+    course is 404. The dean's office's return note goes to the grid's owner and the dean's office only (SA-10)."""
+    course = course_access(req, req.params["id"])
+    if req.user["role"] == "teacher":
+        return builder.my_course(req.db, req.user["id"], course)
+    from ..syllabus import service as syllabus          # here: the syllabus module loads after this one
+    if not course["teacher_id"] or not syllabus.covers(req.db, req.user, course["id"]):
+        raise HTTPError(404, "Fənn tapılmadı")
+    return builder.my_course(req.db, course["teacher_id"], course, note=req.user["role"] == "office")
 
 
 @R("GET", "/api/timetable/my-group", roles=("student",))

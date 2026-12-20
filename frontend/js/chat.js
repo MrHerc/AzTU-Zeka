@@ -4,7 +4,8 @@ import { aiConsent } from "./privacy.js";
 /**
  * Shared chat component — AI tutor (/student/tutor/:cid, teacher tutor test) and campus assistant (/student/campus).
  * cfg: { kind: "tutor"|"campus", base: "/api/tutor/1" | "/api/campus", modes, mode, suggestions,
- *        title, text, locked, canForward, prefill }
+ *        title, text, locked, policyLocked, canForward, prefill }
+ * policyLocked: the course's published syllabus forbids AI (SYL-W3): the lock is the syllabus's, not a teacher's pause
  * Signature chatView(el, cfg) and every cfg field are preserved for student.js / teacher.js callers.
  */
 export async function chatView(el, cfg) {
@@ -59,7 +60,8 @@ export async function chatView(el, cfg) {
   }
   function lockedBanner() {
     return html`<div class="notice warn chat-locked" style="margin:12px 16px 0" role="status">${ic("lock", 16)}
-      <div><b>${t("Tutor müvəqqəti bağlıdır")}</b><div class="small">${t("Müəllim bu fənn üzrə tutoru müvəqqəti bağlayıb (məsələn, test davam edir). Bir qədər sonra yenidən cəhd edin.")}</div></div></div>`;
+      ${cfg.policyLocked ? html`<div><b>${t("Bu fənn üzrə tutor bağlıdır")}</b><div class="small">${t("Fənnin sillabusu süni intellektdən istifadəni qadağan edir. Suallarınızı müəllimə verin.")}</div></div>`
+        : html`<div><b>${t("Tutor müvəqqəti bağlıdır")}</b><div class="small">${t("Müəllim bu fənn üzrə tutoru müvəqqəti bağlayıb (məsələn, test davam edir). Bir qədər sonra yenidən cəhd edin.")}</div></div>`}</div>`;
   }
   function setUsage(u) {
     st.usage = u || st.usage;
@@ -302,7 +304,7 @@ export async function chatView(el, cfg) {
     return { send };
   }
   render();
-  if (cfg.locked) lockComposer(t("Tutor müvəqqəti bağlıdır."));
+  if (cfg.locked) lockComposer(cfg.policyLocked ? t("Bu fənn üzrə tutor bağlıdır.") : t("Tutor müvəqqəti bağlıdır."));
   const reopen = () => chatView(el, cfg);    // the first view's handlers stay on `el`, but its composer is locked: they send nothing
   if (!(await aiConsent(reopen))) {    // Task 40: an optional study aid; the server refuses questions without the consent
     lockComposer(t("Sual vermək üçün razılığınız lazımdır."));
