@@ -9,10 +9,13 @@ from tests.integration.classfix import assignment, q, uid
 WEIRD = ["abc", "", 1.5, -1, 0, 10 ** 30, True, False, None, [], ["x"], [1, "a", None], {}, {"a": 1}, "x" * 100_000,
          list(range(600)), [[1]], "1e309", -0.0]
 # every field alone, the rest missing: a valid value may pass (a comment "abc", a score of 0); none may crash
-FIELDS = {"create": ("title", "body", "due_at", "max_score", "component", "late_rule", "targets", "file_ids"),
-          "submit": ("text", "file_ids"), "grade": ("score", "feedback", "version_no"), "comment": ("body",),
-          "edit": ("title", "body", "due_at", "max_score", "component", "late_rule", "targets"), "files": ("file_ids",),
-          "extend": ("due_at", "student_id", "group_id"), "grade_student": ("score", "feedback", "version_no"), "grades": ("grades",),
+FIELDS = {"create": ("title", "body", "due_at", "max_score", "component", "late_rule", "targets", "file_ids", "rubric", "week", "draft",
+                     "publish_at"),
+          "submit": ("text", "file_ids"), "grade": ("score", "feedback", "version_no", "rubric_marks", "score_reason"), "comment": ("body",),
+          "edit": ("title", "body", "due_at", "max_score", "component", "late_rule", "targets", "rubric", "week", "draft", "publish_at"),
+          "files": ("file_ids",), "copy": ("source_id", "due_at", "title", "max_score", "component"),
+          "extend": ("due_at", "student_id", "group_id"), "grade_student": ("score", "feedback", "version_no", "rubric_marks", "score_reason"),
+          "grades": ("grades",),
           "return": ("student_ids",), "remind": ("student_ids",), "revision": ("note", "due_at", "version_no"), "post": ("body", "targets", "file_ids"),
           "post_edit": ("body", "targets", "file_ids")}
 LIMITED = ("title", "body", "text", "due_at", "component", "late_rule", "note", "feedback")
@@ -36,6 +39,7 @@ def test_wrong_types_and_oversized_values_are_400_never_500(app_db, k, route):
                          "grade": (t, "POST", f"/api/submissions/{sub}/grade"),
                          "comment": (t, "POST", f"/api/assignments/{a}/comments?student={uid('aysel')}"),
                          "edit": (t, "PUT", f"/api/assignments/{a}"), "files": (t, "POST", f"/api/assignments/{a}/files"),
+                         "copy": (t, "POST", f"/api/courses/{k['course']}/assignments/copy"),
                          "extend": (t, "POST", f"/api/assignments/{a}/extend"),
                          "grade_student": (t, "POST", f"/api/assignments/{a}/students/{uid('aysel')}/grade"),
                          "grades": (t, "POST", f"/api/assignments/{a}/grades"), "return": (t, "POST", f"/api/assignments/{a}/return"),
@@ -45,7 +49,7 @@ def test_wrong_types_and_oversized_values_are_400_never_500(app_db, k, route):
     crashes = []
     for field in FIELDS[route]:
         for value in WEIRD:
-            r = who.request(method, path, {field: value})
+            r = who.request(method, path, {**({"source_id": a} if route == "copy" else {}), field: value})   # a copy names its source
             if r.status >= 500:
                 crashes.append(f"{field}={json.dumps(value)[:40]} -> {r.status}")
             elif r.status != 200:

@@ -80,10 +80,13 @@ def course(c, course_id: int):
 
 
 # ---------------------------------------------------------------- assignments
-def insert(c, course_id: int, v: dict, by: int, at: str) -> int:
+def insert(c, course_id: int, v: dict, by: int, at: str, published: bool, publish_at: str | None = None,
+           copied_from: int | None = None) -> int:
+    """A new assignment: published at ``at``, or a draft (scheduled for ``publish_at`` when given)."""
     return c.execute("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,updated_at,"
-                     "published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                     (course_id, v["title"], v["body"], v["due_at"], v["max_score"], v["component"], v["late_rule"], by, at, at, at)).lastrowid
+                     "published_at,publish_at,rubric,week,topic,copied_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (course_id, v["title"], v["body"], v["due_at"], v["max_score"], v["component"], v["late_rule"], by, at, at,
+                      at if published else None, publish_at, v.get("rubric"), v.get("week"), v.get("topic"), copied_from)).lastrowid
 
 
 def set_targets(c, aid: int, targets: list[tuple[int, int | None]], table: str = "assignment_targets", key: str = "assignment_id"):
@@ -95,8 +98,26 @@ def set_targets(c, aid: int, targets: list[tuple[int, int | None]], table: str =
 def update(c, aid: int, v: dict, at: str):
     """The assignment's fields; ``due_set_at`` moves only with its due time (the reminders count from it, CW-30)."""
     c.execute("UPDATE assignments SET title=?, body=?, due_set_at = CASE WHEN due_at = ? THEN due_set_at ELSE ? END, due_at=?, "
-              "max_score=?, component=?, late_rule=?, updated_at=?, edited_at=? WHERE id=?",
-              (v["title"], v["body"], v["due_at"], at, v["due_at"], v["max_score"], v["component"], v["late_rule"], at, at, aid))
+              "max_score=?, component=?, late_rule=?, rubric=?, week=?, topic=?, updated_at=?, edited_at=? WHERE id=?",
+              (v["title"], v["body"], v["due_at"], at, v["due_at"], v["max_score"], v["component"], v["late_rule"], v.get("rubric"),
+               v.get("week"), v.get("topic"), at, at, aid))
+
+
+def set_publish_at(c, aid: int, publish_at: str | None):
+    """A draft's schedule (None: a draft until published by hand); a published assignment keeps its publication."""
+    c.execute("UPDATE assignments SET publish_at = ? WHERE id = ? AND published_at IS NULL", (publish_at, aid))
+
+
+def publish(c, aid: int, at: str) -> bool:
+    """Publish a draft or a scheduled assignment; False when it is published already (the job and a teacher at once)."""
+    return c.execute("UPDATE assignments SET published_at = ?, publish_at = NULL, updated_at = ? WHERE id = ? AND published_at IS NULL "
+                     "AND active = 1", (at, at, aid)).rowcount > 0
+
+
+def due_publications(c, until: str, limit: int) -> list[int]:
+    """The scheduled assignments whose time has come (the partial index holds only scheduled drafts)."""
+    return [r["id"] for r in rows(c, "SELECT id FROM assignments INDEXED BY idx_assignments_publish_at WHERE published_at IS NULL "
+                                     "AND publish_at IS NOT NULL AND publish_at <= ? ORDER BY publish_at, id LIMIT ?", (until, limit))]
 
 
 def set_active(c, aid: int, active: bool, at: str):
@@ -151,6 +172,15 @@ def put_extension(c, aid: int, student_id: int | None, group_id: int | None, due
     c.execute("DELETE FROM assignment_extensions WHERE assignment_id = ? AND student_id IS ? AND group_id IS ?", (aid, student_id, group_id))
     c.execute("INSERT INTO assignment_extensions(assignment_id, student_id, group_id, due_at, granted_by, granted_at) VALUES(?,?,?,?,?,?)",
               (aid, student_id, group_id, due, by, at))
+
+
+def copy_sources(c, uid: int, code: str) -> list[dict]:
+    """The teacher's own assignments of every offering of a course code, newest first (CW-42)."""
+    return rows(c, "SELECT a.id, a.course_id, a.title, a.due_at, a.max_score, a.component, a.week, a.topic, a.created_at, a.active, "
+                   "a.rubric IS NOT NULL AS has_rubric, co.code, co.name AS course, t.name AS term, "
+                   "(SELECT COUNT(*) FROM assignment_files x WHERE x.assignment_id = a.id) AS files "
+                   "FROM assignments a JOIN courses co ON co.id = a.course_id LEFT JOIN academic_terms t ON t.id = co.term_id "
+                   "WHERE a.created_by = ? AND co.code = ? ORDER BY a.created_at DESC, a.id DESC LIMIT 200", (uid, code))
 
 
 def targets(c, aid: int) -> list[dict]:
@@ -241,8 +271,9 @@ def usable_files(c, uid: int, ids: list[int], sid: int | None) -> list[dict]:
                    "WHERE x.file_id = f.id AND v.submission_id <> ?)", (*ids, uid, sid or 0))
 
 
-def grade(c, sid: int, score: float, feedback: str | None, by: int, at: str):
-    c.execute("UPDATE submissions SET score=?, feedback=?, graded_by=?, graded_at=? WHERE id=?", (score, feedback, by, at, sid))
+def grade(c, sid: int, score: float, feedback: str | None, marks: str | None, reason: str | None, by: int, at: str):
+    c.execute("UPDATE submissions SET score=?, feedback=?, rubric_marks=?, score_reason=?, graded_by=?, graded_at=? WHERE id=?",
+              (score, feedback, marks, reason, by, at, sid))
 
 
 def component_scores(c, course_id: int, component: str, uids: list[int]) -> dict[int, list[float]]:
@@ -278,18 +309,20 @@ def give_back(c, sids: list[int], by: int, at: str) -> list[dict]:
 
 def revise(c, s: dict, note: str, due: str | None, by: int, at: str) -> bool:
     """Send a work back for revision: its graded state is kept in a revision row, the row is cleared for the next version."""
-    done = c.execute("UPDATE submissions SET score = NULL, feedback = NULL, graded_by = NULL, graded_at = NULL, returned_at = NULL, "
-                     "returned_by = NULL, revision_at = ?, revision_note = ?, revision_due = ? WHERE id = ? AND revision_at IS NULL "
-                     "AND version_no = ?", (at, note, due, s["id"], s["version_no"])).rowcount
+    done = c.execute("UPDATE submissions SET score = NULL, feedback = NULL, rubric_marks = NULL, score_reason = NULL, graded_by = NULL, "
+                     "graded_at = NULL, returned_at = NULL, returned_by = NULL, revision_at = ?, revision_note = ?, revision_due = ? "
+                     "WHERE id = ? AND revision_at IS NULL AND version_no = ?", (at, note, due, s["id"], s["version_no"])).rowcount
     if done:
-        c.execute("INSERT INTO submission_revisions(submission_id, version_no, score, feedback, graded_by, graded_at, returned_at, note, "
-                  "due_at, revised_by, revised_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                  (s["id"], s["version_no"], s["score"], s["feedback"], s["graded_by"], s["graded_at"], s["returned_at"], note, due, by, at))
+        c.execute("INSERT INTO submission_revisions(submission_id, version_no, score, feedback, rubric_marks, score_reason, graded_by, "
+                  "graded_at, returned_at, note, due_at, revised_by, revised_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (s["id"], s["version_no"], s["score"], s["feedback"], s["rubric_marks"], s["score_reason"], s["graded_by"], s["graded_at"],
+                   s["returned_at"], note, due, by, at))
     return bool(done)
 
 
 def revisions(c, sid: int) -> list[dict]:
-    return rows(c, "SELECT version_no, score, feedback, graded_at, returned_at, note, due_at, revised_at FROM submission_revisions "
+    return rows(c, "SELECT version_no, score, feedback, rubric_marks, score_reason, graded_at, returned_at, note, due_at, revised_at "
+                   "FROM submission_revisions "
                    "WHERE submission_id = ? ORDER BY id DESC", (sid,))
 
 
@@ -299,7 +332,7 @@ def work_of(c, uid: int, day: str, course_id: int | None = None) -> list[dict]:
     extra = " AND e.course_id = :course" if course_id else ""
     return rows(c, "SELECT a.id, a.course_id, a.title, a.due_at, a.max_score, a.late_rule, a.week, a.topic, co.name AS course, "  # nosec B608
                    "co.code AS course_code, s.id AS sub_id, s.assignment_id, s.submitted_at, s.late, s.version_no, s.score, s.feedback, "
-                   "s.graded_at, s.graded_by, s.returned_at, s.revision_at, s.revision_note, s.revision_due, "
+                   "s.graded_at, s.graded_by, s.returned_at, s.revision_at, s.revision_note, s.revision_due, s.rubric_marks, s.score_reason, "
                    "(SELECT x.due_at FROM assignment_extensions x WHERE x.assignment_id = a.id AND x.student_id = u.id) AS student_due, "
                    "(SELECT x.due_at FROM assignment_extensions x WHERE x.assignment_id = a.id "
                    "AND x.group_id = COALESCE(e.group_id, u.group_id)) AS group_due "

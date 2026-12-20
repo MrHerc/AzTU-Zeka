@@ -30,6 +30,16 @@ const workRow = (x) => html`<a class="list-item click work-row" href="#/student/
   <div class="work-state">${stateBadge(x.state, x.submission && x.submission.late)}${x.state === "returned" && x.submission && x.submission.score != null
     ? html`<div class="tiny mt-sm"><b>${num(x.submission.score, 2)}</b> / ${num(x.max_score, 2)}</div>` : ""}</div></a>`;
 
+// a rubric as a table, the chosen level of each criterion marked (``marks``: level index per criterion)
+export function rubricTable(rubric, marks = null) {
+  return html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Rubrika")}"><table class="table rub-table"><thead><tr>
+      <th scope="col">${t("Meyar")}</th><th scope="col">${t("Səviyyələr")}</th></tr></thead><tbody>
+    ${rubric.criteria.map((c, i) => html`<tr><th scope="row"><span class="small">${c.title}</span>${c.text ? html`<div class="tiny muted">${c.text}</div>` : ""}</th>
+      <td><ul class="rub-levels">${c.levels.map((l, j) => html`<li class="${marks && marks[i] === j ? "rub-chosen" : ""}">
+        <b class="small">${num(l.points, 2)}</b> <span class="small">${l.title}</span>${marks && marks[i] === j ? html` <span class="badge b-navy">${t("seçilib")}</span>` : ""}
+        ${l.text ? html`<div class="tiny muted">${l.text}</div>` : ""}</li>`)}</ul></td></tr>`)}</tbody></table></div>`;
+}
+
 function isoDay(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 function plusDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 
@@ -81,9 +91,13 @@ route("/student/work/:id", async (el, p) => {
             · ${a.late_rule === "refuse" ? t("Son tarixdən sonra qəbul olunmur") : t("Gecikmiş göndəriş qəbul olunur və «gecikib» kimi qeyd edilir")}</div>
           ${a.files.length ? html`<h4 class="small mt">${t("Müəllimin faylları")}</h4><div class="stack-sm">${a.files.map((f) => html`<div>${fileLink(f)}</div>`)}</div>` : ""}
         </div></section>
+        ${a.rubric ? html`<section class="card" aria-labelledby="rub-h"><div class="card-h"><h3 id="rub-h">${ic("list", 17)} ${t("Rubrika")}</h3></div>
+          <div class="card-b">${rubricTable(a.rubric, sub && sub.state === "returned" ? sub.rubric_marks : null)}
+          ${sub && sub.state === "returned" && sub.rubric_marks ? "" : html`<p class="tiny muted mt-sm">${t("Müəllim işi bu meyarlarla qiymətləndirir. Seçilən səviyyələr iş qaytarıldıqdan sonra görünür.")}</p>`}</div></section>` : ""}
         ${sub && sub.state === "returned" ? html`<section class="card brand-border" aria-labelledby="res-h"><div class="card-h"><h3 id="res-h">${ic("target", 17)} ${t("Nəticə")}</h3></div>
           <div class="card-b"><div class="work-score"><b>${num(sub.score, 2)}</b> / ${num(a.max_score, 2)}</div>
           ${sub.feedback ? html`<p class="small pre-wrap mt-sm">${sub.feedback}</p>` : ""}
+          ${sub.score_reason ? html`<p class="tiny mt-sm"><b>${t("Balın izahı")}:</b> <span class="pre-wrap">${sub.score_reason}</span></p>` : ""}
           <p class="tiny muted mt-sm">${t("Rəsmi bal jurnalda dərc olunandan sonra sayılır.")}</p></div></section>` : ""}
         ${a.state === "revision" ? html`<div class="notice warn" role="status">${ic("alert", 18)}<div><b>${t("Müəllim işi yenidən işləməyə qaytarıb")}</b>
           ${sub.revision_note ? html`<p class="small pre-wrap" style="margin:4px 0 0">${sub.revision_note}</p>` : ""}

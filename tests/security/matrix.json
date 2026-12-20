@@ -422,6 +422,16 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/courses/{id:int}/assignments/sources": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/courses/{id:int}/attendance": {
   "access": [
    "admin",
@@ -499,6 +509,16 @@
  },
  "GET /api/courses/{id:int}/syllabus": {
   "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/courses/{id:int}/weeks": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -1969,6 +1989,16 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/assignments/{id:int}/publish": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/assignments/{id:int}/remind": {
   "access": [
    "dept_head",
@@ -2211,6 +2241,16 @@
   "slow": false
  },
  "POST /api/courses/{id:int}/assignments": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/courses/{id:int}/assignments/copy": {
   "access": [
    "dept_head",
    "teacher"

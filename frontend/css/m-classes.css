@@ -40,3 +40,12 @@ details > summary.card-h::-webkit-details-marker { display: none; }
   .cls-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cls-keys { display: none; }
 }
+/* the rubric editor and the rubric's levels in grading (CW-40), the similarity hint (CW-43), the copy list (CW-42) */
+.rub-edit { list-style: none; margin: 0; padding: 0; }
+.rub-edit .rub-levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rub-pts { width: 90px; flex: 0 0 auto; }
+.rub-off { color: var(--red); font-weight: 600; }
+.rub-pick .chips { gap: 6px 14px; }
+.cls-flags { align-items: flex-start; }
+.cp-list { max-height: 50vh; overflow: auto; }
+.cp-list .list-item { align-items: flex-start; }

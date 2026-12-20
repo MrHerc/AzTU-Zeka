@@ -10,7 +10,7 @@ from zeka.core import clock, jobs
 from zeka.legacy import periodic, store  # noqa: F401  periodic registers the jobs
 from zeka.modules.classwork import service as classwork
 
-EXPECTED = ["attendance.barred", "classwork.digest", "classwork.files", "classwork.remind", "exam.autosubmit", "lessons.generate",
+EXPECTED = ["attendance.barred", "classwork.digest", "classwork.files", "classwork.publish", "classwork.remind", "exam.autosubmit", "lessons.generate",
             "notify.fanout", "ops.check", "outbox.send", "push.send", "radar.snapshot", "radar.summary", "reminders.sla",
             "retention.purge", "syllabus.drafts", "timetable.health", "timetable.work", "webhooks.send"]
 DAY = timedelta(days=1)

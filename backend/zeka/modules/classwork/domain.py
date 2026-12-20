@@ -121,6 +121,8 @@ def student_view(sub: dict | None, due: str, now: str) -> dict | None:
     out = {k: sub.get(k) for k in STUDENT_KEYS}
     if sub.get("returned_at") and not sub.get("revision_at"):
         out.update({k: sub[k] for k in RETURNED_ONLY if k in sub})
+        if "rubric_marks" in out:
+            out["rubric_marks"] = marks_of(out["rubric_marks"])
     out["state"] = student_state(sub, due, now)
     return out
 
@@ -204,18 +206,154 @@ def whole_course(scope: list[tuple[list[int], int | None]], course_groups: list[
 
 def edit_problem(old: dict, new: dict, handed_in: bool, ever_graded: bool, now: str) -> dict | None:
     """Decision 16 and SA-22: a due time moves later at any time, earlier only while nobody has handed anything in and
-    with at least a day's notice; the maximum and the component stay once a score is given; a late submission stops
-    being accepted only before the first one."""
+    with at least a day's notice (a draft's students have not been told: no notice); the maximum, the component and the
+    rubric stay once a score is given; a late submission stops being accepted only before the first one."""
     if new["due_at"] < old["due_at"]:
         if handed_in:
             return E("Təhvil verən var: son tarixi yalnız uzatmaq olar")
-        if datetime.strptime(new["due_at"], "%Y-%m-%dT%H:%M") < datetime.fromisoformat(now[:19]) + NOTICE:
+        if old.get("published_at", True) and datetime.strptime(new["due_at"], "%Y-%m-%dT%H:%M") < datetime.fromisoformat(now[:19]) + NOTICE:
             return E("Son tarixi qısaltmaq olar yalnız yeni tarixə ən azı 24 saat qalırsa")
     if ever_graded and (new["max_score"] != old["max_score"] or new["component"] != old["component"]):
         return E("Qiymət verildikdən sonra maksimum bal və komponent dəyişmir")
+    if ever_graded and new.get("rubric", old.get("rubric")) != old.get("rubric"):
+        return E("Qiymət verildikdən sonra rubrika dəyişmir")
     if handed_in and old["late_rule"] == "mark" and new["late_rule"] == "refuse":
         return E("Təhvil verən var: gecikmiş göndərişi qəbul etməmək qaydası indi qoyula bilməz")
     return None
+
+
+# ---------------------------------------------------------------- rubrics (CW-40, decision 19)
+RUBRIC_CRITERIA, RUBRIC_LEVELS, RUBRIC_BYTES = 20, 6, 32 * 1024        # SA-42
+NAME_MAX, LEVEL_TEXT_MAX, REASON_MAX = 200, 1000, 1000
+
+
+def rubric_input(raw, maximum: float) -> tuple[dict | None, dict | None]:
+    """A rubric: {"criteria": [{"title", "text"?, "levels": [{"title", "points", "text"?}]}]}, at most RUBRIC_CRITERIA
+    criteria of at most RUBRIC_LEVELS levels and RUBRIC_BYTES in all; the highest levels of the criteria add up to the
+    assignment's maximum. None: no rubric."""
+    if raw is None:
+        return None, None
+    bad = E("Yanlış dəyər: {field}", field="rubric")
+    if not isinstance(raw, dict) or not isinstance(raw.get("criteria"), list):
+        return None, bad
+    try:
+        size = len(json.dumps(raw, ensure_ascii=False).encode("utf-8"))
+    except (TypeError, ValueError):
+        return None, bad
+    if size > RUBRIC_BYTES:
+        return None, E("Rubrika çox böyükdür")
+    crits = raw["criteria"]
+    if not 1 <= len(crits) <= RUBRIC_CRITERIA:
+        return None, E("Rubrikada 1–{n} meyar olmalıdır", n=RUBRIC_CRITERIA)
+    out: list[dict] = []
+    for cr in crits:
+        title, text = _named_part(cr)
+        if title is None:
+            return None, E("Hər meyarın və səviyyənin adını yazın (ən çox {n} simvol)", n=NAME_MAX)
+        levels = cr.get("levels")
+        if not isinstance(levels, list) or not 1 <= len(levels) <= RUBRIC_LEVELS:
+            return None, E("Hər meyarda 1–{n} səviyyə olmalıdır", n=RUBRIC_LEVELS)
+        lv: list[dict] = []
+        for level in levels:
+            name, note = _named_part(level)
+            if name is None:
+                return None, E("Hər meyarın və səviyyənin adını yazın (ən çox {n} simvol)", n=NAME_MAX)
+            p = level.get("points")
+            if isinstance(p, bool) or not isinstance(p, (int, float)) or p != p or not 0 <= p <= maximum:
+                return None, E("Səviyyənin balı 0 ilə {max} arasında olmalıdır", max=maximum)
+            lv.append({"title": name, "points": round(float(p), 2), **({"text": note} if note else {})})
+        out.append({"title": title, **({"text": text} if text else {}), "levels": lv})
+    total = round(sum(max(x["points"] for x in cr["levels"]) for cr in out), 2)
+    if abs(total - maximum) > 0.005:
+        return None, E("Meyarların ən yüksək səviyyələrinin cəmi ({sum}) maksimum bala ({max}) bərabər olmalıdır", sum=total, max=maximum)
+    return {"criteria": out}, None
+
+
+def _named_part(x) -> tuple[str | None, str | None]:
+    """(title, text) of a criterion or a level; title None when missing, too long or not text."""
+    if not isinstance(x, dict) or not isinstance(x.get("title"), str) or (x.get("text") is not None and not isinstance(x.get("text"), str)):
+        return None, None
+    title = plain(" ".join(x["title"].split()))
+    text = (x.get("text") or "").strip() or None
+    if not 1 <= len(title) <= NAME_MAX or (text and len(text) > LEVEL_TEXT_MAX):
+        return None, None
+    return title, text
+
+
+def rubric_of(raw) -> dict | None:
+    """A stored rubric (JSON text) as a value."""
+    return json.loads(raw) if isinstance(raw, str) and raw else raw or None
+
+
+def marks_of(raw) -> list[int] | None:
+    return json.loads(raw) if isinstance(raw, str) and raw else raw or None
+
+
+def marks_input(raw, rubric: dict | None) -> tuple[list[int] | None, float | None, dict | None]:
+    """(the level chosen for each criterion, their points' sum) of a grade; (None, None) when none are given."""
+    if raw is None:
+        return None, None, None
+    if not rubric:
+        return None, None, E("Bu tapşırığın rubrikası yoxdur")
+    crits = rubric["criteria"]
+    if not isinstance(raw, list) or len(raw) != len(crits) or not all(
+            isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(cr["levels"]) for i, cr in zip(raw, crits, strict=True)):
+        return None, None, E("Hər meyar üçün bir səviyyə seçin")
+    return list(raw), round(sum(cr["levels"][i]["points"] for i, cr in zip(raw, crits, strict=True)), 2), None
+
+
+def rubric_score(body, rubric: dict | None, maximum: float) -> tuple[tuple | None, dict | None]:
+    """((score, marks, reason), None) of a grade, or (None, its problem). With a rubric, the score is the chosen levels'
+    sum unless the teacher writes another one, which needs a reason (decision 19); a score without levels is such a one."""
+    marks, by_levels, problem = marks_input(body.get("rubric_marks"), rubric)
+    if problem:
+        return None, problem
+    if body.get("score") is None and by_levels is not None:
+        score: float | None = by_levels
+    else:
+        score, problem = score_input(body.get("score"), maximum)
+        if problem or score is None:
+            return None, problem
+    reason, problem = text_input(body.get("score_reason"), "score_reason", REASON_MAX)
+    if problem:
+        return None, problem
+    if not rubric or score == by_levels:
+        return (score, marks, None), None
+    if not reason:
+        return None, E("Bal rubrikadan fərqlidir: səbəbini yazın")
+    return (score, marks, reason), None
+
+
+# ---------------------------------------------------------------- syllabus weeks (CW-41) and publication (CW-44)
+def week_input(raw, plan: list[dict]) -> tuple[tuple[int | None, str | None] | None, dict | None]:
+    """(week, the topic's text copied from the published plan) of a link; (None, None) unlinks; None: not given. A week
+    outside the plan (or no published plan at all) is refused."""
+    if raw is None:
+        return (None, None), None
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        return None, E("Yanlış dəyər: {field}", field="week")
+    hit = next((p for p in plan if p.get("week") == raw), None)
+    if not hit:
+        return None, E("Bu həftə fənnin dərc olunmuş sillabusunun planında yoxdur")
+    topic = hit.get("topic")
+    return (raw, topic if isinstance(topic, str) and topic.strip() else None), None
+
+
+def publish_input(body, due_at: str, now: str) -> tuple[tuple[str, str | None] | None, dict | None]:
+    """('now'|'draft'|'scheduled', publish_at) of a new assignment: ``draft`` true keeps it a draft; ``publish_at`` (local
+    time to the minute, after now and before the due time) schedules it; neither publishes at once."""
+    draft, at = body.get("draft"), body.get("publish_at")
+    if draft is not None and not isinstance(draft, bool):
+        return None, E("Yanlış dəyər: {field}", field="draft")
+    if at is None:
+        return ("draft", None) if draft else ("now", None), None
+    if draft or not due_input(at):
+        return None, E("Dərc vaxtı İİİİ-AA-GGTSS:DD formatında olmalıdır")
+    if at <= now[:16]:
+        return None, E("Dərc vaxtı gələcəkdə olmalıdır")
+    if at >= due_at:
+        return None, E("Dərc vaxtı son tarixdən əvvəl olmalıdır")
+    return ("scheduled", at), None
 
 
 def score_input(v, maximum: float) -> tuple[float | None, dict | None]:

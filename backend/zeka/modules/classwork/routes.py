@@ -50,6 +50,23 @@ def create(req):
                    missing="Fənn tapılmadı")
 
 
+@R("GET", "/api/courses/{id:int}/weeks", roles=TEACHERS)
+def weeks(req):
+    """The weeks of the course's published syllabus an assignment may be linked to (CW-41)."""
+    return _found(service.weeks(req.db, req.user, req.params["id"]), "Fənn tapılmadı")
+
+
+@R("GET", "/api/courses/{id:int}/assignments/sources", roles=TEACHERS)
+def copy_sources(req):
+    """The teacher's own earlier assignments of this course's code (CW-42)."""
+    return {"items": _found(service.copy_sources(req.db, req.user, req.params["id"]), "Fənn tapılmadı")}
+
+
+@R("POST", "/api/courses/{id:int}/assignments/copy", roles=TEACHERS)
+def copy(req):
+    return _answer(*service.copy(req.db, req.user, req.params["id"], req.json(), gate=lambda: _limit("cw_assign", f"u{req.user['id']}")))
+
+
 @R("GET", "/api/assignments/{id:int}", roles=BOTH)
 def assignment(req):
     return _found(service.view(req.db, req.user, req.params["id"]))
@@ -94,6 +111,12 @@ def edit(req):
 @R("DELETE", "/api/assignments/{id:int}", roles=TEACHERS)
 def remove(req):
     return _answer(*service.remove(req.db, req.user, req.params["id"]))
+
+
+@R("POST", "/api/assignments/{id:int}/publish", roles=TEACHERS)
+def publish(req):
+    """«Dərc et»: a draft or a scheduled assignment now (CW-44)."""
+    return _answer(*service.publish_now(req.db, req.user, req.params["id"]))
 
 
 @R("POST", "/api/assignments/{id:int}/restore", roles=TEACHERS)

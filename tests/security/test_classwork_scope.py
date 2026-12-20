@@ -119,7 +119,12 @@ def test_a_missing_id_and_someone_else_s_answer_the_same_on_the_teacher_routes(k
               {"version_no": 1, "score": 1}),
              (ta, "GET", f"/api/classes/{k['course']}/{g2}", f"/api/classes/{k['course']}/987654", None),
              (ta, "POST", f"/api/assignments/{k['a']}/remind", "/api/assignments/987654/remind", {"student_ids": [k["u2"]]}),
-             (s3, "GET", f"/api/courses/{other}/posts", "/api/courses/987654/posts", None)]
+             (s3, "GET", f"/api/courses/{other}/posts", "/api/courses/987654/posts", None),
+             # batch E: a course the teacher does not teach reads like no such course (CW-41, CW-42)
+             (ta, "GET", f"/api/courses/{other}/weeks", "/api/courses/987654/weeks", None),
+             (ta, "GET", f"/api/courses/{other}/assignments/sources", "/api/courses/987654/assignments/sources", None),
+             (ta, "POST", f"/api/courses/{other}/assignments/copy", "/api/courses/987654/assignments/copy",
+              {"source_id": k["a"], "due_at": "2030-01-01T10:00"})]
     for who, method, theirs, missing, body in pairs:
         a, b = who.request(method, theirs, body), who.request(method, missing, body)
         assert (a.status, a.body) == (b.status, b.body) and a.status == 404, theirs

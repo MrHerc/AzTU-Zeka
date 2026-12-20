@@ -5,7 +5,7 @@
 // course page. User text is always text: never markup, never Markdown (SA-42).
 import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, failed, fmtDateTime, fmtSize, num, t, $, modal, confirmBox, go,
   progress } from "./core.js";
-import { stateBadge, sendFile, fileLink } from "./work.js";
+import { stateBadge, sendFile, fileLink, rubricTable } from "./work.js";
 
 const KIND = () => ({ lecture: t("Mühazirə"), seminar: t("Məşğələ"), lab: t("Laboratoriya") });
 const RULE = () => ({ mark: t("Gecikmiş göndəriş qəbul olunur və «gecikib» kimi qeyd edilir"), refuse: t("Son tarixdən sonra qəbul olunmur") });
@@ -72,7 +72,8 @@ route("/teacher/class/:course/:group", async (el, p, q) => {
   const base = classLink(k.course.id, k.group_id, k.subgroup);
   const tabLink = (x) => `#${base}${base.includes("?") ? "&" : "?"}tab=${x}`;
   mount(el, html`${pageHead(groupName(here), html`${k.course.name} · ${k.course.code} · ${t("{n} tələbə", { n: k.students.length })}`,
-      html`<button class="btn btn-primary" id="cl-new">${ic("plus", 15)} ${t("Yeni tapşırıq")}</button>`, crumbs([`${k.course.code} · ${groupName(here)}`]))}
+      html`<button class="btn btn-primary" id="cl-new">${ic("plus", 15)} ${t("Yeni tapşırıq")}</button>
+        <button class="btn" id="cl-copy">${ic("copy", 15)} ${t("Əvvəlkindən köçür")}</button>`, crumbs([`${k.course.code} · ${groupName(here)}`]))}
     <nav class="tabs" aria-label="${t("Sinif bölmələri")}">${[["stream", t("Lent"), "megaphone"], ["work", t("Tapşırıqlar"), "list"], ["students", t("Tələbələr"), "users"]]
       .map(([x, l, i]) => html`<a class="tab ${x === tab ? "active" : ""}" href="${tabLink(x)}" ${x === tab ? 'aria-current="page"' : ""}>${ic(i, 15)} ${l}</a>`)}</nav>
     <div id="cl-body"></div>`);
@@ -80,6 +81,7 @@ route("/teacher/class/:course/:group", async (el, p, q) => {
   const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
   $("#cl-new", el).addEventListener("click", () => assignmentForm({ course: k.course, groups: k.groups, components: k.components,
     targets: [here], onSaved: (a) => go(`/teacher/assignment/${a.id}`) }));
+  $("#cl-copy", el).addEventListener("click", () => copyForm(k.course));
   if (tab === "stream") return stream(body, k.course, k.groups, here);
   if (tab === "students") return mount(body, studentsMatrix(k));
   const weeks = new Map();
@@ -88,7 +90,7 @@ route("/teacher/class/:course/:group", async (el, p, q) => {
       <section class="card mb" aria-labelledby="wk-${w}"><div class="card-h"><h2 class="h3" id="wk-${w}">${w ? t("Həftə {n}", { n: w }) : t("Həftəyə bağlanmamış")}</h2></div>
         <div class="card-b list">${list.map((a) => html`<a class="list-item click" href="#/teacher/assignment/${a.id}?group=${k.group_id}${k.subgroup ? `&sub=${k.subgroup}` : ""}">
           <span class="stat-ic ic-blue" style="width:36px;height:36px">${ic("file", 17)}</span>
-          <div class="grow"><b class="small">${a.title}</b>${a.published_at ? "" : html` <span class="badge b-gray">${t("qaralama")}</span>`}
+          <div class="grow"><b class="small">${a.title}</b>${a.published_at ? "" : draftBadge(a)}
             <div class="tiny muted">${t("Son tarix")}: ${fmtDateTime(a.due_at)} · ${a.component} · ${t("maks. {n}", { n: num(a.max_score, 2) })}</div></div>
           <div class="cls-counts">${COLUMNS().slice(0, 4).map(([x, l]) => html`<span class="cls-count ${a.counts[x] ? "on" : ""}" title="${l}"><b>${a.counts[x]}</b> <span>${l}</span></span>`)}</div></a>`)}</div></section>`)
     : html`<div class="card">${empty("file", t("Bu sinifdə tapşırıq yoxdur"), t("«Yeni tapşırıq» ilə ilk tapşırığı verin."))}</div>`}
@@ -234,11 +236,72 @@ function uploader(list, items, id) {
   on(list, "click", "[data-retry]", (e, b) => { const x = items[Number(b.dataset.retry)]; x.state = "wait"; x.error = ""; draw(); pump(); });
 }
 
+// ---------------------------------------------------------------- the rubric editor (CW-40): criteria with levels of points
+// ``rub`` is edited in place: [{title, levels: [{title, points}]}]; the highest levels must add up to the maximum
+const RUB_CRITERIA = 20, RUB_LEVELS = 6;
+const rubSum = (rub) => Math.round(rub.reduce((s, c) => s + Math.max(0, ...c.levels.map((l) => Number(l.points) || 0)), 0) * 100) / 100;
+function rubricEditor(box, rub, maxOf, locked) {
+  const draw = () => {
+    const max = maxOf(), sum = rubSum(rub);
+    mount(box, html`${rub.length ? html`<ol class="rub-edit stack-sm">${rub.map((c, i) => html`<li class="rub-crit card"><div class="card-b stack-sm">
+        <div class="row wrap"><label class="sr-only" for="rb-c${i}">${t("Meyar {n}", { n: i + 1 })}</label>
+          <input class="input grow" id="rb-c${i}" data-crit="${i}" maxlength="200" value="${c.title}" placeholder="${t("Meyar, məs. Həllin düzgünlüyü")}" ${locked ? "disabled" : ""}>
+          ${locked ? "" : html`<button type="button" class="btn btn-ghost btn-sm" data-crit-drop="${i}" aria-label="${t("Meyarı sil: {n}", { n: i + 1 })}">${ic("trash", 14)}</button>`}</div>
+        <ul class="rub-levels">${c.levels.map((l, j) => html`<li class="row wrap">
+          <label class="sr-only" for="rb-l${i}-${j}">${t("Meyar {n}, səviyyə {m}", { n: i + 1, m: j + 1 })}</label>
+          <input class="input grow" id="rb-l${i}-${j}" data-level="${i}:${j}" maxlength="200" value="${l.title}" placeholder="${t("Səviyyə, məs. Tam")}" ${locked ? "disabled" : ""}>
+          <label class="sr-only" for="rb-p${i}-${j}">${t("Bal: meyar {n}, səviyyə {m}", { n: i + 1, m: j + 1 })}</label>
+          <input class="input rub-pts" id="rb-p${i}-${j}" data-points="${i}:${j}" type="number" min="0" step="0.25" value="${l.points}" ${locked ? "disabled" : ""}>
+          ${locked || c.levels.length < 2 ? "" : html`<button type="button" class="btn btn-ghost btn-sm" data-level-drop="${i}:${j}" aria-label="${t("Səviyyəni sil")}">${ic("x", 14)}</button>`}</li>`)}</ul>
+        ${locked || c.levels.length >= RUB_LEVELS ? "" : html`<div><button type="button" class="btn btn-ghost btn-sm" data-level-add="${i}">${ic("plus", 14)} ${t("Səviyyə")}</button></div>`}
+      </div></li>`)}</ol>` : html`<p class="tiny muted" style="margin:0">${t("Rubrika yoxdur: bal birbaşa yazılır.")}</p>`}
+      <div class="row wrap mt-sm">${locked || rub.length >= RUB_CRITERIA ? "" : html`<button type="button" class="btn btn-sm" data-crit-add>${ic("plus", 14)} ${t("Meyar əlavə et")}</button>`}
+        ${rub.length ? html`<span class="tiny ${Math.abs(sum - max) < 0.005 ? "muted" : "rub-off"}" aria-live="polite">${t("Ən yüksək səviyyələrin cəmi: {sum} / maksimum bal {max}", { sum: num(sum, 2), max: num(max, 2) })}</span>` : ""}</div>`);
+  };
+  if (!locked) {
+    on(box, "input", "[data-crit]", (e, b) => { rub[Number(b.dataset.crit)].title = b.value; });
+    on(box, "input", "[data-level]", (e, b) => { const [i, j] = b.dataset.level.split(":").map(Number); rub[i].levels[j].title = b.value; });
+    on(box, "change", "[data-points]", (e, b) => { const [i, j] = b.dataset.points.split(":").map(Number); rub[i].levels[j].points = Number(b.value); draw(); $(`#${b.id}`, box)?.focus(); });
+    on(box, "click", "[data-crit-add]", () => { rub.push({ title: "", levels: [{ title: t("Tam"), points: 1 }, { title: t("Yoxdur"), points: 0 }] }); draw(); $(`#rb-c${rub.length - 1}`, box)?.focus(); });
+    on(box, "click", "[data-crit-drop]", (e, b) => { rub.splice(Number(b.dataset.critDrop), 1); draw(); });
+    on(box, "click", "[data-level-add]", (e, b) => { const i = Number(b.dataset.levelAdd); rub[i].levels.push({ title: "", points: 0 }); draw(); $(`#rb-l${i}-${rub[i].levels.length - 1}`, box)?.focus(); });
+    on(box, "click", "[data-level-drop]", (e, b) => { const [i, j] = b.dataset.levelDrop.split(":").map(Number); rub[i].levels.splice(j, 1); draw(); });
+  }
+  draw();
+  return draw;
+}
+const rubricOut = (rub) => (rub.length ? { criteria: rub.map((c) => ({ title: c.title, levels: c.levels.map((l) => ({ title: l.title, points: Number(l.points) || 0 })) })) } : null);
+
+// the week of the published syllabus (CW-41): filled once the weeks are read
+async function weekField(box, course, current) {
+  let w = { weeks: [], published: false };
+  try { w = await api.get(`/api/courses/${course.id}/weeks`); } catch { /* the field stays a hint */ }
+  const known = w.weeks.some((x) => x.week === current);
+  mount(box, w.weeks.length || current ? html`<label class="label" for="af-week">${t("Sillabus həftəsi")}</label>
+      <select class="select" id="af-week"><option value="">${t("Həftəyə bağlanmayıb")}</option>
+        ${current && !known ? html`<option value="${current}" selected>${t("Həftə {n}", { n: current })}</option>` : ""}
+        ${w.weeks.map((x) => html`<option value="${x.week}" ${x.week === current ? "selected" : ""}>${t("Həftə {n}", { n: x.week })}${x.topic ? `: ${x.topic}` : ""}</option>`)}</select>`
+    : html`<span class="label">${t("Sillabus həftəsi")}</span><p class="tiny muted" style="margin:0">${t("Fənnin dərc olunmuş sillabusu yoxdur: tapşırıq həftəyə bağlanmır.")}</p>`);
+}
+
+// a new assignment is published now, scheduled or kept a draft (CW-44); an unpublished one can be scheduled or kept
+function publishField(a) {
+  if (a && a.published_at) return "";
+  const mode = a ? (a.publish_at ? "scheduled" : "draft") : "now";
+  const opts = [...(a ? [] : [["now", t("İndi dərc et")]]), ["scheduled", t("Vaxtında dərc et")], ["draft", t("Qaralama kimi saxla")]];
+  return html`<fieldset class="field"><legend class="label">${t("Dərc")}</legend><div class="chips">
+      ${opts.map(([v, l]) => html`<label class="check"><input type="radio" name="af-pub" value="${v}" ${v === mode ? "checked" : ""}> ${l}</label>`)}</div>
+    <div class="field mt-sm" id="af-pub-at-f" ${mode === "scheduled" ? "" : "hidden"}><label class="label" for="af-pub-at">${t("Dərc vaxtı")}</label>
+      <input class="input" id="af-pub-at" type="datetime-local" value="${(a && a.publish_at) || ""}"></div>
+    <div class="tiny muted">${t("Qaralamanı və planlı tapşırığı tələbələr dərc olunana qədər görmür və bildiriş almır.")}</div></fieldset>`;
+}
+
 // ---------------------------------------------------------------- the assignment form: new or edited (decision 16)
 export function assignmentForm({ course, groups, components, targets = [], a = null, onSaved }) {
   const files = [];
   const graded = a && a.ever_graded, handed = a && a.handed_in;
   const chosen = a ? a.targets : targets;
+  const rub = a && a.rubric ? a.rubric.criteria.map((c) => ({ title: c.title, levels: c.levels.map((l) => ({ ...l })) })) : [];
   modal({ title: a ? t("Tapşırığı dəyiş") : t("Yeni tapşırıq"), size: "lg", body: html`<form class="stack" id="af" novalidate>
       <div class="field"><label class="label" for="af-title">${t("Ad")}</label><input class="input" id="af-title" maxlength="200" value="${a ? a.title : ""}"></div>
       <div class="field"><label class="label" for="af-body">${t("Tapşırığın mətni")}</label><textarea class="input" id="af-body" rows="5" maxlength="20000">${a ? a.body : ""}</textarea></div>
@@ -251,12 +314,21 @@ export function assignmentForm({ course, groups, components, targets = [], a = n
         <div class="field"><label class="label" for="af-rule">${t("Gecikmə")}</label><select class="select" id="af-rule">
           ${Object.entries(RULE()).map(([x, l]) => html`<option value="${x}" ${a && a.late_rule === x ? "selected" : ""} ${handed && a.late_rule === "mark" && x === "refuse" ? "disabled" : ""}>${l}</option>`)}</select></div></div>
       ${graded ? html`<p class="tiny muted" style="margin:0">${t("Qiymət verilib: maksimum bal və komponent artıq dəyişmir.")}</p>` : ""}
+      <div class="field" id="af-week-f"></div>
       ${targetsField("af", groups, chosen)}
+      <details class="field" ${rub.length ? "open" : ""}><summary class="label">${t("Rubrika")} ${rub.length ? html`<span class="badge b-gray">${rub.length}</span>` : ""}</summary>
+        ${graded ? html`<p class="tiny muted">${t("Qiymət verilib: rubrika artıq dəyişmir.")}</p>` : html`<p class="tiny muted">${t("Hər meyarın ən yüksək səviyyələrinin cəmi maksimum bala bərabər olmalıdır. Bal seçilən səviyyələrdən hesablanır.")}</p>`}
+        <div id="af-rubric"></div></details>
+      ${publishField(a)}
       ${a && a.files.length ? html`<div class="field"><span class="label">${t("Əlavə olunmuş fayllar")}</span><ul class="up-list">${a.files.map((fl) => html`<li class="up-item">
         <div class="grow">${fileLink(fl)}</div><button type="button" class="btn btn-ghost btn-sm" data-unattach="${fl.id}" aria-label="${t("Çıxar: {name}", { name: fl.filename })}">${ic("x", 14)}</button></li>`)}</ul></div>` : ""}
       ${filesField("af")}</form>`,
     onMount: (w) => {
       uploader($("#af-files", w), files, "af");
+      weekField($("#af-week-f", w), course, a ? a.week : null);
+      const redraw = rubricEditor($("#af-rubric", w), rub, () => Number($("#af-max", w).value) || 0, graded);
+      $("#af-max", w).addEventListener("input", redraw);
+      on(w, "change", 'input[name="af-pub"]', (e, b) => { $("#af-pub-at-f", w).hidden = b.value !== "scheduled"; });
       on(w, "click", "[data-unattach]", async (e, b) => {
         try { await api.del(`/api/assignments/${a.id}/files/${b.dataset.unattach}`); b.closest("li").remove(); toast(t("Fayl çıxarıldı"), "ok"); }
         catch (err) { toast(err.message, "err"); }
@@ -267,6 +339,14 @@ export function assignmentForm({ course, groups, components, targets = [], a = n
       const ids = files.filter((x) => x.state === "done").map((x) => x.id);
       const body = { title: $("#af-title", w).value, body: $("#af-body", w).value, due_at: $("#af-due", w).value, late_rule: $("#af-rule", w).value };
       if (!graded) Object.assign(body, { component: $("#af-comp", w).value, max_score: Number($("#af-max", w).value) });
+      const week = $("#af-week", w);
+      if (week && (!a || Number(week.value || 0) !== (a.week || 0))) body.week = week.value ? Number(week.value) : null;
+      if (!graded) body.rubric = rubricOut(rub);
+      const pub = w.querySelector('input[name="af-pub"]:checked');
+      if (pub && pub.value === "scheduled") {
+        if (!$("#af-pub-at", w).value) { toast(t("Dərc vaxtını seçin"), "err"); return false; }
+        body.publish_at = $("#af-pub-at", w).value;
+      } else if (pub && pub.value === "draft" && (!a || a.publish_at)) Object.assign(body, { draft: true }, a ? { publish_at: null } : {});
       const tg = pickedTargets(w, "af", groups || []);
       if (!a) body.targets = tg;
       else if (groups && groups.length > 1) {                   // only a changed choice is sent; none ticked is all of the teacher's groups
@@ -285,6 +365,39 @@ export function assignmentForm({ course, groups, components, targets = [], a = n
     } }] });
 }
 
+const draftBadge = (a) => (a.publish_at ? html`<span class="badge b-gray">${t("planlanıb: {d}", { d: fmtDateTime(a.publish_at) })}</span>`
+  : html`<span class="badge b-gray">${t("qaralama")}</span>`);
+
+// CW-43: a teacher-only hint, never a decision; another class's student is not named (SA-05)
+function flagsBox(flags) {
+  return html`<div class="notice info cls-flags" role="note">${ic("alert", 18)}<div><b class="small">${t("Oxşarlıq işarəsi, qərar deyil")}</b>
+    <ul class="tiny" style="margin:4px 0 0;padding-left:18px">${flags.map((f) => html`<li>${f.kind === "file" ? t("Eyni fayl") : t("Mətn {p}% oxşardır", { p: Math.round(f.score * 100) })}:
+      ${f.other ? html`${f.other.student}${f.where === "source" ? html` <span class="muted">(${t("köçürülmüş tapşırığın mənbəyi")})</span>` : ""}`
+        : f.where === "source" ? t("əvvəlki tapşırıqda oxşar iş var") : t("başqa qrupda oxşar iş var")}</li>`)}</ul>
+    <div class="tiny muted">${t("Yalnız müəllim görür. Avtomatik tədbir görülmür: işləri özünüz müqayisə edin.")}</div></div></div>`;
+}
+
+// «Əvvəlkindən köçür» (CW-42): the teacher's own assignment of this course's code becomes a draft here, with a confirmed due time
+async function copyForm(course) {
+  let src;
+  try { src = (await api.get(`/api/courses/${course.id}/assignments/sources`)).items; } catch (e) { return toast(e.message, "err"); }
+  if (!src.length) return toast(t("Bu fənn kodu üzrə əvvəlki tapşırığınız yoxdur"), "err");
+  modal({ title: t("Əvvəlki tapşırıqdan köçür"), size: "lg", body: html`<form class="stack" id="cp" novalidate>
+      <fieldset class="field"><legend class="label">${t("Tapşırıq")}</legend><div class="list cp-list">
+        ${src.map((x, i) => html`<label class="list-item check"><input type="radio" name="cp-src" value="${x.id}" ${i === 0 ? "checked" : ""}>
+          <div class="grow"><b class="small">${x.title}</b><div class="tiny muted">${x.term || x.course} · ${fmtDateTime(x.due_at)} · ${t("maks. {n}", { n: num(x.max_score, 2) })}
+            ${x.files ? ` · ${t("{n} fayl", { n: x.files })}` : ""}${x.has_rubric ? ` · ${t("rubrika")}` : ""}${x.week ? ` · ${t("Həftə {n}", { n: x.week })}` : ""}</div></div></label>`)}</div></fieldset>
+      <div class="field"><label class="label" for="cp-due">${t("Yeni son tarix")}</label><input class="input" id="cp-due" type="datetime-local" required></div>
+      <p class="tiny muted" style="margin:0">${t("Ad, mətn, fayllar, rubrika və həftə köçürülür; göndərişlər, ballar və hədəflər köçürülmür. Köçürmə qaralama kimi yaranır: yoxlayıb dərc edin.")}</p></form>`,
+    actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Köçür"), cls: "btn-primary", onClick: async (w) => {
+      const pick = w.querySelector('input[name="cp-src"]:checked');
+      const due = $("#cp-due", w).value;
+      if (!due) { toast(t("Yeni son tarixi seçin"), "err"); return false; }
+      try { const a = await api.post(`/api/courses/${course.id}/assignments/copy`, { source_id: Number(pick.value), due_at: due }); toast(t("Qaralama yaradıldı"), "ok"); go(`/teacher/assignment/${a.id}`); }
+      catch (err) { toast(err.message, "err"); return false; }
+    } }] });
+}
+
 // ---------------------------------------------------------------- an assignment's status page
 route("/teacher/assignment/:id", async (el, p, q) => {
   const group = /^\d+$/.test((q && q.group) || "") ? q.group : "";
@@ -298,8 +411,9 @@ route("/teacher/assignment/:id", async (el, p, q) => {
   const remindable = s.published_at ? missing.filter((r) => !r.left) : [];
   const unreturned = s.rows.filter((r) => r.state === "graded").length;
   const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
-  mount(el, html`${pageHead(s.title, html`${s.course} · ${t("Son tarix")}: ${fmtDateTime(s.due_at)}${s.archived ? html` <span class="badge b-gray">${t("arxivdə")}</span>` : ""}`,
-      html`<a class="btn btn-primary" href="#/teacher/grade/${s.id}${group ? `?group=${group}${sub ? `&sub=${sub}` : ""}` : ""}">${ic("check", 15)} ${t("Qiymətləndir")}</a>
+  mount(el, html`${pageHead(s.title, html`${s.course} · ${t("Son tarix")}: ${fmtDateTime(s.due_at)}${s.archived ? html` <span class="badge b-gray">${t("arxivdə")}</span>` : ""}${s.published_at ? "" : html` ${draftBadge(s)}`}`,
+      html`${!s.published_at && s.can_edit && !s.archived ? html`<button class="btn btn-primary" id="as-publish">${ic("send", 15)} ${t("Dərc et")}</button>` : ""}
+        <a class="btn ${s.published_at ? "btn-primary" : ""}" href="#/teacher/grade/${s.id}${group ? `?group=${group}${sub ? `&sub=${sub}` : ""}` : ""}">${ic("check", 15)} ${t("Qiymətləndir")}</a>
         ${unreturned && !s.archived ? html`<button class="btn" id="as-return">${ic("send", 15)} ${t("Hamısını qaytar ({n})", { n: unreturned })}</button>` : ""}
         ${s.can_edit && !s.archived ? html`<button class="btn" id="as-edit">${ic("edit", 15)} ${t("Dəyiş")}</button>
           <button class="btn btn-ghost" id="as-del">${ic("trash", 15)} ${t("Sil")}</button>` : ""}
@@ -332,6 +446,9 @@ route("/teacher/assignment/:id", async (el, p, q) => {
         <section class="card" aria-labelledby="as-info-h"><div class="card-h"><h2 class="h3" id="as-info-h">${ic("file", 17)} ${t("Tapşırıq")}</h2></div><div class="card-b">
           <p class="small pre-wrap">${s.body}</p>
           <div class="tiny muted mt">${s.component} · ${t("maks. {n}", { n: num(s.max_score, 2) })} · ${RULE()[s.late_rule]}</div>
+          ${s.week ? html`<div class="tiny muted mt-sm">${t("Həftə {n}", { n: s.week })}${s.topic ? `: ${s.topic}` : ""}</div>` : ""}
+          ${s.copied_from ? html`<div class="tiny muted mt-sm">${t("Əvvəlki tapşırıqdan köçürülüb")}</div>` : ""}
+          ${s.rubric ? html`<details class="mt-sm"><summary class="small">${t("Rubrika ({n} meyar)", { n: s.rubric.criteria.length })}</summary>${rubricTable(s.rubric)}</details>` : ""}
           <div class="tiny muted mt-sm">${t("Kimə")}: ${s.targets.length ? s.targets.map((g) => groupName({ ...g, group: (s.groups.find((x) => x.group_id === g.group_id) || {}).group })).join(", ") : t("Bütün fənn")}</div>
           ${s.group_extensions.length ? html`<div class="tiny muted mt-sm">${s.group_extensions.map((x) => t("Qrup uzatması: {g} — {d}", { g: (s.groups.find((y) => y.group_id === x.group_id) || {}).group || x.group_id, d: fmtDateTime(x.due_at) })).join("; ")}</div>` : ""}
           ${s.files.length ? html`<div class="stack-sm mt">${s.files.map((fl) => html`<div>${fileLink(fl)}</div>`)}</div>` : ""}</div></section>
@@ -387,6 +504,10 @@ route("/teacher/assignment/:id", async (el, p, q) => {
     try { const r = await api.del(`/api/assignments/${s.id}`); toast(r.archived ? t("Tapşırıq arxivləndi") : t("Tapşırıq silindi"), "ok"); go(back); }
     catch (err) { toast(err.message, "err"); }
   });
+  $("#as-publish", el)?.addEventListener("click", async () => {
+    if (!(await confirmBox(t("Dərc et"), t("Tapşırıq indi dərc olunacaq və tələbələr bildiriş alacaq."), t("Dərc et")))) return;
+    try { await api.post(`/api/assignments/${s.id}/publish`); toast(t("Tapşırıq dərc olundu"), "ok"); reload(); } catch (err) { toast(err.message, "err"); }
+  });
   $("#as-restore", el)?.addEventListener("click", async () => {
     try { await api.post(`/api/assignments/${s.id}/restore`); toast(t("Tapşırıq bərpa olundu"), "ok"); reload(); } catch (err) { toast(err.message, "err"); }
   });
@@ -425,6 +546,7 @@ route("/teacher/grade/:id", async (el, p, q) => {
     if (rows[at] !== r) return;                              // moved on meanwhile
     const latest = sub_ && sub_.versions[0];
     const can = !s.archived && r.state !== "revision";
+    const marks = sub_ && sub_.rubric_marks;
     mount(work, html`<div class="card-h"><h2 class="h3" id="gr-name">${r.full_name}</h2><span>${stateBadge(r.state, r.late)}</span></div><div class="card-b stack">
       ${latest ? html`<div><div class="tiny muted">${t("Versiya {n}", { n: latest.version_no })} · ${fmtDateTime(latest.submitted_at)}${latest.late ? html` <span class="badge b-amber">${t("gecikib")}</span>` : ""}
           ${latest.receipt_ok === false ? html` <span class="badge b-red">${t("Qəbz uyğun gəlmir: təhvil sonradan dəyişdirilib")}</span>` : ""}</div>
@@ -438,9 +560,15 @@ route("/teacher/grade/:id", async (el, p, q) => {
         <div class="stack-sm mt-sm">${sub_.revisions.map((v) => html`<div class="tiny">${t("Versiya {n}", { n: v.version_no })} · ${fmtDateTime(v.revised_at)}
           ${v.score != null ? html` · ${t("bal {n}", { n: num(v.score, 2) })}` : ""}<p class="pre-wrap">${v.note}</p></div>`)}</div></details>` : ""}
       ${r.state === "revision" ? html`<div class="notice warn" role="status">${ic("alert", 18)}<div class="small">${t("Yenidən işləməyə qaytarılıb: tələbənin yeni versiyasını gözləyin.")}</div></div>` : ""}
+      ${sub_ && sub_.flags && sub_.flags.length ? flagsBox(sub_.flags) : ""}
       <form id="gr-form" class="stack" ${can ? "" : "hidden"}>
+        ${s.rubric ? html`<div class="stack-sm" id="gr-rub">${s.rubric.criteria.map((c, i) => html`<fieldset class="field rub-pick"><legend class="label">${c.title}</legend>
+          <div class="chips">${c.levels.map((l, j) => html`<label class="check"><input type="radio" name="gr-rub-${i}" value="${j}" ${marks && marks[i] === j ? "checked" : ""}>
+            ${l.title} <b class="tiny">${num(l.points, 2)}</b></label>`)}</div></fieldset>`)}</div>` : ""}
         <div class="row wrap"><div class="field"><label class="label" for="gr-score">${t("Bal (maks. {n})", { n: num(s.max_score, 2) })}</label>
           <input class="input" id="gr-score" type="number" min="0" max="${s.max_score}" step="0.25" value="${r.score ?? ""}" style="width:120px"></div></div>
+        ${s.rubric ? html`<div class="field" id="gr-why-f" ${sub_ && sub_.score_reason ? "" : "hidden"}><label class="label" for="gr-why">${t("Balın rubrikadan fərqlənmə səbəbi")}</label>
+          <input class="input" id="gr-why" maxlength="1000" value="${(sub_ && sub_.score_reason) || ""}"></div>` : ""}
         <div class="field"><label class="label" for="gr-fb">${t("Rəy")}</label><textarea class="input" id="gr-fb" rows="3" maxlength="5000">${(sub_ && sub_.feedback) || ""}</textarea></div>
         <div class="row wrap"><button class="btn btn-primary" id="gr-save">${ic("check", 15)} ${t("Saxla və növbəti")}</button>
           ${r.state === "graded" ? html`<button type="button" class="btn" id="gr-return">${ic("send", 15)} ${t("Qaytar")}</button>` : ""}
@@ -451,7 +579,13 @@ route("/teacher/grade/:id", async (el, p, q) => {
           <p class="small pre-wrap" style="margin:2px 0 0">${c.body}</p></div></div>`) : html`<p class="tiny muted">${t("Şərh yoxdur.")}</p>`}</div>
         <form id="gr-th" class="stack-sm mt-sm"><label class="sr-only" for="gr-th-body">${t("Şərh")}</label>
           <textarea class="input" id="gr-th-body" rows="2" maxlength="2000" placeholder="${t("Tələbəyə şəxsi şərh")}"></textarea><div><button class="btn btn-sm">${ic("send", 14)} ${t("Göndər")}</button></div></form></section></div>`);
-    if (focus && can) $("#gr-score", work).focus();
+    if (focus && can) ($("#gr-rub input", work) || $("#gr-score", work)).focus();
+    // the levels give the score; a score typed over them shows the reason field (decision 19)
+    const levels = () => (s.rubric ? s.rubric.criteria.map((c, i) => { const x = work.querySelector(`input[name="gr-rub-${i}"]:checked`); return x ? Number(x.value) : null; }) : null);
+    const byLevels = () => { const m = levels(); return m && m.every((x) => x !== null) ? Math.round(s.rubric.criteria.reduce((t_, c, i) => t_ + c.levels[m[i]].points, 0) * 100) / 100 : null; };
+    const why = () => { const f = $("#gr-why-f", work); if (f) f.hidden = byLevels() !== null && Number($("#gr-score", work).value) === byLevels(); };
+    on(work, "change", "#gr-rub input", () => { const v = byLevels(); if (v !== null) $("#gr-score", work).value = v; why(); });
+    $("#gr-score", work).addEventListener("input", why);
     $("#gr-form", work).addEventListener("submit", (e) => { e.preventDefault(); save(true); });
     $("#gr-return", work)?.addEventListener("click", async () => {
       try { await api.post(`/api/submissions/${r.submission_id}/return`); r.state = "returned"; toast(t("Qaytarıldı: tələbə balı görür"), "ok"); show(); }
@@ -485,7 +619,12 @@ route("/teacher/grade/:id", async (el, p, q) => {
     saving = true;
     const url = r.submission_id ? `/api/submissions/${r.submission_id}/grade` : `/api/assignments/${s.id}/students/${r.student_id}/grade`;
     try {
-      const x = await api.post(url, { version_no: r.version_no || 0, score: Number(score.value), feedback: $("#gr-fb", work).value });
+      const m = s.rubric ? s.rubric.criteria.map((c, i) => { const x = work.querySelector(`input[name="gr-rub-${i}"]:checked`); return x ? Number(x.value) : null; }) : null;
+      const body = { version_no: r.version_no || 0, score: Number(score.value), feedback: $("#gr-fb", work).value };
+      if (m && m.every((x) => x !== null)) body.rubric_marks = m;
+      const reason = $("#gr-why", work);
+      if (reason && !reason.closest("[hidden]") && reason.value.trim()) body.score_reason = reason.value.trim();
+      const x = await api.post(url, body);
       Object.assign(r, { score: x.score, state: x.state, submission_id: x.id, version_no: x.version_no });
       toast(t("Saxlanıldı: {name}", { name: r.full_name }), "ok");
       if (next && at < rows.length - 1) at += 1;
