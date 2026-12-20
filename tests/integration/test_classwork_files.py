@@ -363,14 +363,19 @@ def test_handing_in_versions_has_a_limit(app_db, rate_limits):
 def test_the_data_and_upload_folders_are_this_account_s_only_with_the_key_from_the_environment(tmp_path):
     """SA-62 (SEC-CW-6): whatever the umask and wherever the VAPID key comes from, a first start leaves the data and the
     upload folders at 0700 (with the key from ZEKA_VAPID_PRIVATE no key file is written to make them so)."""
+    import secrets
     import subprocess
     import sys
     from pathlib import Path
 
     from zeka.core import webpush
     root = Path(__file__).resolve().parents[2]
+    ledger_key = tmp_path / "ledger.key"                  # Task 49: prod starts only with the grade ledger's key, kept outside
+    ledger_key.write_text(f"p1:{secrets.token_hex(32)}\n")
+    ledger_key.chmod(0o600)
     env = {**{k: v for k, v in os.environ.items() if not k.startswith("ZEKA_")}, "ZEKA_DATA": str(tmp_path / "data"), "ZEKA_JOBS": "0",
-           "ZEKA_MODE": "prod", "ZEKA_VAPID_PRIVATE": webpush.b64u(webpush.generate_key().to_bytes(32, "big")), "PYTHONIOENCODING": "utf-8"}
+           "ZEKA_MODE": "prod", "ZEKA_VAPID_PRIVATE": webpush.b64u(webpush.generate_key().to_bytes(32, "big")), "PYTHONIOENCODING": "utf-8",
+           "ZEKA_INTEGRITY_KEY_FILE": str(ledger_key)}
     code = ("import os, sys; os.umask(0o022); sys.path.insert(0, sys.argv[1]); from zeka.legacy import store; store.init(); "
             "print(oct(store.DATA.stat().st_mode & 0o777), oct(store.UPLOADS.stat().st_mode & 0o777), (store.DATA / 'vapid.json').exists())")
     run_ = subprocess.run([sys.executable, "-c", code, str(root / "backend")], env=env, capture_output=True, text=True, encoding="utf-8",

@@ -92,8 +92,10 @@ def test_a_fresh_database_starts_its_ledger_with_one_genesis_and_a_baseline_of_e
     first = store.rows(c, "SELECT * FROM grade_events ORDER BY seq LIMIT 1")[0]
     assert first["kind"] == "genesis" and first["prev"] == journal.GENESIS and first["actor_role"] == "system"
     counts = store.J(first["new"])["counts"]
-    # the demo's integrity flows run after the genesis (store.seed_integrity, Task 49 I-31): the finals they computed are events
-    later = {"final_grades": store.row(c, "SELECT COUNT(*) n FROM grade_events WHERE kind='final' AND old IS NULL")["n"]}
+    # the demo's integrity flows run after the genesis (store.seed_integrity, Task 49 I-31): the finals they computed are events;
+    # so do the classwork demo's scores (store.seed_classwork, Task 50): each new cell is a draft event
+    later = {"final_grades": store.row(c, "SELECT COUNT(*) n FROM grade_events WHERE kind='final' AND old IS NULL")["n"],
+             "grades": store.row(c, "SELECT COUNT(*) n FROM grade_events WHERE kind='draft' AND old IS NULL")["n"]}
     for table in journal_repo.STATE:
         assert counts[table] == store.row(c, f"SELECT COUNT(*) n FROM {table}")["n"] - later.get(table, 0), table   # nosec B608 - constants
     base = {r["component"]: r["n"] for r in store.rows(c, "SELECT component, COUNT(*) n FROM grade_events WHERE kind='baseline' "
