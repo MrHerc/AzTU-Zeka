@@ -215,7 +215,7 @@ def test_a_section_with_no_text_prints_no_empty_heading_and_the_text_columns_are
     assert "<h3>Fənnin məqsədi</h3>" in page and "<h3>Fənnin təsviri</h3>" not in page
     assert all(f'<table class="grades {k}">' in page for k in ("outcomes", "plan", "assess"))
     css = (Path(__file__).resolve().parents[2] / "frontend" / "css" / "doc.css").read_text(encoding="utf-8")
-    assert ".syllabus .outcomes th:nth-child(2) { width: 49%; }" in css
+    assert ".syllabus .outcomes th:nth-child(2) { width: 46%; }" in css and ".syllabus .outcomes th:nth-child(3) { width: 20%; }" in css  # SYL-W5
 
 
 def test_every_printed_value_is_escaped(actors):

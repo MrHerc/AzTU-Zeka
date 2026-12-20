@@ -224,6 +224,19 @@ def withdraw(c, cid: int, version: int) -> list[int]:
                                     "AND status IN ('submitted','approved') RETURNING id", (cid, version)).fetchall()]
 
 
+def superseded(c) -> list[dict]:
+    """The latest submitted, approved or published version of each course that still has an earlier submitted or approved
+    one (written before a submission withdrew them, SYL-R3), with who wrote it and when it was submitted. From the waiting
+    versions (the status index): few, whatever the number of publications."""
+    return rows(c, "SELECT n.id, n.course_id, n.version, COALESCE(n.author_id, co.teacher_id) by_id, "
+                   "COALESCE((SELECT MIN(s.at) FROM syllabus_steps s WHERE s.version_id=n.id AND s.action='submit'), n.decided_at, n.created_at) at "
+                   "FROM (SELECT DISTINCT course_id FROM syllabus_versions WHERE status IN ('submitted','approved')) w "
+                   "JOIN syllabus_versions n ON n.id=(SELECT x.id FROM syllabus_versions x WHERE x.course_id=w.course_id "
+                   "AND x.status IN ('submitted','approved','published') ORDER BY x.version DESC LIMIT 1) "
+                   "JOIN courses co ON co.id=n.course_id WHERE EXISTS (SELECT 1 FROM syllabus_versions o WHERE o.course_id=n.course_id "
+                   "AND o.version<n.version AND o.status IN ('submitted','approved')) ORDER BY n.course_id")
+
+
 def add_step(c, vid: int, action: str, by: int, note: str, at: str):
     c.execute("INSERT INTO syllabus_steps(version_id,action,user_id,note,at) VALUES(?,?,?,?,?)", (vid, action, by, note or None, at))
 

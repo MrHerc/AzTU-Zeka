@@ -27,7 +27,7 @@ Planın özündən qalan açıq qərarlar:
 
 | Məsələ | Qərar | Səbəb |
 |---|---|---|
-| Əvəzlənən versiyanın statusu | Yeni `withdrawn`; migrasiya yox (`status`-da CHECK yoxdur) | `returned`-u `answered_return` və banner oxuyur |
+| Əvəzlənən versiyanın statusu | Yeni `withdrawn` (`status`-da CHECK yoxdur); proqramdan əvvəl yazılmış əvəzlənmiş sətirləri `store.init()` bir dəfə çevirir, `withdraw` addımı ilə (`service.withdraw_superseded`; SQL miqrasiyası boş bazada da `sqlite_sequence`-ə yazardı; rəy 2026-12, SYL-R3) | `returned`-u `answered_return` və banner oxuyur |
 | Hansı versiyaya qərar verilir | Yalnız ondan sonra `submitted/approved/published` versiya olmayan versiyaya; əks halda 409 | Yeni qaralama göndərilmişi bloklamamalıdır |
 | Tədris şöbəsinin əhatəsi | `builder.covers(builder.scope_of())` — dept_head və academic_office üçün eyni | Fakültə ilə məhdud qrant hazırda hər fənni dərc edə bilir |
 | Köhnə `checks` açarları | Qalır, `items` əlavə olunur | Batch 1 tək push olunanda UI sınmasın |
@@ -39,7 +39,7 @@ Planın özündən qalan açıq qərarlar:
 | Fənnin `references` | «Əlavə ədəbiyyat» kimi təklif olunur | Mənbəlidir |
 | Rəy bildirişi | `return` bildirişi qeydi saxlayır, `publish` saxlamır | Yuxarıdakı məxfilik |
 | i18n | `i18n/en|ru/syllabus-*.json`; mövcud mətn yalnız `rename` ilə | CLAUDE.md |
-| Miqrasiyalar | 0251 (şərhlər + `verify_code`), 0252 (`syllabus_versions.protocol_no/protocol_date`), 0253 (`withdrawn` üçün əlavə yoxdur; yalnız indeks lazım olarsa) | 0251–0259 aralığı |
+| Miqrasiyalar | 0251 (şərhlər + `verify_code`), 0252 (`syllabus_versions.protocol_no/protocol_date`), 0253 (dərc olunmuş versiyanın qərarı — `decided_at/decided_by/note` — triggerlə, SEC-SYL-1) | 0251–0259 aralığı |
 
 ## 2. Aktorlar və əhatə
 

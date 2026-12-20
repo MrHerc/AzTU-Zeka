@@ -128,3 +128,27 @@ def test_the_public_check_dates_a_publication_by_its_publish_step(actors, anon):
         assert day in page and "01.01.2020" not in page
     finally:
         tamper("UPDATE syllabus_versions SET decided_at=? WHERE id=?", (v["decided_at"], v["id"]))
+
+
+def test_a_version_waiting_since_before_the_program_under_a_later_one_is_withdrawn_once_at_start(actors):  # noqa: F811
+    """SYL-R3 (S1): before the program a course could hold v1 submitted and v2 submitted or published; v1 waited in the
+    queue with no step anyone could take. store.init() withdraws it once, with the step a submission writes; a version
+    still waiting alone, or under a newer draft, stays."""
+    t = actors["teacher"]
+    cid, alone = course(actors, "IN-104"), course(actors, "IN-105")
+    v1, v2, v3 = save(actors, cid), save(actors, cid), save(actors, cid)
+    w1, w2 = save(actors, alone), save(actors, alone)
+    for vid, status in ((v1, "submitted"), (v2, "approved"), (v3, "submitted"), (w1, "submitted")):
+        tamper("UPDATE syllabus_versions SET status=?, decided_at='2026-11-10T09:00:00' WHERE id=?", (status, vid))
+    head = actors["head"].get("/api/syllabi/queue").json["items"]
+    assert {x["id"] for x in head} >= {v1, v3, w1}, "the stale version waits"
+    store.init()
+    statuses = {r["id"]: r["status"] for r in q("SELECT id, status FROM syllabus_versions WHERE course_id IN (?,?)", (cid, alone))}
+    assert statuses == {v1: "withdrawn", v2: "withdrawn", v3: "submitted", w1: "submitted", w2: "draft"}, statuses
+    steps = q("SELECT version_id, user_id, at FROM syllabus_steps WHERE action='withdraw' AND version_id IN (?,?)", (v1, v2))
+    assert sorted((s["version_id"], s["user_id"], s["at"]) for s in steps) == [(v1, t.user["id"], "2026-11-10T09:00:00"),
+                                                                               (v2, t.user["id"], "2026-11-10T09:00:00")]
+    assert q("SELECT 1 FROM audit WHERE action='syllabus_withdrawn_superseded' AND detail=?", (f"#{cid} · v3",))
+    assert {v1, v2} & {x["id"] for x in actors["head"].get("/api/syllabi/queue").json["items"]} == set()
+    store.init()
+    assert len(q("SELECT 1 FROM syllabus_steps WHERE action='withdraw' AND version_id IN (?,?)", (v1, v2))) == 2, "once"

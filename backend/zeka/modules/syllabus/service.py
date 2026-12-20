@@ -327,6 +327,19 @@ def seal_published(c) -> int:
     return done
 
 
+def withdraw_superseded(c) -> int:
+    """store.init(): a version submitted or approved before the program and replaced by a later submitted, approved or
+    published one waited in a queue where nobody could decide on it (SYL-R3). It is withdrawn once, as that later
+    submission does now (S1): the ``withdraw`` step by its author, at its submission; audited. Nothing to do: no write."""
+    done = 0
+    for n in repo.superseded(c):
+        for old in repo.withdraw(c, n["course_id"], n["version"]):
+            repo.add_step(c, old, "withdraw", n["by_id"] or 0, "", n["at"])
+            done += 1
+        audit(c, None, "syllabus_withdrawn_superseded", "course", f"#{n['course_id']} · v{n['version']}")
+    return done
+
+
 def verified(c, code: str) -> dict | None:
     """What the public verification page shows of a published version (C12, SA-6): the course's code and name, the term,
     the version, the day of publication, the digest's start and whether it is in force or replaced; never its text, a
@@ -459,8 +472,11 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
 def _rescheme(co: dict, data: dict, rules: dict) -> bool:
     """SA-13: the publication changes the course's grading scheme or attendance limit. One that keeps both needs no
     permission over scores and recomputes nothing; the decision window shows the permission only when this holds."""
-    return (J(co["grading"], None) != domain.course_grading(data, rules["grading"])
-            or co["attendance_limit"] != data["rules"]["attendance_limit"])
+    try:
+        return (J(co["grading"], None) != domain.course_grading(data, rules["grading"])
+                or co["attendance_limit"] != data["rules"]["attendance_limit"])
+    except (KeyError, StopIteration, TypeError):         # a stored version without an exam or rules: ask, as the gate refuses it
+        return True
 
 
 def _tutor_after(co: dict, before, policy: str) -> tuple[list[str], int]:

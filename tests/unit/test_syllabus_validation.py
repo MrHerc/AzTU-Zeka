@@ -1,5 +1,6 @@
 """The structured syllabus (tasks/todo.md, Task 23): what is refused, what the first draft holds, Forma №3 hours."""
 import copy
+import json
 import re
 
 import pytest
@@ -296,3 +297,16 @@ def test_a_published_syllabus_with_a_new_draft_is_in_force_and_revising():
     assert domain.overview_state("returned") == "draft" and domain.overview_state("returned", 2) == "revising"
     assert domain.overview_state("draft", 1) == "revising" and domain.overview_state("submitted", 1) == "submitted"
     assert set(domain.OVERVIEW) == {"none", "draft", "submitted", "approved", "published", "revising"}
+
+
+def test_a_publication_asks_the_score_permission_only_for_a_changed_scheme_or_limit():
+    """SA-13, SYL-W1: the queue's ``override`` and the publish gate read one rule; a stored version without an exam or
+    rules (written past the editor) asks rather than failing the queue page."""
+    from zeka.modules.syllabus import service
+    clean, problem = domain.validate(GOOD, RULES)
+    assert problem is None
+    co = {"grading": json.dumps(domain.course_grading(clean, RULES["grading"])), "attendance_limit": 20}
+    assert service._rescheme(co, clean, RULES) is False
+    assert service._rescheme(co | {"attendance_limit": 25}, clean, RULES) is True
+    assert service._rescheme(co | {"grading": None}, clean, RULES) is True
+    assert service._rescheme(co, {"assessment": []}, RULES) is True and service._rescheme(co, {}, RULES) is True

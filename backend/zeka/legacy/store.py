@@ -996,6 +996,7 @@ def init(reset: bool = False):
         frameworks.ensure_builtin(c)
         from ..modules.syllabus import service as syllabus   # a syllabus published before 0251 is sealed once (SA-4)
         syllabus.seal_published(c)
+        syllabus.withdraw_superseded(c)                      # a version a later one replaced before the program (SYL-R3)
         c.commit()
         if config.prod():
             if not row(c, "SELECT 1 FROM settings WHERE key='university'"):
