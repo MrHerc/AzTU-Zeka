@@ -48,6 +48,10 @@ const asProd = (p) => p.route("**/api/bootstrap", async (r) => {
   await r.fulfill({ response: res, json: b });
 });
 const forgot = async (p) => { await p.click("#forgot-open"); await p.waitForSelector(".modal #forgot-login"); };
+const readOnly = async (p) => {
+  await p.waitForSelector("#g-table tbody tr");
+  if (await p.$("#g-table input")) throw new Error("the grade table has inputs: not a read-only view");
+};
 const SCREENS = X ? [
   ["login", null, "/#/login"],
   ["syllabus-picker", "teacher", `/#/teacher/syllabus?course=${X.editor}`, null, picker],
@@ -76,6 +80,10 @@ const SCREENS = X ? [
   ["academic-term", "academic_office", `/#/academic/records?tab=term&term=${X.summer}`],   // E5: the term's close (all closed)
   ["step-up", "teacher", "/#/journal", null, stepUp],                                  // E8: the second factor again
   ["password-forgot", null, "/#/login", null, forgot, asProd],                         // E8: «Parolu unutmuşam»
+  // the journal's tables where these roles find nothing to focus inside (the admin only reads grades): each scroll box takes the focus itself
+  ["journal-grades", "admin", `/#/journal?view=grades&course=${course}`, null, readOnly],
+  ["journal-standing", "dept_head", `/#/journal?view=standing&course=${course}`, null, async (p) => { await p.waitForSelector(".card.mt .table-wrap"); }],
+  ["journal-debts", "office", "/#/journal?view=debts"],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

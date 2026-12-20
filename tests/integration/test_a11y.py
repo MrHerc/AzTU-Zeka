@@ -1,7 +1,8 @@
 """axe-core on the ten main pages (tasks/todo.md, Task 42): no WCAG 2.2 AA violation of impact "serious" or "critical",
 on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
-report, the timetable hours report and the builder's pages) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
+report, the timetable hours report and the builder's pages, the journal's grades, standing and debts as roles that only
+read them) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
 the light and the dark theme, and none scrolls sideways (1.4.10, which axe does not check); the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
@@ -23,7 +24,7 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
            "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit",
            "office-statements", "office-statement", "office-corrections", "journal-corrections", "academic-records", "academic-orders",
-           "academic-term", "step-up", "password-forgot")
+           "academic-term", "step-up", "password-forgot", "journal-grades", "journal-standing", "journal-debts")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
