@@ -131,6 +131,17 @@ Düzəliş (2026-12-20, ikinci):
 - Q-4. Şəbəkə yox, yuxarıya düzülən və sətrə keçən sıradır (`.row.wrap.top`). «Bənd» ən azı 10rem (160 px) enində qalır, bu en üç dildə etiketi bir sətirdə saxlayır. Yer çatmayanda «Bənd» öz sətrinə keçir. Yan-yana olanda iki sahənin yuxarısı bərabərdir. İpucu öz sahəsinin altındadır. 1440 px-də (dar yan kart) az-da yan-yanadır, en və ru-da «Bənd» «Bölmə»nin altındadır. 1024 px-də hər üç dildə altındadır, sahə 189 px-dir. `.card-h.wrap` indi həqiqətən sətrə keçir (26 kart başlığı bunu istəyirdi, qayda yalnız `.row.wrap` üçün idi). «Şərh yaz» düyməsi dar kartda iki sətrə keçir, kartdan çıxmır (ru 984 px-də 19 px çıxırdı).
 - Test: `test_syllabus_pages::test_the_note_form_never_squeezes_the_item_field_at_any_width`. 320–1440 px, hər 8 px, az/en/ru: sahə ≥ 150 px, cütlük, düymə və nişan kartın içindədir, səhifə yana sürüşmür, yan-yana olanda yuxarılar bərabərdir. Eyni yoxlama `d7e025d`-nin üslublarında üç dildə 60–73 eni rədd edir. Q-4-ün əvvəlki testi indi iki halı qəbul edir: yan-yana və bərabər, ya da «Bənd» altda.
 
+Müstəqil yoxlama (`3278d82`): Q-3, Q-4 və Q-5 düzəlib. Yeni problem redaktordadır (`/teacher/syllabus`), düzəlişlərdən əvvəl də var idi. Səhifə yana sürüşür: az 984–1072 px, ru 984–1152 px, en 984 px. 1024x768-də az 17 px, ru 44 px. Səbəb: «Ədəbiyyat» kartının başlığındakı «Əlavə et» sətrə keçmir, iş yükünün saat sahələri (90 px) dar yan sütuna sığmır. Müşahidə: redaktorun boş halı idxalı olmayan fəndə də Forma №3-ün saatlarını deyir.
+
+Düzəliş (2026-12-20, üçüncü):
+
+- Redaktorun yan sütunu 984–1100 px-də cəmi 176–215 px-dir. Ölçmə dörd yer tapdı: «Əlavə et» kartdan 72 px-ə qədər çıxırdı (ru, şərh nişanı ilə), saatlar 40 px çıxırdı, mənbənin adı 26 px-ə sıxılırdı, prerekvizitin silmə düyməsi 16 px-ə sıxılıb görünmürdü.
+- «Ədəbiyyat» başlığı sətrə keçir (`.card-h.wrap`). İş yükünün sətri sətrə keçir: etiket əvvəl öz sözlərini bölür, saatlar yalnız söz sığmayanda alt sətrə keçir və sağda qalır. Mənbənin adı ən azı 8rem-dir, növ və silmə düyməsi birlikdə alt sətrə keçir. Prerekvizitin adı öz nişanında bölünür, düymə 34 px qalır.
+- Boş hal Forma №3-ü yalnız saatları ondan idxal olunmuş fəndə adlandırır. İki yeni mətn, en və ru tərcümə olundu.
+- Ölçmə (demo, ELM-2105, «Ədəbiyyat»a açıq şərh): 320–1440 px hər 2 px və 1440–2560 px hər 16 px, az/en/ru. Səhifə sürüşmür, heç nə kartdan çıxmır, heç bir sahə və ikon düyməsi sıxılmır. axe (WCAG 2.2 AA): az/en/ru, açıq və tünd, 1440/1024/390 px, pozuntu yoxdur.
+- Testlər: `test_syllabus_pages::test_the_editor_never_scrolls_sideways_or_squeezes_a_field_at_any_width` (320–1440 px, hər 8 px, az/en/ru). `3278d82`-nin redaktorunda üç dildə düşür. `test_a_course_without_material_says_so_…` idxalı olmayan fəndə Forma №3-ün adını rədd edir.
+- Qalan: ru 984–1090 px-də mənbənin silmə düyməsi növün altında öz sətrindədir (növ 166 px, düymə ilə birlikdə 210 px, sütun 176–210 px). Heç nə kəsilmir və kartdan çıxmır.
+
 ### Müşahidələr (qüsur sayılmadı)
 
 - Batch bildirişində semestrin adı en və ru-da da yazıldığı kimidir: «2026/2027 tədris ili · yaz semestri: drafts prepared: 0». Bu, adlar üçün qəbul olunmuş qaydadır (`Lit`).

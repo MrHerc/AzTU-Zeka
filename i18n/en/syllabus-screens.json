@@ -65,5 +65,7 @@
  "Şərh yazıldı: müəllimə bildiriş göndərildi": "Comment added: the teacher has been notified",
  "hazırlanır: {n}": "in preparation: {n}",
  "vaxtları təsdiqlənməyib": "hours not approved",
- "Sillabusun AI siyasəti icazə vermir": "The syllabus's AI policy does not allow it"
+ "Sillabusun AI siyasəti icazə vermir": "The syllabus's AI policy does not allow it",
+ "«Layihə hazırla» materiallarınızdan ilkin variant qurur.": "“Prepare draft” builds a first version from your materials.",
+ "Fənnə hələ mühazirə materialı yüklənməyib: köməkçi nəticə uydurmur. Layihə planın həftələrini və qiymətləndirməni qurur, ilk nəticəni (N1) siz yazırsınız.": "No lecture material has been uploaded for the course yet: the assistant does not invent outcomes. The draft sets up the plan's weeks and the assessment, and you write the first outcome (N1)."
 }

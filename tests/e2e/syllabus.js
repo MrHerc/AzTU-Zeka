@@ -423,6 +423,58 @@ async function run(id, fn, out) {
     return seen;
   }, out);
 
+  // the editor's side column is 176-215 px wide from 984 to 1100 px: the «Ədəbiyyat» header's «Əlavə et» passed its card by up
+  // to 72 px (ru, with a note's badge), the workload's hours by 40, a source's title was 26 px and a prerequisite's remove
+  // button 16 (hidden). Every 8 px from 320 to 1440 in az/en/ru, with an open note on the literature: the page does not
+  // scroll sideways, nothing passes its card, no field or icon button is narrower than it is drawn
+  await run("editorLayout", async () => {
+    const office = await viaCard("office");
+    const version = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.id;
+    await api(office, "POST", `/api/syllabi/${course}/notes`, { version, section: "literature", item: "", text: "Ədəbiyyat siyahısına 2020-dən sonrakı bir dərslik əlavə edin." });
+    await office.ctx.close();
+    const seen = {};
+    for (const lang of ["az", "en", "ru"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      await ctx.addInitScript((lg) => { try { localStorage.setItem("zeka-lang", lg); } catch { /* default language */ } }, lang);
+      const p = await ctx.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await ctx.request.post(base + "/api/auth/demo", { data: { role: "teacher" } });
+      await ctx.request.put(base + "/api/me/prefs", { data: { tours: ["teacher"] } });
+      await open(p, `/teacher/syllabus?course=${course}`);
+      const badge = await p.$$eval('[data-where="literature"] .card-h [data-to-notes]', (xs) => xs.length);
+      const bad = [];
+      for (let w = 320; w <= 1440; w += 8) {
+        await p.setViewportSize({ width: w, height: 800 });
+        await sleep(30);
+        const m = await p.evaluate(() => {
+          const name = (e) => e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}[${Object.keys(e.dataset).join(",")}]`, out = [];
+          for (const card of document.querySelectorAll("#page .card")) {
+            const edge = card.getBoundingClientRect().right;
+            for (const e of card.querySelectorAll("*")) {
+              const b = e.getBoundingClientRect();
+              if (!b.width || b.right <= edge + 0.5) continue;
+              let clip = false;
+              for (let a = e.parentElement; a && a !== card; a = a.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(a).overflowX)) { clip = true; break; }
+              if (!clip) out.push(`${name(e)}+${Math.round(b.right - edge)}`);
+            }
+          }
+          for (const e of document.querySelectorAll("#page input:not([type=checkbox]), #page textarea, #page .btn-icon")) {
+            const b = e.getBoundingClientRect();
+            if (!b.width || e.closest(".table-wrap")) continue;              // the assessment table scrolls in its own region
+            const least = e.classList.contains("btn-icon") ? 30 : parseFloat(e.style.width) || 100;
+            if (b.width < least - 1) out.push(`${name(e)}=${Math.round(b.width)}`);
+          }
+          return { scroll: document.documentElement.scrollWidth - innerWidth, out: [...new Set(out)].slice(0, 5) };
+        });
+        if (m.scroll > 0 || m.out.length) bad.push({ w, ...m });
+      }
+      seen[lang] = { badge, bad, errors };
+      await ctx.close();
+    }
+    return seen;
+  }, out);
+
   // F1: «Çıxış» below the 720 px screen; F5: a one-item «Rolu dəyiş» for the head; SYL-T3: the demo's own-role switcher
   await run("menu", async () => {
     const seen = {};

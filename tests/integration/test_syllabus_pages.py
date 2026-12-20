@@ -77,6 +77,8 @@ def test_a_course_without_material_says_so_and_the_teacher_writes_the_first_outc
     # S12: the empty state names the missing material; the draft invents no outcome: an empty N1, focused, and a toast
     s = got(seen, "empty")
     assert "mühazirə materialı yüklənməyib" in s["text"], s
+    # the acceptance re-check of 2026-12-20: a course with no Forma №3 import was told the draft sets up Forma №3's hours
+    assert "Forma №3" not in s["text"] and "planın həftələrini və qiymətləndirməni qurur" in s["text"], s
     assert s["made"].startswith("Materiallarda nəticə qurmaq üçün mövzu tapılmadı") and s["focused"] == "outcomes.0.text" and s["n1"] == "", s
     assert s["again"] == "Layihəni yenidən hazırla", s
 
@@ -239,6 +241,16 @@ def test_the_note_form_never_squeezes_the_item_field_at_any_width(seen):
         sweep = got(seen, "readLayout")[f"{lang}@1440"]["sweep"]
         assert sweep["bad"] == [], (lang, sweep["bad"][:5])
         assert sweep["beside"] > 0, (lang, "the two fields share a line on some screen")
+
+
+def test_the_editor_never_scrolls_sideways_or_squeezes_a_field_at_any_width(seen):
+    # the acceptance re-check of 2026-12-20: the editor scrolled sideways at az 984-1072 and ru 984-1152 px (1024x768: 17 and
+    # 44 px), the «Ədəbiyyat» header's «Əlavə et» and the workload's hours past the side column's cards
+    s = got(seen, "editorLayout")
+    for lang in ("az", "en", "ru"):
+        assert not s[lang]["errors"], (lang, s[lang]["errors"])
+        assert s[lang]["badge"] == 1, (lang, "the literature's open note shows in its header")
+        assert s[lang]["bad"] == [], (lang, s[lang]["bad"][:5])
 
 
 def test_the_reviewers_window_fits_a_phone(seen):
