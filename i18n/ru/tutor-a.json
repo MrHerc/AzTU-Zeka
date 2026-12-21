@@ -1,0 +1,21 @@
+{
+ "AI ayarları düzgün deyil": "Настройки ИИ некорректны",
+ "AI ayarları: {field} {lo}–{hi} arasında tam ədəd olmalıdır": "Настройки ИИ: {field} должно быть целым числом от {lo} до {hi}",
+ "AI ayarları: {field} 0–{hi} arasında ədəd olmalıdır": "Настройки ИИ: {field} должно быть числом от 0 до {hi}",
+ "Xarici AI xidməti üçün qiymət və aylıq büdcə və ya aylıq token həddi təyin edin": "Для внешнего сервиса ИИ укажите цену и месячный бюджет или месячный лимит токенов",
+ "AI modelini açmaq üçün aylıq büdcə və ya aylıq token həddi təyin edin": "Чтобы включить модель ИИ, укажите месячный бюджет или месячный лимит токенов",
+ "Operator AI modelini qoşmayıb (config.json və ya AZTU_LLM_*)": "Оператор не подключил модель ИИ (config.json или AZTU_LLM_*)",
+ "Xarici AI xidməti operator tərəfindən bağlıdır (ZEKA_EXTERNAL_LLM)": "Внешний сервис ИИ отключён оператором (ZEKA_EXTERNAL_LLM)",
+ "ZEKA_LLM_LOCAL=1, amma modelin ünvanı universitetin şəbəkəsində deyil: model çağırılmır": "ZEKA_LLM_LOCAL=1, но адрес модели находится не в сети университета: модель не вызывается",
+ "Administrator AI modelini bağlayıb": "Администратор отключил модель ИИ",
+ "Aylıq büdcə və ya token həddi təyin edilməyib": "Не задан месячный бюджет или лимит токенов",
+ "Xarici xidmətin qiyməti təyin edilməyib: büdcə dola bilməz": "Цена внешнего сервиса не задана: бюджет никогда не будет израсходован",
+ "Bu ayın və ya bu günün AI büdcəsi bitib: tutor oflayn mühərriklə davam edir": "Бюджет ИИ на этот месяц или на сегодня исчерпан: тьютор продолжает работу с офлайн-движком",
+ "Bu ayın və ya bu günün token həddi bitib: tutor oflayn mühərriklə davam edir": "Лимит токенов на этот месяц или на сегодня исчерпан: тьютор продолжает работу с офлайн-движком",
+ "Bu ayın AI limiti dolduğu üçün demo mühərrik istifadə edildi.": "Использован демо-движок, так как лимит ИИ на этот месяц исчерпан.",
+ "Gündəlik AI limitiniz dolduğu üçün demo mühərrik istifadə edildi.": "Использован демо-движок, так как ваш дневной лимит ИИ исчерпан.",
+ "Bu fənn üzrə gündəlik sual limitinə çatdınız ({n}). Sabah yenidən cəhd edin.": "Вы достигли дневного лимита вопросов по этой дисциплине ({n}). Повторите попытку завтра.",
+ "Bu ayın AI büdcəsi bitdi: tutor oflayn mühərriklə davam edir": "Бюджет ИИ на этот месяц исчерпан: тьютор продолжает работу с офлайн-движком",
+ "Bu ayın AI büdcəsinin {pct}%-i istifadə olunub": "Использовано {pct}% бюджета ИИ на этот месяц",
+ "Bağlantı alınmadı: {err}": "Не удалось подключиться: {err}"
+}

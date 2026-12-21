@@ -538,20 +538,6 @@ def week_index(ts: str) -> int:
     return (now() - datetime.fromisoformat(ts)).days // 7
 
 
-def usage(c, u):
-    lim = setting(c, "limits", {}).get("daily_messages", 50)
-    start = now().replace(hour=0, minute=0, second=0).isoformat()
-    n = row(c, "SELECT COUNT(*) n FROM messages WHERE user_id=? AND role='user' AND created_at>=?", (u["id"], start))["n"]
-    return {"used": n, "limit": lim}
-
-
-def check_limit(c, u):
-    us = usage(c, u)
-    if u["role"] == "student" and us["used"] >= us["limit"]:
-        raise HTTPError(429, E("Gündəlik sual limitinə çatdınız ({n}). Sabah yenidən cəhd edin.", n=us["limit"]))
-    return us["used"] + 1, us["limit"]
-
-
 def save_msg(c, uid, course_id, channel, role, content, cites=None, meta=None):
     return c.execute("INSERT INTO messages(user_id,course_id,channel,role,content,cites,meta,created_at) VALUES(?,?,?,?,?,?,?,?)",
                      (uid, course_id, channel, role, content, json.dumps(cites or []),

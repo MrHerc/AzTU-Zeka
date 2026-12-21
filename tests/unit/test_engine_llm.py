@@ -1,16 +1,18 @@
-"""engine.py — optional LLM provider configuration and HTTP client (network is stubbed)."""
-import io
+"""engine.py — the optional LLM provider's configuration and client, now a thin pass-through to modules/ai (Task 51);
+the network is a fake provider on this machine (tests/aifake.py)."""
 import json
 
 import pytest
 
+from tests.aifake import FakeLLM
 from zeka.legacy import engine
+from zeka.modules.ai import provider
 
 
 @pytest.fixture
 def cfg_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "ROOT", tmp_path)
-    for k in ("AZTU_LLM_PROVIDER", "AZTU_LLM_BASE_URL", "AZTU_LLM_API_KEY", "AZTU_LLM_MODEL"):
+    for k in ("AZTU_LLM_PROVIDER", "AZTU_LLM_BASE_URL", "AZTU_LLM_API_KEY", "AZTU_LLM_MODEL", "ZEKA_LLM_LOCAL"):
         monkeypatch.delenv(k, raising=False)
     return tmp_path
 
@@ -37,39 +39,32 @@ def test_llm_config_from_file_and_env_override(cfg_dir, monkeypatch):
 def test_llm_config_tolerates_broken_file(cfg_dir):
     (cfg_dir / "config.json").write_text("{not json", encoding="utf-8")
     assert engine.llm_config()["enabled"] is False
+    (cfg_dir / "config.json").write_text('{"llm": [1, 2]}', encoding="utf-8")
+    assert engine.llm_config()["enabled"] is False
 
 
-class _Resp(io.BytesIO):
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-
-@pytest.mark.parametrize("provider, url_part, header, reply", [
-    ("openai", "/chat/completions", ("Authorization", "Bearer secret"), {"choices": [{"message": {"content": "OK [1]"}}]}),
-    ("azure", "/openai/deployments/dep/chat/completions?api-version=2024-10-21", ("api-key", "secret"), {"choices": [{"message": {"content": "OK [1]"}}]}),
-    ("anthropic", "/v1/messages", ("x-api-key", "secret"), {"content": [{"type": "text", "text": "OK "}, {"type": "text", "text": "[1]"}]}),
+@pytest.mark.parametrize("style, path, header", [
+    ("openai", "/v1/chat/completions", ("authorization", "Bearer secret")),
+    ("azure", "/openai/deployments/dep/chat/completions?api-version=2024-10-21", ("api-key", "secret")),
+    ("anthropic", "/v1/messages", ("x-api-key", "secret")),
 ])
-def test_llm_chat_builds_provider_specific_requests(cfg_dir, monkeypatch, provider, url_part, header, reply):
-    base = {"openai": "https://llm.example/v1", "azure": "https://res.openai.azure.com", "anthropic": "https://api.anthropic.com"}[provider]
-    model = "dep" if provider == "azure" else "m1"
-    (cfg_dir / "config.json").write_text(json.dumps({"llm": {"provider": provider, "base_url": base, "api_key": "secret", "model": model}}), encoding="utf-8")
-    seen = {}
-
-    def fake_urlopen(req, timeout=None):
-        seen["url"], seen["headers"], seen["body"], seen["timeout"] = req.full_url, dict(req.header_items()), json.loads(req.data), timeout
-        return _Resp(json.dumps(reply).encode())
-
-    monkeypatch.setattr(engine.urllib.request, "urlopen", fake_urlopen)
-    out = engine.llm_chat("SYSTEM", [{"role": "user", "content": "Salam"}], max_tokens=33)
-    assert out == "OK [1]"
-    assert seen["url"].endswith(url_part) and seen["timeout"] == 15.0      # the cap of Task 6, also the default
-    assert {k.lower(): v for k, v in seen["headers"].items()}[header[0].lower()] == header[1]
-    body = seen["body"]
-    assert body["max_tokens"] == 33
-    if provider == "anthropic":
-        assert body["system"] == "SYSTEM" and body["messages"] == [{"role": "user", "content": "Salam"}]
-    else:
-        assert body["messages"][0] == {"role": "system", "content": "SYSTEM"} and body["messages"][-1]["content"] == "Salam"
+def test_llm_chat_builds_provider_specific_requests(cfg_dir, style, path, header):
+    fake = FakeLLM(style)
+    try:
+        model = "dep" if style == "azure" else "m1"
+        (cfg_dir / "config.json").write_text(json.dumps({"llm": {"provider": style, "base_url": fake.url, "api_key": "secret",
+                                                                 "model": model}}), encoding="utf-8")
+        fake.reply["text"] = "OK [1]"
+        assert engine.llm_chat("SYSTEM", [{"role": "user", "content": "Salam"}], max_tokens=33) == "OK [1]"
+        seen = fake.requests[-1]
+        assert seen["path"] == path and seen["headers"][header[0]] == header[1]
+        body = seen["body"]
+        assert body["max_tokens"] == 33 and "user" not in body
+        if style == "anthropic":
+            assert body["system"] == "SYSTEM" and body["messages"] == [{"role": "user", "content": "Salam"}]
+            assert seen["headers"]["anthropic-version"] == "2023-06-01"
+        else:
+            assert body["messages"][0] == {"role": "system", "content": "SYSTEM"} and body["messages"][-1]["content"] == "Salam"
+        assert provider.TIMEOUT_S == 15.0                 # the cap of Task 6: a stuck provider cannot hold a slot for long
+    finally:
+        fake.close()

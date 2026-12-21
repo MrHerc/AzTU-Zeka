@@ -4,30 +4,24 @@
   stripping + 5-character truncation stemming) and an in-memory BM25 index.
 * Offline "demo engine": composes grounded answers (Socratic / explain /
   practice) from retrieved course passages, always with citations.
-* Optional LLM provider (OpenAI-compatible, Azure OpenAI, Anthropic) via
-  urllib; on any failure the demo engine is used instead.
+* Optional LLM provider (OpenAI-compatible, Azure OpenAI, Anthropic) through the adapter of modules/ai (Task 51);
+  on any failure the demo engine is used instead.
 * Rule-based quiz generation from course material (glossary + parametric
   engineering/programming/maths templates).
 """
 from __future__ import annotations
 
 import io
-import json
 import math
-import os
 import random
 import re
 import threading
-import urllib.parse
-import urllib.request
 import zipfile
 from collections import Counter
 from pathlib import Path
 # bandit B405: see _xml(): DTDs are refused before parsing
 from xml.etree import ElementTree as ET  # nosec B405
 
-from ..core import config
-from ..core.i18n import S_
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/zeka/legacy/ -> repo
 
@@ -343,71 +337,30 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
 
 
 # ---------------------------------------------------------------- LLM client
+# The provider adapter, its limits and its accounting are the AI module's (Task 51, modules/ai); these names stay.
 def llm_config() -> dict:
-    cfg = {}
-    path = ROOT / "config.json"
-    if path.exists():
-        try:
-            cfg = json.loads(path.read_text(encoding="utf-8")).get("llm", {})
-        except (OSError, ValueError):
-            cfg = {}
-    env = {
-        "provider": os.environ.get("AZTU_LLM_PROVIDER"),
-        "base_url": os.environ.get("AZTU_LLM_BASE_URL"),
-        "api_key": os.environ.get("AZTU_LLM_API_KEY"),
-        "model": os.environ.get("AZTU_LLM_MODEL"),
-        "vendor": os.environ.get("AZTU_LLM_VENDOR"),       # the service and its country, as the privacy notice names them
-        "country": os.environ.get("AZTU_LLM_COUNTRY"),
-    }
-    cfg.update({k: v for k, v in env.items() if v})
-    cfg["enabled"] = bool(cfg.get("api_key") and cfg.get("model")) and external_allowed()
-    return cfg
+    from ..modules.ai import service as ai          # here: the AI module reads this module's ROOT and masking
+    return ai.config()
 
 
 def external_allowed() -> bool:
-    """Task 49 (I-32, SA-36): in prod no text leaves for an external AI unless the operator opened it on purpose with
-    ZEKA_EXTERNAL_LLM=1; a provider key left in config.json or AZTU_LLM_* is not that decision (off at launch)."""
-    return not config.prod() or os.environ.get("ZEKA_EXTERNAL_LLM") == "1"
+    """Task 49 (I-32, SA-36): in prod no text leaves for an external AI unless the operator opened it with ZEKA_EXTERNAL_LLM=1."""
+    from ..modules.ai import provider
+    return provider.external_allowed()
 
 
-def engine_info() -> dict:
-    c = llm_config()
-    if c["enabled"]:
-        return {"mode": "llm", "label": f"{c.get('provider', 'openai')} · {c['model']}"}
-    return {"mode": "demo", "label": S_("Demo AI mühərriki (oflayn)")}  # translated in responses
+def engine_info(c=None) -> dict:
+    from ..modules.ai import service as ai
+    return ai.engine_info(c)
 
 
 def llm_chat(system: str, messages: list[dict], max_tokens: int = 900) -> str:
+    """One call through the adapter, uncounted: a question of a person goes through ``ai.service.sender`` instead."""
+    from ..modules.ai import provider
     c = llm_config()
-    if not c["enabled"] or not external_allowed():
+    if not c["enabled"]:
         raise RuntimeError("LLM konfiqurasiya edilməyib")
-    provider = c.get("provider", "openai")
-    timeout = min(float(c.get("timeout", 15)), 15.0)   # a stuck provider cannot hold a SLOW slot for long
-    if provider == "anthropic":
-        url = (c.get("base_url") or "https://api.anthropic.com").rstrip("/") + "/v1/messages"
-        body = {"model": c["model"], "max_tokens": max_tokens, "system": system, "messages": messages}
-        headers = {"x-api-key": c["api_key"], "anthropic-version": "2023-06-01"}
-    elif provider == "azure":
-        ver = c.get("api_version", "2024-10-21")
-        url = f"{c['base_url'].rstrip('/')}/openai/deployments/{c['model']}/chat/completions?api-version={ver}"
-        body = {"messages": [{"role": "system", "content": system}] + messages, "max_tokens": max_tokens, "temperature": 0.3}
-        headers = {"api-key": c["api_key"]}
-    else:
-        url = (c.get("base_url") or "https://api.openai.com/v1").rstrip("/") + "/chat/completions"
-        body = {"model": c["model"], "messages": [{"role": "system", "content": system}] + messages,
-                "max_tokens": max_tokens, "temperature": 0.3}
-        headers = {"Authorization": f"Bearer {c['api_key']}"}
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1")):
-        raise RuntimeError("LLM ünvanı https:// ilə başlamalıdır (http:// yalnız lokal model serveri üçün)")
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", **headers})
-    # bandit B310: scheme restricted to https (or local http) above
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310
-        data = json.loads(r.read().decode("utf-8"))
-    if provider == "anthropic":
-        return "".join(p.get("text", "") for p in data.get("content", []))
-    return data["choices"][0]["message"]["content"]
+    return provider.chat(c, system, messages, max_tokens)["text"]
 
 
 # ---------------------------------------------------------------- answer helpers (used by tutor.py)

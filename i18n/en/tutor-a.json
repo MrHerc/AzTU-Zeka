@@ -1,0 +1,21 @@
+{
+ "AI ayarları düzgün deyil": "The AI settings are not valid",
+ "AI ayarları: {field} {lo}–{hi} arasında tam ədəd olmalıdır": "AI settings: {field} must be a whole number from {lo} to {hi}",
+ "AI ayarları: {field} 0–{hi} arasında ədəd olmalıdır": "AI settings: {field} must be a number from 0 to {hi}",
+ "Xarici AI xidməti üçün qiymət və aylıq büdcə və ya aylıq token həddi təyin edin": "For an external AI service, set a price and a monthly budget, or a monthly token limit",
+ "AI modelini açmaq üçün aylıq büdcə və ya aylıq token həddi təyin edin": "To turn on the AI model, set a monthly budget or a monthly token limit",
+ "Operator AI modelini qoşmayıb (config.json və ya AZTU_LLM_*)": "The operator has not connected an AI model (config.json or AZTU_LLM_*)",
+ "Xarici AI xidməti operator tərəfindən bağlıdır (ZEKA_EXTERNAL_LLM)": "The external AI service is turned off by the operator (ZEKA_EXTERNAL_LLM)",
+ "ZEKA_LLM_LOCAL=1, amma modelin ünvanı universitetin şəbəkəsində deyil: model çağırılmır": "ZEKA_LLM_LOCAL=1, but the model's address is not on the university's network: the model is not called",
+ "Administrator AI modelini bağlayıb": "An administrator has turned off the AI model",
+ "Aylıq büdcə və ya token həddi təyin edilməyib": "No monthly budget or token limit is set",
+ "Xarici xidmətin qiyməti təyin edilməyib: büdcə dola bilməz": "No price is set for the external service: the budget can never be used up",
+ "Bu ayın və ya bu günün AI büdcəsi bitib: tutor oflayn mühərriklə davam edir": "This month's or today's AI budget is used up: the tutor continues with the offline engine",
+ "Bu ayın və ya bu günün token həddi bitib: tutor oflayn mühərriklə davam edir": "This month's or today's token limit is used up: the tutor continues with the offline engine",
+ "Bu ayın AI limiti dolduğu üçün demo mühərrik istifadə edildi.": "The demo engine was used because this month's AI limit has been reached.",
+ "Gündəlik AI limitiniz dolduğu üçün demo mühərrik istifadə edildi.": "The demo engine was used because you have reached your daily AI limit.",
+ "Bu fənn üzrə gündəlik sual limitinə çatdınız ({n}). Sabah yenidən cəhd edin.": "You have reached the daily question limit for this course ({n}). Try again tomorrow.",
+ "Bu ayın AI büdcəsi bitdi: tutor oflayn mühərriklə davam edir": "This month's AI budget is used up: the tutor continues with the offline engine",
+ "Bu ayın AI büdcəsinin {pct}%-i istifadə olunub": "{pct}% of this month's AI budget has been used",
+ "Bağlantı alınmadı: {err}": "Connection failed: {err}"
+}

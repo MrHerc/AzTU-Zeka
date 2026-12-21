@@ -10,11 +10,12 @@ import re
 from datetime import datetime, timedelta
 
 from . import engine, refs, store, tutor
-from .common import (R, check_limit, cite_list, course_access, history, kb_cite_list, msg_out, q_load,
-                     save_msg, search_chunks, usage, week_index)
+from .common import (R, cite_list, course_access, history, kb_cite_list, msg_out, q_load,
+                     save_msg, search_chunks, week_index)
 from ..core import tenant
-from ..core.i18n import E, S, S_, T3
+from ..core.i18n import E, S, S_, T3, Lit
 from ..modules.directory import service as directory
+from ..modules.ai import service as ai
 from ..modules.identity import privacy
 from ..modules.journal import domain as journal_rules
 from ..modules.journal import service as journal
@@ -401,7 +402,8 @@ def practice_turn(c, course, msg, hist, lang="az"):
 def tutor_history(req):
     course = course_access(req, req.params["cid"])
     hs = history(req.db, req.user["id"], course["id"], "tutor", 40)
-    return {"course": course_card(req.db, course), "messages": [msg_out(m) for m in hs], "usage": usage(req.db, req.user), "engine": engine.engine_info()}
+    return {"course": course_card(req.db, course), "messages": [msg_out(m) for m in hs], "usage": ai.usage(req.db, req.user, course["id"]),
+            "engine": engine.engine_info(req.db)}
 
 
 @R("POST", "/api/tutor/{cid:int}/ask", roles=("student", "teacher"), slow=True)
@@ -421,8 +423,8 @@ def tutor_ask(req):
     modes = [m for m in J(course["tutor_modes"], ["socratic"]) if not policy or m in policy[0]] or ["socratic"]
     mode = body.get("mode") if body.get("mode") in modes else modes[0]
     _ai_consent(c, u)
-    used, lim = check_limit(c, u)
     _ai_quota(u)
+    used = ai.reserve(c, u, course["id"], "tutor")      # counted before it is answered, in its own transaction (SA-T05, F3)
     masking = setting(c, "limits", {}).get("pii_masking", True)
     masked, pii = engine.mask_pii(msg) if masking else (msg, [])
     hist = history(c, u["id"], course["id"], "tutor", 12)
@@ -432,23 +434,25 @@ def tutor_ask(req):
     else:
         hits = search_chunks(course["id"], masked)
         result = None
-        if engine.llm_config()["enabled"] and hits and hits[0]["score"] >= 1.2:
-            if not privacy.allowed(c, u["id"], "external_ai"):     # anyone's questions: only with a consent to the current text (Task 40)
-                note = T3("Xarici AI xidmətinə razılıq verilmədiyi üçün demo mühərrik istifadə edildi.")
-            else:
-                try:   # earlier turns are stored as typed; they are masked again before leaving the platform. The toggle
-                    # only changes the offline engine: nothing leaves unmasked, as the consent text says (Checkpoint F, SA-F5)
-                    result = tutor.llm_tutor(mode, engine.mask_pii(msg)[0], hits, _masked_history(hist, True), course, req.lang)
-                except Exception as ex:  # network/proxy/auth errors -> offline engine
-                    note = T3("LLM əlçatan olmadı ({err}); demo mühərrik istifadə edildi.", err=type(ex).__name__)
+        if hits and hits[0]["score"] >= 1.2:
+            # the operator's and the administrator's switches, the budget, a teacher's daily cap and the consent (Task 51)
+            use, note = ai.gate(c, u)
+            if use:
+                try:   # earlier turns are stored as typed; the whole body is masked again before it leaves the platform
+                    # (ai.sender). The toggle only changes the offline engine: nothing leaves unmasked (Checkpoint F, SA-F5)
+                    result = tutor.llm_tutor(mode, engine.mask_pii(msg)[0], hits, _masked_history(hist, True), course, req.lang,
+                                             ai.sender(c, u, course["id"], "tutor"))
+                except Exception as ex:  # noqa: BLE001  network, address, size, format: the offline engine answers
+                    note = T3("LLM əlçatan olmadı ({err}); demo mühərrik istifadə edildi.", err=Lit(getattr(ex, "kind", type(ex).__name__)))
         if result is None:
             result = tutor.compose_tutor(mode, masked, hits, hist, course, req.lang)
+    _ai_consent(c, u)                  # SA-T08: a consent withdrawn while the model was answering keeps nothing
     um = save_msg(c, u["id"], course["id"], "tutor", "user", msg, meta={"mode": mode, "pii": pii})
     meta = {**result["meta"], **({"note": note} if note else {})}
     am = save_msg(c, u["id"], course["id"], "tutor", "assistant", result["text"], result["cites"], meta)
     return {"user": {"id": um, "role": "user", "content": msg, "meta": {"mode": mode, "pii": pii}, "cites": []},
             "answer": {"id": am, "role": "assistant", "content": result["text"], "meta": meta, "cites": cite_list(result["cites"])},
-            "usage": {"used": used, "limit": lim}}
+            "usage": used}
 
 
 @R("POST", "/api/tutor/{cid:int}/clear")
@@ -495,17 +499,18 @@ def campus_ask(req):
     if not msg:
         raise HTTPError(400, "Sual boşdur")
     _ai_consent(c, u)
-    used, lim = check_limit(c, u)
     _ai_quota(u)
+    used = ai.reserve(c, u, None, "campus")
     masked, pii = engine.mask_pii(msg)
     from ..modules.assistant import service as assistant      # here: that module imports this one
     result = assistant.campus_answer(c, u, masked, req.lang)    # rooms and the next lesson (Task 31), then the knowledge base
+    _ai_consent(c, u)
     um = save_msg(c, u["id"], None, "campus", "user", msg, meta={"pii": pii})
     meta = {**result["meta"], "actions": result["actions"]}
     am = save_msg(c, u["id"], None, "campus", "assistant", result["text"], result["cites"], meta)
     return {"user": {"id": um, "role": "user", "content": msg, "meta": {"pii": pii}, "cites": []},
             "answer": {"id": am, "role": "assistant", "content": result["text"], "meta": meta, "cites": kb_cite_list(result["cites"])},
-            "usage": {"used": used, "limit": lim}}
+            "usage": used}
 
 
 @R("POST", "/api/campus/clear")
@@ -796,7 +801,7 @@ def studio_generate(req):
         store.log_index(c, "questions", [qid])
         out.append(q_out(c, q))
     audit(c, u["id"], "ai_generate", "course", f"{co['code']}: {len(out)} sual")
-    return {"questions": out, "engine": engine.engine_info()}
+    return {"questions": out, "engine": engine.engine_info(c)}
 
 
 @R("GET", "/api/questions", roles=("teacher",))

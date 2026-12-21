@@ -16,7 +16,7 @@ import pytest
 
 import loadtest
 from zeka.core import web
-from zeka.legacy import engine, store
+from zeka.legacy import store
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,8 +41,10 @@ def test_a_full_queue_answers_503_with_retry_after(student, monkeypatch):
 
 
 def test_slow_handlers_do_not_take_the_fast_slots(admin, student, monkeypatch):
-    monkeypatch.setattr(engine, "llm_config", lambda: {"enabled": True, "provider": "openai", "model": "fake", "api_key": "x", "base_url": "https://x"})
-    monkeypatch.setattr(engine, "llm_chat", lambda *a, **k: time.sleep(2) or "ok")
+    from zeka.modules.ai import provider, service as ai
+    monkeypatch.setattr(ai, "config", lambda: {"enabled": True, "local": False, "provider": "openai", "model": "fake", "api_key": "x",
+                                               "base_url": "https://x"})
+    monkeypatch.setattr(provider, "chat", lambda *a, **k: time.sleep(2) or {"text": "ok", "tokens_in": 1, "tokens_out": 1})
     with ThreadPoolExecutor(4) as slow:
         pending = [slow.submit(admin.post, "/api/admin/test-llm", {}) for _ in range(4)]
         time.sleep(0.3)                          # all four are inside the slow handler now
@@ -260,11 +262,14 @@ def test_the_pdf_preview_runs_under_the_slow_slots():
 
 
 def test_tutor_answers_waiting_on_the_llm_leave_reads_and_writes_fast(teacher, student, monkeypatch):
+    from tests.aifake import close_ai, open_ai
     from zeka.legacy import r_learning, tutor
+    from zeka.modules.ai import service as ai
     from zeka.modules.identity import privacy
     cid = teacher.get("/api/courses").json[0]["id"]
-    monkeypatch.setattr(engine, "llm_config", lambda: {"enabled": True, "provider": "openai", "model": "fake", "api_key": "x", "base_url": "https://x",
-                                                       "vendor": "Nümunə AI MMC", "country": "Almaniya"})     # named: review F2
+    monkeypatch.setattr(ai, "config", lambda: {"enabled": True, "local": False, "provider": "openai", "model": "fake", "api_key": "x",
+                                               "base_url": "https://x", "vendor": "Nümunə AI MMC", "country": "Almaniya"})     # named: review F2
+    open_ai()                                    # the administrator's switch and budget (Task 51)
     # Task 40: the external AI needs a consent to the version the page showed (Checkpoint F, SF-F9)
     assert teacher.post("/api/consent", {"ai": True, "external": True, "versions": {"external_ai": privacy.version("external_ai")}}).status == 200
     monkeypatch.setattr(r_learning, "search_chunks", lambda course_id, q: [{"score": 5.0}])
@@ -282,6 +287,7 @@ def test_tutor_answers_waiting_on_the_llm_leave_reads_and_writes_fast(teacher, s
         assert all(not f.done() for f in pending)
         assert sorted(lat)[int(0.95 * len(lat))] <= 0.5
         assert all(f.result().status == 200 for f in pending)
+    close_ai()
 
 
 @pytest.mark.slow

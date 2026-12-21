@@ -42,9 +42,13 @@ RETENTION = {"chats_days": ("retention_days", 180, 30, 3650), "community_days": 
 
 def service() -> dict:
     """The external AI service the notice names, from the LLM settings (``llm.vendor``/``llm.country`` in config.json or
-    AZTU_LLM_VENDOR/AZTU_LLM_COUNTRY); never its key or address."""
+    AZTU_LLM_VENDOR/AZTU_LLM_COUNTRY); never its key or address. ``local``: the model runs on the university's own
+    network (``ZEKA_LLM_LOCAL=1`` and every address of its host private, Task 51, SA-T02): the AI study aids' consent
+    covers it ("emal universitet platformasında"); the external AI's consent is for an external service only."""
     cfg = engine.llm_config()
-    return {"enabled": cfg["enabled"], "vendor": cfg.get("vendor") or None, "country": cfg.get("country") or None}
+    local = bool(cfg.get("local"))
+    return {"enabled": cfg["enabled"] and not local, "local": local, "vendor": None if local else cfg.get("vendor") or None,
+            "country": None if local else cfg.get("country") or None}
 
 
 def named() -> bool:
@@ -70,7 +74,7 @@ def version(purpose: str) -> str:
 def allowed(c, uid: int, purpose: str = "external_ai") -> bool:
     """Whether the person's current choice for ``purpose`` is a consent to the current text (and, for the external AI, to a
     service the notice names)."""
-    if purpose == "external_ai" and not (named() and engine.llm_config()["enabled"]):
+    if purpose == "external_ai" and not (named() and service()["enabled"]):
         return False                                    # SA-36: no consent counts while the external AI is off
     r = repo.consent_of(c, uid, purpose)
     return bool(r and r["granted"] and r["version"] == version(purpose))
@@ -120,6 +124,8 @@ def record(c, u: dict, body, lang: str) -> tuple[str, object]:
         repo.set_consent_at(c, u["id"], consent_at)
         if not choices["ai"]:      # no other basis keeps the chats once the consent is withdrawn (EDPB Guidelines 05/2020, 117)
             detail["chats_deleted"] = repo.delete_chats(c, u["id"])
+            from ..ai import service as ai          # here: the AI module reads this one
+            detail.update(ai.forget(c, u["id"]))    # Task 51 (F19): the tutor events go; the counts stay without the person
     audit(c, u["id"], "consent", "user", json.dumps(detail))
     return "ok", {"ok": True, "consent_at": consent_at, **state(c, u)}
 

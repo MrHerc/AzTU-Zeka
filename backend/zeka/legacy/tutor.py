@@ -139,7 +139,8 @@ def compose_campus(question: str, hits: list[dict], lang: str = "az") -> dict:
     return {"text": "\n".join(parts), "cites": c.order, "actions": actions, "meta": {}}
 
 
-def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], course: dict, lang: str = "az") -> dict:
+def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], course: dict, lang: str = "az", chat=None) -> dict:
+    """``chat``: the question's own sender (``ai.service.sender``: masked, counted); without it the adapter, uncounted."""
     style = {"socratic": "Use the Socratic method: NEVER give the final answer to an assignment or problem. Give one hint at a time, "
                          "ask a guiding question and let the student reason.",
              "explain": "Explain the topic clearly and briefly (3-6 bullet points) and finish with one self-check question."}.get(mode, "")
@@ -150,7 +151,7 @@ def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], c
               f"Answer in {LANG_NAME.get(lang, 'Azerbaijani')}. {style} Teacher's rules: {course.get('tutor_rules') or '-'}\n\nSOURCES:\n{src}")
     msgs = [{"role": m["role"], "content": m["content"]} for m in history[-6:]]
     msgs.append({"role": "user", "content": question})
-    text = llm_chat(system, msgs)
+    text = (chat or llm_chat)(system, msgs)
     used = sorted({int(n) for n in re.findall(r"\[(\d)\]", text) if 0 < int(n) <= len(hits[:4])})
     order = [hits[n - 1]["id"] for n in used] or [hits[0]["id"]]
     mapping = {str(n): str(i + 1) for i, n in enumerate(used)}

@@ -1243,6 +1243,10 @@ def init(reset: bool = False):
         if seeded:
             seed_classwork(c, seeded)
             seed_integrity(c)
+        from ..modules.ai import service as ai     # Task 51: the counts of the seeded chats; the AI mode audited in prod (SA-T02)
+        if seeded:
+            ai.backfill(c)
+        ai.audit_mode(c)
         from ..modules.integrity import service as integrity
         integrity.sink_roots(c)                     # the start's roots, once committed (prod: the genesis root outside)
         purge_expired(c)
@@ -1267,10 +1271,13 @@ def purge_expired(c, batched: bool = True) -> int:
     shows (identity.privacy.retention, Task 40), a bad stored value included (Checkpoint F, SF-F8). ``batched=False``
     is one DELETE in the caller's open transaction, so a request commits or rolls back as a whole (Checkpoint F, R1)."""
     from ..modules.identity import privacy             # privacy reads the settings through this module
+    from ..modules.ai import service as ai             # Task 51 (SA-T08): the tutor events follow the chats' period
     days = privacy.retention(c)["chats_days"]
     args = (iso(now() - timedelta(days=days)),)
     if not batched:
+        ai.purge(c, args[0], batched=False)
         return c.execute("DELETE FROM messages WHERE created_at<?", args).rowcount
+    ai.purge(c, args[0])
     return purge(c, "messages", "created_at<?", args)
 
 
