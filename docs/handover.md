@@ -1,6 +1,13 @@
 # Handover: Zəka, üç proqram və birləşmə
 
-Yenilənib: 2026-12-21, 07:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
+Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
+
+> **Son vəziyyət (09:10 UTC).** Yekun qəbul PASS verdi: `docs/plans/acceptance-final.md`. 11 tapıntının hamısı düzəlib: SEC-MRG-A..D və F1..F7.
+> - Birləşmə budağı iş budağına birləşib: `1147fe1`. `main` eyni commit-ə fast-forward olunub və push edilib. Render deploy olunur.
+> - Merge-dən sonra keçənlər: ruff, mypy (160 fayl), node, i18n 100%, matris, layers, privacy, import və program_merge testləri (85 keçdi).
+> - Düzəlişlərdən sonrakı tam dəst: 3418 keçdi. 5 xəta yalnız `test_import`-un TX guard-ındandır. Fayl tək işlədiləndə 21 test keçir.
+> - Bilinən test qüsuru, köhnədir: `test_a_new_batch_revokes_the_old_codes` təkbaşına işlədiləndə düşür. O, eyni moduldakı əvvəlki testin A-0-ı aktivləşdirməsinə bağlıdır; fayl `810d54e`-dən bəri dəyişməyib.
+> - Qalan iş: Render-in yoxlanması və sahibə hesabat. Aşağıdakı 4-cü və 5-ci bölmələr tarixçədir.
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları
