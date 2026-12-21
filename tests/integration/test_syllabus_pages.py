@@ -77,6 +77,8 @@ def test_a_course_without_material_says_so_and_the_teacher_writes_the_first_outc
     # S12: the empty state names the missing material; the draft invents no outcome: an empty N1, focused, and a toast
     s = got(seen, "empty")
     assert "mühazirə materialı yüklənməyib" in s["text"], s
+    # the acceptance re-check of 2026-12-20: a course with no Forma №3 import was told the draft sets up Forma №3's hours
+    assert "Forma №3" not in s["text"] and "planın həftələrini və qiymətləndirməni qurur" in s["text"], s
     assert s["made"].startswith("Materiallarda nəticə qurmaq üçün mövzu tapılmadı") and s["focused"] == "outcomes.0.text" and s["n1"] == "", s
     assert s["again"] == "Layihəni yenidən hazırla", s
 
@@ -239,6 +241,35 @@ def test_the_note_form_never_squeezes_the_item_field_at_any_width(seen):
         sweep = got(seen, "readLayout")[f"{lang}@1440"]["sweep"]
         assert sweep["bad"] == [], (lang, sweep["bad"][:5])
         assert sweep["beside"] > 0, (lang, "the two fields share a line on some screen")
+
+
+def test_the_editor_never_scrolls_sideways_or_squeezes_a_field_at_any_width(seen):
+    # the acceptance re-check of 2026-12-20: the editor scrolled sideways at az 984-1072 and ru 984-1152 px (1024x768: 17 and
+    # 44 px), the «Ədəbiyyat» header's «Əlavə et» and the workload's hours past the side column's cards
+    s = got(seen, "editorLayout")
+    for lang in ("az", "en", "ru"):
+        assert not s[lang]["errors"], (lang, s[lang]["errors"])
+        assert s[lang]["badge"] == 1, (lang, "the literature's open note shows in its header")
+        assert s[lang]["bad"] == [], (lang, s[lang]["bad"][:5])
+
+
+def test_a_version_s_or_a_note_s_row_never_squeezes_its_text(seen):
+    # Q-6 (the acceptance of 2026-12-20): «.grow» alone has a basis of 0, so a version's row squeezed its text column to 5-28 px
+    # for 59-66 px of text instead of wrapping its badge and buttons under it: the date ran under «Dərc olunub», «·» stood on
+    # its own line (the editor at 1440, 1024 and 390 px, the read screen at 984-1272 px, a note at 984-1064 px), az/en/ru
+    read, editor = got(seen, "readLayout"), got(seen, "editorLayout")
+    for key, x in read.items():
+        assert x["rows"] >= 4 and x["squeezed"] == [], (key, x["rows"], x["squeezed"])   # the read screen at 1440 and 390 px
+    for lang in ("az", "en", "ru"):
+        assert [b for x in (read[f"{lang}@1440"]["sweep"], editor[lang]) for b in x["bad"] if b["squeezed"]] == [], lang
+        x = editor[lang]
+        assert x["rows"] >= 4 and len(x["dated"]) >= 3, (lang, x["rows"], x["dated"])
+        # the editor's «date · author» keeps its separator to the date, as the read screen does (Q-5's SEP)
+        assert all("\u00a0· " in d and " ·" not in d for d in x["dated"]), (lang, x["dated"])
+        # Q-6's recheck: a prerequisite search's result rows («code · name» beside «Əlavə et») are in the sweep above and keep
+        # «·» to the code; at 984-1160 px their column was 58-94 px for 118 px of text and «·» stood alone
+        assert len(x["found"]) >= 2, (lang, x["found"])
+        assert all("\u00a0· " in d and " ·" not in d for d in x["found"]), (lang, x["found"])
 
 
 def test_the_reviewers_window_fits_a_phone(seen):

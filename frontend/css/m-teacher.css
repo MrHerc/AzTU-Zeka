@@ -41,6 +41,10 @@
 .syl-text { min-height: 0; }
 .syl-pre { white-space: pre-line; }
 .syl-item { flex: 1 1 10rem; min-width: 0; }
+/* a version's, a note's or a prerequisite search result's row: the text column keeps 8rem, else the badge and buttons
+   beside it move under it (Q-6: «.grow» alone has a basis of 0, so the row squeezed the column to a few pixels instead
+   of wrapping) */
+.syl-li { flex-wrap: wrap; } .syl-li > .grow { flex: 1 1 8rem; }
 
 /* The syllabus program, batch 4 (S12, S16): the checklist with a jump to each field, a refused field, the notes, a change
    with its value before and after, the department meeting's protocol */

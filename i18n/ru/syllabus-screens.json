@@ -69,5 +69,7 @@
  "Şərh yazıldı: müəllimə bildiriş göndərildi": "Комментарий добавлен: преподавателю отправлено уведомление",
  "hazırlanır: {n}": "готовится: {n}",
  "vaxtları təsdiqlənməyib": "время не утверждено",
- "Sillabusun AI siyasəti icazə vermir": "Политика ИИ силлабуса этого не разрешает"
+ "Sillabusun AI siyasəti icazə vermir": "Политика ИИ силлабуса этого не разрешает",
+ "«Layihə hazırla» materiallarınızdan ilkin variant qurur.": "«Подготовить проект» составляет первый вариант по вашим материалам.",
+ "Fənnə hələ mühazirə materialı yüklənməyib: köməkçi nəticə uydurmur. Layihə planın həftələrini və qiymətləndirməni qurur, ilk nəticəni (N1) siz yazırsınız.": "Лекционные материалы по дисциплине ещё не загружены: помощник не придумывает результаты. Проект задаёт недели плана и оценивание, а первый результат (N1) пишете вы."
 }

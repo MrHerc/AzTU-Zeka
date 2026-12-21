@@ -65,6 +65,16 @@ const inView = (p, sel) => p.evaluate((x) => { const n = document.querySelector(
   const r = n.getBoundingClientRect(); return !n.hidden && r.top >= b.top && r.bottom <= b.bottom; }, sel);
 // the checklist's lines as the author reads them (the level's badge aside)
 const checkLines = (p) => p.$$eval("#syl-checks li", (xs) => xs.map((li) => li.querySelector("button, span:not(.badge)").innerText.trim()));
+// Q-6: a list row's text column (a version, a note) wider than none of its words, its text under none of the row's badge and
+// buttons («.grow» alone has a basis of 0: the row squeezed the column to 5-28 px instead of wrapping the badge under it)
+const squeezed = (p) => p.evaluate(() => [...document.querySelectorAll("#page .list-item > .grow")].flatMap((g) => {
+  if (!g.clientWidth) return [];
+  const text = document.createRange();
+  text.selectNodeContents(g);
+  const under = [...g.parentElement.children].some((x) => { const b = x.getBoundingClientRect();
+    return x !== g && [...text.getClientRects()].some((r) => Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1); });
+  return g.scrollWidth > g.clientWidth || under ? [`${g.innerText.replace(/\s+/g, " ").slice(0, 24)} ${g.clientWidth}<${g.scrollWidth}${under ? " under" : ""}`] : [];
+}));
 async function run(id, fn, out) {
   try { out[id] = await fn(); } catch (e) { out[id] = { error: String((e && e.stack) || e) }; }
 }
@@ -393,10 +403,10 @@ async function run(id, fn, out) {
           return { hint: n.innerText.trim(), whole: n.scrollWidth <= n.clientWidth && b.left >= 0 && b.right <= innerWidth && b.height > 0,
             placeholder: i.placeholder, lang: document.documentElement.lang, pageScroll: document.documentElement.scrollWidth - innerWidth,
             sec: box("#nt-sec"), item: box("#nt-item"), hintBox: box("#nt-item-hint"), meta: document.querySelector("#rd-meta").innerText, starts };
-        }), errors };
+        }), squeezed: await squeezed(p), rows: await p.$$eval("#page .list-item > .grow", (xs) => xs.length), errors };
         // the Q-4 grid could not wrap: from 984 to 1112 px (ru) the «Bənd» input was 26 px and stuck out of its card. Every 8 px
         // from 320 to 1440: the input is never squeezed, nothing of the pair, the button or the badge passes the card's padding, the page
-        // does not scroll sideways, and while the two fields share a line their tops are equal
+        // does not scroll sideways, while the two fields share a line their tops are equal, and no version or note row is squeezed (Q-6)
         if (w === 1440) {
           const bad = [];
           let beside = 0;
@@ -412,13 +422,77 @@ async function run(id, fn, out) {
               return { itemW: Math.round(item.width), out: Math.round(out), scroll: document.documentElement.scrollWidth - innerWidth,
                 beside: item.top < sec.bottom, dTop: Math.round(item.top - sec.top) };
             });
+            m.squeezed = await squeezed(p);
             if (m.beside) beside += 1;
-            if (m.itemW < 150 || m.out > 0 || m.scroll > 0 || (m.beside && m.dTop !== 0)) bad.push({ w: sw, ...m });
+            if (m.itemW < 150 || m.out > 0 || m.scroll > 0 || (m.beside && m.dTop !== 0) || m.squeezed.length) bad.push({ w: sw, ...m });
           }
           seen[`${lang}@${w}`].sweep = { bad, beside };
         }
         await ctx.close();
       }
+    }
+    return seen;
+  }, out);
+
+  // the editor's side column is 176-215 px wide from 984 to 1100 px: the «Ədəbiyyat» header's «Əlavə et» passed its card by up
+  // to 72 px (ru, with a note's badge), the workload's hours by 40, a source's title was 26 px and a prerequisite's remove
+  // button 16 (hidden). Every 8 px from 320 to 1440 in az/en/ru, with an open note on the literature: the page does not
+  // scroll sideways, nothing passes its card, no field or icon button is narrower than it is drawn, no version, note or
+  // prerequisite search row is squeezed (Q-6, at 390 px too, with a draft over the published version and a search typed)
+  await run("editorLayout", async () => {
+    const office = await viaCard("office");
+    // Q-6's walk: a draft over the published version, so a row holds its badge, «Fərq» and «Bundan davam et»
+    const d = (await api(teacher, "GET", `/api/syllabi/${course}`)).latest.data;
+    const version = (await api(teacher, "PUT", `/api/syllabi/${course}`, { data: { ...d, aim: "Yeni qaralamanın məqsədi" } })).latest.id;
+    await api(office, "POST", `/api/syllabi/${course}/notes`, { version, section: "literature", item: "", text: "Ədəbiyyat siyahısına 2020-dən sonrakı bir dərslik əlavə edin." });
+    await office.ctx.close();
+    const seen = {};
+    for (const lang of ["az", "en", "ru"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      await ctx.addInitScript((lg) => { try { localStorage.setItem("zeka-lang", lg); } catch { /* default language */ } }, lang);
+      const p = await ctx.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await ctx.request.post(base + "/api/auth/demo", { data: { role: "teacher" } });
+      await ctx.request.put(base + "/api/me/prefs", { data: { tours: ["teacher"] } });
+      await open(p, `/teacher/syllabus?course=${course}`);
+      const badge = await p.$$eval('[data-where="literature"] .card-h [data-to-notes]', (xs) => xs.length);
+      // a version's «date · author»: the separator keeps to the date (no line starts with «·»)
+      const dated = await p.$$eval("#page .list-item:has([data-from]) > .grow > .tiny", (xs) => xs.map((x) => x.textContent));
+      // a prerequisite search's results are rows of the side column too (Q-6's recheck): «Ko» finds three courses, and from 984
+      // to 1160 px «KOMP-1102 · Proqramlaşdırmanın əsasları (Python)» was 58-94 px wide for 118 px of text beside «Əlavə et»
+      await p.fill("#pre-q", "Ko");
+      await p.waitForSelector("#pre-list .list-item");
+      const found = await p.$$eval("#pre-list .list-item > .grow", (xs) => xs.map((x) => x.textContent));
+      const bad = [];
+      for (const w of [390, ...Array.from({ length: 141 }, (_, k) => 320 + 8 * k)]) {
+        await p.setViewportSize({ width: w, height: 800 });
+        await sleep(30);
+        const m = await p.evaluate(() => {
+          const name = (e) => e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}[${Object.keys(e.dataset).join(",")}]`, out = [];
+          for (const card of document.querySelectorAll("#page .card")) {
+            const edge = card.getBoundingClientRect().right;
+            for (const e of card.querySelectorAll("*")) {
+              const b = e.getBoundingClientRect();
+              if (!b.width || b.right <= edge + 0.5) continue;
+              let clip = false;
+              for (let a = e.parentElement; a && a !== card; a = a.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(a).overflowX)) { clip = true; break; }
+              if (!clip) out.push(`${name(e)}+${Math.round(b.right - edge)}`);
+            }
+          }
+          for (const e of document.querySelectorAll("#page input:not([type=checkbox]), #page textarea, #page .btn-icon")) {
+            const b = e.getBoundingClientRect();
+            if (!b.width || e.closest(".table-wrap")) continue;              // the assessment table scrolls in its own region
+            const least = e.classList.contains("btn-icon") ? 30 : parseFloat(e.style.width) || 100;
+            if (b.width < least - 1) out.push(`${name(e)}=${Math.round(b.width)}`);
+          }
+          return { scroll: document.documentElement.scrollWidth - innerWidth, out: [...new Set(out)].slice(0, 5) };
+        });
+        m.squeezed = await squeezed(p);
+        if (m.scroll > 0 || m.out.length || m.squeezed.length) bad.push({ w, ...m });
+      }
+      seen[lang] = { badge, dated, found, rows: await p.$$eval("#page .list-item > .grow", (xs) => xs.length), bad, errors };
+      await ctx.close();
     }
     return seen;
   }, out);
