@@ -793,9 +793,9 @@ def messaging_extract(rid: int, by: str, reason: str, out: Path) -> int:
             print(f"error: --by {by}: no active academic office account with this username", file=sys.stderr)
             return 2
         code, data = messaging.extract(c, rid, u["id"], reason)
-        if code:
+        if code or data is None:
             print(f"refused: report {rid} is not an incident under its hold", file=sys.stderr)
-            return code
+            return code or 2
         fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fp:
             json.dump(data, fp, ensure_ascii=False, indent=1)
