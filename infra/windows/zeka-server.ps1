@@ -2,6 +2,8 @@
 #   zeka-server.ps1 -Domain zeka.example.az            run in this window (Ctrl+C stops)
 #   zeka-server.ps1 -Domain zeka.example.az -Install   as administrator: start at every boot, keep the PC awake
 # The server listens on 127.0.0.1 only; cloudflared brings the domain's visitors to it.
+# Like Render, it follows the clone's branch: every minute it fetches, and a new commit (fast-forward only) restarts the
+# server on it; a crashed server is started again.
 param(
     [Parameter(Mandatory = $true)][string]$Domain,
     [int]$Port = 5070,
@@ -40,15 +42,32 @@ $env:ZEKA_ACCESS_LOG = '1'
 $env:PYTHONUTF8 = '1'
 Set-Location $Root
 
-function Run([string[]]$a, [string]$log) {
-    $p = Start-Process -FilePath $Py -ArgumentList $a -WorkingDirectory $Root -NoNewWindow -Wait -PassThru `
+function Run([string[]]$a, [string]$log, [switch]$Wait) {
+    Start-Process -FilePath $Py -ArgumentList $a -WorkingDirectory $Root -NoNewWindow -PassThru -Wait:$Wait `
         -RedirectStandardOutput "$Data\$log.log" -RedirectStandardError "$Data\$log.err"
-    return $p.ExitCode
+}
+function Serve {
+    # NIST's NICE file is not in the demo seed; a re-run changes nothing.
+    $i = Run @('backend\manage.py', 'import-framework', '--file', 'content\frameworks\nice-components-2.2.0.json') 'import' -Wait
+    if ($i.ExitCode -ne 0) { Write-Host "import-framework uğursuz oldu: $Data\import.err" }
+    Run @('backend\run.py', '--host', '127.0.0.1', '--port', "$Port", '--public-url', "https://$Domain") 'server'
 }
 
-# NIST's NICE file is not in the demo seed; a re-run changes nothing.
-if ((Run @('backend\manage.py', 'import-framework', '--file', 'content\frameworks\nice-components-2.2.0.json') 'import') -ne 0) {
-    throw "import-framework uğursuz oldu: $Data\import.err"
-}
 Write-Host "Zəka: https://$Domain  (lokal: http://127.0.0.1:$Port). Giriş kodu: $codeFile"
-exit (Run @('backend\run.py', '--host', '127.0.0.1', '--port', "$Port", '--public-url', "https://$Domain") 'server')
+$server = Serve
+$ErrorActionPreference = 'Continue'   # git's messages on stderr must not end the loop (Windows PowerShell 5.1)
+while ($true) {
+    Start-Sleep -Seconds 60
+    git fetch -q 2>&1 | Out-Null
+    $head = git rev-parse HEAD
+    git merge --ff-only -q '@{u}' 2>&1 | Out-Null
+    if ((git rev-parse HEAD) -ne $head) {
+        Write-Host "$(Get-Date -Format s) yeni versiya: $(git log -1 --format='%h %s')"
+        Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+        $server.WaitForExit()
+        $server = Serve
+    } elseif ($server.HasExited) {
+        Write-Host "$(Get-Date -Format s) server dayandı (kod $($server.ExitCode)), yenidən başlayır"
+        $server = Serve
+    }
+}

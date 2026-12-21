@@ -63,7 +63,7 @@ Yoxlamaq üçün `https://zeka.example.az` ünvanını açın. Demo girişi bu k
 | İş | Əmr |
 |---|---|
 | Jurnal | `Get-Content C:\Zeka\data\server.log -Tail 50` |
-| Yeniləmə | `cd C:\Zeka; git pull; Stop-ScheduledTask Zeka; Start-ScheduledTask Zeka` |
+| Yeniləmə | Özü yenilənir: dəqiqədə bir `main`-i yoxlayır. Yeni commit gələndə (yalnız fast-forward) serveri yenidən başladır, düşən serveri də yenidən başladır. `main`-ə push edən portalı bu kompüterdə yeniləyir, Render-də olduğu kimi |
 | Dayandırmaq | `Stop-ScheduledTask Zeka` |
 | Silmək | `Unregister-ScheduledTask Zeka` |
 | Kodu dəyişmək | `data\access-code.txt`-i silin, sonra serveri yenidən başladın: yeni kod yaranır |
