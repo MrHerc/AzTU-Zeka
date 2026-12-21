@@ -348,7 +348,7 @@ def send(c, user, cid: int, body) -> tuple[dict, bool]:
     if ctx["direct"] and user["role"] == "student" and domain.wait_reply(repo.recent_authors(c, cid, domain.WAIT_REPLY), user["id"]):
         _refuse("wait_reply")
     if domain.repeated(repo.recent_texts(c, cid, user["id"], domain.REPEATS), text):
-        raise HTTPError(400, S_("Eyni mesajı təkrar-təkrar göndərmək olmaz"))
+        raise HTTPError(400, S_("Eyni mesajı təkrar-təkrar göndərmək mümkün deyil"))
     _limit(c, "msg_send", user["id"])
     _limit(c, "msg_day", user["id"])
     at = iso(now())
@@ -524,8 +524,7 @@ def search(c, user, q) -> dict:
     terms = domain.query_terms([engine.stem(t) for t in engine.tokens(q)])
     cids = repo.direct_ids(c, user["id"]) + [r["id"] for r in _my_channels(c, user)]
     found = repo.search(c, cids, terms, 30)
-    ctxs = {cid: {"direct": True} for cid in cids}
-    return {"items": [{**_show(c, user, [m], ctxs[m["conversation_id"]])[0], "conversation_id": m["conversation_id"]} for m in found]}
+    return {"items": [{**x, "conversation_id": m["conversation_id"]} for m, x in zip(found, _show(c, user, found, {"direct": True}), strict=True)]}
 
 
 # ---------------------------------------------------------------- files (MSG-06)

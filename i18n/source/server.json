@@ -1434,7 +1434,7 @@
  "Şəxs tapılmadı": "service.py:205",
  "Yalnız bu söhbətin üzvünü qeyd etmək olar": "service.py:345",
  "Fayl tapılmadı və ya artıq başqa mesajdadır": "service.py:347",
- "Eyni mesajı təkrar-təkrar göndərmək olmaz": "service.py:351",
+ "Eyni mesajı təkrar-təkrar göndərmək mümkün deyil": "service.py:351",
  "Bu sinfin söhbəti artıq var": "service.py:480",
  "Arxivlənmiş söhbət yenidən açılmır": "service.py:497",
  "Dərs qeydi cəmlənmədi: fənn, semestr, qeyd və saat lazımdır": "domain.py:141",

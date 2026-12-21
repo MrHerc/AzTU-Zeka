@@ -98,18 +98,25 @@ def test_a_deleted_message_s_files_are_given_to_nobody_and_a_leaver_gets_none(ap
     assert s1.get(f"{API}/files/{f}").status == 404 and lead.get(f"{API}/files/{f}").status == 404
 
 
+def parts() -> list[str]:
+    tmp = classwork.upload_tmp()
+    return sorted(p.name for p in tmp.glob("*.part")) if tmp.is_dir() else []
+
+
 def test_the_switches_stop_an_upload_before_its_body(app_db, k):
     s1 = k["s1"]
+    cid = conv(s1, k["lead"].user["id"])
     messaging_settings(enabled=False)
     try:
-        assert upload(s1, "a.pdf", pdf(100)).status == 503
+        assert upload(s1, "a.pdf", pdf(100)).status == 503 and parts() == []
+        assert send(s1, cid, "Salam").status == 503 and s1.get(f"{API}/conversations/{cid}").status == 200
     finally:
         messaging_settings(enabled=True)
     c = store.connect()
     try:
         classwork.set_uploads(c, {"id": uid("admin")}, False)
         c.commit()
-        assert upload(s1, "a.pdf", pdf(100)).status == 503
+        assert upload(s1, "a.pdf", pdf(100)).status == 503 and parts() == []
         classwork.set_uploads(c, {"id": uid("admin")}, True)
         c.commit()
     finally:

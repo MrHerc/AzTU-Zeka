@@ -24,7 +24,7 @@
  "Şəxs tapılmadı": "Person not found",
  "Yalnız bu söhbətin üzvünü qeyd etmək olar": "You can mention only members of this conversation",
  "Fayl tapılmadı və ya artıq başqa mesajdadır": "File not found or already attached to another message",
- "Eyni mesajı təkrar-təkrar göndərmək olmaz": "You cannot send the same message over and over",
+ "Eyni mesajı təkrar-təkrar göndərmək mümkün deyil": "You cannot send the same message over and over",
  "Bu sinfin söhbəti artıq var": "This class already has a chat",
  "Arxivlənmiş söhbət yenidən açılmır": "An archived conversation cannot be reopened"
 }
