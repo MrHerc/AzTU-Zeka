@@ -31,7 +31,7 @@ route("/journal", async (el, p, q) => {
       <button role="tab" aria-selected="${view === "standing"}" class="${view === "standing" ? "active" : ""}" data-view="standing">${t("Fənn üzrə vəziyyət")}</button>
       <button role="tab" aria-selected="${view === "grades"}" class="${view === "grades" ? "active" : ""}" data-view="grades">${t("Qiymətlər")}</button>
       ${DEBT_READERS.includes(role) ? html`<button role="tab" aria-selected="${view === "debts"}" class="${view === "debts" ? "active" : ""}" data-view="debts">${t("Akademik borclar")}</button>` : ""}</div>`;
-  const coursePick = () => html`<select class="input input-sm" id="j-course" aria-label="${t("Fənn")}" style="max-width:360px"><option value="">${t("Fənni seçin")}</option>
+  const coursePick = () => html`<select class="input input-sm" id="j-course" aria-label="${t("Fənn")}" style="max-width:min(360px,100%)"><option value="">${t("Fənni seçin")}</option>
     ${courses.map((c) => html`<option value="${c.id}" ${String(c.id) === String(course) ? "selected" : ""}>${c.code} · ${c.name}</option>`)}</select>`;
   let grid = null;
   const edits = new Map();                                  // "student:component" -> typed value
@@ -60,7 +60,7 @@ route("/journal", async (el, p, q) => {
           <button class="btn btn-ghost btn-sm" data-go="/journal/corrections">${t("Düzəliş sorğuları")}</button>` : ""}</div>
       ${grid ? sheets() : ""}
       ${grid ? html`<div class="card-b"><p class="small muted" style="margin:0">${t("Yeni bal qaralamadır: tələbə onu dərc olunduqdan sonra görür. Dərc olunmuş balın dəyişdirilməsi üçün səbəb göstərilməlidir. Excel-dən köçürülmüş sütunları xanaya yapışdıra bilərsiniz.")}</p></div>
-        <div class="table-wrap"><table class="table" id="g-table"><thead><tr><th>${t("Tələbə")}</th>${cols.map((c) => html`<th class="center">${c.name}<br><span class="tiny">${t("maks. {n}", { n: c.max })}</span></th>`)}
+        <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətlər")}"><table class="table" id="g-table"><thead><tr><th>${t("Tələbə")}</th>${cols.map((c) => html`<th class="center">${c.name}<br><span class="tiny">${t("maks. {n}", { n: c.max })}</span></th>`)}
           <th class="center">${t("Cəmi")}</th><th class="center">${t("Qiymət")}</th></tr></thead><tbody>
         ${grid.students.map((s) => html`<tr><td>${s.full_name} <span class="tiny muted">${s.group || ""}</span></td>${cols.map((c) => cell(s, c))}
           <td class="center"><b>${s.result.total ?? s.result.semester}</b></td><td class="center">${s.result.letter || "—"}</td></tr>`)}</tbody></table></div>`
@@ -134,7 +134,7 @@ route("/journal", async (el, p, q) => {
     const list = res.items;
     mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${ic("alert", 17)} ${t("Keçid balı toplanmayan fənlər")}</h3>
         <a class="btn btn-sm" href="/api/journal/debts?format=csv" download>${t("CSV yüklə")}</a></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Semestr")}</th><th>${t("Fənn")}</th><th>${t("Kredit")}</th><th>${t("Bal")}</th><th>${t("Qiymət")}</th></tr></thead><tbody>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Keçid balı toplanmayan fənlər")}"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Semestr")}</th><th>${t("Fənn")}</th><th>${t("Kredit")}</th><th>${t("Bal")}</th><th>${t("Qiymət")}</th></tr></thead><tbody>
       ${list.map((x) => html`<tr><td>${x.full_name} <span class="tiny muted">${x.student_no || ""}</span></td><td>${x.grp || "—"}</td><td>${x.term_name}</td><td>${x.course_name}</td>
         <td>${x.credits}</td><td>${x.score}</td><td>${x.letter}</td></tr>`)}</tbody></table></div>
       ${list.length ? "" : html`<div class="card-b"><p class="muted" style="margin:0">${t("Akademik borc yoxdur")}</p></div>`}
@@ -145,7 +145,7 @@ route("/journal", async (el, p, q) => {
     let list;
     try { list = await api.get("/api/journal/lessons"); } catch (err) { mount(el, failed(err.message)); return; }
     mount(el, html`${head()}<div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Son iki həftənin dərsləri")}</h3></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Vaxt")}</th><th>${t("Fənn")}</th><th>${t("Növ")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Son iki həftənin dərsləri")}"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Vaxt")}</th><th>${t("Fənn")}</th><th>${t("Növ")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
       ${list.map((x) => html`<tr><td class="nowrap">${x.day}</td><td class="nowrap">${x.start}–${x.end}</td><td>${x.course}</td><td>${x.kind || "—"}</td>
         <td>${x.status === "cancelled" ? html`<span class="badge b-red">${t("Ləğv edilib")}</span>` : x.marked ? html`<span class="badge b-green">${t("Qeyd olunub")}</span>`
           : html`<span class="badge b-amber">${t("Qeyd olunmayıb")}</span>`}</td>
@@ -162,7 +162,7 @@ route("/journal", async (el, p, q) => {
       } catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
     }
     mount(el, html`${head()}<div class="card"><div class="card-h wrap">${coursePick()}</div>
-      ${course ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Plan saatı")}</th>
+      ${course ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Fənn üzrə vəziyyət")}"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Plan saatı")}</th>
           <th>${t("Buraxılmış saat")}</th><th>${t("Faiz")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
         ${list.map((x) => html`<tr><td>${x.full_name} <span class="tiny muted">${x.student_no || ""}</span></td><td>${x.group || "—"}</td><td>${x.planned_hours}</td>
           <td>${x.missed_hours}${x.excused_hours ? html` <span class="tiny muted">(${t("üzrlü: {n}", { n: x.excused_hours })})</span>` : ""}</td>
@@ -173,7 +173,7 @@ route("/journal", async (el, p, q) => {
         : html`<div class="card-b"><p class="muted" style="margin:0">${t("Tələbələrin buraxılmış saatlarını görmək üçün fənni seçin.")}</p></div>`}</div>
       ${lessons.length ? html`<div class="card mt"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Fənnin dərsləri")}</h3>
         <span class="small muted">${t("Davamiyyətə düzəliş etmək və ya əvəzedici müəllim təyin etmək üçün dərsi açın")}</span></div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Vaxt")}</th><th>${t("Növ")}</th><th>${t("Müəllim")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Fənnin dərsləri")}"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Vaxt")}</th><th>${t("Növ")}</th><th>${t("Müəllim")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
         ${lessons.map((x) => html`<tr><td class="nowrap">${x.day}</td><td class="nowrap">${x.start}–${x.end}</td><td>${x.kind || "—"}</td><td>${x.teacher || "—"}</td>
           <td>${x.status === "cancelled" ? html`<span class="badge b-red">${t("Ləğv edilib")}</span>` : x.marked ? html`<span class="badge b-green">${t("Qeyd olunub")}</span>`
             : html`<span class="badge b-amber">${t("Qeyd olunmayıb")}</span>`}</td>
@@ -202,7 +202,7 @@ route("/journal", async (el, p, q) => {
   on(el, "click", "#g-log", async () => {
     let log = [];
     try { log = await api.get(`/api/journal/courses/${course}/grades/log`); } catch (err) { toast(err.message, "err"); return; }
-    modal({ title: t("Dəyişiklik jurnalı"), size: "lg", body: log.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Tələbə")}</th>
+    modal({ title: t("Dəyişiklik jurnalı"), size: "lg", body: log.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Dəyişiklik jurnalı")}"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Tələbə")}</th>
         <th>${t("Komponent")}</th><th>${t("Əvvəlki bal")}</th><th>${t("Yeni bal")}</th><th>${t("Kim")}</th><th>${t("Səbəb")}</th></tr></thead><tbody>
       ${log.map((x) => html`<tr><td class="nowrap small">${x.changed_at}</td><td>${x.student}</td><td>${x.component}</td><td>${x.old_score ?? "—"}</td><td>${x.new_score ?? "—"}</td>
         <td>${x.changed_by_name || "—"}</td><td class="small">${x.reason}</td></tr>`)}</tbody></table></div>`
@@ -244,7 +244,7 @@ route("/journal/lesson/:id", async (el, p) => {
       <div class="card"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Siyahı: {n} tələbə", { n: v.students.length })}</h3>
         ${v.can_mark ? html`<button class="btn btn-sm" id="all-present">${t("Hamısı iştirak edir")}</button>` : ""}
         ${v.can_substitute ? html`<button class="btn btn-sm btn-ghost" id="substitute">${t("Əvəzedici müəllim")}</button>` : ""}</div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Davamiyyət")}</th></tr></thead><tbody>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Siyahı: {n} tələbə", { n: v.students.length })}"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Davamiyyət")}</th></tr></thead><tbody>
         ${v.students.map((s) => html`<tr><td>${s.full_name} <span class="tiny muted">${s.student_no || ""}</span>${s.source === "legacy" ? html` <span class="badge b-gray">${t("idxal")}</span>` : ""}</td>
           <td>${s.group || "—"}${s.subgroup ? " · " + s.subgroup : ""}</td>
           <td>${lock(s) ? html`<span class="badge b-blue">${MARK().excused}</span>` : v.can_mark

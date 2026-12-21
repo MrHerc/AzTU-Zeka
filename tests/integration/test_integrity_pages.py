@@ -1,7 +1,7 @@
 """Browser regression tests for the integrity review's screen findings (Task 49 review: A11Y-1, A11Y-2, WALK-INT-1,
-WALK-INT-5, WALK-INT-6). One node run (tests/e2e/integrity_ui.js, Playwright) sees every scenario on the demo: the summer school's
-closed statement (docs/DEMO.md §10), a nightly check's run, a draft exam of the demo teacher's course. Skipped without
-node and Playwright, like test_exam_page.py."""
+WALK-INT-5, WALK-INT-6; the final acceptance's Q-1). One node run (tests/e2e/integrity_ui.js, Playwright) sees every
+scenario on the demo: the summer school's closed statement (docs/DEMO.md §10), a nightly check's run, a draft exam of the
+demo teacher's course. Skipped without node and Playwright, like test_exam_page.py."""
 import json
 import shutil
 import subprocess
@@ -69,6 +69,27 @@ def test_a_passed_check_and_a_sent_root_are_read_in_words(seen):
 def test_a_grade_table_with_locked_cells_never_widens_the_phone_page(seen):
     s = got(seen, "WALK-INT-1")
     assert s["hidden"] and s["scroll"] <= s["client"], s
+
+
+CAPS = {"j-course": 360, "st-term": 280, "st-status": 220}      # the pickers' widths on a wide screen
+
+
+def test_no_journal_view_or_statement_picker_widens_the_phone_page_in_any_language(seen):
+    # Q-1 (WCAG 1.4.10): at 390 px the course picker of a role that reads every course stayed 360 px wide and pushed the
+    # page 3 px sideways in en and ru; now each picker fits its card at 390 px and keeps its cap at 1440 px
+    s = got(seen, "Q-1")
+    assert {(x["lang"], x["width"], x["page"]) for x in s} == {(lang, w, pg) for lang in ("az", "en", "ru") for w in (1440, 390)
+                                                                for pg in ("journal/grades", "journal/standing", "journal/lessons",
+                                                                           "journal/debts", "office/statements")}
+    for x in s:
+        assert x["scroll"] <= x["client"], x
+        for key, b in x["controls"].items():
+            assert 0 <= b["left"] and b["right"] <= b["card"] + 0.5 and b["width"] <= CAPS[key] + 0.5, x
+    shown = {(x["lang"], x["width"], x["page"], k): b["width"] for x in s for k, b in x["controls"].items()}
+    assert len(shown) == 3 * 2 * (2 + 2), shown      # the picker on grades and standing, both statement pickers
+    for lang in ("en", "ru"):        # the longest course name needs more than the cap: the phone case is a real one
+        assert shown[(lang, 1440, "journal/grades", "j-course")] > CAPS["j-course"] - 0.5
+        assert shown[(lang, 390, "journal/grades", "j-course")] < CAPS["j-course"] - 20
 
 
 def test_a_click_after_the_exam_tab_re_renders_sends_one_request(seen):

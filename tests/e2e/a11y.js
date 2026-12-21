@@ -3,13 +3,15 @@
 //   node tests/e2e/a11y.js <base url> <teacher course id> '{"editor": <course>, "course": <course>, "version": <syllabus version>, "draft": <timetable version>,
 //     "published": <course with a published syllabus>, "code": <its verification code>, "summer": <term>,
 //     "work": <an assignment the demo student handed a version in for>, "cw_course": <the demo teacher's ELM-2105>,
-//     "cw_group": <the demo student's group>, "rubric": <the demo's published assignment with a rubric>}'
+//     "cw_group": <the demo student's group>, "rubric": <the demo's published assignment with a rubric>,
+//     "lesson": <a held lesson of the course>}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone; a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, in the state named
 // (the picker or the reviewer's window open). Then the keyboard: the user menu and the picker open with Enter, show
 // where the focus is, close with Escape and give the focus back to the button that opened them.
-// Prints one JSON line: { "<page>/<view>": { url, violations: [{ id, impact, help, count, targets }] }, "keys/<view>": {...} }
+// Prints one JSON line: { "<page>/<view>": { url, wide, violations: [{ id, impact, help, count, targets }] }, "keys/<view>": {...} }
+// (wide: the pixels the page scrolls sideways)
 // or { fatal }.
 const fs = require("fs");
 const { chromium, devices } = require("playwright");
@@ -50,6 +52,10 @@ const asProd = (p) => p.route("**/api/bootstrap", async (r) => {
   await r.fulfill({ response: res, json: b });
 });
 const forgot = async (p) => { await p.click("#forgot-open"); await p.waitForSelector(".modal #forgot-login"); };
+const readOnly = async (p) => {
+  await p.waitForSelector("#g-table tbody tr");
+  if (await p.$("#g-table input")) throw new Error("the grade table has inputs: not a read-only view");
+};
 const SCREENS = X ? [
   ["login", null, "/#/login"],
   ["syllabus-picker", "teacher", `/#/teacher/syllabus?course=${X.editor}`, null, picker],
@@ -95,6 +101,12 @@ const SCREENS = X ? [
   // the demo's rubric assignment (CW-53): the teacher picks levels, the student reads the rubric
   ["rubric-grading", "teacher", `/#/teacher/grade/${X.rubric}`, null, async (p) => { await p.waitForSelector("#gr-score"); }],
   ["rubric-assignment", "student", `/#/student/work/${X.rubric}`],
+  // the journal's tables where these roles find nothing to focus inside (the admin only reads grades): each scroll box takes the focus itself
+  ["journal-grades", "admin", `/#/journal?view=grades&course=${course}`, null, readOnly],
+  ["journal-standing", "dept_head", `/#/journal?view=standing&course=${course}`, null, async (p) => { await p.waitForSelector(".card.mt .table-wrap"); }],
+  ["journal-debts", "office", "/#/journal?view=debts"],
+  // a held lesson the department head may still mark: each unselected mark is a radio with aria-checked="false", never ""
+  ["journal-lesson", "dept_head", `/#/journal/lesson/${X.lesson}`, null, async (p) => { await p.waitForSelector('[role="radio"]'); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],
@@ -131,7 +143,9 @@ async function check(browser, [name, role, path, granted, state, prep], view) {
     await sleep(1000);                                     // entrance animations end (they change the measured colours)
     await p.evaluate(AXE);
     const res = await p.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] }), TAGS);
-    return { url: path, violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, count: v.nodes.length,
+    // WCAG 1.4.10 (axe has no rule for it): how far the page scrolls sideways; clientWidth, since a phone's innerWidth grows with the content
+    const wide = await p.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+    return { url: path, wide, violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, count: v.nodes.length,
       targets: v.nodes.slice(0, 4).map((n) => n.target.join(" ") + (n.any[0] && n.any[0].message ? ` :: ${n.any[0].message.slice(0, 160)}` : "")) })) };
   } finally {
     await ctx.close();

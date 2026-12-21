@@ -1,5 +1,5 @@
 // Browser regression tests for the integrity review's screen findings (Task 49 review: A11Y-1, A11Y-2, WALK-INT-1,
-// WALK-INT-5, WALK-INT-6), driven by tests/integration/test_integrity_pages.py:
+// WALK-INT-5, WALK-INT-6; final acceptance: Q-1), driven by tests/integration/test_integrity_pages.py:
 //   node tests/e2e/integrity_ui.js <base url> '{"summer": <term>, "summer_course": <course>, "course": <course>, "exam": <draft exam>}'
 // Prints one JSON line: { <finding id>: {...what was seen} } and, for a scenario that threw, { <id>: {error} }; or { fatal }.
 const { chromium } = require("playwright");
@@ -9,9 +9,9 @@ const X = JSON.parse(more);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let browser;
 
-async function page(role, { user, granted, view = { viewport: { width: 1280, height: 900 } } } = {}) {
+async function page(role, { user, granted, lang = "az", view = { viewport: { width: 1280, height: 900 } } } = {}) {
   const ctx = await browser.newContext(view);
-  await ctx.addInitScript(() => { try { localStorage.setItem("zeka-lang", "az"); } catch { /* the default */ } });
+  await ctx.addInitScript((l) => { try { localStorage.setItem("zeka-lang", l); } catch { /* the default */ } }, lang);
   const r = await ctx.request.post(base + "/api/auth/demo", { data: user ? { role, user } : { role } });
   if (r.status() !== 200) throw new Error(`login ${user || role}: ${r.status()}`);
   if (granted && (await ctx.request.post(base + "/api/me/role", { data: { role: granted } })).status() !== 200) throw new Error(`role ${granted}`);
@@ -20,6 +20,11 @@ async function page(role, { user, granted, view = { viewport: { width: 1280, hei
 }
 
 const settled = (p) => p.waitForSelector("#page:not(:has([aria-busy='true']))");
+// the page's width against its own box (under phone emulation innerWidth grows with wide content, clientWidth does not)
+// and each named control's box against its card's
+const boxes = (p, ids) => p.evaluate((xs) => ({ scroll: document.scrollingElement.scrollWidth, client: document.scrollingElement.clientWidth,
+  controls: Object.fromEntries(xs.map((id) => document.getElementById(id)).filter(Boolean).map((e) => { const b = e.getBoundingClientRect();
+    return [e.id, { width: b.width, left: b.left, right: b.right, card: e.closest(".card").getBoundingClientRect().right }]; })) }), ids);
 
 async function run(id, fn, out) {
   try { out[id] = await fn(); } catch (e) { out[id] = { error: String((e && e.stack) || e) }; }
@@ -79,6 +84,34 @@ async function run(id, fn, out) {
       hidden: document.querySelectorAll(".table-wrap .sr-only").length }));
     await ctx.close();
     return got;
+  }, out);
+
+  // Q-1 (WCAG 1.4.10 Reflow): no journal view widens the phone page in any language for a role that reads every course
+  // (the summer school's course name is longer than the course picker in en and ru), nor the statements' term and status
+  // pickers; on a wide screen each keeps its cap (360, 280, 220 px)
+  await run("Q-1", async () => {
+    const seen = [];
+    for (const lang of ["az", "en", "ru"]) for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const view = { viewport: { width, height }, ...(width < 600 ? { isMobile: true, hasTouch: true } : {}) };
+      let { ctx, p } = await page("admin", { lang, view });
+      await p.goto(`${base}/#/journal?view=grades&course=${X.summer_course}`);
+      for (const v of ["grades", "standing", "lessons", "debts"]) {
+        if (v !== "grades") await p.click(`[data-view="${v}"]`);
+        await p.waitForSelector(`[data-view="${v}"][aria-selected="true"]`);
+        await settled(p);
+        await sleep(300);
+        seen.push({ lang, width, page: `journal/${v}`, ...(await boxes(p, ["j-course"])) });
+      }
+      await ctx.close();
+      ({ ctx, p } = await page("office", { lang, view }));
+      await p.goto(`${base}/#/office/statements?term=${X.summer}`);
+      await settled(p);
+      await p.waitForSelector("#st-term");
+      await sleep(300);
+      seen.push({ lang, width, page: "office/statements", ...(await boxes(p, ["st-term", "st-status"])) });
+      await ctx.close();
+    }
+    return seen;
   }, out);
 
   // WALK-INT-6: the exams tab re-renders after each act; a click after a re-render sends one request, not one per render

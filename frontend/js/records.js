@@ -89,7 +89,7 @@ async function termsList() {
   try { return await api.all("/api/directory/terms?active=1"); } catch { return []; }
 }
 const termPick = (terms, shown, id) => (terms.length > 1 ? html`<label class="sr-only" for="${id}">${t("Semestr")}</label>
-  <select class="input input-sm" id="${id}" style="max-width:280px">${terms.map((x) => html`<option value="${x.id}" ${shown && x.id === shown.id ? "selected" : ""}>${x.name}</option>`)}</select>` : "");
+  <select class="input input-sm" id="${id}" style="max-width:min(280px,100%)">${terms.map((x) => html`<option value="${x.id}" ${shown && x.id === shown.id ? "selected" : ""}>${x.name}</option>`)}</select>` : "");
 
 // ---------------------------------------------------------------- the dean's office: the term's statements (E3)
 route("/office/statements", async (el, p, q) => {
@@ -100,7 +100,7 @@ route("/office/statements", async (el, p, q) => {
     try { r = await api.get(`/api/journal/statements?page=${page}${status ? `&status=${status}` : ""}${term ? `&term=${term}` : ""}`); } catch (err) { mount(el, failed(err.message)); return; }
     mount(el, html`${pageHead(t("Qiymət cədvəlləri"), t("Fənn, qrup və cəhd üzrə cədvəllər: müəllim təhvil verir, dekanlıq bağlayır və ya qaytarır."), "", crumbs(t("Qiymət cədvəlləri")))}
       <div class="card"><div class="card-h wrap"><h3>${r.term ? r.term.name : "—"}</h3>${termPick(terms, r.term, "st-term")}
-        <label class="sr-only" for="st-status">${t("Vəziyyət")}</label><select class="input input-sm" id="st-status" style="max-width:220px">
+        <label class="sr-only" for="st-status">${t("Vəziyyət")}</label><select class="input input-sm" id="st-status" style="max-width:min(220px,100%)">
           ${[["", t("Hamısı")], ["open", t("Açıq")], ["submitted", t("Təhvil verilib")], ["closed", t("Bağlanıb")]].map(([k, l]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}</select></div>
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymət cədvəlləri")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Qrup")}</th>
         <th>${t("Cəhd")}</th><th>${t("Tələbə")}</th><th>${t("Vəziyyət")}</th><th>${t("Təhvil verilib")}</th><th></th></tr></thead><tbody>

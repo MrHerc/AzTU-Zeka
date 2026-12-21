@@ -1,8 +1,9 @@
 """axe-core on the ten main pages (tasks/todo.md, Task 42): no WCAG 2.2 AA violation of impact "serious" or "critical",
 on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
-report, the timetable hours report and the builder's pages and the notification settings) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
-the light and the dark theme; the user menu and the picker work by keyboard. The syllabus program's screens (S16): the
+report, the timetable hours report and the builder's pages and the notification settings, the journal's grades, standing and debts as roles that only
+read them, a lesson's marks as the department head who corrects them) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
+the light and the dark theme, and none scrolls sideways (1.4.10, which axe does not check); the user menu and the picker work by keyboard. The syllabus program's screens (S16): the
 overview of the department head, the read screen of the dean's office with its notes and the public verification page. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
@@ -29,7 +30,8 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "office-statements", "office-statement", "office-corrections", "journal-corrections", "academic-records", "academic-orders",
            "academic-term", "step-up", "password-forgot",
            "notification-settings", "student-work", "student-assignment", "teacher-classes", "teacher-class", "assignment-status",
-           "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class", "rubric-grading", "rubric-assignment")
+           "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class", "rubric-grading", "rubric-assignment",
+           "journal-grades", "journal-standing", "journal-debts", "journal-lesson")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -230,8 +232,13 @@ def seen(app_db):
         summer = store.row(c, "SELECT id FROM academic_terms WHERE code LIKE '%-S'")["id"]          # the demo's closed statement
     finally:
         c.close()
+    head = app_db.client("dept_head")                      # a held lesson of the course: its marks are the head's to correct
+    today = store.now().date().isoformat()
+    lesson = next(x["id"] for x in head.get(f"/api/journal/courses/{course}/lessons").json if x["day"] < today and x["status"] != "cancelled")
+    view = head.get(f"/api/journal/lessons/{lesson}").json
+    assert view["can_mark"] and view["students"], view
     more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "published": published, "code": code,
-            "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric()}
+            "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric(), "lesson": lesson}
     _admin_request(app_db)
     _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
@@ -265,6 +272,8 @@ def test_a_screen_since_checkpoint_f_has_no_violation_in_either_theme_or_width(s
         bad = [v for v in got["violations"] if v["id"] not in EXCLUDED]
         if bad:
             said.append(f"({view}) " + _lines(got, bad))
+        if got["wide"] > 0:                         # WCAG 1.4.10 Reflow: nothing pushes the page sideways (Q-1)
+            said.append(f"({view}) {got['url']}: the page scrolls {got['wide']} px sideways")
     assert not said, "\n".join(said)
 
 
