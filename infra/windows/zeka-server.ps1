@@ -1,4 +1,4 @@
-# Zəka on a Windows computer behind a Cloudflare Tunnel, demo mode (docs/runbooks/windows-server.md).
+﻿# Zəka on a Windows computer behind a Cloudflare Tunnel, demo mode (docs/runbooks/windows-server.md).
 #   zeka-server.ps1 -Domain zeka.example.az            run in this window (Ctrl+C stops)
 #   zeka-server.ps1 -Domain zeka.example.az -Install   as administrator: start at every boot, keep the PC awake
 # The server listens on 127.0.0.1 only; cloudflared brings the domain's visitors to it.
@@ -41,7 +41,7 @@ $env:PYTHONUTF8 = '1'
 Set-Location $Root
 
 function Run([string[]]$a, [string]$log) {
-    $p = Start-Process -FilePath $Py -ArgumentList $a -NoNewWindow -Wait -PassThru `
+    $p = Start-Process -FilePath $Py -ArgumentList $a -WorkingDirectory $Root -NoNewWindow -Wait -PassThru `
         -RedirectStandardOutput "$Data\$log.log" -RedirectStandardError "$Data\$log.err"
     return $p.ExitCode
 }
