@@ -456,3 +456,20 @@ def test_the_statistics_and_the_free_seats_read_through_indexes():
             assert "SCAN users" not in p and "SCAN office_bookings" not in p and "SCAN b" not in p, (sql, p)
     finally:
         c.close()
+
+
+def test_closing_a_day_of_sixty_seats_cancels_them_in_one_short_write(k):
+    """MSA-44: sixty seats a day at most, so a closed day cancels at most sixty bookings, each told, under ZEKA_TX_GUARD."""
+    ta, tid = k["ta"], k["ta"].user["id"]
+    day = next_day(6, 1)
+    hid = add(ta, day=day, start="08:00", end="14:00", slot_min=60, capacity=10)
+    assert ta.post(API, {"day": day, "start": "14:00", "end": "14:10", "slot_min": 10, "place": "EK"}).status == 400, "the 61st seat"
+    people = [r["id"] for r in q("SELECT id FROM users WHERE role='student' AND status='active' ORDER BY id LIMIT 10")]
+    t = store.iso(store.now())
+    for h in range(6):
+        for sid in people:
+            run("INSERT INTO office_bookings(hours_id,teacher_id,student_id,day,start,end,created_at) VALUES(?,?,?,?,?,?,?)",
+                (hid, tid, sid, day, f"{8 + h:02d}:00", f"{9 + h:02d}:00", t))
+    r = ta.post(f"{API}/close", {"day": day, "reason": REASON})
+    assert r.status == 200 and r.json["cancelled"] == 60
+    assert not q("SELECT 1 FROM office_bookings WHERE hours_id=? AND status='booked'", (hid,))
