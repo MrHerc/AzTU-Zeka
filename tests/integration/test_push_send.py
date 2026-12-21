@@ -91,7 +91,8 @@ def test_a_push_arrives_encrypted_in_the_recipient_s_language_with_a_vapid_token
     [got] = service.seen
     assert got["host"] == "fcm.googleapis.com" and got["path"] == b.path
     msg = got["message"]
-    assert msg["title"] == S("Zəka: sınaq bildirişi", "en") != "Zəka: sınaq bildirişi"
+    from zeka.modules.comms import domain as cd           # MRG-SEC-6: a security notice's push carries its kind's name
+    assert msg["title"] == S(cd.KINDS["security"], "en") != cd.KINDS["security"]
     assert msg["link"] == "/notifications" and msg["kind"] == "security" and msg["body"] == ""
     h = got["headers"]
     assert h["Content-Encoding"] == "aes128gcm" and h["Content-Type"] == "application/octet-stream"

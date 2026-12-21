@@ -310,7 +310,8 @@ def test_l7_a_graded_submission_is_not_replaced_by_a_late_write(app_db, own_cour
     a = teacher.post(f"/api/courses/{own_course}/assignments", {"title": "Yarış", "body": "Həll edin.", "due_at": due, "max_score": 3,
                                                                 "component": "Sərbəst iş 1", "late_rule": "mark"}).json
     sid = student.post(f"/api/assignments/{a['id']}/submit", {"text": "qiymətlənən"}).json["id"]
-    assert teacher.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2}).status == 200
+    # the demo's published «Sərbəst iş 1» cell is not the returned works' total: the journal write moves it, so it takes a reason (MRG-SEC-3)
+    assert teacher.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2, "reason": "Birinci yoxlamanın balı"}).status == 200
     c = db()
     try:
         assert repo.save_submission(c, a["id"], student.user["id"], "2026-01-01T00:00:00", False) is None
