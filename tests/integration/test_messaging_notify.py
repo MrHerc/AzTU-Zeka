@@ -175,6 +175,13 @@ def test_a_mention_reaches_a_muted_member_only_from_a_teacher_and_collapses(app_
     s1.put(f"{API}/conversations/{cid}/mute", {"muted": False})
 
 
+TABLES = ("notifications", "push_outbox", "channel_reads", "channel_notices", "outbox")
+
+
+def count() -> dict:
+    return {x: q(f"SELECT COUNT(*) n FROM {x}")[0]["n"] for x in TABLES}  # nosec B608
+
+
 def test_a_write_to_a_class_of_three_hundred_changes_what_one_to_five_does(app_db, k):
     t = store.iso(store.now())
     c = store.connect()
@@ -194,12 +201,10 @@ def test_a_write_to_a_class_of_three_hundred_changes_what_one_to_five_does(app_d
         for sid in ids[:n]:
             run("INSERT INTO enrollments(user_id,course_id,group_id) VALUES(?,?,?)", (sid, course, g))
         cid = channel(k["ta"], course, (g, None))
-        tables = ("notifications", "push_outbox", "channel_reads", "channel_notices", "outbox")
-        count = lambda: {x: q(f"SELECT COUNT(*) n FROM {x}")[0]["n"] for x in tables}  # noqa: E731  # nosec B608
         was = count()
         sent(k["ta"], cid, "Hamıya")
         now_ = count()
-        sizes[n] = {x: now_[x] - was[x] for x in tables}
+        sizes[n] = {x: now_[x] - was[x] for x in TABLES}
         job(messaging.notify_channels)
         assert len(q("SELECT 1 FROM notifications WHERE link=?", (messaging.link(cid),))) == n          # each student, not its author
     assert sizes[5] == sizes[300] == {"notifications": 0, "push_outbox": 0, "channel_reads": 1, "channel_notices": 1, "outbox": 0}

@@ -154,3 +154,53 @@ def test_who_writes_in_a_class_conversation():
 def test_every_reason_has_its_text():
     assert set(domain.WHY) >= {"not_taught", "no_scope", "inactive", "dm_off", "paused", "archived", "silenced", "wait_reply",
                                "edit_window", "not_author", "gone"}
+
+
+# ---------------------------------------------------------------- B2: notices, copies, moderators
+def notice(mid, author, mentions=(), teacher=False):
+    return {"message_id": mid, "author_id": author, "mentions": list(mentions), "teacher": teacher}
+
+
+def test_a_member_is_told_once_until_they_read_and_never_of_their_own():
+    found = [notice(10, 1), notice(11, 2)]
+    assert domain.channel_tell(3, found, None) == (True, False, 11)
+    assert domain.channel_tell(1, [notice(10, 1)], None) == (False, False, 0)                 # their own only
+    assert domain.channel_tell(3, found, {"last_read_id": 5, "notified_id": 8, "muted": 0})[0] is False     # told, not read
+    assert domain.channel_tell(3, found, {"last_read_id": 8, "notified_id": 8, "muted": 0})[0] is True      # read since
+    assert domain.channel_tell(3, found, {"last_read_id": 11, "notified_id": 0, "muted": 0})[0] is False    # read already
+
+
+def test_a_muted_member_hears_only_a_teacher_s_mention():
+    muted = {"last_read_id": 0, "notified_id": 0, "muted": 1}
+    assert domain.channel_tell(3, [notice(10, 1)], muted)[0] is False
+    assert domain.channel_tell(3, [notice(10, 1, [3])], muted)[0] is False                 # a classmate's mention
+    assert domain.channel_tell(3, [notice(10, 1, [3], teacher=True)], muted) == (True, True, 10)
+
+
+def msg(mid, author, name, text="t", first=None, deleted=None):
+    return {"id": mid, "author_id": author, "author": name, "text": text, "first_text": first, "created_at": "2026-11-19T10:00:00",
+            "edited_at": "x" if first else None, "deleted_at": deleted, "hidden_at": None}
+
+
+def test_a_class_copy_numbers_the_third_members_and_keeps_no_id():
+    msgs = [msg(1, 7, "Üçüncü", "salam", deleted="d"), msg(2, 5, "Müəllif", "pis", first="daha pis"), msg(3, 8, "Başqası"), msg(4, 7, "Üçüncü")]
+    copy = domain.snapshot(msgs, 2, 6, 5, False, [{"id": 9, "filename": "a.pdf", "size": 1}])
+    assert [x["who"] for x in copy] == ["member", "author", "member", "member"] and [x.get("n") for x in copy] == [1, None, 2, 1]
+    assert copy[0]["text"] is None and copy[1]["before_edit"] == "daha pis" and copy[1]["files"] and not copy[2]["files"]
+    assert not [x for x in copy if {"id", "author_id", "name"} & set(x) and x["who"] == "member"]
+    direct = domain.snapshot([msg(1, 6, "Şikayətçi", deleted="d"), msg(2, 5, "Müəllif")], 2, 6, 5, True, [])
+    assert [x["who"] for x in direct] == ["reporter", "author"] and direct[0]["text"] == "t"
+
+
+def test_a_moderator_never_reviews_their_own_and_a_faculty_s_office_its_own_students_only():
+    r = {"parties": [1, 2, 3], "faculties": [4]}
+    assert not domain.moderator_sees(r, 2, True, set())
+    assert domain.moderator_sees(r, 9, True, set()) and domain.moderator_sees(r, 9, False, {4})
+    assert not domain.moderator_sees(r, 9, False, {5}) and not domain.moderator_sees({**r, "faculties": []}, 9, False, {4})
+
+
+@pytest.mark.parametrize("raw,lo,ok", [(None, 0, True), ("", 0, True), ("qısa", 10, False), ("x" * 501, 0, False), ("a\u202eb", 0, False),
+                                       (5, 0, False), ("Kifayət qədər uzun səbəb", 10, True)])
+def test_a_typed_note_is_bounded_and_plain(raw, lo, ok):
+    _, problem = domain.note_input(raw, lo, 500, "note")
+    assert (problem is None) is ok

@@ -255,3 +255,22 @@ B1 → B2 → B3 → B4 → B5. B3-ün faylları (`modules/qa`, `0522`) B1 və B
 - Kanalın «semestri bitib» şərti: fənnin termininin `exam_end` günü keçib (`academic_terms`).
 - Söhbətin `rev` sütunu: redaktə, silmə, vəziyyət dəyişəndə artır; sorğu (`?after=`) onu qaytarır, ekran səhifəni
   yenidən oxuyur.
+
+## 9. Qurma qeydləri (B2, 2026-12-21)
+
+- Sinif söhbətinin bildirişi sorğuda yazılmır: göndərmə bir `channel_notices` sətri yazır (üzv sayından asılı deyil,
+  MSA-22), iş `messaging.notify` (30 s) üzvləri canlı hesablayır və hər birinə oxuyana qədər bir bildiriş yazır
+  (`channel_reads.notified_id`). `notify_fanout` istifadə olunmur: oxuyanın `comms.withdraw_own`-u başqasının fan-out-una
+  toxunmur (MSA-21). 1:1-də bildiriş sorğunun özündədir (bir sətir, `conversation_members.notified_id`).
+- Qeyd (mention) susdurulmuş sinif söhbətində yalnız müəllim yazanda bildiriş verir (MSA-23 qərar 11-i əvəz edir).
+- Moderatorun «tərəf» olması şikayət anında `message_reports.parties`-də donur (şikayətçi, müəllif, 1:1-in iki üzvü,
+  kanalın o anki müəllimləri, surətdəki müəlliflər); fakültə əhatəsi `faculties`-dədir (tələbə tərəflərin fakültəsi).
+- Şikayəti açan moderator qərarı da verir: başqa moderator `reviewing` şikayətə 409 alır.
+- İnsidentin «surətdən kənar» oxunuşu `manage.py messaging-extract`-dır (veb marşrutu yoxdur); runbook:
+  `docs/runbooks/messaging-moderation.md`.
+- Qəza açarı yalnız mesaj yazılarını dayandırır; şikayət, moderasiya, oxu işarəsi və susdurma işləyir (sübut və təhlükəsizlik
+  hərəkətləri açar söndürüləndə daha çox lazımdır).
+- Silmədə sinif söhbətindəki mesajlar `messaging.erase` ilə «silinib» olur (privacy.decide-dən, eyni tranzaksiyada); fayl
+  bağlantısı dərhal, fayl və bloku `messaging.files` işində (24 saatdan köhnə yükləmə: növbəti saatda) silinir.
+- Admin ekranında «Mesajlaşma» kartı (açarlar və cəmlər) və saxlama müddəti sahəsi B2-də əlavə olundu: `retention`
+  bölməsi bütün açarları tələb edir, sahəsiz ekran saxlaya bilməzdi.

@@ -273,3 +273,45 @@ def test_the_badge_takes_a_fixed_number_of_statements_and_leaves_muted_ones_out(
     lead.put(f"{API}/conversations/{k['cid']}/mute", {"muted": True})
     assert badge()[0] < before
     lead.put(f"{API}/conversations/{k['cid']}/mute", {"muted": False})
+
+
+# ---------------------------------------------------------------- B2: the reports (MSA-02, MSA-01, MSA-12)
+def test_the_reports_are_the_academic_office_s_and_reading_one_asks_the_second_factor():
+    assert len(REPORTS) == 6
+    for key in REPORTS:
+        entry = MATRIX[key]
+        assert entry["access"] == ["academic_office"] and entry["perm"] == "messaging.moderate" and entry["audit_read"] is None, key
+        assert bool(entry.get("stepup")) == key.endswith(("/open", "/incident")), key
+    assert MATRIX["GET /api/admin/messaging"]["access"] == ["admin"]
+
+
+@pytest.mark.parametrize("key", [x for x in REPORTS if "{id:int}" in x])
+def test_a_report_out_of_reach_answers_as_one_that_does_not_exist(app_db, k, key):
+    office = app_db.client("office")                            # nigar writes as the dean's office and reports a teacher
+    cid = conv(office, k["lead"].user["id"])
+    mid = sent(k["lead"], cid, f"Heyət yazışması {key}")["id"]
+    rid = office.post(f"{API}/messages/{mid}/report", {"reason": "other"}).json["id"]
+    mod = app_db.client("office")
+    assert mod.post("/api/me/role", {"role": "academic_office"}).status == 200      # her academic office role: a party (MSA-11)
+    method = key.split()[0]
+    bodies = [{}, {"reason": "Yoxlamaq üçün səbəb", "outcome": "warning"}] if method == "POST" else [None]
+    for body in bodies:
+        theirs = strip(call(mod, key.replace("{fid:int}", "1"), rid, body))
+        none = strip(call(mod, key.replace("{fid:int}", "1"), 10 ** 9, body))
+        assert theirs == none and theirs[0] == 404, (key, body, theirs, none)
+    assert app_db.client("academic_office").get(f"{API}/reports/{rid}").status == 200
+
+
+def test_the_queue_and_its_badge_use_the_indexes(app_db, k, statements):
+    s2 = student(app_db, "s002")
+    cid = conv(s2, k["lead"].user["id"])
+    rid = s2.post(f"{API}/messages/{sent(k['lead'], cid, 'İndeks')['id']}/report", {"reason": "spam"}).json["id"]
+    mod = app_db.client("academic_office")
+    statements.clear()
+    mod.get(f"{API}/reports")
+    mod.get(f"{API}/reports?status=closed")
+    mod.get(f"{API}/reports/{rid}")
+    mod.get("/api/badges")
+    mine = {x for x in statements if any(t in x for t in ("message_reports", "role_grants", "messaging_restrictions"))
+            and x.lstrip().upper().startswith("SELECT")}
+    assert mine and {s: scans(s) for s in mine if scans(s)} == {}
