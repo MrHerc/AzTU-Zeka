@@ -1,6 +1,6 @@
 """Administration commands:  python backend/manage.py status | migrate | create-admin | backup | restore | import |
 reconcile | activation-codes | export | jobs | exam-verify | import-routes | forma3-check | import-framework |
-timetable-replay | integrity-check | integrity-restore | push-test | push-key  (--help for each)
+timetable-replay | integrity-check | integrity-restore | push-test | push-key | messaging-extract  (--help for each)
 
 The commands that only read (status, export, exam-verify, integrity-check, jobs status) open the database read-only
 (Task 49, I-27): a mistake in them cannot change a record. An export writes nothing but its own audit row."""
@@ -108,6 +108,12 @@ def main(argv=None) -> int:
     pk = sub.add_parser("push-key", help="the push channel's VAPID key: its fingerprint, or --rotate to replace it (every "
                                          "subscription is removed and the change audited; Task 50)")
     pk.add_argument("--rotate", action="store_true")
+    mx = sub.add_parser("messaging-extract", help="an incident's conversation, its reporter's and author's messages only, to a "
+                                                   "file (docs/runbooks/messaging-moderation.md; audited; Task 52, MSA-16)")
+    mx.add_argument("--report", type=int, required=True, help="the report's number (its outcome must be an incident)")
+    mx.add_argument("--by", required=True, help="the academic office account that ordered it (username)")
+    mx.add_argument("--reason", required=True, help="why, and who approved it in writing (at least 10 characters)")
+    mx.add_argument("--out", required=True, help="the JSON file to write (it must not exist)")
     args = ap.parse_args(argv)
     token = reqctx.start(role="system", request_id=f"cli:{args.cmd}")     # Task 49: the audit log and the ledger name the command
     try:
@@ -120,6 +126,8 @@ def main(argv=None) -> int:
 
 
 def _run(args) -> int:
+    if args.cmd == "messaging-extract":
+        return messaging_extract(args.report, args.by, args.reason, Path(args.out))
     if args.cmd == "integrity-check":
         return integrity_check(args.json, args.root, args.backup)
     if args.cmd == "integrity-restore":
@@ -760,6 +768,42 @@ def by_problem(c, user_id: int, kind: str) -> str | None:
     if config.prod() and not wide:
         return "in prod the academic record is entered by a university-wide academic office"
     return None
+
+
+def messaging_extract(rid: int, by: str, reason: str, out: Path) -> int:
+    """Task 52 (MSA-16): the only way past a report's copy. Exit 0 written, 2 refused: no database, a wrong argument, an
+    account that is not the academic office's, or a report that is not an incident under its hold (nothing is written)."""
+    import json
+    from zeka.modules.messaging import service as messaging
+    reason = " ".join((reason or "").split())
+    if len(reason) < 10:
+        print("error: --reason: at least 10 characters", file=sys.stderr)
+        return 2
+    if not store.DB_PATH.is_file():
+        print(f"error: no database at {store.DB_PATH}", file=sys.stderr)
+        return 2
+    if out.exists():
+        print(f"error: --out {out}: the file exists", file=sys.stderr)
+        return 2
+    c = store.connect()
+    try:
+        u = store.row(c, "SELECT u.id FROM users u WHERE u.username = ? AND u.status = 'active' AND (u.role = 'academic_office' OR EXISTS "
+                         "(SELECT 1 FROM role_grants g WHERE g.user_id = u.id AND g.role = 'academic_office'))", (by,))
+        if not u:
+            print(f"error: --by {by}: no active academic office account with this username", file=sys.stderr)
+            return 2
+        code, data = messaging.extract(c, rid, u["id"], reason)
+        if code:
+            print(f"refused: report {rid} is not an incident under its hold", file=sys.stderr)
+            return code
+        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fp:
+            json.dump(data, fp, ensure_ascii=False, indent=1)
+        c.commit()                                  # the audit row once the file is written
+        print(f"written: {out} ({len(data['messages'])} messages)")
+        return 0
+    finally:
+        c.close()
 
 
 def staff_id(c, username: str) -> int | None:

@@ -20,7 +20,8 @@ from tests.security.test_grade_integrity import traced
 from zeka.legacy import common, store
 
 MATRIX = json.loads((Path(__file__).parent / "matrix.json").read_text(encoding="utf-8"))
-ROUTES = sorted(k for k in MATRIX if " /api/messaging/" in k)
+ROUTES = sorted(k for k in MATRIX if " /api/messaging/" in k and " /api/messaging/reports" not in k)
+REPORTS = sorted(k for k in MATRIX if " /api/messaging/reports" in k)       # the academic office's only (MSA-02, B2)
 TABLES = ("conversation_messages", "conversation_members", "conversation_targets", "conversations", "channel_reads", "message_terms",
           "message_files")
 

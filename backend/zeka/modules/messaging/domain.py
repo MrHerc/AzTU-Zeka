@@ -41,6 +41,8 @@ WHY = {
     "edit_window": S_("Mesajı yalnız göndərildikdən sonrakı qısa müddətdə redaktə etmək olar"),
     "not_author": S_("Yalnız öz mesajınızı dəyişə bilərsiniz"),
     "gone": S_("Mesaj silinib"),
+    "restricted": S_("Mesaj yazmaq hüququnuz müvəqqəti məhdudlaşdırılıb"),
+    "exam": S_("İmtahan gedərkən mesajlaşma bağlıdır"),
 }
 
 
@@ -229,3 +231,85 @@ def channel_why(state: str, ended: bool, teacher: bool, guarded: bool, silenced:
     if state == "paused" or not guarded:
         return "paused"
     return "silenced" if silenced else None
+
+
+# ---------------------------------------------------------------- notifications (MSG-10, MSA-21..23)
+def channel_tell(me: int, notices: list[dict], read: dict | None) -> tuple[bool, bool, int]:
+    """Whether a class conversation's member is told of these new messages now: (tell, mentioned, the newest message it
+    is about). Not of their own messages, not of what they read already, once until they read (a notice not read yet
+    holds the next ones, MSA-22). A muted conversation tells only a teacher's mention (MSA-23: a student's mention of a
+    classmate who muted it does not reach them)."""
+    others = [n for n in notices if n["author_id"] != me]
+    if not others:
+        return False, False, 0
+    top = max(n["message_id"] for n in others)
+    last, told, muted = (read["last_read_id"] or 0, read["notified_id"] or 0, bool(read["muted"])) if read else (0, 0, False)
+    mentioned = [n for n in others if me in (n["mentions"] or [])]
+    if last >= top or told > last:
+        return False, False, top
+    if muted and not any(n["teacher"] for n in mentioned):
+        return False, False, top
+    return True, bool(mentioned), top
+
+
+# ---------------------------------------------------------------- reports (MSG-12..14)
+REASONS = {"abuse": S_("Təhqir"), "spam": S_("Spam"), "threat": S_("Təhdid"), "inappropriate": S_("Uyğunsuz məzmun"), "other": S_("Digər")}
+OUTCOMES = ("unfounded", "warning", "restrict")          # «incident» has a route of its own (the second factor)
+RESTRICT_DAYS = (7, 30)                                   # MSA-18: at most 30 days
+SILENCE_DAYS = (0, 7)                                     # a teacher's silence in their class conversation (decision 19)
+NOTE_MAX = 500
+OPEN_REASON = (10, 500)                                   # decision 21: the reason a moderator opens the copy for
+AROUND = 5                                                # the messages before and after the reported one in its copy
+KEEP_GONE = timedelta(days=30)                            # a deleted message's text, the text before an edit (§1.6, MSA-10)
+KEEP_COPY = timedelta(days=30)                            # a closed report's copy after its decision
+HOLD = timedelta(days=365)                                # an incident's hold of its conversation (MSA-16)
+
+
+def note_input(raw, lo: int, hi: int, field: str) -> tuple[str | None, dict | None]:
+    """A typed note of ``lo``..``hi`` characters (``lo`` 0: optional), newlines kept, no hidden character (MSA-31)."""
+    if raw in (None, "") and not lo:
+        return None, None
+    if not isinstance(raw, str):
+        return None, E("Yanlış dəyər: {field}", field=field)
+    text = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not lo <= len(text) <= hi:
+        return None, E("«{field}» {lo}–{hi} simvol olmalıdır", field=field, lo=lo, hi=hi)
+    if any((unicodedata.category(ch) == "Cc" and ch not in "\n\t") or ch in _HIDDEN for ch in text):
+        return None, E("Mesajda icazə verilməyən simvol var")
+    return text or None, None
+
+
+def snapshot(msgs: list[dict], mid: int, reporter: int, author: int, direct: bool, files: list[dict]) -> list[dict]:
+    """The frozen copy of a report (MSA-14): the reported message and the AROUND before and after it, as they are now,
+    with the text before an edit (MSA-10) and a deleted one's text, of the two parties. In a class conversation every
+    other member is «Üzv N» (numbered by their first message here), their deleted messages and earlier texts left out; no
+    id of a person is kept, and only the reported message's files are named."""
+    others: dict[int, int] = {}
+    out = []
+    for m in msgs:
+        a = m["author_id"]
+        party = direct or a in (reporter, author)
+        if party:
+            who = {"who": "reporter" if a == reporter else "author" if a == author else "party", "name": m["author"]}
+        else:
+            who = {"who": "member", "n": others.setdefault(a, len(others) + 1)}
+        gone = bool(m["deleted_at"])
+        out.append({**who, "reported": m["id"] == mid, "at": m["created_at"], "edited": bool(m["edited_at"]), "deleted": gone,
+                    "hidden": bool(m["hidden_at"]), "text": m["text"] if party or not gone else None,
+                    "before_edit": m["first_text"] if party else None, "files": files if m["id"] == mid else []})
+    return out
+
+
+def parties(reporter: int, author: int, members: list[int], copy_authors: list[int]) -> list[int]:
+    """Who may never review a report (MSA-11): its reporter and author, a direct conversation's members or a class
+    conversation's teachers, and every author in its copy."""
+    return sorted({reporter, author, *members, *copy_authors})
+
+
+def moderator_sees(report: dict, me: int, universal: bool, faculties: set[int]) -> bool:
+    """Whether an academic office reviews this report: never one of its parties; a university-wide office every other
+    one, an office of some faculties those where one of the student parties is of theirs (final plan §1.14; a report
+    between members of staff goes to the university-wide office only)."""
+    if me in report["parties"]:
+        return False
+    return universal or bool(set(report["faculties"]) & faculties)

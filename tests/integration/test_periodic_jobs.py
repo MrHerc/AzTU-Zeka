@@ -12,7 +12,8 @@ from zeka.modules.classwork import service as classwork
 
 EXPECTED = ["admin_requests.expire", "attendance.barred", "audit.export", "classwork.digest", "classwork.files",
             "classwork.publish", "classwork.remind", "classwork.similarity", "corrections.expire", "exam.autosubmit",
-            "integrity.alerts", "integrity.check", "integrity.root", "lessons.generate", "messaging.files", "notify.fanout", "ops.check",
+            "integrity.alerts", "integrity.check", "integrity.root", "lessons.generate", "messaging.digest", "messaging.files",
+            "messaging.notify", "notify.fanout", "ops.check",
             "outbox.send", "password.links", "push.send", "radar.snapshot", "radar.summary", "reminders.sla", "retention.purge",
             "statements.remind", "syllabus.drafts", "timetable.health", "timetable.work", "webhooks.send"]
 DAY = timedelta(days=1)

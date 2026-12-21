@@ -740,6 +740,27 @@ def withdraw(c, link: str, uids: list[int], kinds: tuple[str, ...]) -> int:
     return repo.withdraw(c, link, list(dict.fromkeys(uids)), [t for k in kinds if (t := domain.topic(k, link))])
 
 
+def withdraw_own(c, link: str, uid: int, kinds: tuple[str, ...]) -> int:
+    """Task 52 (MSA-21): what one person was told about a page they have now read (a conversation): their notifications
+    linked to it, their pushes of ``kinds`` and e-mail copies not sent yet. Never anyone else's, never a fan-out under way
+    (``withdraw`` would end the fan-out of a class's other members)."""
+    return repo.withdraw_own(c, link, uid, [t for k in kinds if (t := domain.topic(k, link))])
+
+
+def email_wanted(c, uids: list[int], kind: str) -> list[dict]:
+    """Task 52 (MSG-11): of these people, those with an address and an active account who chose e-mail for ``kind``, each
+    with their address and language (the messaging digest goes to them only); none while no relay is set."""
+    if not _relay():
+        return []
+    out = []
+    for i in range(0, len(uids), 500):
+        for u in repo.recipients(c, uids[i:i + 500]):
+            prefs = J(u["prefs"], {}) or {}
+            if u["email"] and u["status"] == "active" and domain.wants_email(prefs, kind):
+                out.append({"id": u["id"], "email": u["email"], "lang": _lang(prefs)})
+    return out
+
+
 def fanout(c) -> str:
     """Every 30 s: the oldest intents, FANOUT_PART recipients per transaction, each recipient once (the count sent is
     committed with their rows)."""

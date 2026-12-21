@@ -16,7 +16,7 @@ from ...legacy import common, store
 from . import service
 
 INBOX, TEACHING = service.INBOX, service.TEACHING
-TYPED = frozenset({"text", "filename"})            # what a person typed: shown as written in every language (CR-ACC-1)
+TYPED = frozenset({"text", "filename", "note", "before_edit"})            # what a person typed: shown as written in every language (CR-ACC-1)
 
 
 def as_typed(v, key: str = ""):
@@ -134,6 +134,7 @@ def search(req):
 def _admit(req):
     """Before a byte of the body is read: the incident switches (messaging's and the administrator's uploads), the name's
     type, the count and size limits, free disk space; the same gates as a classwork upload (MSA-52)."""
+    service.check_exam(req.db, req.user)
     if not service.settings(req.db)["enabled"] or not service.classwork.uploads_on(req.db):
         raise HTTPError(503, "Fayl yükləmə müvəqqəti dayandırılıb. Bir az sonra yenidən cəhd edin.")
     name = store.clean_name(req.query.get("name") or "")
@@ -168,11 +169,8 @@ def upload(req):
     return service.keep_upload(req.db, req.user, req.upload)
 
 
-@R("GET", "/api/messaging/files/{id:int}", roles=INBOX)
-def file_get(req):
-    """Always a download marked unchecked by any antivirus (SA-15 of classwork): never shown in the portal's origin. Not an
-    audited read: the other member reading it is its purpose (MSA-15)."""
-    f = service.file_for(req.db, req.user, req.params["id"])
+def _download(f: dict) -> Response:
+    """Always a download marked unchecked by any antivirus (SA-15 of classwork): never shown in the portal's origin."""
     try:
         data = (store.UPLOADS / f["path"]).read_bytes()
     except OSError:
@@ -180,3 +178,70 @@ def file_get(req):
     return Response(data, 200, "application/octet-stream",
                     [("Content-Disposition", f"attachment; filename*=UTF-8''{urllib.parse.quote(f['filename'])}"),
                      ("Content-Security-Policy", "sandbox; default-src 'none'"), ("Cache-Control", "private, no-store")])
+
+
+@R("GET", "/api/messaging/files/{id:int}", roles=INBOX)
+def file_get(req):
+    """Not an audited read: the other member reading it is its purpose (MSA-15)."""
+    return _download(service.file_for(req.db, req.user, req.params["id"]))
+
+
+# ---------------------------------------------------------------- reports and moderation (MSG-12..14)
+@R("POST", "/api/messaging/messages/{id:int}/report", roles=INBOX)
+def report(req):
+    body = req.json()
+    out, created = service.report(req.db, req.user, req.params["id"], body)
+    return _created(req, out, created)
+
+
+@R("POST", "/api/messaging/messages/{id:int}/hide", roles=TEACHING)
+def hide(req):
+    req.json()
+    return service.hide(req.db, req.user, req.params["id"])
+
+
+@R("POST", "/api/messaging/conversations/{id:int}/silence", roles=TEACHING)
+def silence(req):
+    return service.silence(req.db, req.user, req.params["id"], req.json())
+
+
+MODERATE = "messaging.moderate"                    # the academic office, the reports only (decision 21, MSA-02)
+
+
+@R("GET", "/api/messaging/reports", perm=MODERATE)
+def reports(req):
+    before = req.query.get("before")
+    if before is not None and len(before) > 32:
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="before"))
+    return service.reports(req.db, req.user, req.query.get("status") == "closed", before)
+
+
+@R("GET", "/api/messaging/reports/{id:int}", perm=MODERATE)
+def report_get(req):
+    return service.report_view(req.db, req.user, req.params["id"])
+
+
+@R("POST", "/api/messaging/reports/{id:int}/open", perm=MODERATE, stepup=True)
+def report_open(req):
+    return service.open_report(req.db, req.user, req.params["id"], req.json())
+
+
+@R("POST", "/api/messaging/reports/{id:int}/decide", perm=MODERATE)
+def report_decide(req):
+    return service.decide(req.db, req.user, req.params["id"], req.json())
+
+
+@R("POST", "/api/messaging/reports/{id:int}/incident", perm=MODERATE, stepup=True)
+def report_incident(req):
+    return service.incident(req.db, req.user, req.params["id"], req.json())
+
+
+@R("GET", "/api/messaging/reports/{id:int}/files/{fid:int}", perm=MODERATE)
+def report_file(req):
+    return _download(service.report_file(req.db, req.user, req.params["id"], req.params["fid"]))
+
+
+@R("GET", "/api/admin/messaging", roles=("admin",))
+def admin_totals(req):
+    """MSA-33: the university's totals, numbers only."""
+    return service.totals(req.db)

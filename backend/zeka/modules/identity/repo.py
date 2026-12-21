@@ -531,10 +531,13 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("tt_versions", "created_by"): (None, K),
     ("tt_versions", "published_by"): (None, K),
     ("webhooks", "created_by"): (None, K),
-    # Task 52 (messaging): a direct conversation's pair and opener are its members' rows (exported there); a person's own
-    # messages are exported without the text of a deleted one or the text before an edit (SELECTS) and kept at an erasure
-    # (the other member's record of the conversation; the author's name goes with the users row); read marks, mutes and
-    # a channel's silence go
+    # Task 52 (messaging): a direct conversation's pair and opener are its members' rows (exported there); a person's
+    # messages and the whole of their direct conversations are exported without a deleted or hidden text or the text before
+    # an edit (SELECTS, VIA; a class conversation's: their own only) and kept at an erasure in a direct conversation (the
+    # other member's record; the author's name goes with the users row), made «silinib» in a class one (MSA-36, by
+    # messaging.erase); read marks, mutes, a channel's silence, restrictions and the digest's mark go. A report is the
+    # reporter's (exported without its copy and review, OMIT) and kept (MSA-19: never in its author's export); its author,
+    # moderators and a pending class notice name people without making the row theirs.
     ("conversations", "a_user_id"): (None, K),
     ("conversations", "b_user_id"): (None, K),
     ("conversations", "opened_by"): (None, K),
@@ -543,6 +546,14 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("channel_reads", "silenced_by"): (None, K),
     ("conversation_messages", "author_id"): ("author_id = :uid", K),
     ("conversation_messages", "hidden_by"): (None, K),
+    ("message_reports", "reporter_id"): ("reporter_id = :uid", K),
+    ("message_reports", "author_id"): (None, K),
+    ("message_reports", "opened_by"): (None, K),
+    ("message_reports", "decided_by"): (None, K),
+    ("messaging_restrictions", "user_id"): ("user_id = :uid", D),
+    ("messaging_restrictions", "set_by"): (None, K),
+    ("channel_notices", "author_id"): (None, D),
+    ("messaging_digests", "user_id"): ("user_id = :uid", D),
 }
 # Rows without a person column that belong to the person's own records: a released exam's answers (never the form or
 # the questions), the history of their requests, the replies to their support tickets (not the desk's internal notes).
@@ -559,7 +570,11 @@ VIA = {
     "submission_files": "version_id IN (SELECT v.id FROM submission_versions v JOIN submissions s ON s.id = v.submission_id "
                         "WHERE s.student_id = :uid)",
     "submission_revisions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
+    # Task 52 (MSA-35): a direct conversation is both members' record: the other's messages of it too (SELECTS)
+    "conversation_messages": "conversation_id IN (SELECT conversation_id FROM conversation_members WHERE user_id = :uid)",
 }
+MSG_COLS = ("id, conversation_id, author_id, CASE WHEN deleted_at IS NULL AND (hidden_at IS NULL OR author_id = :uid) THEN text END "
+            "AS text, mentions, created_at, edited_at, deleted_at, hidden_at")
 # An attempt's score is in the export only once its exam is released; a ledger event without the session and request id.
 SELECTS = {
     "grade_events": f"SELECT seq, at, kind, actor_id, course_id, user_id, component, lesson_id, old, new, reason FROM grade_events "
@@ -577,10 +592,12 @@ SELECTS = {
                             "CASE WHEN returned_at IS NOT NULL THEN rubric_marks END AS rubric_marks, "
                             "CASE WHEN returned_at IS NOT NULL THEN score_reason END AS score_reason, returned_at, note, due_at, revised_at "
                             "FROM submission_revisions WHERE submission_id IN (SELECT id FROM submissions WHERE student_id = :uid) ORDER BY id",
-    # Task 52 (MSA-10, MSA-35): the person's own messages, never the text before an edit or the client key; a deleted one's
-    # text is not given back either (no route gives it)
-    "conversation_messages": "SELECT id, conversation_id, author_id, CASE WHEN deleted_at IS NULL THEN text END AS text, mentions, "
-                             "created_at, edited_at, deleted_at, hidden_at FROM conversation_messages WHERE author_id = :uid ORDER BY id",
+    # Task 52 (MSA-10, MSA-35): the person's own messages and every message of their direct conversations, never the text
+    # before an edit, who hid one or the client key; a deleted one's text is not given back (no route gives it), nor one
+    # a teacher hid unless it is the person's own
+    "conversation_messages": f"SELECT {MSG_COLS} FROM conversation_messages WHERE author_id = :uid UNION SELECT {MSG_COLS} "
+                             "FROM conversation_messages WHERE conversation_id IN (SELECT conversation_id FROM conversation_members "
+                             "WHERE user_id = :uid) ORDER BY id",
     "exam_attempts": "SELECT a.id, a.exam_id, a.student_id, a.started_at, a.deadline_at, a.submitted_at, a.auto, a.status, a.paused_at, "
                      "CASE WHEN e.status = 'released' THEN a.score END AS score, CASE WHEN e.status = 'released' THEN a.max_score END "
                      "AS max_score FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE a.student_id = :uid ORDER BY a.id",

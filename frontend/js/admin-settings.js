@@ -29,7 +29,10 @@ const READ = {
     label: $("[name=o-label]", w).value.trim() || null, student_claim: $("[name=o-claim]", w).value.trim() || null,
     scopes: list($("[name=o-scopes]", w).value), mfa_amr: list($("[name=o-amr]", w).value), mfa_acr: list($("[name=o-acr]", w).value) }),
   activation: (w) => ({ days: num($("[name=v-days]", w).value) }),
-  retention: (w) => Object.fromEntries(["chats_days", "community_days", "notifications_days", "logs_days", "audit_days", "classwork_years"].map((k) => [k, num($(`[name=p-${k}]`, w).value)])),
+  retention: (w) => Object.fromEntries(["chats_days", "community_days", "notifications_days", "logs_days", "audit_days", "classwork_years", "messaging_days"]
+    .map((k) => [k, num($(`[name=p-${k}]`, w).value)])),
+  messaging: (w) => ({ ...Object.fromEntries(["enabled", "student_dm", "read_receipts"].map((k) => [k, $(`[name=m-${k}]`, w).checked])),
+    edit_minutes: num($("[name=m-edit_minutes]", w).value) }),
 };
 
 const field = (name, label, value, type = "text", extra = "") => html`<div class="field"><label class="label" for="${name}">${label}</label>
@@ -39,7 +42,11 @@ const area = (name, label, value, hint) => html`<div class="field"><label class=
 const card = (section, icon, title, body) => html`<div class="card" data-section="${section}"><div class="card-h"><h3>${ic(icon, 17)} ${title}</h3>
   <button class="btn btn-sm btn-primary" data-save="${section}">${t("Saxla")}</button></div><div class="card-b stack">${body}</div></div>`;
 
-function view(s) {
+// Task 52 (MSG-16, MSA-33): the university's totals of messaging, numbers only
+const totals = (n) => n ? html`<p class="small muted" style="margin:0">${t("Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB",
+  { a: n.direct, b: n.channels, m: n.messages, r: n.open_reports, mb: Math.round(n.stored_bytes / 1048576) })}</p>` : "";
+
+function view(s, n) {
   const u = s.university, g = s.grading, a = s.attendance, cal = s.calendar, o = s.sso;
   return html`<div class="grid g-2">
     ${card("university", "building", t("Universitet profili"), html`${field("u-name", t("Ad"), u.name)}${field("u-name_en", t("Ad (ingiliscə)"), u.name_en)}
@@ -82,8 +89,15 @@ function view(s) {
     ${card("retention", "clock", t("Saxlama müddətləri"), html`<div class="row wrap">${field("p-chats_days", t("AI söhbətləri, gün"), s.retention.chats_days, "number")}
         ${field("p-community_days", t("Klub mesajları, gün"), s.retention.community_days, "number")}${field("p-notifications_days", t("Bildirişlər, gün"), s.retention.notifications_days, "number")}</div>
       <div class="row wrap">${field("p-logs_days", t("Texniki jurnallar, gün"), s.retention.logs_days, "number")}${field("p-audit_days", t("Audit jurnalı, gün"), s.retention.audit_days, "number")}</div>
-      <div class="row wrap">${field("p-classwork_years", t("Təhvil verilmiş işlərin faylları, il (0: müddətsiz)"), s.retention.classwork_years, "number")}</div>
+      <div class="row wrap">${field("p-classwork_years", t("Təhvil verilmiş işlərin faylları, il (0: müddətsiz)"), s.retention.classwork_years, "number")}
+        ${field("p-messaging_days", t("Mesajlar və şikayətlər, gün"), s.retention.messaging_days, "number")}</div>
       <p class="small muted" style="margin:0">${t("Gündəlik təmizləmə işi bu müddətdən köhnə sətirləri silir. Akademik qeydlər və imtahan jurnalı silinmir.")}</p>`)}
+    ${card("messaging", "message", t("Mesajlaşma"), html`
+      <label class="check"><input type="checkbox" name="m-enabled" ${s.messaging.enabled ? "checked" : ""}> ${t("Mesajlaşma açıqdır (bağlananda yazmaq dayanır, oxumaq davam edir)")}</label>
+      <label class="check"><input type="checkbox" name="m-student_dm" ${s.messaging.student_dm ? "checked" : ""}> ${t("Tələbə müəllimlə yazışma başlada bilər")}</label>
+      <label class="check"><input type="checkbox" name="m-read_receipts" ${s.messaging.read_receipts ? "checked" : ""}> ${t("Şəxsi yazışmada «oxundu» göstərilir")}</label>
+      ${field("m-edit_minutes", t("Mesajı redaktə müddəti, dəqiqə (0–60)"), s.messaging.edit_minutes, "number")}
+      ${totals(n)}`)}
   </div>`;
 }
 
@@ -97,10 +111,13 @@ const offer = (types) => html`<div class="card mt" data-offer><div class="card-h
 route("/admin/settings", async (el) => {
   const head = pageHead(t("Universitet ayarları"), t("Universitetə aid qaydalar: kod dəyişmədən tətbiq olunur. Hər bölmə ayrıca yoxlanıb saxlanır."), "",
     [[t("Əsas"), HOME[S.user.role]], [t("Universitet ayarları")]]);
-  let types = [];
-  const draw = (s) => mount(el, html`${head}${view(s)}${offer(types)}`);
+  let types = [], counts = null;
+  const draw = (s) => mount(el, html`${head}${view(s, counts)}${offer(types)}`);
   mount(el, loading());
-  try { const [s, ts] = await Promise.all([api.get("/api/admin/settings"), api.get("/api/admin/request-types")]); types = ts; draw(s); }
+  try {
+    const [s, ts, n] = await Promise.all([api.get("/api/admin/settings"), api.get("/api/admin/request-types"), api.get("/api/admin/messaging").catch(() => null)]);
+    types = ts; counts = n; draw(s);
+  }
   catch (err) { mount(el, failed(err.message)); return; }
   on(el, "change", "[data-type]", async (e, b) => {
     try { types = await api.put(`/api/admin/request-types/${b.dataset.type}`, { enabled: b.checked }); toast(t("Saxlanıldı"), "ok"); }

@@ -24,6 +24,7 @@ export async function privacyNotice() {
     ${sec(t("Saxlama müddəti"), html`<ul class="consent-list">
       <li>${ic("clock", 15)} <span>${t("AI söhbətləri")}: ${days(r.chats_days)}</span></li>
       <li>${ic("clock", 15)} <span>${t("Klub mesajları")}: ${days(r.community_days)}</span></li>
+      <li>${ic("clock", 15)} <span>${t("Şəxsi mesajlar və sinif söhbətləri")}: ${days(r.messaging_days)}</span></li>
       <li>${ic("clock", 15)} <span>${t("Bildirişlər")}: ${days(r.notifications_days)}</span></li>
       <li>${ic("clock", 15)} <span>${t("Texniki jurnallar")}: ${days(r.logs_days)}</span></li>
       <li>${ic("clock", 15)} <span>${t("Audit jurnalı")}: ${days(r.audit_days)}</span></li>

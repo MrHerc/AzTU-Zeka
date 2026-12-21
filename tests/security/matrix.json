@@ -186,6 +186,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/admin/messaging": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/admin/push": {
   "access": [
    "admin"
@@ -1313,6 +1322,33 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/reports": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "GET /api/messaging/reports/{id:int}": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "GET /api/messaging/reports/{id:int}/files/{fid:int}": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
   "slow": false
  },
  "GET /api/messaging/search": {
@@ -3233,6 +3269,16 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/messaging/conversations/{id:int}/silence": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/messaging/files": {
   "access": [
    "dept_head",
@@ -3245,6 +3291,57 @@
   "perm": null,
   "slow": false,
   "upload": 26214400
+ },
+ "POST /api/messaging/messages/{id:int}/hide": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/messages/{id:int}/report": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/reports/{id:int}/decide": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "POST /api/messaging/reports/{id:int}/incident": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/messaging/reports/{id:int}/open": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false,
+  "stepup": true
  },
  "POST /api/news": {
   "access": [

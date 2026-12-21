@@ -19,17 +19,20 @@ from datetime import timedelta
 
 from ...core import jobs
 from ...core import tenant as tenant_rules
-from ...core.i18n import S_, E
+from ...core.i18n import S_, E, T3, Lit, date3, lit3
 from ...core.security import LIMITS
 from ...core.web import HTTPError
 from ...legacy import engine, store
 from ...legacy.store import iso, now
 from ..classwork import service as classwork
+from ..comms import service as comms
 from . import domain, repo
 
 INBOX = ("student", "teacher", "dept_head", "office")
 TEACHING = domain.TEACHING
 GONE, GONE_MESSAGE, GONE_FILE = S_("Söhbət tapılmadı"), S_("Mesaj tapılmadı"), S_("Fayl tapılmadı")
+GONE_REPORT = S_("Şikayət tapılmadı")
+KINDS = ("dm", "channel")                           # the notices of a conversation (comms.domain.KINDS)
 ORPHAN_AFTER = timedelta(hours=24)
 MAX_TERMS = 200                                     # the distinct terms one message is found by
 
@@ -47,6 +50,15 @@ def check_open(c):
     """MSG-16: the incident switch. Writing stops at once in every worker (a setting row); reading goes on."""
     if not settings(c)["enabled"]:
         raise HTTPError(503, "Mesajlaşma müvəqqəti dayandırılıb. Bir az sonra yenidən cəhd edin.")
+
+
+def check_exam(c, user):
+    """MSA-09: a student taking an exam reaches nothing of messaging (reading too) until it ends, whatever session they
+    use: the exam page's own session reaches no route here, a second device's ordinary one is refused here."""
+    if user["role"] == "student":
+        from ..exam import service as exam                     # here: the exam module imports the legacy layer
+        if exam.taking(c, [user["id"]]):
+            _refuse("exam")
 
 
 def _limit(c, name: str, uid: int):
@@ -88,6 +100,7 @@ def people(c, user, q: str) -> list[dict]:
     """Whom the user may start a conversation with, by name (MSA-51: at least 2 characters, 20 people, a name and the
     course or group only): a student their teachers today; a teacher their students and the staff their work meets; a dean's
     office the teachers and heads of its faculty."""
+    check_exam(c, user)
     want = classwork_fold(q)
     out: dict[int, dict] = {}
     if user["role"] == "student":
@@ -162,6 +175,7 @@ def reach(c, user, cid: int) -> dict:
     """The conversation ``cid`` as the user reads it, or 404: a member of a direct one, a member today of a class one."""
     if user["role"] not in INBOX:
         raise HTTPError(404, GONE)
+    check_exam(c, user)
     d = repo.direct_of(c, cid, user["id"])
     if d:
         return {**d, "direct": True}
@@ -172,7 +186,14 @@ def reach(c, user, cid: int) -> dict:
     return ch
 
 
+def _restricted(c, user) -> str | None:
+    """Until when a moderator restricted this student's writing (MSG-13), or None."""
+    return repo.restricted_until(c, user["id"], iso(now())) if user["role"] == "student" else None
+
+
 def _write_why(c, user, ctx: dict) -> str | None:
+    if _restricted(c, user):
+        return "restricted"
     if ctx["direct"]:
         return _pair_why(c, user, {"id": ctx["other_id"], "role": ctx["other_role"], "status": ctx["other_status"]})
     ended = bool(ctx["course"]["exam_end"] and ctx["course"]["exam_end"] < _today())
@@ -196,6 +217,7 @@ def start(c, user, other_id) -> tuple[int, bool]:
     if not isinstance(other_id, int) or isinstance(other_id, bool) or not 0 < other_id < 2 ** 63:
         raise HTTPError(400, E("Yanlış dəyər: {field}", field="user_id"))
     check_open(c)
+    check_exam(c, user)
     repo.lock(c)
     a, b = domain.pair(user["id"], other_id)
     old = repo.direct_between(c, a, b) if user["role"] in INBOX else None
@@ -205,6 +227,8 @@ def start(c, user, other_id) -> tuple[int, bool]:
         raise HTTPError(404, S_("Şəxs tapılmadı"))
     if user["role"] == "student" and not settings(c)["student_dm"]:
         _refuse("dm_off")
+    if _restricted(c, user):
+        _refuse("restricted")
     _limit(c, "msg_start", user["id"])
     return repo.add_direct(c, a, b, user["id"], iso(now())), True
 
@@ -215,6 +239,7 @@ def _course_view(co: dict) -> dict:
 
 def inbox(c, user, before: tuple[str, int] | None) -> dict:
     """The person's direct conversations, 30 a page, the latest first, and their class conversations."""
+    check_exam(c, user)
     items = repo.directs(c, user["id"], before, domain.PAGE + 1)
     more = len(items) > domain.PAGE
     items = items[:domain.PAGE]
@@ -356,7 +381,16 @@ def send(c, user, cid: int, body) -> tuple[dict, bool]:
     repo.attach(c, mid, fids)
     repo.set_terms(c, cid, mid, _terms(text))
     repo.sent(c, cid, mid, user["id"], at, ctx["direct"])
+    if ctx["direct"]:
+        if repo.notice_direct(c, cid, ctx["other_id"], mid):     # decision 14: one notice until they read (MSG-10)
+            store.notify(c, ctx["other_id"], "dm", T3("{name} sizə yazdı", name=Lit(user["full_name"] or "")), "", link(cid), email=False)
+    else:                                                        # MSA-22: one row, the job tells the members
+        repo.add_notice(c, cid, mid, user["id"], json.dumps(mentions) if mentions else None, ctx["teacher"], at)
     return _one(c, user, mid, ctx), True
+
+
+def link(cid: int) -> str:
+    return f"/messages/{cid}"
 
 
 def _one(c, user, mid: int, ctx: dict) -> dict:
@@ -421,7 +455,10 @@ def read(c, user, cid: int, upto) -> dict:
         raise HTTPError(400, E("Yanlış dəyər: {field}", field="up_to"))
     mark = ctx["last_id"] if upto is None else min(upto, ctx["last_id"])
     if mark:
-        (repo.read_direct if ctx["direct"] else repo.read_channel)(c, cid, user["id"], mark)
+        told = ctx["notified_id"] if ctx["direct"] else ((repo.channel_read(c, cid, user["id"]) or {}).get("notified_id") or 0)
+        moved = (repo.read_direct if ctx["direct"] else repo.read_channel)(c, cid, user["id"], mark)
+        if moved and mark >= told:                               # MSA-21: their own notice only, the class's others stay
+            comms.withdraw_own(c, link(cid), user["id"], KINDS)
     return {"id": cid, "read_up_to": mark}
 
 
@@ -499,25 +536,34 @@ def set_state(c, user, cid: int, state) -> dict:
     return {"id": cid, "state": state}
 
 
+def _people_of(c, course_id: int, targets: list[dict]) -> tuple[list[int], list[dict]]:
+    """A class conversation's members today: (the teachers whose scope holds one of its classes, its classes' students)."""
+    teachers: dict[int, list] = {}
+    for t, groups, sub in classwork.unit_teachers(c, course_id):
+        teachers.setdefault(t, []).append((groups, sub))
+    return ([t for t, sc in teachers.items() if domain.teacher_covers(sc, targets)],
+            [s for s in classwork.course_students(c, course_id) if domain.in_target(s, targets)])
+
+
 def members(c, user, cid: int) -> list[dict]:
-    """A class conversation's members today (the mention list): its teachers and its students, a name and a role each."""
+    """A class conversation's members today (the mention list): its teachers and its students, a name and a role each; its
+    teachers also see whom they silenced here and until when (MSG-14)."""
     ctx = reach(c, user, cid)
     if ctx["direct"]:
         raise HTTPError(404, GONE)
-    teachers: dict[int, list] = {}
-    for t, groups, sub in classwork.unit_teachers(c, ctx["course"]["id"]):
-        teachers.setdefault(t, []).append((groups, sub))
-    ids = [t for t, sc in teachers.items() if domain.teacher_covers(sc, ctx["targets"])]
+    ids, students = _people_of(c, ctx["course"]["id"], ctx["targets"])
     names = repo.names(c, ids)
+    quiet = repo.silenced(c, cid, iso(now())) if ctx["teacher"] else {}
     out = [{"id": t, "full_name": names[t]["full_name"], "role": "teacher"} for t in sorted(ids, key=lambda x: names[x]["full_name"] or "")]
-    return out + [{"id": s["id"], "full_name": s["full_name"], "role": "student"}
-                  for s in classwork.course_students(c, ctx["course"]["id"]) if domain.in_target(s, ctx["targets"])]
+    return out + [{"id": s["id"], "full_name": s["full_name"], "role": "student",
+                   **({"silenced_until": quiet.get(s["id"])} if ctx["teacher"] else {})} for s in students]
 
 
 # ---------------------------------------------------------------- search (MSG-07)
 def search(c, user, q) -> dict:
     """The user's own conversations' visible messages holding every term of ``q`` (a stem: «imtahan» finds «imtahanda»),
     the newest 30 (MSA-51). Another's conversation never: the conversations are the user's, read now."""
+    check_exam(c, user)
     q, problem = domain.query_input(q)
     if problem:
         raise HTTPError(400, problem)
@@ -529,12 +575,14 @@ def search(c, user, q) -> dict:
 
 # ---------------------------------------------------------------- files (MSG-06)
 def keep_upload(c, user, up: dict) -> dict:
+    check_exam(c, user)
     return classwork.keep_upload(c, user, up, purpose="message")
 
 
 def file_for(c, user, fid: int) -> dict:
     """A message file: an upload not sent to its owner only; a sent one to the conversation's members today, never once
     its message is deleted, to its author only while a teacher hides it (MSA-15). 404 otherwise."""
+    check_exam(c, user)
     f = repo.file(c, fid)
     if not f or (f["message_id"] is None and f["owner_id"] != user["id"]):
         raise HTTPError(404, GONE_FILE)
@@ -575,4 +623,438 @@ def unread(c, user) -> int:
     return repo.unread_direct(c, user["id"]) + sum(1 for r in _my_channels(c, user) if r["last_id"] > (r["last_read_id"] or 0) and not r["muted"])
 
 
+# ---------------------------------------------------------------- notifications (MSG-10, MSG-11)
+NOTIFY_PART = 200                                   # members told in one transaction of messaging.notify
+NOTIFY_RUN = 20                                     # conversations per run
+
+
+def notify_channels(c) -> str:
+    """Every 30 s: the class conversations with new messages, the one waiting longest first. Each member who has read
+    what they were last told of, who is not muting it (a teacher's mention reaches them anyway) and did not write the
+    messages is told once (MSA-22, MSA-23), NOTIFY_PART members a transaction; the push says only «Sinif söhbətləri» and
+    the e-mail never goes (MSA-20). A member read now is told no more (the marks are read in each part)."""
+    told = 0
+    for _ in range(NOTIFY_RUN):
+        head = repo.notice_head(c)
+        if not head:
+            break
+        cid, upto = head["conversation_id"], head["upto"]
+        conv = repo.conversation(c, cid)
+        co = repo.course(c, conv["course_id"]) if conv else None
+        if co:
+            found = [{**n, "mentions": json.loads(n["mentions"]) if n["mentions"] else []} for n in repo.notices(c, cid, upto)]
+            teachers, students = _people_of(c, co["id"], repo.targets(c, [cid])[cid])
+            people = sorted({*teachers, *(x["id"] for x in students)})
+            for i in range(0, len(people), NOTIFY_PART):
+                repo.lock(c)
+                reads = repo.channel_reads_of(c, cid)
+                plain: list[int] = []
+                named: list[int] = []
+                marks: list[tuple[int, int]] = []
+                for uid in people[i:i + NOTIFY_PART]:
+                    tell, mentioned, top = domain.channel_tell(uid, found, reads.get(uid))
+                    if tell:
+                        (named if mentioned else plain).append(uid)
+                        marks.append((uid, top))
+                code = Lit(co["code"] or co["name"] or "")
+                if plain:
+                    store.notify(c, plain, "channel", T3("{code}: sinif söhbətində yeni mesaj", code=code), "", link(cid), email=False)
+                if named:
+                    store.notify(c, named, "channel", T3("{code}: sinif söhbətində sizi qeyd etdilər", code=code), "", link(cid), email=False)
+                repo.mark_notified(c, cid, marks)
+                told += len(marks)
+                c.commit()
+        repo.lock(c)
+        repo.drop_notices(c, cid, upto)
+        c.commit()
+    return f"told {told}"
+
+
+DIGEST_HOUR = 8                                     # the digest goes from 08:00 local time, once a day
+
+
+def digest(c) -> str:
+    """Hourly, once a day per person from DIGEST_HOUR: to whoever chose e-mail for «Şəxsi mesajlar», the numbers of their
+    unread direct messages and of the class conversations told and not read, when something came since the last one
+    (MSG-11). Numbers and a link only: no name, course or text leaves the server (MSA-24); an inactive account gets none
+    (comms.email_wanted), and none goes while messaging is switched off."""
+    t = now()
+    if t.hour < DIGEST_HOUR:
+        return "waiting for the morning"
+    if not settings(c)["enabled"]:
+        return "messaging is off"
+    day = t.date().isoformat()
+    found = {x["user_id"]: x for x in repo.unread_people(c)}
+    wanted = comms.email_wanted(c, sorted(found), "dm")
+    last = repo.digests(c, [w["id"] for w in wanted])
+    sent = 0
+    repo.lock(c)
+    for w in wanted:
+        x, d = found[w["id"]], last.get(w["id"])
+        if d and (d["day"] == day or d["upto"] >= x["top"]):
+            continue
+        params = {"title": T3("Zəka: oxunmamış mesajlarınız var"),
+                  "body": T3("Oxunmamış şəxsi mesajlar: {direct}. Yeni mesajı olan sinif söhbətləri: {channels}.",
+                             direct=x["direct"], channels=x["channels"]), "link": "/messages"}
+        if comms.queue_to(c, w["email"], "dm", "notification", params, w["lang"], user_id=w["id"]):
+            repo.digest_sent(c, w["id"], day, x["top"])
+            sent += 1
+    c.commit()
+    return f"digests {sent}"
+
+
+# ---------------------------------------------------------------- reports (MSG-12)
+def report(c, user, mid: int, body) -> tuple[dict, bool]:
+    """A member's report of a message in a conversation they read (another's message only; a deleted one while its text
+    is kept). The copy is frozen now: the message as it is, with the text before an edit, and AROUND messages before and
+    after it (MSA-14); a repeat is the report there is (False). The academic offices that may review it are told."""
+    repo.lock(c)
+    m = repo.message(c, mid)
+    if not m:
+        raise HTTPError(404, GONE_MESSAGE)
+    try:
+        ctx = reach(c, user, m["conversation_id"])
+    except HTTPError as ex:
+        if ex.code == "exam":
+            raise
+        raise HTTPError(404, GONE_MESSAGE) from None
+    old = repo.report_of(c, mid, user["id"])
+    if old:
+        return {"id": old["id"], "status": old["status"]}, False
+    if m["author_id"] == user["id"]:
+        raise HTTPError(400, S_("Öz mesajınızı şikayət etmək mümkün deyil"))
+    if m["deleted_at"] and not m["text"]:
+        raise HTTPError(409, S_("Bu mesajın mətni artıq saxlanmır"))
+    reason = body.get("reason")
+    if reason not in domain.REASONS:
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="reason"))
+    note, problem = domain.note_input(body.get("note"), 0, domain.NOTE_MAX, "note")
+    if problem:
+        raise HTTPError(400, problem)
+    _limit(c, "msg_report", user["id"])
+    cid = m["conversation_id"]
+    near = repo.around(c, cid, mid, domain.AROUND)
+    files = [{"id": f["id"], "filename": f["filename"], "size": f["size"]} for f in repo.files_of(c, [mid]).get(mid, [])]
+    copy = domain.snapshot(near, mid, user["id"], m["author_id"], ctx["direct"], files)
+    members_ = [ctx["other_id"], user["id"]] if ctx["direct"] else _people_of(c, ctx["course"]["id"], ctx["targets"])[0]
+    facs = repo.faculties_of(c, [user["id"], m["author_id"]])
+    author = repo.person(c, m["author_id"])
+    r = {"message_id": mid, "conversation_id": cid, "kind": "direct" if ctx["direct"] else "channel", "reporter_id": user["id"],
+         "author_id": m["author_id"], "reason": reason, "note": note, "snapshot": json.dumps(copy, ensure_ascii=False),
+         "parties": json.dumps(domain.parties(user["id"], m["author_id"], members_, [x["author_id"] for x in near])),
+         "faculties": json.dumps(sorted(set(facs.values()))), "author_student": int(bool(author and author["role"] == "student")),
+         "created_at": iso(now())}
+    rid = repo.add_report(c, r)
+    told = [x["id"] for x in repo.moderators(c) if domain.moderator_sees(_parsed(r), x["id"], *_scope_of(x))]
+    if told:
+        store.notify(c, told, "moderation", T3("Yeni mesaj şikayəti"), "", QUEUE)
+    return {"id": rid, "status": "open"}, True
+
+
+QUEUE = "/staff/messages/reports"
+
+
+def _parsed(r: dict) -> dict:
+    return {**r, "parties": json.loads(r["parties"]), "faculties": json.loads(r["faculties"])}
+
+
+def _scope_of(m: dict) -> tuple[bool, set[int]]:
+    """(university-wide, faculties) of an academic office: its primary role or a grant without a scope is the whole
+    university, a faculty grant that faculty (legacy.common.covers' rule)."""
+    return (m["primary"] or any(g["scope_type"] is None for g in m["grants"]),
+            {g["scope_id"] for g in m["grants"] if g["scope_type"] == "faculty"})
+
+
+def _moderator(c, user) -> tuple[bool, set[int]]:
+    grants = [g for g in repo.grants(c, user["id"]) if g["role"] == "academic_office"]
+    return _scope_of({"primary": user.get("primary_role", user["role"]) == "academic_office", "grants": grants})
+
+
+# ---------------------------------------------------------------- the review (MSG-13)
+def _report_for(c, user, rid: int) -> dict:
+    """A report the academic office reviews, or 404 like one that does not exist: one of its parties never sees it
+    (MSA-11), a faculty's office only those of its faculty's students."""
+    r = repo.report(c, rid)
+    if not r or not domain.moderator_sees(_parsed(r), user["id"], *_moderator(c, user)):
+        raise HTTPError(404, GONE_REPORT)
+    return r
+
+
+def _report_view(r: dict, user) -> dict:
+    """A report without its copy, its note or anyone's id (MSA-12, MSA-19)."""
+    return {"id": r["id"], "kind": r["kind"], "reason": r["reason"], "reason_label": domain.REASONS[r["reason"]], "status": r["status"],
+            "created_at": r["created_at"], "opened_at": r["opened_at"], "mine": r["opened_by"] == user["id"], "outcome": r["outcome"],
+            "restrict_days": r["restrict_days"], "decided_at": r["decided_at"], "student": bool(r["author_student"])}
+
+
+def reports(c, user, closed: bool, before: str | None) -> dict:
+    """The queue of the reports the user reviews: those open or under review, the oldest first, or the closed ones, 50 a
+    page, the newest first. No text, no copy, no person (decision 21)."""
+    me, scope = user["id"], _moderator(c, user)
+    found = repo.closed_reports(c, before, 200) if closed else repo.reports(c, ("open", "reviewing"))
+    mine = [r for r in found if domain.moderator_sees(_parsed(r), me, *scope)]
+    page = mine[:50]
+    return {"items": [_report_view(r, user) for r in page], "more": closed and len(found) == 200 or len(mine) > 50}
+
+
+def report_view(c, user, rid: int) -> dict:
+    return _report_view(_report_for(c, user, rid), user)
+
+
+def report_badge(c, user) -> int:
+    """The academic office's badge: the open reports it reviews (MSA-11: one it is a party of is not counted)."""
+    me, scope = user["id"], _moderator(c, user)
+    return sum(1 for r in repo.reports(c, ("open",)) if domain.moderator_sees(_parsed(r), me, *scope))
+
+
+def _copy_view(snapshot: str | None) -> list[dict]:
+    out = []
+    for x in json.loads(snapshot) if snapshot else []:
+        who = T3("Üzv {n}", n=x["n"]) if x["who"] == "member" else lit3(x["name"] or "")
+        out.append({**{k: v for k, v in x.items() if k not in ("name", "n")}, "who": who, "party": x["who"]})
+    return out
+
+
+def _review_alert(c, user):
+    """MSA-12: a moderator past the hourly number of readings: the university-wide academic office and the administrators
+    are told, once an hour, without the text, the report or the person."""
+    at = now()
+    if not repo.once(c, "msg_review", user["id"], at.strftime("%Y-%m-%dT%H"), iso(at)):
+        return
+    office = [m["id"] for m in repo.moderators(c) if _scope_of(m)[0] and m["id"] != user["id"]]
+    title = T3("Mesaj şikayətlərinin saatlıq açılma həddi aşıldı")
+    if office:
+        store.notify(c, office, "moderation", title, "", QUEUE)
+    admins = repo.admins(c)
+    if admins:
+        store.notify(c, admins, "security", title, "", "/admin/audit")
+
+
+def _reviewing(c, user, rid: int, step: str) -> dict:
+    """The report under the write lock, open or under review by the user; closed is 409, another's review 409."""
+    r = _report_for(c, user, rid)
+    if r["status"] == "closed":
+        raise HTTPError(409, S_("Şikayət artıq bağlanıb"))
+    if r["status"] == "reviewing" and r["opened_by"] != user["id"]:
+        raise HTTPError(409, S_("Bu şikayətə başqa moderator baxır"))
+    if step != "open" and r["status"] != "reviewing":
+        raise HTTPError(409, S_("Əvvəlcə şikayəti səbəb yazaraq açın"))
+    return r
+
+
+def _read_limit(c, user):
+    if not LIMITS["msg_review"].hit(f"u{user['id']}", conn=c):
+        raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.", kept=lambda c2: _review_alert(c2, user))
+
+
+def open_report(c, user, rid: int, body) -> dict:
+    """The copy, to the moderator who opens it with a reason (decision 21: at least 10 characters), each reading an audit
+    row (MSA-12; the reason and the report's number only, MSA-13); the rest of the conversation is never read."""
+    repo.lock(c)
+    r = _reviewing(c, user, rid, "open")
+    reason, problem = domain.note_input(body.get("reason"), *domain.OPEN_REASON, "reason")
+    if problem:
+        raise HTTPError(400, problem)
+    _read_limit(c, user)
+    if r["status"] == "open":
+        repo.review(c, rid, user["id"], iso(now()), reason or "")
+        r = repo.report(c, rid)
+    store.audit(c, user["id"], "messaging_review", "message_report", f"#{rid} · {reason}")
+    copy = repo.report_copy(c, rid)
+    return {**_report_view(r, user), "note": copy["note"], "copy": _copy_view(copy["snapshot"])}
+
+
+def decide(c, user, rid: int, body) -> dict:
+    """The moderator's decision on the report they opened (MSG-13): unfounded, a warning, or a restriction of a student's
+    writing for 7 or 30 days (MSA-18: never a teacher, never automatic). The reporter hears «baxıldı», the author only
+    of a measure, without the reporter, the message or its time (MSA-19, decision 22)."""
+    repo.lock(c)
+    r = _reviewing(c, user, rid, "decide")
+    outcome, days = body.get("outcome"), body.get("days")
+    if outcome not in domain.OUTCOMES:
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="outcome"))
+    if outcome == "restrict" and not r["author_student"]:
+        raise HTTPError(400, S_("Yazma məhdudiyyəti yalnız tələbəyə tətbiq olunur"))
+    if outcome == "restrict" and days not in domain.RESTRICT_DAYS:
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="days"))
+    note, problem = domain.note_input(body.get("note"), 0, domain.NOTE_MAX, "note")
+    if problem:
+        raise HTTPError(400, problem)
+    t = now()
+    repo.decide(c, rid, user["id"], iso(t), outcome, days if outcome == "restrict" else None, note, None)
+    store.audit(c, user["id"], "messaging_decision", "message_report", f"#{rid} · {outcome}")
+    store.notify(c, r["reporter_id"], "moderation", T3("Şikayətinizə baxıldı"), "", "/messages")
+    if outcome == "warning":
+        store.notify(c, r["author_id"], "moderation", T3("Mesajlaşma qaydalarının pozulmasına görə xəbərdarlıq aldınız"), "", "/messages")
+    elif outcome == "restrict":
+        until = t + timedelta(days=days)
+        repo.add_restriction(c, r["author_id"], iso(until), rid, user["id"], iso(t))
+        store.notify(c, r["author_id"], "moderation", T3("Mesaj yazmaq hüququnuz {date} tarixinədək məhdudlaşdırılıb", date=date3(until)),
+                     "", "/messages")
+    return _report_view(repo.report(c, rid), user)
+
+
+def incident(c, user, rid: int, body) -> dict:
+    """An incident (MSA-16; the second factor in prod): the report is closed as one, its conversation kept from the purge
+    for a year (HOLD), and only the command `manage.py messaging-extract` reads beyond the copy, audited."""
+    repo.lock(c)
+    r = _reviewing(c, user, rid, "incident")
+    note, problem = domain.note_input(body.get("note"), 0, domain.NOTE_MAX, "note")
+    if problem:
+        raise HTTPError(400, problem)
+    t = now()
+    repo.decide(c, rid, user["id"], iso(t), "incident", None, note, iso(t + domain.HOLD))
+    store.audit(c, user["id"], "messaging_incident", "message_report", f"#{rid}")
+    store.notify(c, r["reporter_id"], "moderation", T3("Şikayətinizə baxıldı"), "", "/messages")
+    return _report_view(repo.report(c, rid), user)
+
+
+def report_file(c, user, rid: int, fid: int) -> dict:
+    """A file of the reported message, to the moderator reviewing it, each download a reading (MSA-17); a file of another
+    message, of a report closed or not opened by the user: 404."""
+    repo.lock(c)
+    r = _report_for(c, user, rid)
+    f = repo.file(c, fid)
+    if r["status"] != "reviewing" or r["opened_by"] != user["id"] or not f or f["message_id"] != r["message_id"]:
+        raise HTTPError(404, GONE_FILE)
+    _read_limit(c, user)
+    store.audit(c, user["id"], "messaging_review", "message_report", f"#{rid} · file")
+    return f
+
+
+# ---------------------------------------------------------------- a teacher's moderation (MSG-14)
+def _class_teacher(c, user, cid: int, gone: str) -> dict:
+    ctx = reach(c, user, cid)
+    if ctx["direct"]:
+        raise HTTPError(404, gone)
+    if not ctx["teacher"]:
+        raise HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
+    return ctx
+
+
+def hide(c, user, mid: int) -> dict:
+    """A class conversation's teacher hides a student's message: «müəllim gizlətdi» to the members, its text to its author
+    (decision 19); never a teacher's, never in a direct conversation (404)."""
+    repo.lock(c)
+    m = repo.message(c, mid)
+    if not m:
+        raise HTTPError(404, GONE_MESSAGE)
+    try:
+        ctx = _class_teacher(c, user, m["conversation_id"], GONE_MESSAGE)
+    except HTTPError as ex:
+        if ex.status == 404 and ex.code != "exam":
+            raise HTTPError(404, GONE_MESSAGE) from None
+        raise
+    author = repo.person(c, m["author_id"])
+    if not author or author["role"] != "student":
+        raise HTTPError(403, S_("Yalnız tələbənin mesajını gizlətmək olar"), code="not_student")
+    if m["deleted_at"]:
+        _refuse("gone")
+    if repo.hide(c, mid, user["id"], iso(now())):
+        repo.set_terms(c, m["conversation_id"], mid, [])
+        repo.bump(c, m["conversation_id"])
+    return _one(c, user, mid, ctx)
+
+
+def silence(c, user, cid: int, body) -> dict:
+    """A class conversation's teacher stops a student's writing in it for 7 days (0: lifts it); the student reads on and
+    still writes to the teacher directly and reports (MSA-18)."""
+    repo.lock(c)
+    ctx = _class_teacher(c, user, cid, GONE)
+    sid, days = body.get("user_id"), body.get("days")
+    if days not in domain.SILENCE_DAYS or isinstance(days, bool):
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="days"))
+    one = classwork.course_students(c, ctx["course"]["id"], sid) if isinstance(sid, int) and not isinstance(sid, bool) and 0 < sid < 2 ** 63 else []
+    if not (one and domain.in_target(one[0], ctx["targets"])):
+        raise HTTPError(404, S_("Şəxs tapılmadı"))
+    until = iso(now() + timedelta(days=days)) if days else None
+    repo.silence(c, cid, sid, until, user["id"])
+    return {"user_id": sid, "silenced_until": until}
+
+
+# ---------------------------------------------------------------- retention and erasure (MSG-15)
+PURGE_BATCH = 500
+
+
+def _batches(c, find, act) -> int:
+    """Each batch in its own short write transaction (the purge never holds the write lock for long)."""
+    n = 0
+    while True:
+        repo.lock(c)
+        ids = find()
+        if ids:
+            act(ids)
+        c.commit()
+        n += len(ids)
+        if len(ids) < PURGE_BATCH:
+            return n
+
+
+def purge(c, keep_days: int) -> str:
+    """retention.purge (decision 23, MSA-37): messages older than the university's period with their terms and files'
+    links; a deleted message's text and the text before an edit after KEEP_GONE; a closed report's copy KEEP_COPY after
+    its decision (an incident's when its hold ends) and the report after the period; ended restrictions; direct
+    conversations left empty. A report under review keeps its message, an incident its conversation (MSA-16, MSA-17).
+    Then the files no message holds any more go with their blobs (messaging.files)."""
+    t = now()
+    at, cutoff, gone = iso(t), iso(t - timedelta(days=keep_days)), iso(t - domain.KEEP_GONE)
+    held_, kept = repo.held(c, at), repo.under_review(c)
+    c.commit()
+    old = _batches(c, lambda: repo.old_messages(c, cutoff, held_, kept, PURGE_BATCH), lambda ids: repo.drop_messages(c, ids))
+    blank = _batches(c, lambda: repo.gone_messages(c, gone, held_, kept, PURGE_BATCH), lambda ids: repo.blank_messages(c, ids, at))
+    first = _batches(c, lambda: repo.edited_messages(c, gone, held_, kept, PURGE_BATCH), lambda ids: repo.forget_first(c, ids))
+    repo.lock(c)
+    copies = repo.drop_copies(c, iso(t - domain.KEEP_COPY), at)
+    reports_ = repo.drop_reports(c, cutoff, at)
+    ended = repo.drop_restrictions(c, cutoff)
+    c.commit()
+    empty = _batches(c, lambda: repo.empty_directs(c, cutoff, held_, PURGE_BATCH), lambda ids: repo.drop_conversations(c, ids))
+    files = clean_files(c)
+    return (f"messages {old} · deleted texts {blank} · earlier texts {first} · report copies {copies} · reports {reports_} "
+            f"· restrictions {ended} · conversations {empty} · {files}")
+
+
+def erase(c, uid: int) -> int:
+    """An approved erasure (MSA-36): the person's messages in class conversations become «silinib» (text, the text before
+    an edit, mentions, terms and files, which messaging.files deletes); in a direct conversation they stay, the author
+    anonymised with the users row (the other member's record). A report's copy and an incident's conversation stay until
+    they are closed or end. Called by identity.privacy in the erasure's transaction."""
+    kept, held_ = set(repo.under_review(c)), set(repo.held(c, iso(now())))
+    ids = [m["id"] for m in repo.channel_messages_of(c, uid) if m["id"] not in kept and m["conversation_id"] not in held_]
+    for i in range(0, len(ids), PURGE_BATCH):
+        repo.blank_messages(c, ids[i:i + PURGE_BATCH], iso(now()))
+    return len(ids)
+
+
+# ---------------------------------------------------------------- the administrator, ops (MSG-16, MSA-11, MSA-33)
+def totals(c) -> dict:
+    """The university's totals only (MSA-33): no person, pair, course or group."""
+    return {k: int(v) for k, v in repo.totals(c, iso(now())).items()}
+
+
+def unseen(c) -> int:
+    """MSA-11: the reports under review or waiting that no active academic office may review (all of them are parties,
+    or no office covers the faculty): ops.check names their number, never one of them."""
+    mods = [(m["id"], _scope_of(m)) for m in repo.moderators(c)]
+    return sum(1 for r in repo.reports(c, ("open", "reviewing"))
+               if not any(domain.moderator_sees(_parsed(r), uid, *scope) for uid, scope in mods))
+
+
+def extract(c, rid: int, by: int, reason: str) -> tuple[int, dict | None]:
+    """MSA-16: `manage.py messaging-extract`: an incident's conversation, only the messages of its reporter and its
+    author, for the person the academic office's head named in writing (docs/runbooks/messaging-moderation.md); audited
+    with who, the report, the reason and the number of rows. (exit code, the extract)."""
+    r = repo.report(c, rid)
+    if not r or r["outcome"] != "incident" or not (r["hold_until"] and r["hold_until"] > iso(now())):
+        return 2, None
+    msgs = repo.conversation_rows(c, r["conversation_id"], [r["reporter_id"], r["author_id"]])
+    store.audit(c, by, "messaging_extract", "message_report", f"#{rid} · {reason} · {len(msgs)}")
+    return 0, {"report": rid, "kind": r["kind"], "generated_at": iso(now()), "messages": [
+        {"id": m["id"], "who": "reporter" if m["author_id"] == r["reporter_id"] else "author", "name": m["author"], "at": m["created_at"],
+         "text": m["text"], "before_edit": m["first_text"], "edited_at": m["edited_at"], "deleted_at": m["deleted_at"],
+         "hidden_at": m["hidden_at"]} for m in msgs]}
+
+
 jobs.periodic("messaging.files", timedelta(hours=1), clean_files)
+jobs.periodic("messaging.notify", timedelta(seconds=30), notify_channels)
+jobs.periodic("messaging.digest", timedelta(hours=1), digest)

@@ -170,3 +170,17 @@ def withdraw(c, link: str, uids: list[int], topics: list[str]) -> int:
             c.execute(f"DELETE FROM outbox WHERE id IN ({','.join('?' * len(mails))})", tuple(mails))  # nosec B608
     c.execute("DELETE FROM notify_fanout WHERE link = ?", (link,))
     return n
+
+
+def withdraw_own(c, link: str, uid: int, topics: list[str]) -> int:
+    """One person's notifications linked to ``link``, their pending pushes of these topics and their pending e-mail
+    copies of them (Task 52, MSA-21: the fan-out of the others is left alone)."""
+    n = c.execute("DELETE FROM notifications WHERE user_id = ? AND link = ?", (uid, link)).rowcount
+    if topics:
+        c.execute(f"DELETE FROM push_outbox WHERE user_id = ? AND status = 'pending' AND topic IN ({','.join('?' * len(topics))})",  # nosec B608
+                  (uid, *topics))
+    mails = [r["id"] for r in rows(c, "SELECT id, params FROM outbox WHERE user_id = ? AND status = 'pending' AND template = 'notification'",
+                                   (uid,)) if (json.loads(r["params"]) or {}).get("link") == link]
+    if mails:
+        c.execute(f"DELETE FROM outbox WHERE id IN ({','.join('?' * len(mails))})", tuple(mails))  # nosec B608
+    return n

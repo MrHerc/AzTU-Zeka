@@ -35,7 +35,8 @@ from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed
 (every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it), ``classwork.digest`` (hourly, once a
 day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
 ``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
-(hourly: message uploads never sent) from messaging. ``retention.purge`` also drops
+(hourly: message uploads never sent), ``messaging.notify`` (every 30 s: a class conversation's members told of its new
+messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging. ``retention.purge`` also drops
 the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
@@ -55,7 +56,7 @@ from ..modules.comms import service as _comms  # noqa: F401  registers outbox.se
 from ..modules.identity import recovery as _recovery  # noqa: F401  registers password.links (Task 49, I-18)
 from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
 from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
-from ..modules.messaging import service as _messaging  # noqa: F401  registers messaging.files (Task 52)
+from ..modules.messaging import service as _messaging  # registers messaging.files, .notify, .digest (Task 52)
 
 DAY = timedelta(days=1)
 
@@ -80,6 +81,7 @@ def retention_purge(c) -> str:
     pushes = purge(c, "push_outbox", "created_at<?", ((clock.now() - KEEP_PUSHES).isoformat(timespec="seconds"),))
     planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
     hints, work_files = _classwork.purge_old(c, keep["classwork_years"])     # Task 50 (CW-50): hints after a year, files by the setting
+    messaging = _messaging.purge(c, keep["messaging_days"])     # Task 52 (MSG-15): messages, deleted texts, report copies
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
@@ -89,7 +91,7 @@ def retention_purge(c) -> str:
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
             f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · similarity hints {hints}"
             f" · work files {work_files} · notifications {notes} · audit {logged} · events {events}"
-            f" · password links {links} · alert mail counters {counters}")
+            f" · password links {links} · alert mail counters {counters} · messaging: {messaging}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence
@@ -183,6 +185,8 @@ def ops_title(x: dict):
         return T3("Dərc olunmuş sillabusun bütövlük yoxlaması keçmədi: {names}", names=Lit(", ".join(x["versions"])))
     if x["key"] == "integrity":
         return T3("Qiymət dəftərinin qorunması: {problems}", problems=Lit(", ".join(x["problems"])))
+    if x["key"] == "reports":
+        return T3("Baxa biləcək moderatoru olmayan mesaj şikayətləri: {n}", n=x["n"])
     if x["key"] == "push":
         return (T3("Push bildirişlərinin açarı oxunmur: push söndürülüb") if x["key_ok"] is False
                 else T3("Push xidmətləri son sutkada {n} bildirişi rədd edib", n=x["rejected"]))
@@ -209,6 +213,8 @@ def ops_marks(x: dict) -> list[str]:
 
 def ops_check(c) -> str:
     bad = ops.problems(c, store.DATA)
+    if n := _messaging.unseen(c):                  # Task 52 (MSA-11): a report no academic office may review (a number only)
+        bad.append({"key": "reports", "ok": False, "n": n})
     told = 0
     to = admins(c)
     day = now().date().isoformat()

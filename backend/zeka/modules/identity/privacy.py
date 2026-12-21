@@ -32,12 +32,18 @@ SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_")      # neve
 OMIT = {"audit": ("detail",), "files": ("path",), "exam_events": ("actor_id",),      # details that name other people or the disk
         "teacher_questions": ("ai_draft",),    # the teacher's unsent AI draft is their work, not the student's data (SA-F7)
         # a push subscription is exported as its service, device and dates: its address and keys are a live capability (SA-38)
-        "push_subscriptions": ("endpoint", "p256dh", "auth", "session_id"), "push_outbox": ("payload", "topic")}
+        "push_subscriptions": ("endpoint", "p256dh", "auth", "session_id"), "push_outbox": ("payload", "topic"),
+        # Task 52 (MSA-10, MSA-19, MSA-35): never the text before an edit, who hid a message, a report's copy, the review's
+        # reasons or its moderators, the people a report keeps from reviewing it, a restriction's moderator
+        "conversation_messages": ("first_text", "hidden_by", "client_key"),
+        "message_reports": ("snapshot", "open_reason", "decision_note", "opened_by", "decided_by", "parties", "faculties"),
+        "messaging_restrictions": ("set_by",)}
 # tenant setting (in ``limits``, edited on the university settings screen) -> (default days, lowest, highest); the files
 # of the work handed in are kept in years, 0 until the university sets a period (Task 50, SA-50: the owner's decision)
 RETENTION = {"chats_days": ("retention_days", 180, 30, 3650), "community_days": ("community_retention_days", 180, 1, 3650),
              "logs_days": ("log_retention_days", 90, 7, 3650), "notifications_days": ("notification_retention_days", 365, 30, 3650),
-             "audit_days": ("audit_retention_days", 1825, 365, 3650), "classwork_years": ("classwork_keep_years", 0, 0, 30)}
+             "audit_days": ("audit_retention_days", 1825, 365, 3650), "classwork_years": ("classwork_keep_years", 0, 0, 30),
+             "messaging_days": ("messaging_keep_days", 730, 90, 3650)}     # Task 52 (decision 23): messages and reports
 
 
 def service() -> dict:
@@ -172,7 +178,11 @@ def decide(c, user: dict, rid: int, approve: bool, note: str) -> tuple[str, obje
         notify(c, r["user_id"], "request", T3("Məlumatların silinməsi sorğunuz rədd edildi"), note, "/profile")
         audit(c, user["id"], "privacy_erase_rejected", "privacy_request", f"#{rid} · #{r['user_id']}")
         return "ok", {"ok": True, "status": "rejected"}
+    from ..messaging import service as messaging          # here: messaging reaches this module through the legacy layer
+    blanked = messaging.erase(c, r["user_id"])              # Task 52 (MSA-36): their class conversations' messages, «silinib»
     counts = repo.erase(c, r["user_id"])
+    if blanked:
+        counts["conversation_messages.channel"] = blanked
     repo.set_privacy_result(c, rid, json.dumps(counts, sort_keys=True))
     audit(c, user["id"], "privacy_erased", "privacy_request", f"#{rid} · #{r['user_id']} · {json.dumps(counts, sort_keys=True)}")
     return "ok", {"ok": True, "status": "done", "deleted": counts}
@@ -192,7 +202,7 @@ def retention_problem(v: dict) -> dict | None:
     ok = {k: type(v.get(k)) is int and lo <= v[k] <= hi for k, (_, _, lo, hi) in RETENTION.items()}
     if set(v) != set(RETENTION) or not all(x for k, x in ok.items() if k != "classwork_years"):
         return E("Saxlama müddətləri gün sayıdır: söhbətlər 30–3650, klub mesajları 1–3650, texniki jurnallar 7–3650, "
-                 "bildirişlər 30–3650, audit jurnalı 365–3650")
+                 "bildirişlər 30–3650, audit jurnalı 365–3650, mesajlar 90–3650")
     if not ok["classwork_years"]:
         return E("Təhvil verilmiş işlərin faylları 0–30 il saxlanılır (0: universitet müddət təyin edənədək)")
     return None

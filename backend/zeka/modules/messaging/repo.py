@@ -12,7 +12,7 @@ def lock(c):
         c.execute("BEGIN IMMEDIATE")
 
 
-def _marks(ids: list[int], prefix: str) -> tuple[str, dict]:
+def _marks(ids: list, prefix: str) -> tuple[str, dict]:
     return ",".join(f":{prefix}{i}" for i in range(len(ids))), {f"{prefix}{i}": v for i, v in enumerate(ids)}
 
 
@@ -109,22 +109,25 @@ def add_direct(c, a: int, b: int, by: int, at: str) -> int:
 
 
 def direct_of(c, cid: int, uid: int):
-    """A direct conversation as its member ``uid`` reads it, with the other member's read mark and account: one query."""
-    return row(c, "SELECT cv.*, m.last_read_id, m.muted, m.unread, o.user_id AS other_id, o.last_read_id AS other_read, "
+    """A direct conversation as its member ``uid`` reads it, with the other member's read mark and account: one query.
+    The other is named by the conversation's pair, so an erased member's conversation stays readable (MSG-15)."""
+    return row(c, "SELECT cv.*, m.last_read_id, m.notified_id, m.muted, m.unread, u.id AS other_id, o.last_read_id AS other_read, "
                   "u.full_name AS other_name, u.role AS other_role, u.status AS other_status FROM conversations cv "
-                  "JOIN conversation_members m ON m.conversation_id = cv.id AND m.user_id = ? "
-                  "JOIN conversation_members o ON o.conversation_id = cv.id AND o.user_id <> ? JOIN users u ON u.id = o.user_id "
-                  "WHERE cv.id = ? AND cv.kind = 'direct'", (uid, uid, cid))
+                  "JOIN conversation_members m ON m.conversation_id = cv.id AND m.user_id = :uid "
+                  "JOIN users u ON u.id = CASE WHEN cv.a_user_id = :uid THEN cv.b_user_id ELSE cv.a_user_id END "
+                  "LEFT JOIN conversation_members o ON o.conversation_id = cv.id AND o.user_id = u.id "
+                  "WHERE cv.id = :cid AND cv.kind = 'direct'", {"uid": uid, "cid": cid})
 
 
 def directs(c, uid: int, before: tuple[str, int] | None, limit: int) -> list[dict]:
     """A person's direct conversations, the latest first (the member index), ``limit`` of them before ``before``."""
     extra, args = ("AND (m.last_at < :at OR (m.last_at = :at AND m.conversation_id < :cid))",
                    {"at": before[0], "cid": before[1]}) if before else ("", {})
-    return rows(c, "SELECT m.conversation_id AS id, m.unread, m.muted, m.last_at, cv.last_id, o.user_id AS other_id, "  # nosec B608
+    return rows(c, "SELECT m.conversation_id AS id, m.unread, m.muted, m.last_at, cv.last_id, u.id AS other_id, "  # nosec B608
                    "u.full_name AS other_name, u.role AS other_role FROM conversation_members m "
-                   "JOIN conversations cv ON cv.id = m.conversation_id JOIN conversation_members o ON o.conversation_id = m.conversation_id "
-                   f"AND o.user_id <> m.user_id JOIN users u ON u.id = o.user_id WHERE m.user_id = :uid {extra} "
+                   "JOIN conversations cv ON cv.id = m.conversation_id "
+                   "JOIN users u ON u.id = CASE WHEN cv.a_user_id = m.user_id THEN cv.b_user_id ELSE cv.a_user_id END "
+                   f"WHERE m.user_id = :uid {extra} "
                    "ORDER BY m.last_at DESC, m.conversation_id DESC LIMIT :n", {"uid": uid, "n": limit, **args})
 
 
@@ -351,3 +354,294 @@ def course_targets(c, course_ids: list[int]) -> list[dict]:
         return []
     marks, args = _marks(course_ids, "c")
     return rows(c, f"SELECT course_id, group_id, subgroup, conversation_id FROM conversation_targets WHERE course_id IN ({marks})", args)  # nosec B608
+
+
+# ---------------------------------------------------------------- notifications (MSG-10, MSG-11)
+def notice_direct(c, cid: int, uid: int, mid: int) -> bool:
+    """The other member of a direct conversation is told of ``mid`` when they are not muting it and have read what they
+    were last told of (decision 14: one notice until they read); True when this call marks it."""
+    return c.execute("UPDATE conversation_members SET notified_id = ? WHERE conversation_id = ? AND user_id = ? AND muted = 0 "
+                     "AND last_read_id >= notified_id", (mid, cid, uid)).rowcount == 1
+
+
+def add_notice(c, cid: int, mid: int, author: int, mentions: str | None, teacher: bool, at: str):
+    c.execute("INSERT INTO channel_notices(conversation_id, message_id, author_id, mentions, teacher, created_at) VALUES(?, ?, ?, ?, ?, ?)",
+              (cid, mid, author, mentions, int(teacher), at))
+
+
+def notice_head(c):
+    """The class conversation whose notice waits longest, and its newest notice: (conversation_id, upto)."""
+    return row(c, "SELECT n.conversation_id, (SELECT MAX(id) FROM channel_notices WHERE conversation_id = n.conversation_id) AS upto "
+                  "FROM channel_notices n ORDER BY n.id LIMIT 1")
+
+
+def notices(c, cid: int, upto: int) -> list[dict]:
+    return rows(c, "SELECT message_id, author_id, mentions, teacher FROM channel_notices WHERE conversation_id = ? AND id <= ? ORDER BY id",
+                (cid, upto))
+
+
+def drop_notices(c, cid: int, upto: int):
+    c.execute("DELETE FROM channel_notices WHERE conversation_id = ? AND id <= ?", (cid, upto))
+
+
+def channel_reads_of(c, cid: int) -> dict[int, dict]:
+    return {r["user_id"]: r for r in rows(c, "SELECT user_id, last_read_id, notified_id, muted FROM channel_reads WHERE conversation_id = ?",
+                                          (cid,))}
+
+
+def mark_notified(c, cid: int, marks: list[tuple[int, int]]):
+    c.executemany("INSERT INTO channel_reads(conversation_id, user_id, notified_id) VALUES(?, ?, ?) ON CONFLICT(conversation_id, user_id) "
+                  "DO UPDATE SET notified_id = excluded.notified_id", [(cid, uid, mid) for uid, mid in marks])
+
+
+def unread_people(c) -> list[dict]:
+    """Who has something unread they were told of (the digest's candidates): per person the unread direct messages, the
+    class conversations told and not read, and the newest message among them. Two walks of the partial indexes."""
+    out: dict[int, dict] = {}
+    for r in rows(c, "SELECT m.user_id, SUM(m.unread) AS n, MAX(cv.last_id) AS top FROM conversation_members m "
+                     "JOIN conversations cv ON cv.id = m.conversation_id WHERE m.unread > 0 AND m.muted = 0 GROUP BY m.user_id"):
+        out[r["user_id"]] = {"direct": r["n"], "channels": 0, "top": r["top"]}
+    for r in rows(c, "SELECT user_id, COUNT(*) AS n, MAX(notified_id) AS top FROM channel_reads "
+                     "WHERE notified_id > last_read_id AND muted = 0 GROUP BY user_id"):
+        x = out.setdefault(r["user_id"], {"direct": 0, "channels": 0, "top": 0})
+        x["channels"], x["top"] = r["n"], max(x["top"], r["top"])
+    return [{"user_id": k, **v} for k, v in out.items()]
+
+
+def digests(c, uids: list[int]) -> dict[int, dict]:
+    if not uids:
+        return {}
+    marks, args = _marks(uids, "u")
+    return {r["user_id"]: r for r in rows(c, f"SELECT user_id, day, upto FROM messaging_digests WHERE user_id IN ({marks})", args)}  # nosec B608
+
+
+def digest_sent(c, uid: int, day: str, upto: int):
+    c.execute("INSERT INTO messaging_digests(user_id, day, upto) VALUES(?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET day = excluded.day, "
+              "upto = excluded.upto", (uid, day, upto))
+
+
+# ---------------------------------------------------------------- moderation (MSG-12..14)
+def restricted_until(c, uid: int, at: str) -> str | None:
+    r = row(c, "SELECT MAX(until) AS until FROM messaging_restrictions WHERE user_id = ? AND until > ?", (uid, at))
+    return r["until"] if r else None
+
+
+def add_restriction(c, uid: int, until: str, report_id: int, by: int, at: str):
+    c.execute("INSERT INTO messaging_restrictions(user_id, until, report_id, set_by, created_at) VALUES(?, ?, ?, ?, ?)",
+              (uid, until, report_id, by, at))
+
+
+def around(c, cid: int, mid: int, n: int) -> list[dict]:
+    """The message ``mid`` and ``n`` before and after it in its conversation, oldest first (a report's copy)."""
+    cols = f"{COLS}, m.first_text"
+    before = rows(c, f"SELECT {cols} FROM conversation_messages m JOIN users u ON u.id = m.author_id "  # nosec B608
+                     "WHERE m.conversation_id = ? AND m.id <= ? ORDER BY m.id DESC LIMIT ?", (cid, mid, n + 1))
+    after = rows(c, f"SELECT {cols} FROM conversation_messages m JOIN users u ON u.id = m.author_id "  # nosec B608
+                    "WHERE m.conversation_id = ? AND m.id > ? ORDER BY m.id LIMIT ?", (cid, mid, n))
+    return before[::-1] + after
+
+
+def report_of(c, mid: int, reporter: int):
+    return row(c, "SELECT id, status FROM message_reports WHERE message_id = ? AND reporter_id = ?", (mid, reporter))
+
+
+def add_report(c, r: dict) -> int:
+    keys = ("message_id", "conversation_id", "kind", "reporter_id", "author_id", "reason", "note", "snapshot", "parties", "faculties",
+            "author_student", "created_at")
+    return c.execute(f"INSERT INTO message_reports({', '.join(keys)}) VALUES({', '.join('?' * len(keys))})",  # nosec B608
+                     tuple(r[k] for k in keys)).lastrowid
+
+
+REPORT = ("id, message_id, conversation_id, kind, reporter_id, author_id, reason, status, parties, faculties, author_student, opened_by, "
+          "opened_at, outcome, restrict_days, decided_at, hold_until, created_at")
+
+
+def report(c, rid: int):
+    return row(c, f"SELECT {REPORT} FROM message_reports WHERE id = ?", (rid,))  # nosec B608
+
+
+def report_copy(c, rid: int):
+    return row(c, "SELECT note, snapshot FROM message_reports WHERE id = ?", (rid,))
+
+
+def reports(c, statuses: tuple[str, ...]) -> list[dict]:
+    """The reports of these statuses, the oldest first (the status index): a queue is some dozens."""
+    marks, args = _marks(list(statuses), "s")
+    return rows(c, f"SELECT {REPORT} FROM message_reports WHERE status IN ({marks}) ORDER BY created_at, id", args)  # nosec B608
+
+
+def closed_reports(c, before: str | None, limit: int) -> list[dict]:
+    return rows(c, f"SELECT {REPORT} FROM message_reports WHERE status = 'closed' AND created_at < ? "  # nosec B608
+                   "ORDER BY created_at DESC, id DESC LIMIT ?", (before or "9999", limit))
+
+
+def review(c, rid: int, by: int, at: str, reason: str) -> bool:
+    return c.execute("UPDATE message_reports SET status = 'reviewing', opened_by = ?, opened_at = ?, open_reason = ? WHERE id = ? "
+                     "AND status = 'open'", (by, at, reason, rid)).rowcount == 1
+
+
+def decide(c, rid: int, by: int, at: str, outcome: str, days: int | None, note: str | None, hold: str | None) -> bool:
+    return c.execute("UPDATE message_reports SET status = 'closed', outcome = ?, restrict_days = ?, decided_by = ?, decided_at = ?, "
+                     "decision_note = ?, hold_until = ? WHERE id = ? AND status = 'reviewing' AND opened_by = ?",
+                     (outcome, days, by, at, note, hold, rid, by)).rowcount == 1
+
+
+def moderators(c) -> list[dict]:
+    """The active accounts of the academic office (the primary role or a grant), with their grants of it."""
+    out: dict[int, dict] = {}
+    for r in rows(c, "SELECT id, role FROM users WHERE role = 'academic_office' AND status = 'active'"):
+        out[r["id"]] = {"id": r["id"], "primary": True, "grants": []}
+    for g in rows(c, "SELECT g.user_id, g.scope_type, g.scope_id FROM role_grants g JOIN users u ON u.id = g.user_id "
+                     "WHERE g.role = 'academic_office' AND u.status = 'active'"):
+        out.setdefault(g["user_id"], {"id": g["user_id"], "primary": False, "grants": []})["grants"].append(g)
+    return list(out.values())
+
+
+def faculties_of(c, ids: list[int]) -> dict[int, int]:
+    """The faculty of each of these students (their group's)."""
+    if not ids:
+        return {}
+    marks, args = _marks(sorted(set(ids)), "u")
+    return {r["id"]: r["faculty_id"] for r in rows(c, "SELECT s.id, sg.faculty_id FROM users s JOIN study_groups sg ON sg.id = s.group_id "  # nosec B608
+                                                   f"WHERE s.id IN ({marks}) AND s.role = 'student'", args)}
+
+
+def hide(c, mid: int, by: int, at: str) -> bool:
+    return c.execute("UPDATE conversation_messages SET hidden_at = ?, hidden_by = ? WHERE id = ? AND hidden_at IS NULL", (at, by, mid)).rowcount == 1
+
+
+def silence(c, cid: int, uid: int, until: str | None, by: int):
+    c.execute("INSERT INTO channel_reads(conversation_id, user_id, silenced_until, silenced_by) VALUES(?, ?, ?, ?) "
+              "ON CONFLICT(conversation_id, user_id) DO UPDATE SET silenced_until = excluded.silenced_until, silenced_by = excluded.silenced_by",
+              (cid, uid, until, by))
+
+
+def silenced(c, cid: int, at: str) -> dict[int, str]:
+    return {r["user_id"]: r["silenced_until"] for r in rows(c, "SELECT user_id, silenced_until FROM channel_reads WHERE conversation_id = ? "
+                                                              "AND silenced_until > ?", (cid, at))}
+
+
+def once(c, kind: str, obj_id: int, mark: str, at: str) -> bool:
+    """True the first time (kind, obj_id, mark) is recorded (the reminders' table, as periodic._once)."""
+    return c.execute("INSERT OR IGNORE INTO reminders_sent(kind, obj_id, threshold, sent_at) VALUES(?, ?, ?, ?)",
+                     (kind, obj_id, mark, at)).rowcount == 1
+
+
+# ---------------------------------------------------------------- retention (MSG-15)
+def held(c, at: str) -> list[int]:
+    """The conversations an incident holds (MSA-16)."""
+    return [r["conversation_id"] for r in rows(c, "SELECT DISTINCT conversation_id FROM message_reports WHERE hold_until IS NOT NULL "
+                                                  "AND hold_until > ?", (at,))]
+
+
+def under_review(c) -> list[int]:
+    """The messages of a report not closed (their files and text stay, MSA-17)."""
+    return [r["message_id"] for r in rows(c, "SELECT message_id FROM message_reports WHERE status IN ('open', 'reviewing')")]
+
+
+def _outside(held_: list[int], kept: list[int]) -> tuple[str, dict]:
+    h, ha = _marks(held_ or [0], "h")
+    k, ka = _marks(kept or [0], "k")
+    return f"conversation_id NOT IN ({h}) AND id NOT IN ({k})", {**ha, **ka}
+
+
+def old_messages(c, before: str, held_: list[int], kept: list[int], limit: int) -> list[int]:
+    cond, args = _outside(held_, kept)
+    return [r["id"] for r in rows(c, f"SELECT id FROM conversation_messages WHERE created_at < :before AND {cond} "  # nosec B608
+                                     "ORDER BY created_at LIMIT :n", {**args, "before": before, "n": limit})]
+
+
+def gone_messages(c, before: str, held_: list[int], kept: list[int], limit: int) -> list[int]:
+    """Deleted messages past the report window that still hold a text or the text before an edit."""
+    cond, args = _outside(held_, kept)
+    return [r["id"] for r in rows(c, "SELECT id FROM conversation_messages WHERE deleted_at IS NOT NULL AND (text <> '' OR first_text IS NOT NULL) "  # nosec B608
+                                     f"AND deleted_at < :before AND {cond} LIMIT :n", {**args, "before": before, "n": limit})]
+
+
+def edited_messages(c, before: str, held_: list[int], kept: list[int], limit: int) -> list[int]:
+    cond, args = _outside(held_, kept)
+    return [r["id"] for r in rows(c, f"SELECT id FROM conversation_messages WHERE first_text IS NOT NULL AND edited_at < :before AND {cond} "  # nosec B608
+                                     "LIMIT :n", {**args, "before": before, "n": limit})]
+
+
+def drop_messages(c, mids: list[int]):
+    """Messages gone for good: their terms, their files' links (the files become uploads nobody sent: the job
+    messaging.files deletes them and their blobs) and their rows."""
+    marks, args = _marks(mids, "m")
+    for sql in ("DELETE FROM message_terms WHERE message_id IN ({m})", "DELETE FROM message_files WHERE message_id IN ({m})",
+                "DELETE FROM conversation_messages WHERE id IN ({m})"):
+        c.execute(sql.format(m=marks), args)  # nosec B608
+
+
+def blank_messages(c, mids: list[int], at: str):
+    """Messages whose text goes and whose place stays «silinib»: text, the text before an edit, mentions, terms and the
+    files' links (messaging.files then deletes the files)."""
+    marks, args = _marks(mids, "m")
+    c.execute(f"DELETE FROM message_files WHERE message_id IN ({marks})", args)  # nosec B608
+    c.execute(f"DELETE FROM message_terms WHERE message_id IN ({marks})", args)  # nosec B608
+    c.execute(f"UPDATE conversation_messages SET text = '', first_text = NULL, mentions = NULL, deleted_at = COALESCE(deleted_at, :at) "  # nosec B608
+              f"WHERE id IN ({marks})", {**args, "at": at})
+
+
+def forget_first(c, mids: list[int]):
+    marks, args = _marks(mids, "m")
+    c.execute(f"UPDATE conversation_messages SET first_text = NULL WHERE id IN ({marks})", args)  # nosec B608
+
+
+def drop_copies(c, decided_before: str, at: str) -> int:
+    """The copies (and the reporter's notes) of closed reports past KEEP_COPY, an incident's once its hold ends."""
+    return c.execute("UPDATE message_reports SET snapshot = NULL, note = NULL WHERE status = 'closed' AND (snapshot IS NOT NULL OR note IS NOT NULL) "
+                     "AND ((outcome <> 'incident' AND decided_at < ?) OR (outcome = 'incident' AND hold_until < ?))",
+                     (decided_before, at)).rowcount
+
+
+def drop_reports(c, before: str, at: str) -> int:
+    return c.execute("DELETE FROM message_reports WHERE status = 'closed' AND created_at < ? AND (hold_until IS NULL OR hold_until < ?)",
+                     (before, at)).rowcount
+
+
+def drop_restrictions(c, before: str) -> int:
+    return c.execute("DELETE FROM messaging_restrictions WHERE until < ?", (before,)).rowcount
+
+
+def empty_directs(c, before: str, held_: list[int], limit: int) -> list[int]:
+    h, args = _marks(held_ or [0], "h")
+    return [r["id"] for r in rows(c, f"SELECT cv.id FROM conversations cv WHERE cv.kind = 'direct' AND cv.last_at < :before AND cv.id NOT IN ({h}) "  # nosec B608
+                                     "AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = cv.id) LIMIT :n",
+                                  {**args, "before": before, "n": limit})]
+
+
+def drop_conversations(c, cids: list[int]):
+    marks, args = _marks(cids, "v")
+    c.execute(f"DELETE FROM conversation_members WHERE conversation_id IN ({marks})", args)  # nosec B608
+    c.execute(f"DELETE FROM conversations WHERE id IN ({marks})", args)  # nosec B608
+
+
+def channel_messages_of(c, uid: int) -> list[dict]:
+    """A person's own messages in class conversations that still hold something (their erasure, MSA-36)."""
+    return rows(c, "SELECT m.id, m.conversation_id FROM conversation_messages m JOIN conversations cv ON cv.id = m.conversation_id "
+                   "WHERE m.author_id = ? AND cv.kind = 'channel' AND (m.text <> '' OR m.first_text IS NOT NULL OR m.mentions IS NOT NULL "
+                   "OR EXISTS (SELECT 1 FROM message_files x WHERE x.message_id = m.id))", (uid,))
+
+
+def conversation_rows(c, cid: int, authors: list[int]) -> list[dict]:
+    """An incident's extract (MSA-16): the conversation's messages of these authors, oldest first, deleted ones with
+    their text and the text before an edit."""
+    marks, args = _marks(authors, "a")
+    return rows(c, f"SELECT {COLS}, m.first_text FROM conversation_messages m JOIN users u ON u.id = m.author_id "  # nosec B608
+                   f"WHERE m.conversation_id = :cid AND m.author_id IN ({marks}) ORDER BY m.id", {**args, "cid": cid})
+
+
+def totals(c, at: str) -> dict:
+    """The university's totals of messaging (the administrator's counts, MSA-33): numbers only."""
+    one = row(c, "SELECT (SELECT COUNT(*) FROM conversations WHERE kind = 'direct') AS direct, "
+                 "(SELECT COUNT(*) FROM conversations WHERE kind = 'channel') AS channels, "
+                 "(SELECT COUNT(*) FROM conversation_messages) AS messages, "
+                 "(SELECT COUNT(*) FROM message_reports WHERE status IN ('open', 'reviewing')) AS open_reports, "
+                 "(SELECT COUNT(*) FROM messaging_restrictions WHERE until > :at) AS restrictions, "
+                 "(SELECT COALESCE(SUM(size), 0) FROM files WHERE purpose = 'message') AS stored_bytes", {"at": at})
+    return dict(one)
+
+
+def admins(c) -> list[int]:
+    return [r["id"] for r in rows(c, "SELECT id FROM users WHERE role = 'admin' AND status = 'active'")]

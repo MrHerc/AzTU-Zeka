@@ -175,6 +175,8 @@ def badges(req):
         out["radar"] = rb
     if u["role"] in messaging.INBOX:
         out["messages"] = messaging.unread(c, u)                # Task 52: unread direct messages and class conversations
+    if u["role"] == "academic_office":
+        out["reports"] = messaging.report_badge(c, u)           # Task 52 (MSG-13): the message reports it reviews
     if u["role"] in ("office", "admin"):
         out["support"] = row(c, "SELECT COUNT(*) n FROM support_tickets WHERE status='open'")["n"]
     else:
