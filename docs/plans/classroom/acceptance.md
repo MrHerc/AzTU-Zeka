@@ -155,7 +155,12 @@ təsdiqləndi (az/en/ru, 1440 və 390). API: `GET /api/assignments/7` `X-Lang: e
 Düzəlişlərin testləri tam dəstdə keçdi: `test_classwork_typed.py`, `test_classwork_page.py`, `test_classes_page.py`,
 `tests/unit/test_i18n.py`, `test_a11y.py`.
 
-### CR-ACC-2 (açıq, aşağı ciddilik): classwork-un 404 mesajları en/ru-da tərcümə olunmur
+### CR-ACC-2 (düzəldildi 2026-12-21, birləşmə budağında): classwork-un 404 mesajları en/ru-da tərcümə olunmur
+
+Düzəliş. Beş mətn (`GONE`, `GONE_WORK`, `GONE_FILE`, «Sinif tapılmadı», «Elan tapılmadı») `S_()` ilə işarələndi,
+`extract` və `build` onları `backend/zeka/core/locales/en|ru.json`-a yazdı. Testlər `tests/integration/test_classwork_typed.py`-da:
+dörd 404 az/en/ru-da HTTP ilə, və classwork kodunun hər Azərbaycan mətni (docstring-lərdən və jurnalın saxlanan səbəblərindən başqa)
+en və ru kataloqunda olmalıdır: lint-in görmədiyi sabit və `missing=` da tutulur.
 
 Nə. `backend/zeka/modules/classwork/routes.py:18`-də `GONE = "Tapşırıq tapılmadı"` və `GONE_WORK = "Göndəriş tapılmadı"`
 adi sabitdir. `routes.py:226`-da «Sinif tapılmadı», `:252` və `:257`-də «Elan tapılmadı» var. Heç biri `S_()` ilə

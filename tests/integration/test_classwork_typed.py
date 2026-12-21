@@ -229,3 +229,26 @@ def test_an_assignment_a_work_a_class_and_a_post_that_are_not_there_say_so_in_th
                                          (lead, "DELETE", "/api/posts/99999999", None, "Elan tapılmadı")):
         r = who.request(method, path, body, lang=lang)
         assert (r.status, r.json["error"]) == (404, key if lang == "az" else GONE[key][lang]), (method, path, r.text)
+
+
+def test_every_message_classwork_s_code_writes_is_in_the_english_and_russian_catalogues():
+    """CR-ACC-2: i18n lint does not see a message held in a constant or passed as ``missing=``, so this reads every
+    Azerbaijani string of the module's code (docstrings aside) and wants each in both catalogues. The journal's
+    change-log reasons are stored text in the university's language, shown as written, like a reason a teacher types."""
+    import ast
+    import re
+    from pathlib import Path
+
+    from zeka.modules.classwork import service as cw
+
+    root = Path(cw.__file__).parent
+    cat = {lg: json.loads((root.parents[1] / "core" / "locales" / f"{lg}.json").read_text(encoding="utf-8")) for lg in LANGS}
+    az, stored = re.compile(r"[əğıöüçşƏĞİÖÜÇŞ]"), set(cw.REASONS.values())
+    missing = []
+    for f in sorted(root.glob("*.py")):
+        tree = ast.parse(f.read_text(encoding="utf-8"))
+        docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+        missing += [f"{f.name}:{n.lineno} {n.value}" for n in ast.walk(tree)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and n.value not in stored
+                    and az.search(n.value) and " " in n.value.strip() and not all(cat[lg].get(n.value) for lg in LANGS)]
+    assert not missing, missing
