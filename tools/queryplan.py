@@ -120,6 +120,7 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
     yield "syllabus", "GET", f"/api/syllabi/overview?term={term}&q=QP", _sid(back, "syllabus: dean's office"), None
     yield "syllabus", "GET", f"/verify/syllabus/{tt['verify']}", "", None        # the public check of a printed syllabus (SA-6)
     yield from _classwork(other, tt["classwork"])
+    yield from _tutor(tt["tutor"])
     yield from _screens(tt)
 
 
@@ -472,6 +473,50 @@ def bulk_classwork(data: Path, n: int = 1500) -> dict:
         db.close()
 
 
+def bulk_tutor(data: Path, cw: dict, n: int = 30000) -> dict:
+    """Task 51 (T-30, SA-T41): ``n`` tutor events over every load course, 4 000 of them the demo teacher's first course's
+    (questions, no-source stems, ratings, practice answers, refusals, hints-only questions of its assignments), all in the
+    last eight weeks, and a month of use counters: the insights page and the administrator's AI page read them."""
+    from datetime import timedelta
+
+    from zeka.core import clock
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        cid = cw["course"]
+        others = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'LT-%' ORDER BY id")]
+        people = [r[0] for r in db.execute("SELECT user_id FROM enrollments WHERE course_id=? ORDER BY user_id", (cid,))]
+        q = db.execute("SELECT id FROM questions WHERE course_id=? ORDER BY id LIMIT 1", (cid,)).fetchone()
+        today = clock.now().date()
+        kinds = ("ask", "ask", "ask", "no_source", "rating", "practice", "assignment_hint", "blocked")
+        rows_ = []
+        for i in range(n):
+            course = cid if i < 4000 else others[i % len(others)]
+            kind = kinds[i % len(kinds)]
+            day = (today - timedelta(days=1 + i % 55)).isoformat()
+            ref = {"rating": f"m{i}", "practice": str(q[0]) if q else "1", "assignment_hint": str(cw["assignment"])}.get(kind)
+            flag = {"rating": "1" if i % 5 else "-1", "practice": "wrong:B" if i % 3 else "correct", "blocked": "exam_open"}.get(kind)
+            rows_.append((f"{day}T{9 + i % 12:02d}:{i % 60:02d}:00", course, people[i % len(people)], kind,
+                          "Om qanunu" if kind == "ask" else None, '["tranz","gucle"]' if kind in ("ask", "no_source") else None, ref, flag))
+        db.executemany("INSERT OR IGNORE INTO ai_events(at,course_id,user_id,kind,topic,terms,ref,flag) VALUES(?,?,?,?,?,?,?,?)", rows_)
+        db.executemany("INSERT OR IGNORE INTO ai_usage(day,user_id,course_id,channel,provider,questions) VALUES(?,?,?,'tutor','',3)",
+                       [((today - timedelta(days=i % 28)).isoformat(), people[i % len(people)], others[i % len(others)])
+                        for i in range(n // 10)])
+        db.commit()
+        return {"course": cid}
+    finally:
+        db.close()
+
+
+def _tutor(tutor: dict):
+    """Task 51: the course's tutor insights as its teacher (8 and 26 weeks) and the administrator's AI page."""
+    back, _ = yield "tutor", "POST", "/api/auth/demo", "", {"role": "teacher"}
+    teacher = _sid(back, "tutor: demo login")
+    for path in (f"/api/courses/{tutor['course']}/tutor/insights", f"/api/courses/{tutor['course']}/tutor/insights?weeks=26", "/api/teacher/home"):
+        yield "tutor", "GET", path, teacher, None
+    back, _ = yield "tutor", "POST", "/api/auth/demo", "", {"role": "admin"}
+    yield "tutor", "GET", "/api/admin/ai", _sid(back, "tutor: administrator"), None
+
+
 def _pct(ms: list[float], p: float) -> float:
     s = sorted(ms)
     return round(s[min(len(s) - 1, int(p * len(s)))], 1)
@@ -495,6 +540,7 @@ def main(argv=None) -> int:
         from zeka.legacy import api, store
         tt = bulk_screens(data, tt)
         tt["classwork"] = bulk_classwork(data)
+        tt["tutor"] = bulk_tutor(data, tt["classwork"])
         security.LIMITS["login"] = security.RateLimiter(1000, 60)    # one client signs in as every role here
         seen: list[str] = []
         origin: dict[str, str] = {}                      # statement -> the scenario that first ran it
@@ -568,6 +614,8 @@ def main(argv=None) -> int:
                                                                  "enrollments", "submission_texts", "submission_flags", "push_subscriptions",
                                                                  "push_outbox", "classwork_reminders")},
                       "classwork_routes": sorted({r["route"] for r in timing if r["scenario"] == "classwork"}),
+                      "tutor_rows": {t: sizes[t] for t in ("ai_events", "ai_usage")},
+                      "tutor_routes": sorted({r["route"] for r in timing if r["scenario"] == "tutor"}),
                       "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))

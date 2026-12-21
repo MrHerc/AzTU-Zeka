@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, timedelta
+from collections import Counter, defaultdict
+from datetime import date, datetime, time, timedelta
 
 from ...core import config as zconfig
 from ...core.i18n import E, S_, T3, Lit
@@ -284,6 +285,175 @@ def roll_job(c) -> str:
 
 def tutor_days(c, first: str) -> list[dict]:
     return repo.tutor_days(c, first)
+
+
+# ---------------------------------------------------------------- the course's anonymous insights (T-30)
+K = 5                     # k-anonymity: a count, a share or a list drawn from students' own text needs 5 of them (D-18, SA-T30)
+WEEKS_MAX = 26
+TOP = 10
+LETTERS = "ABCDEFGH"
+
+
+def _terms(raw) -> list[str]:
+    try:
+        v = json.loads(raw) if raw else []
+    except ValueError:
+        return []
+    return [t for t in v if isinstance(t, str)] if isinstance(v, list) else []
+
+
+def _pct(part: int, whole: int, dec: int = 0):
+    return round(100 * part / whole, dec) if whole else None
+
+
+def _groups(nosrc: list[dict]) -> list[dict]:
+    """The stems of the questions no material answered, grouped: a stem asked by at least K students, with up to three
+    stems asked together with it by at least K of them (F18: never a single student's words)."""
+    who: dict[str, set] = defaultdict(set)
+    for e in nosrc:
+        for t in e["terms"]:
+            who[t].add(e["user_id"])
+    out, used = [], set()
+    for t in sorted((t for t in who if len(who[t]) >= K), key=lambda t: (-len(who[t]), t)):
+        if t in used:
+            continue
+        evs = [e for e in nosrc if t in e["terms"]]
+        near: dict[str, set] = defaultdict(set)
+        for e in evs:
+            for o in e["terms"]:
+                if o != t and o not in used:
+                    near[o].add(e["user_id"])
+        members = [t, *[o for o in sorted(near, key=lambda o: (-len(near[o]), o)) if len(near[o]) >= K][:3]]
+        used.update(members)
+        out.append({"terms": [Lit(engine.term_label(m)) for m in members], "students": len(who[t]), "questions": len(evs)})
+    return out[:8]
+
+
+def _misconceptions(c, cid: int, practice: list[dict]) -> list[dict]:
+    """Practice questions at least half of the students answering them got wrong, K of them at least, with the wrong
+    option chosen most often (T-25's events: flag ``correct``, ``wrong`` or ``wrong:B``)."""
+    by: dict[int, dict] = {}
+    for e in practice:
+        try:
+            qid = int(e["ref"])
+        except (TypeError, ValueError):
+            continue
+        d = by.setdefault(qid, {"all": set(), "wrong": set(), "options": Counter()})
+        d["all"].add(e["user_id"])
+        flag = e["flag"] or ""
+        if flag.startswith("wrong"):
+            d["wrong"].add(e["user_id"])
+            if flag.startswith("wrong:") and flag[6:] in LETTERS:
+                d["options"][flag[6:]] += 1
+    keep = {q: d for q, d in by.items() if len(d["all"]) >= K and 2 * len(d["wrong"]) >= len(d["all"])}
+    out = []
+    for q in repo.questions_of(c, cid, sorted(keep)):
+        d = keep[q["id"]]
+        opts = _terms(q["options"])
+        letter = d["options"].most_common(1)[0][0] if d["options"] else None
+        idx = LETTERS.index(letter) if letter else -1
+        out.append({"question_id": q["id"], "text": Lit((q["text"] or "")[:240]), "topic": Lit(q["topic"] or ""),
+                    "students": len(d["all"]), "wrong_pct": _pct(len(d["wrong"]), len(d["all"])),
+                    "option": {"letter": letter, "text": Lit(opts[idx][:160])} if 0 <= idx < len(opts) else None})
+    return sorted(out, key=lambda x: (-x["wrong_pct"], -x["students"], x["question_id"]))[:TOP]
+
+
+def _assignments(c, user, cid: int, hints: list[dict]) -> tuple[list[dict], int]:
+    """The assignments whose questions the tutor answered with hints only, for the teacher's own students (SA-T24): a
+    row only when the assignment has K students in the teacher's scope and K of them asked; the rest in one total."""
+    from ..classwork import service as classwork        # here: classwork's service loads after this module
+    by: dict[str, list[dict]] = defaultdict(list)
+    for e in hints:
+        by[e["ref"] or ""].append(e)
+    rows_, hidden = [], 0
+    for ref, evs in by.items():
+        view = classwork.audience_of(c, user, int(ref)) if ref.isdigit() else None
+        if not view or view[0]["course_id"] != cid:
+            hidden += len(evs)
+            continue
+        a, ids = view
+        mine = [e for e in evs if e["user_id"] in ids]
+        students = {e["user_id"] for e in mine}
+        if len(ids) >= K and len(students) >= K:
+            rows_.append({"id": a["id"], "title": Lit(a["title"]), "questions": len(mine), "students": len(students)})
+            hidden += len(evs) - len(mine)
+        else:
+            hidden += len(evs)
+    return sorted(rows_, key=lambda x: (-x["students"], x["id"])), hidden
+
+
+def window(weeks: int) -> tuple[datetime, datetime]:
+    """``weeks`` whole weeks up to the start of today: today's events are not counted (a teacher who compares the page
+    before and after one student's question learns nothing, SA-T30)."""
+    end = datetime.combine(now().date(), time())
+    return end - timedelta(days=7 * weeks), end
+
+
+def insights(c, user: dict | None, co: dict, weeks: int = 8, full: bool = True) -> dict:
+    """A course's tutor use for its teachers and the staff whose scope covers it (T-30): questions per week, topics (the
+    material's titles), the stems no material answered and the practice questions most got wrong (K students each),
+    the share of helpful ratings, the assignments that limited answers to hints (the teacher's own students only, SA-T24),
+    the questions refused during an exam or a test. No name, no id of a student and no question's text; with fewer than
+    K students asking in the window, only that (SA-T30). ``user`` None or ``full`` False: the summary of a dashboard."""
+    start, end = window(weeks)
+    evs = repo.course_events(c, co["id"], iso(start), iso(end))
+    for e in evs:
+        e["terms"] = _terms(e["terms"])
+    asked = [e for e in evs if e["kind"] in ("ask", "no_source")]
+    students = {e["user_id"] for e in asked}
+    teacher = user is not None and user["role"] == "teacher"
+    out: dict = {"weeks": weeks, "from": start.date().isoformat(), "to": (end - timedelta(days=1)).date().isoformat(), "k": K}
+    if full and teacher:
+        out["forwarded"] = repo.forwarded(c, co["id"])
+    if len(students) < K:
+        out["few"] = True
+        return out
+    weekly = [0] * weeks
+    for e in asked:
+        w = (end - datetime.fromisoformat(e["at"])).days // 7
+        if 0 <= w < weeks:
+            weekly[weeks - 1 - w] += 1
+    topics: dict[str, dict] = {}
+    for e in asked:
+        if e["kind"] == "ask" and e["topic"]:
+            d = topics.setdefault(e["topic"], {"n": 0, "who": set()})
+            d["n"] += 1
+            d["who"].add(e["user_id"])
+    nosrc = [e for e in asked if e["kind"] == "no_source"]
+    ratings = [e for e in evs if e["kind"] == "rating"]
+    raters = {e["user_id"] for e in ratings}
+    no_rate = _pct(len(nosrc), len(asked), 1) or 0.0
+    out.update({
+        "few": False, "students": len(students), "questions_total": len(asked), "weekly": weekly, "this_week": weekly[-1],
+        "top_topics": [{"topic": Lit(k), "n": v["n"], "students": len(v["who"])}
+                       for k, v in sorted(topics.items(), key=lambda kv: (-len(kv[1]["who"]), -kv[1]["n"], kv[0]))[:TOP]],
+        "no_source_rate": no_rate, "cited_rate": round(100 - no_rate, 1),
+        "positive_rate": _pct(sum(e["flag"] == "1" for e in ratings), len(ratings)) if len(raters) >= K else None,
+        "ratings": len(ratings) if len(raters) >= K else None,
+    })
+    if not full:
+        return out
+    blocked = Counter(e["flag"] for e in evs if e["kind"] == "blocked")
+    hints = [e for e in evs if e["kind"] == "assignment_hint"]
+    out.update({"no_source": _groups(nosrc),
+                "misconceptions": _misconceptions(c, co["id"], [e for e in evs if e["kind"] == "practice"]),
+                "blocked": {r: blocked.get(r, 0) for r in BLOCK_REASONS},
+                "hints": {"total": len(hints)}})
+    if teacher and user:
+        out["hints"]["assignments"], out["hints"]["other"] = _assignments(c, user, co["id"], hints)
+    srcs = Counter(int(e["ref"]) for e in evs if e["kind"] == "injection" and e["flag"] == "source" and (e["ref"] or "").isdigit())
+    out["source_flags"] = [{"material": Lit(r["material"]), "heading": Lit(r["heading"]), "n": srcs[r["id"]]}
+                           for r in repo.chunk_titles(c, co["id"], sorted(srcs))]
+    return out
+
+
+def course(c, cid: int):
+    return repo.course(c, cid)
+
+
+def seed_events(c, items: list[tuple]) -> int:
+    """The demo's synthetic tutor events (``radar_seed.tutor_events``): the insights page is not empty in the demo."""
+    return repo.add_events(c, items)
 
 
 # ---------------------------------------------------------------- operations

@@ -1266,6 +1266,8 @@ def init(reset: bool = False):
         if seeded:
             seed_classwork(c, seeded)
             seed_integrity(c)
+            from . import radar_seed                     # Task 51 (T-30): the tutor insights' synthetic cohort
+            radar_seed.tutor_events(c, seeded["at"])
         from ..modules.ai import service as ai     # Task 51: the counts of the seeded chats; the AI mode audited in prod (SA-T02)
         if seeded:
             ai.backfill(c)
@@ -1343,6 +1345,8 @@ def reseed():
         _ensure_baseline(c)
         seed_classwork(c, seeded_demo)
         seed_integrity(c)
+        from . import radar_seed
+        radar_seed.tutor_events(c, seeded_demo["at"])
     except BaseException:
         c.rollback()
         c.close()

@@ -138,6 +138,47 @@ def set_rating(c, at: str, cid: int, uid: int, mid: int, flag: str | None, topic
                   (at, cid, uid, topic, str(mid), flag))
 
 
+def course_events(c, cid: int, start: str, end: str) -> list[dict]:
+    """A course's events in a window ``[start, end)`` (index ``(course_id, at)``): the anonymous insights' one read. The
+    person's id is used only to count distinct students; it never leaves the service (SA-T30)."""
+    return rows(c, "SELECT at, user_id, kind, topic, terms, ref, flag FROM ai_events WHERE course_id=? AND at>=? AND at<?",
+                (cid, start, end))
+
+
+def add_events(c, items: list[tuple]) -> int:
+    """The demo's synthetic events (``store.seed``; never in prod, SA-T43): (at, course, user, kind, topic, terms, ref, flag)."""
+    c.executemany("INSERT OR IGNORE INTO ai_events(at,course_id,user_id,kind,mode,topic,terms,ref,flag) VALUES(?,?,?,?,NULL,?,?,?,?)",
+                  [(at, cid, uid, kind, topic, json.dumps(terms, ensure_ascii=False) if terms else None, ref, flag)
+                   for at, cid, uid, kind, topic, terms, ref, flag in items])
+    return len(items)
+
+
+def questions_of(c, cid: int, ids: list[int]) -> list[dict]:
+    """The course's own questions a misconception names (the teacher's question bank, no student's text)."""
+    if not ids:
+        return []
+    return rows(c, f"SELECT id, qtype, text, options, topic FROM questions WHERE course_id=? AND id IN ({','.join('?' * len(ids))})",  # nosec B608
+                (cid, *ids))
+
+
+def chunk_titles(c, cid: int, ids: list[int]) -> list[dict]:
+    """The material sections of the course that carried text like an instruction (SA-T14): their titles only."""
+    if not ids:
+        return []
+    return rows(c, "SELECT ch.id, ch.heading, m.title material FROM chunks ch JOIN materials m ON m.id=ch.material_id "  # nosec B608
+                   f"WHERE ch.course_id=? AND ch.id IN ({','.join('?' * len(ids))})", (cid, *ids))
+
+
+def course(c, cid: int):
+    return row(c, "SELECT * FROM courses WHERE id=?", (cid,))
+
+
+def forwarded(c, cid: int) -> dict:
+    """The questions the course's students forwarded to its teachers (the existing forum): how many wait, how many in all."""
+    r = row(c, "SELECT COUNT(*) n, COALESCE(SUM(status='open'),0) open FROM teacher_questions WHERE course_id=?", (cid,))
+    return {"open": r["open"], "total": r["n"]}
+
+
 def events_of(c, uid: int) -> list[dict]:
     """A person's own events: their export only."""
     return rows(c, "SELECT id, at, course_id, kind, mode, topic, terms, ref, flag FROM ai_events WHERE user_id=? ORDER BY id", (uid,))

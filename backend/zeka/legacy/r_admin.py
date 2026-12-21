@@ -7,7 +7,6 @@ from datetime import timedelta
 from . import engine, radar, store
 from .common import R, session_cookie, week_index
 from ..core.i18n import T3, num3
-from .r_learning import course_insights
 from .r_services import office_summary
 from .store import BEGUN, audit, now, row, rows, setting
 from ..core import ops
@@ -41,14 +40,14 @@ def analytics(req):
         # Task 42: averaged in SQL; a dict per attempt (100 000 on a university's data) took most of a second
         qa = row(c, "SELECT AVG(100.0 * a.score / a.max_score) avg FROM attempts a JOIN quizzes q ON q.id=a.quiz_id "
                     "WHERE q.course_id=? AND a.finished_at IS NOT NULL", (co["id"],))
-        ins = course_insights(c, co["id"])
+        ins = ai.insights(c, None, co, full=False)        # Task 51: five students at least, else no rate (SA-T30)
         att = row(c, "SELECT COUNT(*) n, SUM(a.status IN ('present','late')) p, SUM(a.status='absent') a, SUM(a.status='excused') e "
                      "FROM attendance a JOIN lessons l ON l.id=a.lesson_id WHERE l.course_id=?", (co["id"],))
         for k in att_all:
             att_all[k] += att[k] or 0
         cs.append({"id": co["id"], "name": co["name"], "color": co["color"], "questions": by_course.get(co["id"], 0),
                    "quiz_avg": round(qa["avg"]) if qa["avg"] is not None else None,
-                   "no_source_rate": ins["no_source_rate"], "positive_rate": ins["positive_rate"],
+                   "no_source_rate": ins.get("no_source_rate"), "positive_rate": ins.get("positive_rate"),
                    "attendance": round(100 * (att["p"] or 0) / att["n"]) if att["n"] else None})
     req_by_type = rows(c, "SELECT t.name, COUNT(r.id) n FROM request_types t LEFT JOIN requests r ON r.type_code=t.code GROUP BY t.code ORDER BY n DESC, t.seq LIMIT 8")
     news = rows(c, "SELECT n.id, n.title, n.kind, (SELECT COUNT(*) FROM news_reads r WHERE r.news_id=n.id) reads, "

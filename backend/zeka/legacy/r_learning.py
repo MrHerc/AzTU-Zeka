@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from . import engine, refs, store, tutor
 from .common import (R, cite_list, cite_store, course_access, history, kb_cite_list, msg_out, q_load,
-                     save_msg, search_chunks, week_index)
+                     save_msg, search_chunks)
 from ..core import tenant
 from ..core.i18n import E, S, S_, T3, Lit
 from ..modules.directory import service as directory
@@ -162,8 +162,6 @@ def course_detail(req):
     out["references"], out["references_checked"] = refs.for_course(co["code"]), refs.checked()
     for m in out["materials_list"]:
         m["refs"] = len(refs.for_material(m["filename"]))
-    if u["role"] in ("teacher", "admin", "leader"):
-        out["insights"] = course_insights(c, co["id"])
     return out
 
 
@@ -900,39 +898,12 @@ def attempt_get(req):
 
 
 # ---------------------------------------------------------------- teacher
-def course_insights(c, cid):
-    weeks = [0] * 8
-    for m in rows(c, "SELECT created_at FROM messages WHERE course_id=? AND channel='tutor' AND role='user'", (cid,)):
-        w = week_index(m["created_at"])
-        if 0 <= w < 8:
-            weeks[7 - w] += 1
-    ams = rows(c, "SELECT meta, cites, rating FROM messages WHERE course_id=? AND channel='tutor' AND role='assistant'", (cid,))
-    topics, rated, pos, cited, nosrc = {}, 0, 0, 0, 0
-    for m in ams:
-        meta = J(m["meta"], {}) or {}
-        if meta.get("topic"):
-            topics[meta["topic"]] = topics.get(meta["topic"], 0) + 1
-        if m["rating"]:
-            rated += 1
-            pos += m["rating"] == 1
-        cited += bool(J(m["cites"], []))
-        nosrc += bool(meta.get("no_source"))
-    gaps = rows(c, "SELECT DISTINCT u.content q FROM messages u JOIN messages a ON a.id=(SELECT MIN(id) FROM messages WHERE id>u.id "
-                   "AND user_id=u.user_id AND channel='tutor' AND role='assistant') WHERE u.course_id=? AND u.role='user' AND "
-                   "a.meta LIKE '%\"no_source\": true%' LIMIT 6", (cid,))
-    total = len(ams) or 1
-    return {"questions_total": sum(weeks), "weekly": weeks, "this_week": weeks[-1],
-            "top_topics": sorted(({"topic": k, "n": v} for k, v in topics.items()), key=lambda x: -x["n"])[:6],
-            "positive_rate": round(100 * pos / rated) if rated else None, "cited_rate": round(100 * cited / total, 1),
-            "no_source_rate": round(100 * nosrc / total, 1), "gaps": [g["q"] for g in gaps]}
-
-
 @R("GET", "/api/teacher/home", roles=("teacher",))
 def teacher_home(req):
     c, u = req.db, req.user
     cs = courses(req)
-    for co in cs:
-        co["insights"] = course_insights(c, co["id"])
+    for co in cs:       # Task 51 (T-30): the anonymous summary of the AI module, five students at least (SA-T30)
+        co["insights"] = ai.insights(c, u, co, full=False)
     qs = teacher_questions(req)
     done = row(c, "SELECT COUNT(*) n, COALESCE(SUM(m.minutes),0) mins FROM academy_progress p JOIN academy_modules m ON m.id=p.module_id "
                   "WHERE p.user_id=? AND p.status='completed'", (u["id"],))

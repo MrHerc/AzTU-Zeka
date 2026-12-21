@@ -31,8 +31,9 @@ def test_teacher_home(teacher):
 
 
 def test_course_insights_for_teachers(teacher):
-    ins = teacher.get("/api/courses/1").json["insights"]
-    assert len(ins["weekly"]) == 8 and ins["top_topics"] and 0 <= ins["cited_rate"] <= 100 and ins["gaps"]
+    """Task 51 (T-30): the insights are their own anonymous route; the old list of raw unanswered questions is gone (F4)."""
+    ins = teacher.get("/api/courses/1/tutor/insights").json
+    assert len(ins["weekly"]) == 8 and ins["top_topics"] and 0 <= ins["cited_rate"] <= 100 and ins["no_source"] and "gaps" not in ins
 
 
 def test_material_upload_markdown_docx_and_delete(teacher, student):

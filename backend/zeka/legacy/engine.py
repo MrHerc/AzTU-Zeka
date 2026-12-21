@@ -314,6 +314,25 @@ def lexicon() -> Groups:
     return g
 
 
+@functools.cache
+def _term_words() -> dict[str, str]:
+    """A stem of the term list's Azerbaijani words -> the word itself (the first one that has it)."""
+    out: dict[str, str] = {}
+    for t in _read_json("terms-xl.json").get("terms", []):
+        for phrase in t.get("az", []):
+            for w in phrase.split():
+                ts = terms(w)
+                if len(ts) == 1:
+                    out.setdefault(ts[0], w)
+    return out
+
+
+def term_label(stem: str) -> str:
+    """How a stem kept of a question (``ai_events.terms``) reads on the teacher's insights page (T-30): the term list's
+    word with that stem, else the stem itself marked as cut."""
+    return _term_words().get(stem) or f"{stem}…"
+
+
 TERM_LINES, TERM_CHARS = 200, 120
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 
