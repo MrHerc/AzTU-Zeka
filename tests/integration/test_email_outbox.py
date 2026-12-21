@@ -178,6 +178,8 @@ def test_every_message_is_in_the_recipients_language(app_db, relay):
     assert "Ваша справка готова" in text_of(got["s001@aztu.test"]) and "/#/student/requests" in text_of(got["s001@aztu.test"])
     assert str(got["s002@aztu.test"]["Subject"]) == "New message from the dean's office"
     assert {r["status"] for r in outbox()} == {"sent"}
+    assert all(text_of(m).rstrip().endswith("/#/profile/notifications") for m in server.messages), \
+        "the footer leads to the page with the notification settings (CW-LA-08)"
 
 
 def test_a_kind_turned_off_is_not_emailed(app_db, relay):

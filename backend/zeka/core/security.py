@@ -65,11 +65,13 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._swept = 0.0           # last sweep of this limiter's expired rows (per process)
 
-    def _db(self, key, cost: int, count: bool) -> bool:
-        # Own connection and transaction, committed at once: the request's transaction never holds this lock.
-        c = sqlite3.connect(_SHARED_DB[0], timeout=5)
+    def _db(self, key, cost: int, count: bool, conn=None) -> bool:
+        # Own connection and transaction, committed at once: the request's transaction never holds this lock. ``conn``: a
+        # transaction that already writes (Task 49: a journal write inside another module's change) counts in itself.
+        c = conn or sqlite3.connect(_SHARED_DB[0], timeout=5)
         try:
-            c.execute("BEGIN IMMEDIATE")
+            if conn is None:
+                c.execute("BEGIN IMMEDIATE")
             t = time.time()
             if t - self._swept > 60:        # keys that never come back would otherwise stay in rate_hits for ever
                 c.execute("DELETE FROM rate_hits WHERE name=? AND ts<?", (self.name, t - self.window))
@@ -79,15 +81,18 @@ class RateLimiter:
             ok = n + cost <= self.limit if count else n >= self.limit
             if count and ok:
                 c.executemany("INSERT INTO rate_hits(name,key,ts) VALUES(?,?,?)", [(self.name, str(key), t)] * cost)
-            c.execute("COMMIT")
+            if conn is None:
+                c.execute("COMMIT")
             return ok
         finally:
-            c.close()
+            if conn is None:
+                c.close()
 
-    def hit(self, key, cost: int = 1) -> bool:
-        """Count one event for key; False when the key is over its limit for the current window."""
+    def hit(self, key, cost: int = 1, conn=None) -> bool:
+        """Count ``cost`` events for key; False (and nothing counted) when they would pass its limit for the current
+        window. ``conn``: count inside that open write transaction instead of a transaction of its own."""
         if self.name and _SHARED_DB:
-            return self._db(key, cost, True)
+            return self._db(key, cost, True, conn)
         t = time.monotonic()
         with self._lock:
             start, n = self._b.get(key, (t, 0))
@@ -139,6 +144,30 @@ LIMITS = {
     "ical": RateLimiter(30, 60),            # fetches of one calendar feed (Task 19) per minute
     "ical_client": RateLimiter(600, 60),    # calendar feed fetches per client per minute (calendar services share addresses)
     "export": RateLimiter(5, 3600),         # a person's own data exports per hour: each reads every inventory table (Checkpoint F, AR-F4)
+    "syllabus_note": RateLimiter(30, 600),  # a reviewer's syllabus notes per user per 10 minutes (the syllabus program, SA-9)
+    "step_up": RateLimiter(5, 300),         # step-up codes per account per 5 minutes, whatever the session (Task 49, SA-22)
+    # Task 49 (I-20, SA-33): cells a user writes, counted per account across sessions and workers; a request over the limit
+    # writes nothing (429) and is an alert
+    "grade_change": RateLimiter(60, 3600),  # published scores changed per hour
+    "grade_draft": RateLimiter(600, 600),   # draft scores per 10 minutes
+    "attendance": RateLimiter(500, 600),    # attendance marks changed per 10 minutes
+    # Task 49 (I-18, SA-25): password self-service; a refused request is answered exactly like an accepted one
+    "forgot_ip": RateLimiter(5, 3600),      # links asked per client per hour
+    "forgot_account": RateLimiter(3, 3600),  # links asked per account per hour
+    "forgot_all": RateLimiter(300, 3600),   # links asked in all per hour: more is an alert
+    "reset": RateLimiter(20, 3600),         # link uses tried per client per hour
+    # Task 49 (I-17, N7): students' temporary passwords, address changes and provider links per administrator per hour
+    # before an alert (they are not refused)
+    "student_access": RateLimiter(10, 3600),
+    "refusal_trace": RateLimiter(30, 60),   # Task 49: refused writes one person leaves in the append-only audit per minute
+    "push_sub": RateLimiter(10, 3600),      # new push subscriptions per user per hour (Task 50, SA-30)
+    "cw_upload_mb": RateLimiter(200, 86400),  # megabytes of classwork files a student uploads per day (Task 50, SA-12)
+    "cw_comment": RateLimiter(20, 600),     # private comments on classwork per user per 10 minutes (Task 50, SA-40)
+    "cw_upload_mb_staff": RateLimiter(1024, 86400),  # megabytes of classwork files a teacher uploads per day (SA-12)
+    "cw_assign": RateLimiter(30, 3600),     # new assignments per teacher per hour (SA-40)
+    "cw_submit": RateLimiter(20, 3600),     # versions a student hands in to one assignment per hour: append-only rows (SA-12)
+    "cw_post": RateLimiter(10, 3600),       # class posts per teacher and course per hour (SA-40)
+    "cw_remind": RateLimiter(5, 3600),      # «Xatırlat» presses per teacher and assignment per hour (SA-40)
 }
 for _name, _lim in LIMITS.items():
     _lim.name = _name

@@ -1,5 +1,5 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, confirmBox, route, go, S, pageHead, badge, fmtDate, fmtDateTime, ago, ring, progress, loading, skelLines, empty,
-  failed, infoTip, greeting, QTYPE, cnt, num, sparkline, barChart, fileToB64, fmtSize, sleep, fmtDayLong, registerTour, refCard, refList, t, esc, $, $$ } from "./core.js";
+  failed, infoTip, greeting, QTYPE, cnt, num, sparkline, barChart, fileToB64, fmtSize, sleep, fmtDayLong, registerTour, refCard, refList, t, esc, $, $$, avatarBg } from "./core.js";
 import { chatView } from "./chat.js";
 import { stat, lessonRow, schedulePage } from "./student.js";
 import { achievementsTeaser } from "./achievements.js";
@@ -12,7 +12,7 @@ const LET = "ABCD";
 const crumbsT = (...c) => [[t("Əsas"), "/teacher"], ...c];
 // Accepted upload formats (shared between the upload card and its info tip).
 const FORMATS = ".docx,.pptx,.txt,.md";
-const MAX_MB = 20;
+const MAX_MB = 10;                       // the server's limit of a material file (store.MAX_FILE)
 
 // ---------------------------------------------------------------- dashboard
 route("/teacher", async (el) => {
@@ -57,7 +57,7 @@ route("/teacher", async (el) => {
         <div class="card" data-tour="courses"><div class="card-h"><h3>${ic("book", 17)} ${t("Fənlərim")}</h3><a class="small" href="#/teacher/courses">${t("İdarə et")} ${ic("arrow", 13)}</a></div>
           <div class="card-b">${d.courses.length ? html`<div class="table-wrap"><table class="table">
             <thead><tr><th>${t("Fənn")}</th><th>${t("Tələbə")}</th><th>${t("Material")}</th><th>${t("Tutor")}</th><th>${t("Bu həftə")}</th><th></th></tr></thead><tbody>
-            ${d.courses.map((c) => html`<tr><td><div class="row"><span class="course-ic sm" style="background:${c.color}">${c.code.split("-")[0]}</span>
+            ${d.courses.map((c) => html`<tr><td><div class="row"><span class="course-ic sm" style="background:${avatarBg(c.color)}">${c.code.split("-")[0]}</span>
               <div><b class="small">${c.name}</b><div class="tiny muted">${c.code} · ${t("{n} kredit", { n: c.credits })}</div></div></div></td>
               <td>${num(c.students)}</td><td>${num(c.materials)}</td>
               <td>${c.tutor_locked ? html`<span class="badge b-amber">${ic("lock", 11)} ${t("Bağlıdır")}</span>` : html`<span class="badge b-green">${t("Aktiv")}</span>`}</td>
@@ -105,7 +105,7 @@ route("/teacher/courses", async (el) => {
       { info: t("Fənn kartından materiallara, tutor rejimlərinə, davamiyyətə, analitikaya və test studiyasına keçə bilərsiniz.") })}
     ${cs.length ? html`<div class="grid g-3" data-tour="course-grid">${cs.map((c) => html`<div class="card hover slide-up course-full" data-go="/teacher/course/${c.id}">
       <div class="course-strip" style="background:${c.color}"></div><div class="card-b">
-      <div class="row"><span class="course-ic" style="background:${c.color}">${c.code.split("-")[0]}</span>
+      <div class="row"><span class="course-ic" style="background:${avatarBg(c.color)}">${c.code.split("-")[0]}</span>
         <div class="grow"><b class="course-full-t">${c.name}</b><span class="small muted">${c.code} · ${t("{n} tələbə", { n: c.students })}</span></div></div>
       <div class="row wrap mt small"><span class="badge b-blue">${t("{n} material", { n: c.materials })}</span>
         ${c.tutor_locked ? html`<span class="badge b-amber">${ic("lock", 11)} ${t("Tutor bağlı")}</span>` : html`<span class="badge b-green">${t("Tutor aktiv")}</span>`}</div>
@@ -211,13 +211,15 @@ function tutorTab(tgt, c) {
     ["practice", t("Məşq"), t("Sual bankından sual verir və cavabı dərhal yoxlayır.")]];
   mount(tgt, html`<div class="grid g-12"><div class="card" data-tour="modes"><div class="card-b stack">
       <div class="label">${t("Aktiv rejimlər")}</div>
-      ${MODES.map(([k, l, dsc]) => html`<label class="row card pad switch-row"><span class="switch"><input type="checkbox" data-mode="${k}" ${c.modes.includes(k) ? "checked" : ""}><span></span></span>
-        <div class="grow"><b>${l}</b>${k === "socratic" ? html` <span class="badge b-navy">${t("Tövsiyə olunur")}</span>` : ""}<div class="small muted">${dsc}</div></div></label>`)}
+      ${MODES.map(([k, l, dsc]) => { const off = !!c.tutor_allowed && !c.tutor_allowed.includes(k);   // E8: the published syllabus's AI policy
+        return html`<label class="row card pad switch-row"><span class="switch"><input type="checkbox" data-mode="${k}" aria-describedby="mode-d-${k}" ${c.modes.includes(k) && !off ? "checked" : ""} ${off ? "disabled" : ""}><span></span></span>
+        <div class="grow"><b>${l}</b>${k === "socratic" ? html` <span class="badge b-navy">${t("Tövsiyə olunur")}</span>` : ""}<div class="small muted" id="mode-d-${k}">${dsc}
+          ${off ? html`<div class="small" data-mode-off>${ic("lock", 12)} ${t("Sillabusun AI siyasəti icazə vermir")}</div>` : ""}</div></div></label>`; })}
       <div class="field"><label class="label" for="rules">${t("Fənnə xas qaydalar")}</label>
         <textarea class="textarea" id="rules" placeholder="${t("Məsələn: Vahidləri həmişə SI sistemində göstər.")}">${c.tutor_rules}</textarea>
         <span class="hint">${t("LLM qoşulduqda tutor bu qaydalara əməl edir.")}</span></div>
-      <label class="row card pad switch-row"><span class="switch"><input type="checkbox" id="lock" ${c.tutor_locked ? "checked" : ""}><span></span></span>
-        <div class="grow"><b>${t("Tutoru müvəqqəti bağla")}</b><div class="small muted">${t("Məsələn, auditoriyada test və ya imtahan zamanı.")}</div></div></label>
+      <label class="row card pad switch-row"><span class="switch"><input type="checkbox" id="lock" aria-describedby="lock-d" ${c.tutor_locked || c.tutor_policy_locked ? "checked" : ""} ${c.tutor_policy_locked ? "disabled" : ""}><span></span></span>
+        <div class="grow"><b>${t("Tutoru müvəqqəti bağla")}</b><div class="small muted" id="lock-d">${c.tutor_policy_locked ? t("Sillabusun AI siyasəti süni intellekti qadağan edir: tutor bağlı qalır") : t("Məsələn, auditoriyada test və ya imtahan zamanı.")}</div></div></label>
       <div class="row"><button class="btn btn-primary" id="save">${ic("check", 15)} ${t("Yadda saxla")}</button></div></div></div>
     <div class="stack"><div class="notice ai">${ic("shield", 16)}<div><b>${t("Qoruyucu qaydalar həmişə aktivdir:")}</b>
       <div class="small mt-sm">${[t("cavablar yalnız fənn materiallarına əsaslanır"), t("mənbəsiz fakt uydurulmur"), t("şəxsi məlumatlar maskalanır"), t("gündəlik limit: 50 sual")].map((x) => html`<div>· ${x}</div>`)}</div></div></div>

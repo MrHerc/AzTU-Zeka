@@ -4,8 +4,8 @@
   their retention periods (university settings, Task 40), spent one-time keys, rate-limit events, old sign-in blocks,
   sessions past every idle limit and events older than a year (Task 39).
 - ``reminders.sla``, every 15 minutes: a request about to pass its SLA and one past it (to the dean's office), a support
-  ticket past its SLA (to whoever holds it), an assignment due within a day (to its students who have not submitted);
-  each threshold once per object.
+  ticket past its SLA (to whoever holds it), office hours within two hours; each threshold once per object. An
+  assignment's due time is the classwork module's ``classwork.remind`` (Task 50, CW-30: per student and tier).
 - ``lessons.generate``, daily: the current term's lessons from tomorrow on, as Task 19 makes them (idempotent).
 - ``radar.snapshot``, weekly: this week's Zəka Radar counts, which only the demo seed wrote before.
 - ``radar.summary``, every 15 minutes: the campus-wide Radar counts and the plans' impact that the leadership dashboard
@@ -15,14 +15,33 @@
 - ``timetable.health``, daily: the published version of each open term checked against the term as it is now; the
   timetable office is told once of each new problem (Task 48).
 - ``ops.check``, hourly: the server's warning signs (``core.ops``: backup age, free disk, a job failing in a row, the
-  runner's lease); the administrators are told of each problem once a day, in the portal and by e-mail.
+  runner's lease, the push channel); the administrators are told of each problem once a day, in the portal and by e-mail.
+- ``statements.remind``, daily: 14 days after a term's last day each dean's office hears of its statements not yet
+  closed, 30 days after it the academic office (Task 49, I-11; once each).
+- ``corrections.expire``, hourly: a correction of a closed statement not applied within 30 days expires (Task 49, I-14).
+- ``integrity.check``, daily at 03:00 (every 30 minutes while an exam is open): the open final grades refreshed, then
+  the seven checks of the grade ledger (``modules/integrity/check.py``), the result kept and its findings alerts.
+- ``integrity.root``, daily at 00:10: yesterday's root of the ledger to ``integrity_roots``, the outside folder and the
+  academic office's and the security contact's mail; every earlier root not yet delivered is tried again.
+- ``integrity.alerts``, hourly: a high alert unacknowledged for three days goes to leadership; the alert e-mails held
+  back in an hour go as one summary (Task 49, I-23, SA-29).
+- ``audit.export``, every 30 seconds: the new audit rows and the ledger's head to ``ZEKA_AUDIT_SINK`` (Task 49, I-26).
 
-Task 26 adds ``exam.autosubmit`` from the exam module.
+The identity module adds ``password.links`` (every 30 seconds: the password links asked for, made and e-mailed) and
+``admin_requests.expire`` (hourly: an administrator's request nobody approved within a day expires; Task 49, I-17, I-18).
+
+Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` and Task 50 ``push.send`` (every 30 seconds)
+from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies), ``classwork.remind``
+(every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it), ``classwork.digest`` (hourly, once a
+day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
+``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork. ``retention.purge`` also drops
+the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
 
 import time
 from datetime import datetime, timedelta
+from datetime import time as dt_time
 
 from ..core import clock, jobs, ops
 from ..core.i18n import T3, Lit, num3
@@ -32,6 +51,9 @@ from .store import J, iso, notify, now, rows
 from ..modules.identity import domain as identity
 from ..modules.identity import privacy
 from ..modules.comms import service as _comms  # noqa: F401  registers outbox.send (Task 36, slice 2)
+from ..modules.identity import recovery as _recovery  # noqa: F401  registers password.links (Task 49, I-18)
+from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
+from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
 
 DAY = timedelta(days=1)
 
@@ -53,15 +75,24 @@ def retention_purge(c) -> str:
     from ..modules.community import service as community     # club messages past their retention period (Task 35)
     club = community.purge(c)
     hooks = purge(c, "webhook_deliveries", "status IN ('sent','failed') AND created_at<?", (iso(t - logs),))   # Checkpoint E (AR-E7)
+    pushes = purge(c, "push_outbox", "created_at<?", ((clock.now() - KEEP_PUSHES).isoformat(timespec="seconds"),))
+    planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
+    hints, work_files = _classwork.purge_old(c, keep["classwork_years"])     # Task 50 (CW-50): hints after a year, files by the setting
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
+    links = purge(c, "password_resets", "expires_at<?", (iso(t - timedelta(days=30)),))     # Task 49 (SA-31): a month after they end
+    counters = purge(c, "integrity_mail", "hour<?", ((t - timedelta(days=keep["audit_days"])).strftime("%Y-%m-%dT%H"),))   # SA-29
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
-            f" · club messages {club} · webhook deliveries {hooks} · notifications {notes} · audit {logged} · events {events}")
+            f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · similarity hints {hints}"
+            f" · work files {work_files} · notifications {notes} · audit {logged} · events {events}"
+            f" · password links {links} · alert mail counters {counters}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence
+KEEP_PUSHES = timedelta(days=30)        # Task 50 (CW-50): a push's row, without its text, for the delivery counts
+KEEP_REMINDERS = timedelta(days=60)     # Task 50 (CW-30): a due time's reminder tiers, kept 60 days after it (0502)
 
 
 def _once(c, kind: str, obj_id: int, threshold: str) -> bool:
@@ -93,17 +124,6 @@ def reminders_sla(c) -> str:
         if due <= t and _once(c, "ticket", k["id"], "overdue"):
             notify(c, [k["assignee_id"]], "support", T3("Dəstək sorğusunun müddəti keçdi: {subject}", subject=k["subject"]), "",
                    f"/staff/support/{k['id']}")
-            sent += 1
-    for a in rows(c, "SELECT a.id, a.course_id, a.title, a.due_at FROM assignments a WHERE a.due_at>? AND a.due_at<=?",
-                  (t.strftime("%Y-%m-%dT%H:%M"), (t + DAY).strftime("%Y-%m-%dT%H:%M"))):
-        if not _once(c, "assignment", a["id"], "soon"):
-            continue
-        waiting = [x["user_id"] for x in rows(c, "SELECT e.user_id FROM enrollments e WHERE e.course_id=? AND NOT EXISTS "
-                                                 "(SELECT 1 FROM submissions s WHERE s.assignment_id=? AND s.student_id=e.user_id)",
-                                              (a["course_id"], a["id"]))]
-        if waiting:
-            notify(c, waiting, "assignment", T3("Tapşırığın son tarixi sabahdır: {title}", title=a["title"]), a["due_at"].replace("T", " "),
-                   f"/student/course/{a['course_id']}")
             sent += 1
     from ..modules.qa import office_hours                     # here: that module imports the legacy layer
     sent += office_hours.remind(c, _once)                     # office hours within two hours (Task 34)
@@ -157,6 +177,13 @@ def ops_title(x: dict):
         return T3("Diskdə boş yer {pct}% qalıb (hədd {limit}%)", pct=num3(x["free_pct"]), limit=num3(x["limit"]))
     if x["key"] == "jobs":
         return T3("Dövri işlər ardıcıl uğursuz olur: {names}", names=Lit(", ".join(f"{j['name']} ({j['fails']})" for j in x["failing"])))
+    if x["key"] == "seal":
+        return T3("Dərc olunmuş sillabusun bütövlük yoxlaması keçmədi: {names}", names=Lit(", ".join(x["versions"])))
+    if x["key"] == "integrity":
+        return T3("Qiymət dəftərinin qorunması: {problems}", problems=Lit(", ".join(x["problems"])))
+    if x["key"] == "push":
+        return (T3("Push bildirişlərinin açarı oxunmur: push söndürülüb") if x["key_ok"] is False
+                else T3("Push xidmətləri son sutkada {n} bildirişi rədd edib", n=x["rejected"]))
     return (T3("Dövri işlərin icraçısı heç işləməyib") if x["expired_min"] is None
             else T3("Dövri işlərin icraçısı {n} dəqiqədir işləmir", n=x["expired_min"]))
 
@@ -169,6 +196,12 @@ def ops_marks(x: dict) -> list[str]:
         return ["backup:none" if x["newest"] is None else "backup:old"]
     if x["key"] == "runner":
         return ["runner:never" if x["expired_min"] is None else "runner:stopped"]
+    if x["key"] == "seal":
+        return [f"seal:{v}" for v in x["versions"]]      # each changed publication is its own problem
+    if x["key"] == "integrity":
+        return [f"integrity:{p}" for p in x["problems"]]
+    if x["key"] == "push":
+        return ["push:key" if x["key_ok"] is False else "push:rejected"]
     return [x["key"]]
 
 
@@ -194,5 +227,64 @@ jobs.periodic("timetable.work", timedelta(seconds=30), timetable_work)
 jobs.periodic("timetable.health", DAY, timetable_health)
 jobs.periodic("syllabus.drafts", timedelta(seconds=30), syllabus_drafts)
 jobs.periodic("ops.check", timedelta(hours=1), ops_check)
+
+
+def statements_remind(c) -> str:
+    from ..modules.journal import service as journal          # here: the journal imports the legacy layer
+    return journal.remind_statements(c, _once)
+
+
+def corrections_expire(c) -> str:
+    from ..modules.journal import service as journal
+    return journal.expire_corrections(c)
+
+
+jobs.periodic("statements.remind", DAY, statements_remind)
+jobs.periodic("corrections.expire", timedelta(hours=1), corrections_expire)
+
+
+def integrity_check(c) -> str:
+    """Task 49 (I-24): at 03:00, unless an exam is open (then every 30 minutes until none is): the open final grades
+    brought up to the calendar, then the seven checks on one reading, the result kept and each check that found something
+    an alert (never to an administrator)."""
+    from ..modules.exam import service as exam
+    from ..modules.integrity import check, service as integrity
+    from ..modules.journal import service as journal
+    if exam.open_count(c):
+        raise jobs.Wait("waiting: an exam is open")
+    try:
+        refreshed = journal.refresh_open_finals(c)
+        r = check.run(c)
+        rid = integrity.record_check(c, r)
+    except Exception as ex:
+        c.rollback()                         # the alert is kept although the run fails (the runner rolls back its own work)
+        integrity.check_failed(c, ex)
+        c.commit()
+        raise
+    return (f"run #{rid} · {r['status']} · finals refreshed {refreshed}"
+            + "".join(f" · {k} {v['findings_total']}" for k, v in r["checks"].items() if v["status"] != "ok"))
+
+
+def integrity_root(c) -> str:
+    from ..modules.integrity import service as integrity
+    return integrity.daily_root(c)
+
+
+def integrity_alerts(c) -> str:
+    from ..modules.integrity import service as integrity
+    return integrity.escalate(c)
+
+
+def audit_export(c) -> str:
+    from ..modules.integrity import export
+    from ..modules.integrity import service as integrity
+    sunk = integrity.sink_roots(c)                  # a root whose act committed but whose line never went out (a crash)
+    return export.run(c) + (f" · roots outside {sunk}" if sunk else "")
+
+
+jobs.periodic("integrity.check", DAY, integrity_check, at=dt_time(3, 0))
+jobs.periodic("integrity.root", DAY, integrity_root, at=dt_time(0, 10))
+jobs.periodic("integrity.alerts", timedelta(hours=1), integrity_alerts)
+jobs.periodic("audit.export", timedelta(seconds=30), audit_export)
 from ..modules.integration import webhooks as _webhooks  # noqa: E402,F401  (Task 37: webhooks.send, attendance.barred)
 from ..modules.exam import service as _exam  # noqa: E402,F401  registers exam.autosubmit (Task 26)

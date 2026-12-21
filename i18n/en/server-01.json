@@ -9,7 +9,7 @@
  "Tədris hissəsi": "Academic office",
  "Çap et / PDF kimi saxla": "Print / save as PDF",
  "Sənədlərin onlayn doğrulanması": "Online document verification",
- "Şəxsi məlumatların qorunması məqsədilə yalnız minimal məlumat göstərilir. DEMO versiya.": "To protect personal data, only minimal information is shown. DEMO version.",
+ "Şəxsi məlumatların qorunması məqsədilə yalnız minimal məlumat göstərilir.": "To protect personal data, only minimal information is shown.",
  "Bu sənəd {date} tarixində ləğv edilib: {reason}": "This document was revoked on {date}: {reason}",
  "Sənəd tapılmadı": "Document not found",
  "Bu doğrulama koduna uyğun sənəd reyestrdə yoxdur. Kodu yenidən yoxlayın.": "No document in the registry matches this verification code. Please check the code again.",

@@ -59,3 +59,18 @@ def test_recovery_codes_are_ten_distinct_and_their_hash_ignores_case_and_dashes(
     c = codes[0]
     assert domain.recovery_hash(c) == domain.recovery_hash(c.upper().replace("-", " "))
     assert not domain.is_recovery_code("123456")
+
+
+def test_a_step_up_holds_five_minutes_and_a_newer_network_change_ends_it():
+    """Task 49 (I-09): 'enroll' without a local second factor, 'required' outside the window or after an anomaly."""
+    from datetime import datetime, timedelta
+    t = datetime(2026, 11, 19, 10, 0, 0)
+    state = domain.stepup_state
+    assert state(False, t, None, t) == "enroll"
+    assert state(True, None, None, t) == "required"
+    assert state(True, t - timedelta(seconds=299), None, t) == "ok"
+    assert state(True, t - timedelta(seconds=301), None, t) == "required"
+    assert state(True, t - timedelta(seconds=60), t - timedelta(seconds=30), t) == "required", "a network change after it"
+    assert state(True, t - timedelta(seconds=60), t - timedelta(seconds=90), t) == "ok", "a change before it is confirmed"
+    assert domain.mixes_admin({"admin", "teacher"}) and domain.mixes_admin({"academic_office", "admin"})
+    assert not domain.mixes_admin({"admin", "leader", "student"}) and not domain.mixes_admin({"teacher", "dept_head", "office"})

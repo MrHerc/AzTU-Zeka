@@ -41,6 +41,15 @@ def open_count(c) -> int:
     return repo.open_count(c)
 
 
+def on_open_roster(c, student_id: int) -> bool:
+    """Whether the student is on the roster of an exam going on now: nobody hands out a way into the account then (Task 49,
+    N7: an administrator would sit the exam in the student's name)."""
+    return repo.on_open_roster(c, student_id)
+def taking(c, uids) -> set[int]:
+    """For other modules (Task 50, the push channel): the students with an exam attempt in progress."""
+    return repo.taking(c, sorted(set(uids)))
+
+
 def question_locked(c, q: dict) -> bool:
     """An exam question is not edited or deleted while an exam of its course is open (Checkpoint D, CR-3/TM-4): forms
     drawn from it would show or grade something else."""
@@ -108,6 +117,11 @@ def list_for(c, user, cid: int) -> list[dict] | None:
     return None
 
 
+def dates_for(c, course_ids: list[int], frm: str | None, to: str | None) -> list[dict]:
+    """A student's exams of these courses as dates (Task 50, "My work"): the ones a student sees on the course page."""
+    return repo.dates_of(c, course_ids, ("open", "closed", "released"), frm, to)
+
+
 def manage(c, user, eid: int) -> dict | None:
     e = repo.exam(c, eid)
     if not e or not (_may_see_results(c, user, e) or may_manage(c, user, e["course_id"])):    # roster and raw scores: as /results
@@ -135,9 +149,15 @@ def open_exam(c, user, eid: int) -> tuple[str, object]:
         return "invalid", problem
     from ..journal import service as journal
     standing = {s["student_id"]: s["status"] for s in journal.course_standing(c, e["course_id"])}
+    students = repo.enrolled(c, e["course_id"])
+    if e["attempt_no"] > 1:                     # Task 49 (I-12): a retake sits the students the dean's office named on its sheet
+        named = journal.retake_students(c, e["course_id"], e["attempt_no"])
+        if not named:
+            return "invalid", E("Bu cəhd üçün dekanlıq hələ təkrar imtahan vərəqi açmayıb")
+        students = [x for x in students if x in named]
     at = _iso(_now())
     counts = {"eligible": 0, "excluded": 0}
-    for sid in repo.enrolled(c, e["course_id"]):
+    for sid in students:
         out = standing.get(sid) == "not_admitted"
         repo.put_roster(c, eid, sid, "excluded" if out else "eligible", "not_admitted" if out else None, None, at)
         counts["excluded" if out else "eligible"] += 1
@@ -443,7 +463,46 @@ def verify(c, eid: int, root: str | None = None) -> dict | None:
             problems.append({"what": "anchor", "document": name, "seq": data.get("seq"), "problem": "root_differs"})
     if root is not None and root.strip().lower() not in by_seq.values():
         problems.append({"what": "root", "problem": "not_in_chain", "head": head})
+    problems += journal_problems(c, eid, events)
     return {"exam_id": eid, "events": len(events), "head": head, "problems": problems}
+
+
+def journal_scores(events: list[dict]) -> dict[int, float] | None:
+    """The score each student's journal cell holds from this exam by the exam's own chain (Task 49, I-24): the graded
+    attempts as the release scaled them (``exam.released`` names the component's maximum and the students it skipped),
+    then each later ``score.changed`` (a regrade, a correction). None before the release: the journal has none yet."""
+    graded: dict[int, tuple[float, float]] = {}
+    out: dict[int, float] | None = None
+    for ev in events:
+        data = json.loads(ev["data"] or "{}")
+        if ev["kind"] == "attempt.graded" and ev["student_id"] is not None:
+            graded[ev["student_id"]] = (data.get("score"), data.get("max_score"))
+        elif ev["kind"] == "exam.released":
+            skipped = {x.get("student_id") for x in data.get("skipped") or []}
+            out = {sid: domain.scale(min(sc, mx), mx, data["max"]) for sid, (sc, mx) in graded.items()
+                   if sc is not None and mx and sid not in skipped and data.get("max") is not None}
+        elif ev["kind"] == "score.changed" and out is not None and ev["student_id"] is not None:
+            out[ev["student_id"]] = float(data["score"])
+    return out
+
+
+def journal_problems(c, eid: int, events: list[dict] | None = None) -> list[dict]:
+    """Each journal exam cell that names this exam and differs from what the exam's chain says (V1's trace: a score
+    changed in the journal by hand), and each student the chain released whose cell names no exam at all."""
+    from ..journal import service as journal                  # here: the journal reads the exam module
+    e = repo.exam(c, eid)
+    expect = journal_scores(events if events is not None else repo.events(c, eid)) if e else None
+    if expect is None:
+        return []
+    cells = journal.exam_cells(c, e["course_id"])
+    out = []
+    for sid, cell in sorted(cells.items()):
+        if cell["exam_id"] == eid and (sid not in expect or round(float(cell["score"]), 2) != round(expect[sid], 2)):
+            out.append({"what": "journal", "student_id": sid, "problem": "journal_differs", "journal": cell["score"],
+                        "exam": expect.get(sid)})
+    for sid in sorted(set(expect) - set(cells)):
+        out.append({"what": "journal", "student_id": sid, "problem": "journal_missing", "journal": None, "exam": expect[sid]})
+    return out
 
 
 def _anchors(c, eid: int) -> list[tuple[str, dict | None]]:
@@ -458,7 +517,9 @@ def _anchors(c, eid: int) -> list[tuple[str, dict | None]]:
         if not d or payload_state(d) != "ok":
             out.append((name, None))
         else:
-            out.append((name, json.loads(d["payload"]).get("data") or {}))
+            data = json.loads(d["payload"]).get("data") or {}
+            # a journal statement's document (Task 49) carries the head of each exam of its group and attempt
+            out.append((name, next((x for x in data["exams"] if x.get("id") == eid), None) if data.get("exams") else data))
     if e and e["protocol_id"]:
         read("protocol", e["protocol_id"])
     for st in repo.statements(c, eid).values():
@@ -524,6 +585,20 @@ def may_proctor(c, user, e: dict) -> bool:
     return user["role"] in WATCHERS or repo.is_proctor(c, e["id"], user["id"]) or may_manage(c, user, e["course_id"])
 
 
+def _scope(c, user, e: dict) -> set[int] | None:
+    """The exam's students this user reads (Task 49 S1, review SEC-INT-3): every one (None) for the course's own teacher,
+    a lecture's teacher, a covering department head, the offices and leadership; a seminar's or a lab's teacher, those of
+    its own groups only, as in the grade table."""
+    from ..journal import service as journal
+    return journal.scope_students(c, user, e["course_id"])
+
+
+def _proctor_scope(c, user, e: dict) -> set[int] | None:
+    """On the proctor board and its actions: an assigned proctor, the academic office and the administrator watch the
+    whole roster; a teacher who reaches it as a teacher of the course, the students the grade table shows them."""
+    return None if user["role"] in WATCHERS or repo.is_proctor(c, e["id"], user["id"]) else _scope(c, user, e)
+
+
 def set_proctors(c, user, eid: int, body) -> tuple[str, object]:
     """Assign the exam's proctors by username (staff accounts only); replaces the list."""
     e = repo.exam(c, eid)
@@ -564,6 +639,7 @@ def board(c, user, eid: int, after: int = 0) -> dict | None:
     e = repo.exam(c, eid)
     if not e or not may_proctor(c, user, e):
         return None
+    scope = _proctor_scope(c, user, e)
     from ...legacy.store import now as local_now
     t, local = _now(), local_now()
     attempts = {a["student_id"]: a for a in repo.attempts(c, eid)}
@@ -572,6 +648,8 @@ def board(c, user, eid: int, after: int = 0) -> dict | None:
     total = sum(int(x["count"]) for x in json.loads(e["plan"]))
     students = []
     for r in repo.roster(c, eid):
+        if scope is not None and r["student_id"] not in scope:
+            continue
         sid, a, s = r["student_id"], attempts.get(r["student_id"]), sessions.get(r["student_id"])
         idle = []
         if s and s["last_seen"]:
@@ -584,11 +662,12 @@ def board(c, user, eid: int, after: int = 0) -> dict | None:
             "remaining_s": domain.remaining(_t(a["deadline_at"]), t, _t(a["paused_at"]) if a["paused_at"] else None) if a and a["status"] in LIVE else 0,
             "deadline_at": a["deadline_at"] if a else None, "online": bool(s), "seen_s": int(max(0, min(idle))) if idle else None,
             "ip": s["ip"] if s else None, "flags": {k: n for k, n in flags.get(sid, {}).items() if k in BOARD_FLAGS}})
-    events = repo.events_after(c, eid, max(0, after))
+    read = repo.events_after(c, eid, max(0, after))
+    events = [ev for ev in read if scope is None or ev["student_id"] is None or ev["student_id"] in scope]
     for ev in events:
         ev["data"] = json.loads(ev["data"] or "{}")
     return {"exam": {**_public_exam(e), "allowed_cidrs": json.loads(e["allowed_cidrs"] or "[]")}, "now": _iso(t),
-            "students": students, "events": events, "seq": events[-1]["seq"] if events else max(0, after)}
+            "students": students, "events": events, "seq": read[-1]["seq"] if read else max(0, after)}
 
 
 def act(c, user, eid: int, sid: int, action: str, body) -> tuple[str, object]:
@@ -597,6 +676,9 @@ def act(c, user, eid: int, sid: int, action: str, body) -> tuple[str, object]:
     repo.lock(c)                                       # Checkpoint D (TM-10): an extension never races the autosubmit
     e = repo.exam(c, eid)
     if not e or not may_proctor(c, user, e) or not repo.roster_of(c, eid, sid):
+        return "missing", None
+    scope = _proctor_scope(c, user, e)
+    if scope is not None and sid not in scope:                # S1: another group's student is not found
         return "missing", None
     v, problem = domain.proctor_input(action, body)
     if problem:
@@ -714,6 +796,9 @@ def may_read_doc(c, user, doc: dict) -> bool:
     if user["role"] in ("academic_office", "admin", "leader") or doc["holder_id"] == user["id"]:
         return True
     if user["role"] == "office":
+        if data.get("group_id") == 0 and data.get("course_id"):          # the students with no group (Task 49, SA-14)
+            from ..journal import service as journal
+            return journal.office_covers_course(c, user["id"], data["course_id"])
         gids = [data["group_id"]] if data.get("group_id") else data.get("group_ids") or []
         return any(repo.office_serves_group(c, user["id"], g) for g in gids)
     return bool(data.get("course_id")) and may_manage(c, user, data["course_id"])
@@ -756,14 +841,19 @@ def _rows(c, e: dict, students: list[dict]) -> list[dict]:
     attempts = {a["student_id"]: a for a in repo.attempts(c, e["id"])}
     graded = journal.published_results(c, co, [r["student_id"] for r in students
                                                if attempts.get(r["student_id"], {}).get("status") == "graded"])
+    cells = journal.exam_cells(c, e["course_id"])
     out = []
     for r in students:
         a = attempts.get(r["student_id"])
         res = graded[r["student_id"]][1] if r["student_id"] in graded else None
+        cell = cells.get(r["student_id"])
+        # the journal's score once this exam's cell holds it (a regrade or a correction moves it, never the attempt: WALK-INT-2)
+        mine = cell is not None and cell["exam_id"] == e["id"] and cell["status"] == "published" and cell["score"] is not None
         out.append({"student_id": r["student_id"], "full_name": r["full_name"], "student_no": r["student_no"], "group_id": r.get("group_id"),
                     "group_name": r.get("group_name"), "raw": a["score"] if a and a["status"] == "graded" else None,
                     "raw_max": a["max_score"] if a else None,
-                    "points": domain.scale(a["score"], a["max_score"], col["max"]) if a and a["status"] == "graded" else None,
+                    "points": (cell["score"] if mine and cell else domain.scale(a["score"], a["max_score"], col["max"]))
+                    if a and a["status"] == "graded" else None,
                     "semester": res["semester"] if res else None, "total": res["total"] if res else None, "letter": res["letter"] if res else None,
                     "status": domain.result_status(r["status"], a["status"] if a else None, res)})
     return out
@@ -784,7 +874,8 @@ def results(c, user, eid: int) -> dict | None:
         return None
     from ...legacy.common import serves
     from ..journal import service as journal
-    students = [r for r in repo.roster_groups(c, eid) if serves(c, user, r["student_id"])]
+    scope = _scope(c, user, e)                                 # S1: a seminar's teacher, its own groups (SEC-INT-3)
+    students = [r for r in repo.roster_groups(c, eid) if (scope is None or r["student_id"] in scope) and serves(c, user, r["student_id"])]
     return {"exam": _public_exam(e), "released": e["status"] == "released", "rows": _rows(c, e, students),
             "exam_max": journal.exam_column(c, e["course_id"])["max"]}
 
@@ -812,10 +903,13 @@ def statements(c, user, eid: int) -> dict | None:
         if gid and served[gid]:
             g = groups.setdefault(gid, {"group_id": gid, "group_name": r["group_name"], "students": 0})
             g["students"] += 1
+    from ..journal import service as journal
+    sheets = journal.statement_states(c, e["course_id"], e["attempt_no"])
     for g in groups.values():
         st = closed.get(g["group_id"])
         g.update(closed=bool(st), document_id=st["document_id"] if st else None, reg_no=st["reg_no"] if st else None,
-                 verify_code=st["verify_code"] if st else None, closed_at=st["closed_at"] if st else None)
+                 verify_code=st["verify_code"] if st else None, closed_at=st["closed_at"] if st else None,
+                 status="closed" if st else sheets.get(g["group_id"], "open"))     # the office closes a submitted one only (WALK-INT-3)
     return {"exam": _public_exam(e), "groups": sorted(groups.values(), key=lambda g: g["group_name"] or "")}
 
 
@@ -830,70 +924,104 @@ def statement_list(c, user) -> list[dict]:
 
 
 def close_statement(c, user, eid: int, gid: int) -> tuple[str, object]:
-    """The dean's office closes a group's statement: a QR document of the group's results with the chain's head; from
-    then on an exam score of the group changes only through the office (``change_score``)."""
+    """The dean's office closes a group's statement from the exam's page: it is the journal's statement of the exam's
+    course, group and attempt (Task 49, I-11), which the teacher must have submitted; closing it records the statement in
+    this exam's chain (``statement_closed``). From then on the exam score changes only by a correction (V4)."""
     repo.lock(c)                                       # Checkpoint D (CR-10): a second close waits, then answers 409
     e = repo.exam(c, eid)
-    if not e or e["status"] != "released" or (user["role"] == "office" and not repo.office_serves_group(c, user["id"], gid)):
+    if not e or e["status"] != "released" or user["role"] != "office" or not repo.office_serves_group(c, user["id"], gid):
         return "missing", None
-    students = [r for r in repo.roster_groups(c, eid) if r["group_id"] == gid]
-    if not students:
+    if not any(r["group_id"] == gid for r in repo.roster_groups(c, eid)):
         return "missing", None
     if gid in repo.statements(c, eid):
         return "closed", E("Bu qrupun cədvəli artıq bağlanıb")
-    from ...legacy.store import issue_document
-    co = repo.course(c, e["course_id"])
-    h = repo.head(c, eid)
-    data = {"type": "exam_statement", "exam_id": eid, "course_id": co["id"], "course": f"{co['code']} · {co['name']}", "title": e["title"],
-            "kind": e["kind"], "attempt_no": e["attempt_no"], "group_id": gid, "group_name": students[0]["group_name"],
-            "rows": [{k: r[k] for k in ("full_name", "student_no", "points", "semester", "total", "letter", "status")} for r in _rows(c, e, students)],
-            "seq": h["seq"], "root": h["hash"]}
-    doc = issue_document(c, "exam_statement", co["teacher_id"], "İmtahan-qiymət cədvəli", data, user["id"], "IQC")
-    t = _iso(_now())
-    repo.add_statement(c, eid, gid, doc["id"], user["id"], t)
-    repo.add_event(c, eid, "statement.closed", user["id"], None, {"group_id": gid, "document_id": doc["id"], "reg_no": doc["reg_no"]}, t)
-    audit(c, user["id"], "exam_statement_closed", "exam", f"#{eid} · {students[0]['group_name']} · {doc['reg_no']}")
-    _send_root(c, e, "statement")
+    from ..journal import service as journal
+    status, value = journal.close_statement(c, user, e["course_id"], gid, e["attempt_no"])
+    if status == "conflict":
+        return "closed", value["error"]                # type: ignore[index]
+    if status != "ok":
+        return status, value
     return "ok", statements(c, user, eid)
 
 
-def change_score(c, user, eid: int, sid: int, body) -> tuple[str, object]:
-    """After the statement is closed, the dean's office changes an exam score with a reason and a grade appeal of the
-    student or an order number; the change is in the grade journal and the exam log; the attempt itself is not touched."""
+def statement_exams(c, course_id: int, gid: int, attempt_no: int) -> list[dict]:
+    """For the journal's statement being closed: each released exam of the group and attempt with its chain's head now,
+    which the statement's document prints (Checkpoint D, TM-16)."""
+    out = []
+    for x in repo.released_for_group(c, course_id, gid, attempt_no):
+        h = repo.head(c, x["id"])
+        out.append({"id": x["id"], "seq": h["seq"], "root": h["hash"]})
+    return out
+
+
+def statement_anchors(c, course_id: int, gid: int, attempt_no: int) -> list[dict]:
+    """The exams of a statement whose document a correction replaces, each with its chain's head now."""
+    out = []
+    for eid in repo.statement_exams(c, course_id, gid, attempt_no):
+        h = repo.head(c, eid)
+        out.append({"id": eid, "seq": h["seq"], "root": h["hash"]})
+    return out
+
+
+def statement_closed(c, user, exams: list[dict], gid: int, doc: dict) -> None:
+    """The journal closed the group's statement: each exam records it (exam_statements, an event, the root by e-mail)."""
+    t = _iso(_now())
+    for x in exams:
+        e = repo.exam(c, x["id"])
+        repo.add_statement(c, x["id"], gid, doc["id"], user["id"], t)
+        repo.add_event(c, x["id"], "statement.closed", user["id"], None, {"group_id": gid, "document_id": doc["id"], "reg_no": doc["reg_no"]}, t)
+        audit(c, user["id"], "exam_statement_closed", "exam", f"#{x['id']} · {gid} · {doc['reg_no']}")
+        _send_root(c, e, "statement")
+
+
+def score_corrected(c, user, eid: int, sid: int, score: float, reason: str, correction_id: int) -> None:
+    """A correction of a closed statement changed this exam's score in the journal (Task 49, I-14): the exam's chain
+    records it and its head leaves by e-mail (Checkpoint D, TM-3); the attempt itself is not touched."""
+    e = repo.exam(c, eid)
+    if not e:
+        return
+    repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "correction_id": correction_id},
+                   _iso(_now()))
+    _send_root(c, e, "score")
+
+
+def regrade(c, user, eid: int, sid: int, body) -> tuple[str, object]:
+    """The course's teacher grades a student's released exam score again (Task 49, I-13, N4: the only way an online exam's
+    score changes before its statement is closed, V1), with a reason: the exam's chain and the grade ledger both record it."""
+    from ..journal import domain as journal_rules
+    from ..journal import service as journal
+    before = repo.exam(c, eid)
+    if before and may_manage(c, user, before["course_id"]):
+        # SA-15 and the change limit, as in the table; before the exam's lock, so a refusal's alert is kept
+        journal.guard_published_change(c, user, before["course_id"], 1)
     repo.lock(c)
     e = repo.exam(c, eid)
-    from ...legacy.common import serves
-    if not e or e["status"] != "released" or not serves(c, user, sid):
+    if not e or e["status"] != "released" or not may_manage(c, user, e["course_id"]) or not repo.roster_of(c, eid, sid):
         return "missing", None
-    r = next((x for x in repo.roster_groups(c, eid) if x["student_id"] == sid), None)
-    if not r or r["group_id"] not in repo.statements(c, eid):
-        return "closed", E("Cədvəl hələ bağlanmayıb: balı müəllim jurnalda dəyişir")
-    from ..journal import service as journal
+    scope = journal.scope_students(c, user, e["course_id"])          # S1: a unit's teacher regrades its own groups only
+    if scope is not None and sid not in scope:
+        return "missing", None
+    cell = journal.exam_cell(c, e["course_id"], sid)
+    if not cell or cell["exam_id"] != eid:
+        return "closed", E("Tələbənin jurnaldakı imtahan balı bu imtahandan deyil")
+    why = journal.exam_cell_blocked(c, e["course_id"], sid)
+    if why:
+        return "closed", E("Cədvəl təhvil verilib və ya bağlanıb: bal yalnız düzəliş sorğusu ilə dəyişir")
     col = journal.exam_column(c, e["course_id"])
     score = body.get("score")
     if not isinstance(score, (int, float)) or isinstance(score, bool) or not 0 <= score <= col["max"]:
         return "invalid", E("Bal 0 ilə {max} arasında olmalıdır", max=col["max"])
     reason = " ".join(str(body.get("reason") or "").split())[:300]
-    appeal, order = body.get("appeal_id"), " ".join(str(body.get("order_no") or "").split())[:40]
-    if len(reason) < 3:
-        return "invalid", E("Dəyişikliyin səbəbini yazın")
-    if appeal is not None:
-        req_ = repo.appeal_state(c, appeal, sid) if isinstance(appeal, int) and not isinstance(appeal, bool) else None
-        if not req_:
-            return "invalid", E("Bu tələbənin belə apellyasiya müraciəti yoxdur")
-        if req_["status"] in ("rejected", "cancelled") or repo.appeal_used(c, sid, e["course_id"], appeal):   # SEC-6
-            return "invalid", E("Bu apellyasiya rədd edilib, ləğv olunub və ya artıq tətbiq edilib")
-    elif not order or not any(ch.isdigit() for ch in order):
-        return "invalid", E("Apellyasiya müraciətini və ya əmrin nömrəsini göstərin")
-    cell = journal.exam_cell(c, e["course_id"], sid)
-    if cell and cell["exam_id"] and cell["exam_id"] != eid:                     # CR-7: the journal holds another exam's score
-        return "closed", E("Tələbənin jurnaldakı imtahan balı başqa imtahandandır: dəyişiklik o imtahanda aparılır")
+    problem = journal_rules.reason_problem(reason)
+    if problem:
+        return "invalid", problem
     score = domain.points(score)                                                # the one rounding rule (PY-9)
-    basis = f"apellyasiya #{appeal}" if appeal is not None else f"əmr № {order}"
-    journal.put_exam_score(c, user["id"], e["course_id"], sid, float(score), eid, e["attempt_no"], f"{reason} · {basis}", source="appeal")
+    if float(score) == cell["score"]:
+        return "invalid", E("Yeni bal indiki balla eynidir")
+    journal.put_exam_score(c, user["id"], e["course_id"], sid, float(score), eid, e["attempt_no"], reason, source="regrade", kind="regrade")
     t = _iso(_now())
-    repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "appeal_id": appeal, "order_no": order or None}, t)
-    audit(c, user["id"], "exam_score_changed", "exam", f"#{eid} · #{sid} · {score} · {reason} · {basis}")
+    repo.add_event(c, eid, "score.changed", user["id"], sid, {"score": float(score), "reason": reason, "regrade": True}, t)
+    audit(c, user["id"], "exam_score_regraded", "exam", f"#{eid} · #{sid} · {cell['score']} → {score} · {reason}")
     _send_root(c, e, "score")
     return "ok", {"ok": True, "score": float(score)}
 
@@ -904,6 +1032,7 @@ def analysis(c, user, eid: int) -> dict | None:
     e = repo.exam(c, eid)
     if not e or e["status"] not in ("closed", "released") or not may_manage(c, user, e["course_id"]):
         return None
+    scope = _scope(c, user, e)                                 # S1: a seminar's teacher reads its own groups' answers only
     forms = repo.forms(c, eid)
     order = {(sid, x["qid"]): x["order"] for sid, items in forms.items() for x in items}
     qs = repo.questions(c, sorted({x["qid"] for items in forms.values() for x in items}))
@@ -912,6 +1041,8 @@ def analysis(c, user, eid: int) -> dict | None:
     wrong_values: dict[int, dict[str, int]] = {q: {} for q in qs}
     wrong: dict[int, dict[int, str]] = {}
     for r in repo.all_answers(c, eid):
+        if scope is not None and r["student_id"] not in scope:
+            continue
         q = qs.get(r["qid"])
         if not q or r["value"] in (None, "null", '""'):
             continue

@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import math
 import time
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from ...legacy.store import ROOT, audit
+from ...core import clock, config
+from ...core.i18n import T3
+from ...core.security import LIMITS
+from ...legacy.store import ROOT, audit, notify, now
+from ..integrity import service as integrity
 from . import domain, repo
 
 BLOCKLIST = ROOT / "content" / "password-blocklist.txt"
@@ -58,8 +63,12 @@ def context_words(u) -> list[str]:
 
 
 def change_password(c, u, current: str, new: str, ip: str, t: float | None = None):
-    """('ok', None) | ('blocked', seconds) | ('wrong', None) | ('weak', reason)."""
+    """('ok', None) | ('blocked', seconds) | ('wrong', None) | ('weak', reason) | ('no_password', None): in prod an account
+    with no password (one that signs in through the provider) gets its first one only from the e-mailed link or a
+    temporary password, never from a session that proves nothing more (Task 49 review, SEC-INT-2: SA-21)."""
     t = time.time() if t is None else t
+    if not u["password_hash"] and config.prod():
+        return "no_password", None
     account, client = u["username"], domain.client_key(ip)
     wait = repo.block_wait(c, account, client, t)
     if wait:
@@ -77,18 +86,101 @@ def change_password(c, u, current: str, new: str, ip: str, t: float | None = Non
 
 
 def issue_temporary(c, admin, target) -> str:
-    """A one-time password the administrator hands over; the account must change it at its next sign-in."""
+    """A one-time password the administrator hands over; the account must change it at its next sign-in. Its owner is
+    told (Task 49, I-17)."""
     password = domain.temporary_password()
     repo.set_password(c, target["id"], domain.hash_password(password), must_change=True)
     repo.unlock(c, target)
-    repo.end_sessions(c, target["id"])                  # whoever was signed in with the old password is out
+    end_sessions(c, target["id"], "temp_password")      # whoever was signed in with the old password is out
     audit(c, admin["id"], "temp_password", "user", target["username"])
+    tell_owner(c, target["id"], "temp_password")
     return password
+
+
+# ---------------------------------------------------------------- two administrators (Task 49, I-17; SA-01, SA-02, N7)
+def needs_second_admin(c, u, new_role: str | None = None) -> bool:
+    """In prod an act on a staff account, or one that makes an account staff, is a request a second administrator
+    approves (the demo keeps one administrator, as it asks no second factor)."""
+    return config.prod() and (has_staff_role(c, u) or (new_role is not None and new_role in domain.MFA_ROLES))
+
+
+def tell_owner(c, uid: int, kind: str, done: bool = True):
+    """The account's owner always hears of an administrator's act on it (in the portal and by e-mail; the kind only)."""
+    what = T3(domain.REQUEST_KINDS[kind])
+    notify(c, uid, "security", T3("Hesabınız üçün icra edildi: {what}", what=what) if done else
+           T3("Hesabınız üçün administrator sorğusu açıldı: {what}", what=what),
+           T3("Bunu siz istəməmisinizsə, dərhal universitetin İT xidmətinə xəbər verin."), "/profile")
+
+
+def student_guard(c, admin, target) -> str | None:
+    """N7, SA-01: a way into a student's account (a temporary password, an address, a provider identity) is one
+    administrator's act, but never while the student sits an exam (the administrator would sit it in the student's
+    name): 'exam'. More than ``STUDENT_ACTS`` an hour by one administrator is an alert. Call before any write."""
+    from ..exam import service as exam                       # here: the exam module reads accounts through this one
+    if exam.on_open_roster(c, target["id"]):
+        return "exam"
+    if not LIMITS["student_access"].hit(admin["id"]):          # its own short transaction: nothing is written here before it
+        integrity.alert(c, "student_accounts", "high", actor_id=admin["id"], subject_id=target["id"])
+    return None
+
+
+def second_factor_ok(c, u, code: str, t: float | None = None) -> tuple[bool, str]:
+    """The account's TOTP code (a step newer than the last accepted) or one of its recovery codes (spent): (ok, how)."""
+    t = time.time() if t is None else t
+    if domain.is_recovery_code(code):
+        return repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
+    step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
+    return step is not None and repo.accept_step(c, u["id"], step), "totp"
+
+
+def session_moved(c, u, ip: str, agent: str):
+    """Task 49 (I-21): a staff session moved to another network or browser family: audited, its owner is told, and its
+    next sensitive act asks the second factor again (``sessions.anomaly_at``)."""
+    at = clock.local().isoformat(timespec="microseconds")          # a step-up in the same second after it still counts
+    repo.session_moved(c, u["session_id"], at, ip, agent)
+    audit(c, u["id"], "session_anomaly", "session", f"{domain.network(u.get('session_ip'))} → {domain.network(ip)} · "
+          f"{domain.browser_family(u.get('session_agent'))} → {domain.browser_family(agent)}")
+    notify(c, u["id"], "security", T3("Sessiyanızın şəbəkəsi və ya brauzeri dəyişdi"),
+           T3("Həssas əməliyyatlarda kod yenidən soruşulacaq. Bunu siz etməmisinizsə, sessiyanı sonlandırın və parolunuzu dəyişin."),
+           "/profile")
+    return at
+
+
+def role_mix(c, uid: int, primary: str | None = None, grant: str | None = None) -> bool:
+    """Whether the account would hold the administrator's role with an academic one (SA-02) after taking ``primary`` as
+    its primary role or the grant ``grant``."""
+    u = repo.user(c, uid)
+    held = repo.granted_roles(c, uid) | {primary or (u["role"] if u else "")} | ({grant} if grant else set())
+    return domain.mixes_admin(held)
+
+
+def held_roles(c, u) -> set[str]:
+    """The account's primary role and every role granted to it."""
+    return {u.get("primary_role") or u["role"]} | repo.granted_roles(c, u["id"])
+
+
+def grant_problems(c) -> dict[str, int]:
+    return repo.grant_problems(c)
+def end_sessions(c, uid: int, why: str, keep: int | None = None) -> int:
+    """Every session of the account but ``keep`` ends, and every push subscription with them (Task 50, SA-30): a browser
+    someone subscribed with a stolen session gets nothing more. One that still has the permission subscribes again."""
+    from ..comms import service as comms               # here: comms reaches the legacy layer, which imports this module
+    comms.drop_subscriptions(c, uid, why)
+    return repo.end_sessions(c, uid, keep)
+
+
+def end_session(c, uid: int, session_id: int) -> bool:
+    """One of the account's own sessions ends (the profile's list), with the push subscriptions it made (SA-30)."""
+    from ..comms import service as comms
+    if not repo.end_session(c, uid, session_id):
+        return False
+    comms.drop_session(c, session_id)
+    return True
 
 
 def end_all_sessions(c, uid: int) -> int:
     """For other modules: the account signs in again (a changed role, a deactivated account)."""
-    return repo.end_sessions(c, uid)
+    return end_sessions(c, uid, "sessions_ended")
 
 
 # For other modules (activation codes, Task 16): the same throttling, policy and password store as a sign-in.
@@ -161,6 +253,54 @@ def verify_second_factor(c, u, session_id: int, code: str, ip: str, t: float | N
     return "wrong", domain.MFA_ATTEMPTS - failures
 
 
+def reauthenticate(c, u, password: str, ip: str, t: float | None = None):
+    """A signed-in person proves who they are again before adding a second factor (SA-21: a stolen session must not add
+    its own). ('ok', None) | ('blocked', seconds) | ('wrong', None) | ('no_password', None): an account that signs in
+    through the provider only has no password to give."""
+    t = time.time() if t is None else t
+    if not u["password_hash"]:
+        return "no_password", None
+    account, client = u["username"], domain.client_key(ip)
+    wait = repo.block_wait(c, account, client, t)
+    if wait:
+        return "blocked", math.ceil(wait)
+    if not domain.verify(password, u["password_hash"]):
+        if repo.record_failure(c, account, client, t):
+            audit(c, u["id"], "login_blocked", "user", f"{account} · {client}")
+        return "wrong", None
+    return "ok", None
+
+
+def step_up(c, u, session_id: int, code: str, t: float | None = None):
+    """The second factor again, to confirm an act (Task 49, I-09): ('ok', how) | ('enroll', None) | ('wrong', None) |
+    ('locked', None). A code is accepted once (a TOTP step newer than the last; a recovery code is spent). The tenth wrong
+    code in a row of the account ends this session, tells its owner and the academic office (SA-22)."""
+    t = time.time() if t is None else t
+    if not u["totp_enabled_at"]:
+        return "enroll", None
+    if domain.is_recovery_code(code):
+        ok, how = repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
+    else:
+        step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
+        ok, how = step is not None and repo.accept_step(c, u["id"], step), "totp"
+    if ok:
+        repo.stepped_up(c, session_id, u["id"])
+        audit(c, u["id"], "step_up", "session", how)
+        enabled = datetime.fromisoformat(u["totp_enabled_at"])
+        if (now() - enabled).total_seconds() < 86400:            # SA-21: a factor added in the last day confirms an act
+            integrity.alert(c, "new_factor_action", "high", actor_id=u["id"])
+        return "ok", how
+    if repo.stepup_failure(c, u["id"]) < domain.STEPUP_FAILS:
+        return "wrong", None
+    repo.clear_stepup_failures(c, u["id"])
+    end_session(c, u["id"], session_id)                       # with its push subscriptions (SA-30)
+    audit(c, u["id"], "step_up_locked", "session", str(domain.STEPUP_FAILS))
+    notify(c, u["id"], "security", T3("Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi"),
+           T3("Bunu siz etməmisinizsə, parolunuzu dəyişin və administratora xəbər verin."), "/profile")
+    integrity.alert(c, "step_up_locked", "high", actor_id=u["id"])
+    return "locked", None
+
+
 def start_enrollment(c, u) -> dict | None:
     """A new secret, kept until it is confirmed with a code; None when a second factor is already active."""
     if u["totp_enabled_at"]:
@@ -187,6 +327,8 @@ def confirm_enrollment(c, u, session_id: int | None, code: str, ip: str, t: floa
     if session_id:
         repo.set_session_scope(c, session_id, "full")
     audit(c, u["id"], "mfa_enabled", "user", u["username"])
+    notify(c, u["id"], "security", T3("Hesabınıza ikinci addım qoşuldu"),          # SA-21: the owner hears of every new factor
+           T3("Bunu siz etməmisinizsə, dərhal administratora xəbər verin."), "/profile")
     return "ok", codes
 
 
@@ -209,8 +351,9 @@ def disable_second_factor(c, u, code: str, ip: str, t: float | None = None) -> s
 def reset_second_factor(c, admin, target, reason: str):
     """A lost device: the account enrols again at its next sign-in; every session it has ends."""
     repo.reset_totp(c, target["id"])
-    repo.end_sessions(c, target["id"])
+    end_sessions(c, target["id"], "mfa_reset")
     audit(c, admin["id"], "mfa_reset", "user", f"{target['username']} · {reason}")
+    tell_owner(c, target["id"], "mfa_reset")
 
 
 # ---------------------------------------------------------------- single sign-on (Task 14)
@@ -264,4 +407,6 @@ def link_identity(c, by, target, iss: str, sub: str, email: str | None, how: str
     if not repo.add_identity(c, target["id"], iss, sub, email, how):
         return False
     audit(c, by["id"], "sso_linked", "user", f"{how} · {target['username']} · {iss}")
+    if how == "admin":                     # Task 49 (N2): the owner hears of a provider identity an administrator bound
+        tell_owner(c, target["id"], "sso_link")
     return True

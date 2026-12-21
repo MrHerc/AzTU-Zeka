@@ -1,0 +1,49 @@
+{
+ "Bir kreditin saatı 1–60, nəticələrin ən az sayı 1–20, mənbələrin ən az sayı 0–50 tam ədəd olmalıdır": "Часы на кредит — целое число от 1 до 60, наименьшее число результатов — от 1 до 20, наименьшее число источников — от 0 до 50",
+ "geri götürülüb": "отозвана",
+ "Sillabusun AI siyasəti bu tutor rejiminə icazə vermir": "Политика силлабуса в отношении ИИ не допускает этот режим тьютора",
+ "Sillabusun AI siyasəti süni intellekti qadağan edir: tutor bağlı qalır": "Политика силлабуса запрещает ИИ: тьютор остаётся закрытым",
+ "Fənnin məqsədi ən çox 1000 simvoldur": "Цель дисциплины — не более 1000 символов",
+ "Sillabusda ən azı {n} təlim nəticəsi olmalıdır": {
+  "one": "В силлабусе должен быть хотя бы {n} результат обучения",
+  "few": "В силлабусе должно быть не менее {n} результатов обучения",
+  "many": "В силлабусе должно быть не менее {n} результатов обучения"
+ },
+ "Ədəbiyyat siyahısında ən azı {n} mənbə olmalıdır": {
+  "one": "В списке литературы должен быть хотя бы {n} источник",
+  "few": "В списке литературы должно быть не менее {n} источников",
+  "many": "В списке литературы должно быть не менее {n} источников"
+ },
+ "{id}: Bloom səviyyəsi ilə Bloom bəndi fərqlidir": "{id}: уровень Блума отличается от его пункта Блума",
+ "{kind}: sillabusda {syllabus} saat, Forma №3-də {imported} saat": "{kind}: в силлабусе {syllabus} ч, в Форме № 3 — {imported} ч",
+ "{id}: həftəlik planın heç bir həftəsində tədris olunmur": "{id}: не изучается ни на одной неделе недельного плана",
+ "{id}: heç bir qiymətləndirmə komponentində yoxlanmır": "{id}: не проверяется ни одним компонентом оценивания",
+ "{id}: «{verb}» feli ölçülə bilən nəticə vermir": "{id}: глагол «{verb}» не задаёт измеримый результат",
+ "{id}: nəticədə bir neçə fel var ({verbs}): bir nəticə bir bacarığı ölçür": "{id}: в результате несколько глаголов ({verbs}): один результат измеряет одно умение",
+ "{id}: «{verb}» feli nəticənin Bloom səviyyəsinə uyğun deyil": "{id}: глагол «{verb}» не соответствует уровню Блума результата",
+ "Həftə {n}: mövzu yazılmayıb": "Неделя {n}: тема не указана",
+ "İş yükü {total} saatdır: {credits} kredit üçün {expected} saat gözlənilir": "Нагрузка — {total} ч: для {credits} кредитов ожидается {expected} ч",
+ "Həftəlik planda bu həftələr yoxdur: {weeks} (semestr {n} həftədir)": "В недельном плане нет недель: {weeks} (в семестре {n} недель)",
+ "Həftəlik planda semestrin {n} həftəsindən sonrakı həftələr var: {weeks}": "В недельном плане есть недели после {n} недель семестра: {weeks}",
+ "Sillabusda düzəldilməli problemlər var": "В силлабусе есть проблемы, которые нужно исправить",
+ "Bu sillabusun yeni versiyası var": "У этого силлабуса есть более новая версия",
+ "Bu sillabusun vəziyyəti artıq dəyişib: səhifəni yeniləyin": "Статус этого силлабуса уже изменился: обновите страницу",
+ "Öz sillabusunuzu dərc edə bilməzsiniz": "Нельзя опубликовать собственный силлабус",
+ "Sillabus təsdiq gözləyir: {course}": "Силлабус ожидает утверждения: {course}",
+ "Sillabus dərc gözləyir: {course}": "Силлабус ожидает публикации: {course}",
+ "Sillabus kafedrada təsdiqləndi: {course}": "Силлабус утверждён кафедрой: {course}",
+ "{course}: əvvəlki semestrin dərc olunmuş sillabusundan köçürüldü. Yoxlayın və yeniləyin.": "{course}: скопирован из опубликованного силлабуса предыдущего семестра. Проверьте и обновите его.",
+ "Fənnin sillabusu yeniləndi: {course}": "Силлабус дисциплины обновлён: {course}",
+ "Bir kreditin saatı": "Часов на кредит",
+ "Təlim nəticələrinin ən az sayı": "Наименьшее число результатов обучения",
+ "Ədəbiyyat mənbələrinin ən az sayı": "Наименьшее число источников литературы",
+ "Saatların cəmi kredit × saatdan fərqləndikdə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.": "Если сумма часов отличается от «кредиты × часы», в силлабусе появляется предупреждение. Наименьшие числа проверяются при сохранении.",
+ "Dərc olunub, yeni versiya hazırlanır": "Опубликовано, готовится новая версия",
+ "Sillabusu təsdiqlə": "Утвердить",
+ "Bu həftələrin dərsləri var, amma həftəlik planda sətri yoxdur.": "В эти недели есть занятия, но в недельном плане для них нет строки.",
+ "Semestrdə bu fənnin {n} dərsi var.": {
+  "one": "В семестре по этой дисциплине {n} занятие.",
+  "few": "В семестре по этой дисциплине {n} занятия.",
+  "many": "В семестре по этой дисциплине {n} занятий."
+ }
+}

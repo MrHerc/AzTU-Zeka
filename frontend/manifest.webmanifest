@@ -1,0 +1,17 @@
+{
+ "id": "/",
+ "name": "AzTU Rəqəmsal Kampus · Zəka",
+ "short_name": "Zəka",
+ "description": "Azərbaycan Texniki Universitetinin rəqəmsal kampusu",
+ "lang": "az",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#1b2354",
+ "theme_color": "#1a2355",
+ "icons": [
+  {"src": "/static/img/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+  {"src": "/static/img/brand/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+  {"src": "/static/img/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+ ]
+}

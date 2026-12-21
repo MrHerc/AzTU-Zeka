@@ -30,11 +30,14 @@ PURPOSES = {      # the Azerbaijani source is the legal text; its translations f
 FIELDS = {"ai": "ai", "external": "external_ai"}     # the body of POST /api/consent -> purpose
 SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_")      # never in an export, whatever the table
 OMIT = {"audit": ("detail",), "files": ("path",), "exam_events": ("actor_id",),      # details that name other people or the disk
-        "teacher_questions": ("ai_draft",)}    # the teacher's unsent AI draft is their work, not the student's data (SA-F7)
-# tenant setting (in ``limits``, edited on the university settings screen) -> (default days, lowest, highest)
+        "teacher_questions": ("ai_draft",),    # the teacher's unsent AI draft is their work, not the student's data (SA-F7)
+        # a push subscription is exported as its service, device and dates: its address and keys are a live capability (SA-38)
+        "push_subscriptions": ("endpoint", "p256dh", "auth", "session_id"), "push_outbox": ("payload", "topic")}
+# tenant setting (in ``limits``, edited on the university settings screen) -> (default days, lowest, highest); the files
+# of the work handed in are kept in years, 0 until the university sets a period (Task 50, SA-50: the owner's decision)
 RETENTION = {"chats_days": ("retention_days", 180, 30, 3650), "community_days": ("community_retention_days", 180, 1, 3650),
              "logs_days": ("log_retention_days", 90, 7, 3650), "notifications_days": ("notification_retention_days", 365, 30, 3650),
-             "audit_days": ("audit_retention_days", 1825, 365, 3650)}
+             "audit_days": ("audit_retention_days", 1825, 365, 3650), "classwork_years": ("classwork_keep_years", 0, 0, 30)}
 
 
 def service() -> dict:
@@ -67,8 +70,8 @@ def version(purpose: str) -> str:
 def allowed(c, uid: int, purpose: str = "external_ai") -> bool:
     """Whether the person's current choice for ``purpose`` is a consent to the current text (and, for the external AI, to a
     service the notice names)."""
-    if purpose == "external_ai" and not named():
-        return False
+    if purpose == "external_ai" and not (named() and engine.llm_config()["enabled"]):
+        return False                                    # SA-36: no consent counts while the external AI is off
     r = repo.consent_of(c, uid, purpose)
     return bool(r and r["granted"] and r["version"] == version(purpose))
 
@@ -186,9 +189,12 @@ def retention(c) -> dict[str, int]:
 
 
 def retention_problem(v: dict) -> dict | None:
-    if set(v) != set(RETENTION) or not all(type(v[k]) is int and lo <= v[k] <= hi for k, (_, _, lo, hi) in RETENTION.items()):
+    ok = {k: type(v.get(k)) is int and lo <= v[k] <= hi for k, (_, _, lo, hi) in RETENTION.items()}
+    if set(v) != set(RETENTION) or not all(x for k, x in ok.items() if k != "classwork_years"):
         return E("Saxlama müddətləri gün sayıdır: söhbətlər 30–3650, klub mesajları 1–3650, texniki jurnallar 7–3650, "
                  "bildirişlər 30–3650, audit jurnalı 365–3650")
+    if not ok["classwork_years"]:
+        return E("Təhvil verilmiş işlərin faylları 0–30 il saxlanılır (0: universitet müddət təyin edənədək)")
     return None
 
 

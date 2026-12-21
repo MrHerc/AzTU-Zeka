@@ -1,10 +1,13 @@
 """axe-core on the ten main pages (tasks/todo.md, Task 42): no WCAG 2.2 AA violation of impact "serious" or "critical",
-on a desktop and on a phone (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
+on a desktop and on a phone, in the light and the dark theme (tests/e2e/a11y.js). The screens added since Checkpoint F (the login page with every role
 card, the syllabus editor with the framework picker open, the reviewer's window, the print view, the framework coverage
-report, the timetable hours report and the builder's pages) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
-the light and the dark theme; the user menu and the picker work by keyboard. axe-core is tests/e2e/node_modules/axe-core
+report, the timetable hours report and the builder's pages and the notification settings, the journal's grades, standing and debts as roles that only
+read them, a lesson's marks as the department head who corrects them) have no WCAG 2.2 AA violation at all, at 1280 and 390 px, in
+the light and the dark theme, and none scrolls sideways (1.4.10, which axe does not check); the user menu and the picker work by keyboard. The syllabus program's screens (S16): the
+overview of the department head, the read screen of the dean's office with its notes and the public verification page. axe-core is tests/e2e/node_modules/axe-core
 (npm ci --prefix tests/e2e) or the axe.min.js named by AXE_CORE; skipped without it, or without node and Playwright."""
 import json
+from datetime import timedelta
 import os
 import shutil
 import subprocess
@@ -13,6 +16,7 @@ from pathlib import Path
 import pytest
 
 import manage
+from tests.sylhelp import aligned
 from zeka.legacy import store
 
 SCRIPT = Path(__file__).resolve().parents[1] / "e2e" / "a11y.js"
@@ -20,7 +24,14 @@ SAMPLE = Path(__file__).resolve().parents[1] / "fixtures" / "nice_sample.json"
 PAGES = ("sign-in", "student-home", "student-schedule", "tutor", "e-services", "teacher-home", "teacher-course",
          "office-requests", "leader-dashboard", "admin-settings")
 SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "framework-coverage", "hours-report",
-           "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable")
+           "timetable-builder", "timetable-version", "dept-timetable", "teacher-availability", "faculty-timetable",
+           "syllabus-overview", "syllabus-read", "syllabus-verify",
+           "admin-requests", "password-reset", "integrity-alerts", "integrity-runs", "integrity-ledger", "course-ledger", "admin-audit",
+           "office-statements", "office-statement", "office-corrections", "journal-corrections", "academic-records", "academic-orders",
+           "academic-term", "step-up", "password-forgot",
+           "notification-settings", "student-work", "student-assignment", "teacher-classes", "teacher-class", "assignment-status",
+           "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class", "rubric-grading", "rubric-assignment",
+           "journal-grades", "journal-standing", "journal-debts", "journal-lesson")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -41,7 +52,9 @@ pytestmark = [pytest.mark.skipif(not _node_has("require('playwright')"), reason=
 
 def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     """A syllabus of the demo teacher's course with two outcomes, a week and a book, N1 tagged with Bloom and NICE (what
-    the picker and the reviewer show); submitted to the department head when ``submit``. Returns (course, version)."""
+    the picker and the reviewer show); submitted to the department head when ``submit``, then aligned first (N2 taught,
+    both assessed by the exam: the submission's blocks, C2), the components' empty outcomes stay a warning. Returns
+    (course, version)."""
     c = store.connect()
     try:
         cid = store.row(c, "SELECT id FROM courses WHERE code=?", (code,))["id"]
@@ -54,6 +67,8 @@ def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     d["literature"] = [{"title": "Elektrik dövrələrinin nəzəriyyəsi, dərslik", "kind": "main"}]
     for a in d["assessment"]:
         a["outcomes"] = []
+    if submit:
+        aligned(d)
     assert teacher.put(f"/api/syllabi/{cid}", {"data": d}).status == 200
     fws = teacher.get("/api/frameworks").json
     bloom = next(f for f in fws if f["key"] == "bloom")
@@ -65,6 +80,33 @@ def _syllabus(teacher, code: str, submit: bool) -> tuple[int, int]:
     if submit:
         assert teacher.post(f"/api/syllabi/{cid}/versions/{vid}/submit", {}).status == 200
     return cid, vid
+
+
+def _published(app_db, teacher) -> tuple[int, str]:
+    """A course of the demo department head's department with a published syllabus (submitted, approved with the
+    department meeting's protocol, published with the permission) and an open note of the dean's office: the read screen
+    with its notes and the public verification page (S16). Returns (course, verification code)."""
+    c = store.connect()
+    try:
+        term = store.row(c, "SELECT id FROM academic_terms WHERE active=1")["id"]
+        dep = store.row(c, "SELECT department_id FROM users WHERE username='kafedra'")["department_id"]
+    finally:
+        c.close()
+    cid = app_db.client("admin").post("/api/directory/courses", {"code": "A11-SYL", "name": "Elektrik ölçmələri", "credits": 5, "term_id": term,
+                                                                   "teacher_id": teacher.user["id"], "department_id": dep}).json["id"]
+    d = teacher.post(f"/api/syllabi/{cid}/draft", {}).json["data"]
+    d["aim"] = "Elektrik kəmiyyətlərinin ölçülməsi üzrə bacarıq formalaşdırmaq"
+    d["outcomes"] = [{"id": "N1", "text": "Ölçü cihazlarının xətasını hesablayır", "bloom": "apply"}]
+    d["literature"] = [{"title": "Elektrik ölçmələri, dərslik", "kind": "main"}]
+    vid = teacher.put(f"/api/syllabi/{cid}", {"data": aligned(d)}).json["latest"]["id"]
+    base = f"/api/syllabi/{cid}/versions/{vid}"
+    assert teacher.post(f"{base}/submit", {}).status == 200
+    assert app_db.client("dept_head").post(f"{base}/approve", {"protocol_no": "4", "protocol_date": "2026-11-18"}).status == 200
+    registrar = app_db.client("academic_office")
+    assert registrar.post(f"{base}/publish", {"override": True, "note": "Kafedranın qərarı"}).status == 200
+    assert app_db.client("office").post(f"/api/syllabi/{cid}/notes", {"version": vid, "section": "outcomes", "item": "N1",
+                                                                     "text": "Nəticənin ölçü vahidini göstərin"}).status == 200
+    return cid, registrar.get(f"/api/syllabi/{cid}").json["published"]["verify_code"]
 
 
 def _draft(office) -> int:
@@ -100,6 +142,78 @@ def _draft(office) -> int:
     return vid
 
 
+def _admin_request(app_db):
+    """Task 49 (I-17): a pending request another administrator opened, for the requests page (with its address line)."""
+    c = store.connect()
+    try:
+        other = c.execute("INSERT INTO users(username, full_name, role, title, color, status) VALUES('a11y.admin', 'İkinci Admin', 'admin', '', "
+                          "'#333', 'active')").lastrowid
+        teacher = store.row(c, "SELECT id FROM users WHERE username=?", (store.setting(c, "demo_logins")["teacher"],))["id"]
+        now = store.iso(store.now())
+        c.execute("INSERT INTO admin_requests(kind, user_id, payload, reason, status, requested_by, requested_at, expires_at) "
+                  "VALUES('temp_password', ?, '{}', 'Müəllim parolunu unudub, ərizə verdi', 'pending', ?, ?, '2999-01-01T00:00:00')",
+                  (teacher, other, now))
+        c.commit()
+    finally:
+        c.close()
+
+
+def _integrity():
+    """Task 49 (I-23): an alert of each severity and a run of the nightly check, for the integrity screen's tabs."""
+    from zeka.modules.integrity import check, service as integrity
+    c = store.connect()
+    try:
+        course = store.row(c, "SELECT id FROM courses ORDER BY id LIMIT 1")["id"]
+        integrity.alert(c, "bulk", actor_id=None, course_id=course, detail="25 · 25/h")
+        integrity.alert(c, "staff_account", detail="create · teacher")
+        integrity.record_check(c, check.run(c))
+        c.commit()
+    finally:
+        c.close()
+
+
+def _work(teacher, app_db) -> int:
+    """Task 50: an assignment of the demo teacher's course with a version the demo student handed in (text and a file), so
+    "My work" lists it and its page shows the form, the version, its file and the comment thread."""
+    c = store.connect()
+    try:
+        cid = store.row(c, "SELECT id FROM courses WHERE code='ELM-2105'")["id"]
+    finally:
+        c.close()
+    a = teacher.post(f"/api/courses/{cid}/assignments", {"title": "Om qanunu üzrə hesabat", "body": "Üç məsələni həll edin.",
+                                                         "due_at": (store.now() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M"),
+                                                         "max_score": 3, "component": "Sərbəst iş 2", "late_rule": "mark"}).json["id"]
+    s = app_db.client("student")
+    f = s.request("POST", "/api/classwork/files?name=hesabat.pdf", raw=store.demo_pdf(["Hesabat"]),
+                  headers={"Content-Type": "application/octet-stream"}).json["id"]
+    assert s.post(f"/api/assignments/{a}/submit", {"text": "R = U / I", "file_ids": [f]}).status == 200
+    assert s.post(f"/api/assignments/{a}/comments", {"body": "Üçüncü məsələdə şərt aydın deyil."}).status == 200
+    return a
+
+
+def _class(teacher) -> dict:
+    """Task 50 (CW-23, CW-24): the demo teacher's class of the demo student's group in ELM-2105, with a post that has a file."""
+    c = store.connect()
+    try:
+        cid = store.row(c, "SELECT id FROM courses WHERE code='ELM-2105'")["id"]
+        group = store.row(c, "SELECT group_id FROM users WHERE username='aysel'")["group_id"]
+    finally:
+        c.close()
+    f = teacher.request("POST", "/api/classwork/files?name=plan.pdf", raw=store.demo_pdf(["Plan"]),
+                        headers={"Content-Type": "application/octet-stream"}).json["id"]
+    assert teacher.post(f"/api/courses/{cid}/posts", {"body": "Sabahkı laboratoriya 304-cü otaqdadır.", "file_ids": [f]}).status == 200
+    return {"cw_course": cid, "cw_group": group}
+
+
+def _rubric() -> int:
+    """Task 50 (CW-53): the demo's published assignment with a rubric."""
+    c = store.connect()
+    try:
+        return store.row(c, "SELECT id FROM assignments WHERE rubric IS NOT NULL AND published_at IS NOT NULL ORDER BY id LIMIT 1")["id"]
+    finally:
+        c.close()
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -112,7 +226,21 @@ def seen(app_db):
     editor, _ = _syllabus(teacher, "ELM-2105", submit=False)          # the teacher's next draft, open in the editor
     office = app_db.client("office")
     assert office.post("/api/me/role", {"role": "academic_office"}).status == 200
-    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office)}
+    published, code = _published(app_db, teacher)
+    c = store.connect()
+    try:
+        summer = store.row(c, "SELECT id FROM academic_terms WHERE code LIKE '%-S'")["id"]          # the demo's closed statement
+    finally:
+        c.close()
+    head = app_db.client("dept_head")                      # a held lesson of the course: its marks are the head's to correct
+    today = store.now().date().isoformat()
+    lesson = next(x["id"] for x in head.get(f"/api/journal/courses/{course}/lessons").json if x["day"] < today and x["status"] != "cancelled")
+    view = head.get(f"/api/journal/lessons/{lesson}").json
+    assert view["can_mark"] and view["students"], view
+    more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "published": published, "code": code,
+            "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric(), "lesson": lesson}
+    _admin_request(app_db)
+    _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr
@@ -128,7 +256,7 @@ def _lines(got: dict, bad: list) -> str:
 
 @pytest.mark.parametrize("page", PAGES)
 def test_no_serious_or_critical_violation(seen, page):
-    for view in ("desktop", "mobile"):
+    for view in ("desktop", "mobile", "desktop/dark", "mobile/dark"):    # dark: the coral badges were 3.3:1 (2026-12-20)
         got = seen[f"{page}/{view}"]
         assert "error" not in got, got["error"]
         bad = [v for v in got["violations"] if v["impact"] in ("serious", "critical")]
@@ -144,6 +272,8 @@ def test_a_screen_since_checkpoint_f_has_no_violation_in_either_theme_or_width(s
         bad = [v for v in got["violations"] if v["id"] not in EXCLUDED]
         if bad:
             said.append(f"({view}) " + _lines(got, bad))
+        if got["wide"] > 0:                         # WCAG 1.4.10 Reflow: nothing pushes the page sideways (Q-1)
+            said.append(f"({view}) {got['url']}: the page scrolls {got['wide']} px sideways")
     assert not said, "\n".join(said)
 
 

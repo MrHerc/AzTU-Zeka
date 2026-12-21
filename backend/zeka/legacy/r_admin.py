@@ -98,7 +98,7 @@ def _rel(p):
         return p.name
 
 
-@R("PUT", "/api/admin/settings", roles=("admin",))
+@R("PUT", "/api/admin/settings", roles=("admin",), stepup=True)      # Task 49 (I-19): the AI settings purge old chats too
 def admin_settings(req):
     b = req.json()
     lim = setting(req.db, "limits", {})
@@ -130,9 +130,27 @@ def admin_test_llm(req):
         return {"ok": False, "message": T3("Bağlantı alınmadı: {err}: {detail}", err=type(ex).__name__, detail=str(ex)[:160].replace(cfg_key(), "***"))}
 
 
-@R("GET", "/api/admin/audit", roles=("admin", "leader"))
+@R("GET", "/api/admin/audit", roles=("admin", "leader"), audit_read="audit")
 def admin_audit(req):
-    return rows(req.db, "SELECT a.*, u.full_name FROM audit a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 200")
+    """The audit log, filtered in SQL (user, action, object, dates, client address, request id) a page of at most 100
+    rows: ``{items, total, page, pages}``; ``format=csv`` gives every filtered row (at most 10 000), each cell made safe
+    for a spreadsheet (Task 49, I-26; SA-30). A read filtered by a person is itself audited."""
+    from ..core.web import HTTPError
+    from ..modules.integrity import service as integrity
+    try:
+        where = integrity.audit_filters(req.query)
+    except ValueError as ex:
+        raise HTTPError(400, ex.args[0]) from None
+    page = req.query.get("page") or "1"
+    if not page.isdigit() or not 1 <= int(page) <= 100000:
+        raise HTTPError(400, "Səhifə nömrəsi düzgün deyil")
+    if where.get("user_id") and where["user_id"] != req.user["id"]:
+        req.read_owner, req.read_object = where["user_id"], "audit"
+    if req.query.get("format") == "csv":
+        from ..core.web import Response
+        return Response(integrity.audit_csv(req.db, where).encode("utf-8-sig"), 200, "text/csv; charset=utf-8",
+                        [("Content-Disposition", 'attachment; filename="audit.csv"')])
+    return integrity.audit_page(req.db, where, int(page))
 
 
 @R("POST", "/api/admin/reset", roles=("admin",), demo=True)

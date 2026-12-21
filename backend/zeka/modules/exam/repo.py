@@ -42,6 +42,22 @@ def exams_of(c, cid: int, statuses: tuple[str, ...] | None = None) -> list[dict]
     return rows(c, f"SELECT {EXAM_PUBLIC} FROM exams WHERE course_id=?{extra} ORDER BY opens_at DESC", (cid, *(statuses or ())))  # nosec B608
 
 
+def dates_of(c, course_ids: list[int], statuses: tuple[str, ...], frm: str | None, to: str | None) -> list[dict]:
+    """The exams of these courses in these states, opening within [frm, to] (days, both optional), as dates."""
+    if not course_ids:
+        return []
+    where = [f"e.course_id IN ({','.join('?' * len(course_ids))})", f"e.status IN ({','.join('?' * len(statuses))})"]
+    args: list = [*course_ids, *statuses]
+    if frm:
+        where.append("e.opens_at >= ?")
+        args.append(frm)
+    if to:
+        where.append("e.opens_at < ?")
+        args.append(to + "T99")                        # the whole last day
+    return rows(c, "SELECT e.id, e.course_id, e.kind, e.title, e.opens_at, e.closes_at, e.status, co.name AS course FROM exams e "  # nosec B608
+                   f"JOIN courses co ON co.id = e.course_id WHERE {' AND '.join(where)} ORDER BY e.opens_at", tuple(args))
+
+
 def set_exam(c, eid: int, **values):
     c.execute(f"UPDATE exams SET {', '.join(k + '=?' for k in values)} WHERE id=?", (*values.values(), eid))  # nosec B608 (keyword names)
 
@@ -267,9 +283,19 @@ def released_exams(c) -> list[dict]:
                    "FROM exams e JOIN courses co ON co.id=e.course_id WHERE e.status='released' ORDER BY e.closes_at DESC LIMIT 200")
 
 
-def appeal_of(c, rid: int, sid: int):
-    """A grade appeal request of this student (the reason an exam score changes after the statement is closed)."""
-    return row(c, "SELECT id, status FROM requests WHERE id=? AND student_id=? AND type_code='grade_appeal'", (rid, sid))
+def released_for_group(c, course_id: int, gid: int, attempt_no: int) -> list[dict]:
+    """The course's released exams of this attempt with a student of the group on the roster (the group the roster drew,
+    Checkpoint D TM-19) and no closed statement of the group yet: the exams a journal statement's closing records."""
+    return rows(c, "SELECT DISTINCT e.id FROM exams e JOIN exam_roster r ON r.exam_id=e.id JOIN users u ON u.id=r.student_id "
+                   "WHERE e.course_id=? AND e.attempt_no=? AND e.status='released' AND COALESCE(r.group_id, u.group_id, 0)=? "
+                   "AND NOT EXISTS (SELECT 1 FROM exam_statements s WHERE s.exam_id=e.id AND s.group_id=?) ORDER BY e.id",
+                (course_id, attempt_no, gid, gid))
+
+
+def statement_exams(c, course_id: int, gid: int, attempt_no: int) -> list[int]:
+    """The course's exams of this attempt that recorded the group's closed statement."""
+    return [r["exam_id"] for r in rows(c, "SELECT s.exam_id FROM exam_statements s JOIN exams e ON e.id=s.exam_id WHERE e.course_id=? "
+                                          "AND e.attempt_no=? AND s.group_id=? ORDER BY s.exam_id", (course_id, attempt_no, gid))]
 
 
 def all_answers(c, eid: int) -> list[dict]:
@@ -292,6 +318,11 @@ def set_seb_ok(c, session_id: int):
 
 def open_count(c) -> int:
     return row(c, "SELECT COUNT(*) n FROM exams WHERE status='open'")["n"]
+
+
+def on_open_roster(c, sid: int) -> bool:
+    return row(c, "SELECT 1 FROM exam_roster r JOIN exams e ON e.id=r.exam_id WHERE r.student_id=? AND e.status='open' LIMIT 1",
+               (sid,)) is not None
 
 
 def open_exam_of(c, cid: int) -> bool:
@@ -330,15 +361,6 @@ def answers_of_exam(c, eid: int) -> dict[int, dict[int, str]]:
     return out
 
 
-def appeal_state(c, rid: int, sid: int):
-    return row(c, "SELECT id, status FROM requests WHERE id=? AND student_id=? AND type_code='grade_appeal'", (rid, sid))
-
-
-def appeal_used(c, uid: int, course_id: int, rid: int) -> bool:
-    return row(c, "SELECT 1 FROM grade_changes WHERE user_id=? AND course_id=? AND reason LIKE ? LIMIT 1",
-               (uid, course_id, f"%· apellyasiya #{rid}")) is not None
-
-
 def released_exams_for_office(c, uid: int) -> list[dict]:
     """The released exams with a student of the office's faculties, newest first (the faculty filter before the limit)."""
     return rows(c, f"SELECT DISTINCT {', '.join('e.' + k.strip() for k in EXAM_PUBLIC.split(','))}, co.code AS course_code, "  # nosec B608
@@ -350,3 +372,11 @@ def released_exams_for_office(c, uid: int) -> list[dict]:
 
 def is_enrolled(c, cid: int, uid: int) -> bool:
     return row(c, "SELECT 1 FROM enrollments WHERE course_id=? AND user_id=? LIMIT 1", (cid, uid)) is not None
+
+
+def taking(c, uids: list[int]) -> set[int]:
+    """Who of these students has an exam attempt in progress (Task 50: their push notifications wait, SA-37)."""
+    if not uids:
+        return set()
+    return {r["student_id"] for r in rows(c, "SELECT DISTINCT student_id FROM exam_attempts WHERE status='in_progress' AND student_id IN "
+                                             f"({','.join('?' * len(uids))})", tuple(uids))}  # nosec B608 (placeholders only)

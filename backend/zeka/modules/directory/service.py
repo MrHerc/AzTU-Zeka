@@ -1,9 +1,15 @@
 """Directory changes: validation, references, uniqueness and the audit log (tasks/todo.md, Task 15)."""
 from __future__ import annotations
 
+from typing import Any
+
 from ...core.i18n import E, Lit, T3
-from ...legacy.store import audit, notify, now
+from ...legacy.store import audit, iso, notify, now
+from ..comms import service as comms
+from ..identity import domain as identity_rules
 from ..identity import service as identity
+from ..integrity import domain as integrity_rules
+from ..integrity import service as integrity
 from . import domain, repo
 
 
@@ -39,21 +45,75 @@ def _label(entity: str, values: dict) -> str:
     return str(values.get(keys[0]) if keys else values.get("name") or values.get("course_id") or "")
 
 
+def _staff_alert(c, user, rid: int, roles: set, what: str):
+    """Task 49 (N10, SA-27): a new staff account or a change of one is an alert; of an account that is told of alerts
+    (the academic office, leadership, an administrator) a critical one, so leadership and the security contact hear it."""
+    oversight = bool(roles & set(identity_rules.OVERSIGHT_ROLES))
+    integrity.alert(c, "oversight_account" if oversight else "staff_account", "critical" if oversight else "info", actor_id=user["id"],
+                    subject_id=rid, detail=what)
+
+
+def _teaching_began(c, course_id: int) -> bool:
+    co = repo.get(c, "courses", course_id)
+    term = repo.get(c, "terms", co["term_id"]) if co and co.get("term_id") else None
+    return bool(term and term["teaching_start"] and term["teaching_start"] <= today())
+
+
+def teacher_changed(c, actor_id: int | None, course_id: int, old, new, what: str) -> None:
+    """Task 49 (I-23, N6): a course's or a unit's teacher changed once the term's teaching began: another account then
+    writes its scores, so the academic office hears of it. The directory screen and every import call it (SEC-INT-5)."""
+    if integrity_rules.teacher_reassigned(_teaching_began(c, course_id), old, new):
+        integrity.alert(c, "teacher_reassigned", actor_id=actor_id, course_id=course_id, subject_id=new, detail=f"{what} · {old} → {new}")
+
+
+def unit_scope_changed(c, actor_id: int | None, course_id: int, old, new, what: str) -> None:
+    """MRG-SEC-2 (N6, SA-63): a unit's groups, subgroup, course or active flag changed once the term's teaching began: whose
+    scores its teacher writes and whose classwork they read changes with it (a unit without groups covers every group of
+    the course), so the academic office hears of it as of a new teacher. The directory screen and every import call it."""
+    if integrity_rules.teacher_reassigned(_teaching_began(c, course_id), old, new):
+        integrity.alert(c, "unit_scope_changed", actor_id=actor_id, course_id=course_id, detail=f"{what} · {old} → {new}")
+
+
+def _teacher_alert(c, user, course_id: int, old, new, what: str):
+    teacher_changed(c, user["id"], course_id, old, new, what)
+
+
+TERM_DATES = ("teaching_start", "teaching_end", "exam_start", "exam_end")
+UNIT_SCOPE = ("course_id", "kind", "subgroup")         # with its groups and active flag: whose scores the unit's teacher writes
+
+
+def term_dates_held(c, term_id: int) -> bool:
+    """A term whose scores are published or whose exam session ended: its dates decide the lessons a final counts and the
+    deadline after which a published score waits for a correction (SA-15), so only the academic office moves them, with
+    its second factor (Task 49 review, SEC-INT-4); a closed term's never move."""
+    from ..journal import service as journal            # here: the journal reads the directory
+    t = repo.get(c, "terms", term_id)
+    return bool(t) and (bool(t.get("closed_at")) or (t.get("exam_end") or "9999") < today() or journal.term_has_scores(c, term_id))
+
+
 def create(c, user, entity: str, body: dict):
-    """('ok', id) | ('invalid', reason) | ('taken', None)."""
+    """('ok', id) | ('invalid', reason) | ('taken', None). A new account has no password: its first way in is an
+    activation code (a student) or, for staff in prod, a temporary password two administrators approve (Task 49)."""
     values, problem = domain.clean(entity, body)
     problem = problem or domain.record_problem(entity, values) or _check_refs(c, entity, values)
     if problem:
         return "invalid", problem
     if _taken(c, entity, values):
         return "taken", None
+    if entity == "users" and values.get("email"):
+        values = {**values, "email_changed_at": iso(now()), "email_changed_by": user["id"]}      # SA-03: a new address settles first
     rid = repo.insert(c, entity, values)
     audit(c, user["id"], "directory_create", entity, f"{rid} · {_label(entity, values)}")
+    if entity == "units" and values.get("teacher_id"):
+        _teacher_alert(c, user, values["course_id"], None, values["teacher_id"], f"unit {rid}")
+    if entity == "users" and values.get("role") in identity_rules.MFA_ROLES:
+        _staff_alert(c, user, rid, {values["role"]}, f"create · {values['role']}")
     return "ok", rid
 
 
-def update(c, user, entity: str, rid: int, body: dict):
-    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None)."""
+def check(c, entity: str, rid: int, body: dict) -> tuple[str, Any]:
+    """('ok', {changed values}) | ('missing'|'invalid'|'taken', reason): an update's checks without writing it (a request
+    two administrators approve is checked when it is asked, Task 49)."""
     current = repo.get(c, entity, rid)
     if not current:
         return "missing", None
@@ -64,27 +124,91 @@ def update(c, user, entity: str, rid: int, body: dict):
         return "invalid", problem
     if _taken(c, entity, values, exclude=rid):
         return "taken", None
-    changed = {k: v for k, v in values.items() if current[k] != v}
-    if entity == "users" and "role" in changed:
-        if rid == user["id"]:
-            return "self", None                 # nobody takes their own administrator role away by accident
-        identity.end_all_sessions(c, rid)       # a new role starts from a new sign-in
+    return "ok", {k: v for k, v in values.items() if current[k] != v}
+
+
+def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
+    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None) | ('mixed', None) |
+    ('exam', None) | ('second_admin', [requests]). Task 49 (SA-01): in prod one administrator does not change a staff
+    account's role, address or department, nor make an account staff: the answer names the requests to open, and
+    ``approved`` is the second administrator's approval of one. A student's new address is refused while the student sits
+    an exam (N7); the old address hears of every change."""
+    status, changed = check(c, entity, rid, body)
+    if status != "ok":
+        return status, changed
+    current = repo.get(c, entity, rid)
+    if entity == "terms" and current.get("closed_at") and changed.keys() & set(TERM_DATES):
+        return "invalid", E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir")      # Task 49 (I-15): its dates too
+    dates = entity == "terms" and bool(changed.keys() & set(TERM_DATES)) and term_dates_held(c, rid)
+    if dates:
+        if user["role"] != "academic_office":           # the administrator is a technical role (decision 2): not the calendar
+            return "forbidden", E("Balları dərc olunmuş və ya imtahan sessiyası bitmiş semestrin tarixlərini yalnız tədris hissəsi dəyişir")
+        from ...legacy.common import require_stepup     # here: the common layer reads the modules
+        require_stepup(c, user, f"/api/directory/terms/{rid}")
+    if entity == "users":
+        if "role" in changed:
+            if rid == user["id"]:
+                return "self", None                 # nobody takes their own administrator role away by accident
+            if identity.role_mix(c, rid, primary=changed["role"]):
+                return "mixed", None                # Task 49 (SA-02): the administrator's role never with an academic one
+        asked = [k for k in identity_rules.TWO_ADMIN_FIELDS if k in changed]
+        if asked and not approved and identity.needs_second_admin(c, current, changed.get("role")):
+            return "second_admin", [{"kind": identity_rules.FIELD_KIND[k], "user_id": rid, "payload": {k: changed[k]}} for k in asked]
+        if "email" in changed and current["role"] == "student" and not approved and identity.student_guard(c, user, current):
+            return "exam", None
+        if "role" in changed:
+            identity.end_all_sessions(c, rid)       # a new role starts from a new sign-in
+        if "email" in changed:
+            changed |= {"email_changed_at": iso(now()), "email_changed_by": user["id"]}
+            _tell_old_address(c, current)
     if changed:
         repo.update(c, entity, rid, changed)
         audit(c, user["id"], "directory_update", entity, f"{rid} · " + ", ".join(f"{k}: {current[k]} → {v}" for k, v in changed.items()))
+        if dates and (current.get("exam_end") or "9999") < today():      # SA-15's deadline moved after it: told at once
+            integrity.alert(c, "after_close", "high", actor_id=user["id"], detail=f"term {rid} · " + ", ".join(
+                f"{k}: {current[k]} → {changed[k]}" for k in TERM_DATES if k in changed))
+        if entity in ("courses", "units") and "teacher_id" in changed:
+            _teacher_alert(c, user, rid if entity == "courses" else current["course_id"], current["teacher_id"], changed["teacher_id"],
+                           f"{entity[:-1]} {rid}")
+        if entity == "units" and changed.keys() & set(UNIT_SCOPE):     # a lecture reads the whole course (S1)
+            for cid in {current["course_id"], changed.get("course_id", current["course_id"])}:
+                unit_scope_changed(c, user["id"], cid, {k: current[k] for k in UNIT_SCOPE}, {k: changed.get(k, current[k]) for k in UNIT_SCOPE},
+                                   f"unit {rid}")
+        if entity == "users" and changed.keys() & {"role", "email", "department_id"}:
+            roles = identity.held_roles(c, current) | {changed.get("role") or current["role"]}
+            if roles & set(identity_rules.MFA_ROLES):
+                _staff_alert(c, user, rid, roles, "update · " + ", ".join(k for k in changed if k in identity_rules.TWO_ADMIN_FIELDS))
     return "ok", None
 
 
-def set_active(c, user, entity: str, rid: int, active: bool) -> str:
-    """'ok' | 'missing' | 'self'. A deactivated account can no longer sign in; its sessions end at once."""
-    if not repo.get(c, entity, rid):
+def _tell_old_address(c, u):
+    """SA-01: the address an account had hears that it was replaced (the new one hears through the owner's notice)."""
+    if u["email"]:
+        comms.queue_to(c, u["email"], "security", "notification",
+                       {"title": T3("Hesabınızın e-poçt ünvanı dəyişdirildi"),
+                        "body": T3("Bunu siz istəməmisinizsə, dərhal universitetin İT xidmətinə xəbər verin."), "link": "/profile"})
+    notify(c, u["id"], "security", T3("Hesabınızın e-poçt ünvanı dəyişdirildi"),
+           T3("Bunu siz istəməmisinizsə, dərhal universitetin İT xidmətinə xəbər verin."), "/profile")
+
+
+def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = False):
+    """'ok' | 'missing' | 'self' | ('second_admin', [request]). A deactivated account can no longer sign in; its sessions
+    end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
+    current = repo.get(c, entity, rid)
+    if not current:
         return "missing"
     if entity == "users" and not active:
         if rid == user["id"]:
             return "self"
         identity.end_all_sessions(c, rid)
+    if entity == "users" and active and current["status"] != "active" and not approved and identity.needs_second_admin(c, current):
+        return "second_admin", [{"kind": "reactivate", "user_id": rid, "payload": {}}]
     repo.set_active(c, entity, rid, active)
     audit(c, user["id"], "directory_activate" if active else "directory_deactivate", entity, str(rid))
+    if entity == "units" and bool(current["active"]) != active:
+        unit_scope_changed(c, user["id"], current["course_id"], {"active": bool(current["active"])}, {"active": active}, f"unit {rid}")
+    if entity == "users" and current["status"] != ("active" if active else "disabled") and identity.has_staff_role(c, current):
+        _staff_alert(c, user, rid, identity.held_roles(c, current), "activate" if active else "deactivate")
     return "ok"
 
 
@@ -97,8 +221,10 @@ def set_unit_groups(c, user, unit_id: int, group_ids) -> tuple[str, dict | None]
     ids = sorted(set(group_ids))
     if ids and repo.existing_groups(c, ids) != set(ids):
         return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field="group_ids")
+    old = repo.unit_groups(c, unit_id)
     repo.set_unit_groups(c, unit_id, ids)
     audit(c, user["id"], "directory_update", "units", f"{unit_id} · groups: {ids}")
+    unit_scope_changed(c, user["id"], repo.get(c, "units", unit_id)["course_id"], old, ids, f"unit {unit_id} groups")
     return "ok", None
 
 

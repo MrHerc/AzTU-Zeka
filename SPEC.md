@@ -69,13 +69,14 @@ Modul id-ləri sabitdir. Asılılıq bir istiqamətlidir, dövr yoxdur.
 | `timetable` | Cədvəl, dərs, otaq bölgüsü, toqquşma yoxlaması, iCal | `directory`, `facilities` | Yalnız göstərmə; yazma yolu yoxdur |
 | `journal` | Davamiyyət və qiymət jurnalı, qiymət sxemi, imtahana buraxılış, yekun qiymət | `timetable` | Yalnız göstərmə; müəllim yaza bilmir |
 | `syllabus` | Struktur sillabus, çərçivə xəritəsi, təsdiq, versiya, fənnin konfiqurasiyası | `directory`, `journal` | Qismən: generasiya, saxlama, çap var |
-| `learning` | Material, tapşırıq, AI tutor, test studiyası, məşq testi | `directory`, `syllabus`, `journal` | Var; tapşırıq axını yoxdur; materialın orijinal faylı saxlanmır, yalnız çıxarılan mətn qalır |
+| `learning` | Material, AI tutor, test studiyası, məşq testi | `directory`, `syllabus`, `journal` | Var; materialın orijinal faylı saxlanmır, yalnız çıxarılan mətn qalır |
+| `classwork` | Tapşırıq və tələbə işi (Task 50, Classroom): hədəf qrup, versiyalı təhvil, qəbz, şəxsi şərh, qiymət və qaytarma, yenidən işləmə, rubrika, sillabus həftəsi, təkrar istifadə, qaralama və planlı dərc, xatırlatma, sinif elanı, oxşarlıq işarəsi; «İşlərim», «Siniflərim», kafedra sayları | `directory`, `timetable`, `syllabus`, `journal`, `comms`, `exam` | Var (Task 50) |
 | `exam` | İmtahan, variant, taymer, SEB, nəzarətçi paneli, protokol | `learning`, `identity`, `facilities`, `journal`, `services`, `comms` | Yoxdur (məşq testi var) |
 | `assistant` | Kampus köməkçisi: bilik bazası, otaq tapma, əməliyyat, insana ötürmə | `facilities`, `timetable`, `services` | Qismən: bilik bazası və əməliyyat var |
 | `qa` | Müəllimə sual, fənn forumu, qəbul saatları | `directory`, `learning` | Qismən: müəllimə yönləndirmə var |
 | `services` | E-xidmət, sənəd, QR doğrulama, apellyasiya | `identity`, `directory`, `journal` | Var; sənədlər sintetik qiymətə əsaslanır və hər baxışda canlı sətirlərdən qurulur, `/verify` hash-i yenidən hesablamır; təsdiq addımları formaldır; 13 növdən 10-u heç nə dəyişmir; növlər yalnız seed-dədir |
 | `community` | Klublar, kanallar, mesaj, moderasiya | `identity` | Yoxdur |
-| `comms` | Bildiriş (tətbiqdaxili, e-poçt), xəbər, tədbir | `identity` | Qismən: e-poçt yoxdur |
+| `comms` | Bildiriş (tətbiqdaxili, e-poçt, şifrəli Web Push), xəbər, tədbir | `identity` | Var: e-poçt növbəsi (Task 36), push (Task 50: VAPID, abunə, `push.send`) |
 | `radar` | Erkən xəbərdarlıq, dəstək planı | `journal`, `learning` | Var (PR #4-dən birləşdirilib); nümunə məlumatdan qidalanır |
 | `insight` | Hadisə jurnalı, ölçülmüş göstəricilər, akkreditasiya sübut paketi, sorğu | hamısı | Qismən: bəzi rəqəmlər sabit yazılıb |
 | `integration` | İdxal və ixrac, iCal, SSO bağlantıları, API açarı, webhook, tətbiq paneli | `directory` | Yoxdur |
@@ -84,7 +85,7 @@ Modul id-ləri sabitdir. Asılılıq bir istiqamətlidir, dövr yoxdur.
 
 Qurulma sırası:
 `platform` → `identity` → `directory` → `facilities`, `timetable` → `journal` → `syllabus`, `learning` → `exam`
-→ `assistant`, `qa`, `services` → `community`, `comms` → `radar`, `insight` → `integration`.
+→ `assistant`, `qa`, `services` → `community`, `comms` → `classwork` → `radar`, `insight` → `integration`.
 `migration` kəşf mərhələsi ilə birinci gündən paralel gedir.
 İstisna: iş icraçısı və e-poçt növbəsi (T36) və sənədin bütövlüyü (T45) `exam`-dan əvvəl qurulur. `exam` zəncirin kökünü e-poçtla göndərir və protokolu saxlanmış yüklə verir.
 
@@ -254,13 +255,14 @@ V1 o zaman hazırdır ki, aşağıdakıların hamısı testlə və ya ölçmə i
 | `facilities`, `timetable` | Otaq, müəllim və qrup toqquşması saxlanmır. Hər otağın QR səhifəsi indiki və növbəti dərsi göstərir. iCal lenti Outlook və Google Calendar-da açılır. |
 | `journal` | Müəllim 30 nəfərlik dərsin davamiyyətini bir ekranda qeyd edir. Effektiv hədd = min(tenant həddi, dərc olunmuş sillabusun həddi); keçən tələbə "imtahana buraxılmır" statusu alır. Komponent cəmi 100 deyilsə sxem saxlanmır. Hər qiymət dəyişikliyi səbəb və müəlliflə jurnaldadır. |
 | `syllabus` | Təsdiq zənciri: müəllim → kafedra müdiri → tədris şöbəsi. Dərc fənnin qiymət komponentlərini, davamiyyət həddini və tutor rejimini dəyişir. Sillabus davamiyyət həddini yalnız aşağı sala bilər: tenant həddindən yuxarı dəyər saxlanmır. NICE Components v2.2.0 idxal olunur; nəticə üzrə əhatə hesabatı çıxır. |
-| `learning` | Tapşırıq: müəllim dərc edir, tələbə fayl göndərir, müəllim qiymətləndirir, bal jurnala düşür. Müəllimin yüklədiyi materialın orijinal faylını fənnə yazılmış tələbə endirir; əvəzlənən materialın əvvəlki versiyası qalır. |
+| `learning` | Müəllimin yüklədiyi materialın orijinal faylını fənnə yazılmış tələbə endirir; əvəzlənən materialın əvvəlki versiyası qalır. |
+| `classwork` | Müəllim tapşırığı yalnız öz tədris vahidlərinin qruplarına verir, tələbə bir neçə faylla versiya-versiya təhvil verir və qəbz alır. Bal tələbəyə yalnız iş qaytarılandan sonra görünür (siyahı, ixrac, bildiriş, rubrika daxil), jurnala yalnız `journal.service` ilə düşür. Xatırlatma 48, 24, 2 saat əvvəl və son tarixdə hər pillə üçün bir dəfə gedir; sakit saatda əvvələ çəkilir, son tarixdən sonraya heç vaxt keçmir. Qaralama dərc olunana qədər tələbə üçün hər yerdə 404-dür. Oxşarlıq işarəsi yalnız müəllimə görünür, sorğuda hesablanmır. `/api/me/work` və `/api/classes` oxu ssenarisindədir, tam oxunma yoxdur (`tools/queryplan.py`). |
 | `exam` | İmtahan sessiyası ilə imtahandan kənar hər marşrut, adi sessiya və ya başqa imtahanın sessiyası ilə hər imtahan marşrutu 403 (bütün marşrut cədvəli üzrə avtomatik test). Son vaxtdan sonra cavab qəbul olunmur. İmtahana giriş tələbənin başqa sessiyalarını bağlayır; cəhd gedərkən adi giriş imtahan sessiyasını bağlamır. `allowed_cidrs`-dən kənar sorğu cəhd ortasında da rədd olunur. Şəbəkə kəsiləndən sonra cavablar yerində qalır. Config Key hesablaması SEB Config Tool-un göstərdiyi açarla üst-üstə düşür. 500 paralel imtahan verəndə p95 < 500 ms, itki 0 (`university` dəsti; buraxılışda hədəf serverdə). |
 | `assistant` | 50 sualdan ≥ 45-də düzgün mənbə. Otaq sorğusuna cavab 2 saniyədən tez. Mənbə tapılmayanda insana ötürür. |
 | `qa` | Sual yalnız fənnə yazılanlara görünür. Anonim sualın müəllifini fənnin müəllimi və `qa.moderate` icazəsi olan görür, tələbələr görmür. |
 | `services` | Verilmiş sənəd verilmə anında saxlanmış yükdən göstərilir: sonradan dəyişən ad, qrup və ya bal onu dəyişmir. `/verify` hash-i saxlanmış yükdən yenidən hesablayır və uyğunsuzluqda "sənəd dəyişdirilib" göstərir. Reyestr nömrəsi paralel verilmədə təkrarlanmır və boşluqsuzdur. Hər təsdiq addımını yalnız həmin addıma təyin olunmuş rol irəli aparır. Cavab mətni təsir iddia edən növ həmin təsiri icra edir; etməyənin cavabı faktiki şablondur. Prod rejimində yalnız adminin açdığı müraciət növləri təklif olunur. |
 | `community` | Mesaj yalnız üzvlərə görünür. Şikayət olunan mesaj `community.moderate` icazəsi olanların növbəsinə düşür. Hər moderasiya addımı auditdədir. |
-| `comms` | E-poçt növbəsi: uğursuz göndəriş təkrar cəhd edir; istifadəçi kanalı bağlaya bilir. |
+| `comms` | E-poçt növbəsi: uğursuz göndəriş təkrar cəhd edir; istifadəçi kanalı bağlaya bilir. Push: yük RFC 8291 ilə şifrələnir və RFC 8292 VAPID ilə imzalanır (təmiz Python, dərc olunmuş vektorlarla test olunur). Abunə yalnız tanınan push xidmətlərinə qəbul olunur; kilid ekranında bal, rəy və şəxsi mətn görünmür. |
 | `insight` | Paneldə kodda sabit yazılmış göstərici qalmır; hər rəqəm hadisə jurnalından hesablanır. |
 | `migration` | T0 ixracına qarşı, idxal olunan hər cədvəl üçün mənbə sayı = mənbə ilə bağlı (`import_links`) hədəf sətirlərinin sayı; fərq 0 və ya sətir-sətir izahlıdır. Zəka-da yaradılan sətir fərq sayılmır. Zəka-da dəyişdirilmiş sətir təkrar idxalda üstünə yazılmır, konflikt hesabatına düşür. |
 

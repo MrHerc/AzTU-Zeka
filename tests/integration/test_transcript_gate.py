@@ -25,7 +25,7 @@ def run(sql, args=()):
         c.close()
 
 
-def test_an_unreconciled_history_gets_no_transcript_until_the_office_checks_it(app_db):
+def test_an_unreconciled_history_gets_no_transcript_until_the_office_checks_it(app_db, registrar):
     student, admin = app_db.client("student"), app_db.client("admin")
     sid = student.user["id"]
     keep = q("SELECT admission_year, history_reconciled_at FROM users WHERE id=?", (sid,))[0]
@@ -34,7 +34,8 @@ def test_an_unreconciled_history_gets_no_transcript_until_the_office_checks_it(a
         r = student.post("/api/requests", {"type_code": "transcript", "data": ORDER})
         assert r.status == 400 and "Transkript hələ verilmir" in r.json["error"]
         assert app_db.client("teacher").post(f"/api/journal/students/{sid}/reconcile").status == 403
-        assert admin.post(f"/api/journal/students/{sid}/reconcile").status == 200
+        assert admin.post(f"/api/journal/students/{sid}/reconcile").status == 403, "never the administrator (Task 49)"
+        assert registrar.post(f"/api/journal/students/{sid}/reconcile").status == 200
         assert q("SELECT 1 FROM audit WHERE action='history_reconciled' AND detail=?", (f"#{sid}",))
         assert student.post("/api/requests", {"type_code": "transcript", "data": ORDER}).status == 200
     finally:
@@ -68,6 +69,19 @@ def test_the_average_counts_every_final_grade_and_the_credits_only_the_passed(ap
         assert any(c["name"] == "Kəsilən fənn" and not c["passed"] for c in doc_rows)
     finally:
         run("DELETE FROM final_grades WHERE user_id=? AND course_name='Kəsilən fənn'", (sid,))
+
+
+def test_a_summer_school_course_is_a_past_term_s_never_the_current_term_s(app_db):
+    """WALK-INT-8: the demo's summer school (2026-S, ended in August) enrolled KM-25-1; its course is in the past terms with
+    its final grade, not among the current term's courses."""
+    s = q("SELECT u.id, u.username FROM users u JOIN enrollments e ON e.user_id=u.id JOIN courses co ON co.id=e.course_id "
+          "JOIN academic_terms t ON t.id=co.term_id WHERE t.code LIKE '%-S' AND u.role='student' LIMIT 1")[0]
+    client = app_db.client()
+    assert client.post("/api/auth/demo", {"role": "student", "user": s["username"]}).status == 200
+    g = client.get("/api/grades").json
+    summer = q("SELECT co.code, co.name FROM courses co JOIN academic_terms t ON t.id=co.term_id WHERE t.code LIKE '%-S'")[0]
+    assert summer["code"] not in {x["code"] for x in g["courses"]}
+    assert any(x["name"] == summer["name"] for t in g["past"] for x in t["courses"]), "its final grade is in the past terms"
 
 
 def test_no_synthetic_transcript_is_left():

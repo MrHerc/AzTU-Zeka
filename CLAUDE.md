@@ -28,7 +28,10 @@ python backend/manage.py activation-codes --faculty CODE --out codes.csv   # one
 python backend/manage.py export --kind grades|attendance|oneroster|registry|status-changes [--since ISO] [--out F]   # Task 37
 python backend/manage.py export --kind timetable [--term T] [--version V] [--out F]   # a term's rows in force or a builder version's placements (Task 48)
 python backend/manage.py jobs status | run          # periodic jobs (Task 36): each job's last run; run what is due now
+python backend/manage.py push-key [--rotate] | push-test --user U   # Task 50: the VAPID key's fingerprint or a new key; a fixed test push
 python backend/manage.py exam-verify ID [--root HEX]  # an exam's hash chain, frozen answers and scores (Task 30)
+python backend/manage.py integrity-check [--json] [--root HEX] [--backup SET]   # the grade ledger's 7 checks, read-only: 0 clean, 1 findings, 2 no database or key (Task 49)
+python backend/manage.py integrity-restore --by USER --reason "..."   # record a restore from backup in the ledger (docs/runbooks/integrity.md)
 python backend/manage.py import-routes --building EK --nodes N.csv --edges E.csv   # a building's route graph (Task 31)
 python backend/manage.py forma3-check FILE.xlsx [--json]   # a department's Forma №3 before upload: controls, counts, conflicts by cell (Task 47)
 python backend/manage.py import-framework --file content/frameworks/nice-components-2.2.0.json   # NICE as NIST published it; prints file/database counts per kind; a re-run changes nothing (Task 24)
@@ -36,7 +39,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 2177 tests, about 13 min; uses a temp database, never touches data/
+python -m pytest -q                               # 3419 tests, about 34 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -72,7 +75,10 @@ periodic job runner off) and `ZEKA_JOBS_DELAY` (seconds before its first cycle, 
 `backend/zeka/core/security.py`, `ZEKA_ACCESS_CODE`, `ZEKA_ALLOW_OPEN_DEMO`,
 `ZEKA_PROXY_HOPS`, `ZEKA_ACCESS_LOG`; `ZEKA_SECURITY_CONTACT` and `ZEKA_SECURITY_EXPIRES` (the `/.well-known/security.txt` contact and its review date, Task 41); in `backend/zeka/core/mail.py`, `ZEKA_SMTP_HOST/PORT/TLS/USER/PASSWORD/FROM`
 (Task 36: without a host nothing is e-mailed). `config.json` (git-ignored, copy from `config.example.json`) or the
-`AZTU_LLM_PROVIDER/BASE_URL/API_KEY/MODEL` env vars switch the AI from the offline engine to a real LLM.
+`AZTU_LLM_PROVIDER/BASE_URL/API_KEY/MODEL` env vars switch the AI from the offline engine to a real LLM; in prod only
+together with `ZEKA_EXTERNAL_LLM=1` (Task 49, SA-36: off at launch). Task 49: `ZEKA_INTEGRITY_KEY_FILE` (the grade ledger's
+key, `kid:hex` lines, outside `ZEKA_DATA`; the demo makes `data/integrity.key`, prod refuses it), `ZEKA_INTEGRITY_SINK` and
+`ZEKA_AUDIT_SINK` (outside append-only folders of the daily roots and the audit export), `ZEKA_AUDIT_SYSLOG` (`host:port`).
 
 ## Architecture
 
@@ -142,6 +148,10 @@ rather than share it between, say, a load type and a tip label.
   change, `_own_commit()` for bookkeeping writes in `before()` so a request stays a reader.
 - **Schema changes go through `backend/migrations/NNNN_name.sql`** (number = task × 10, a second file of the same task takes
   the next number, e.g. `0071`); never edit an applied file: the server refuses to start on a changed checksum.
+- **A request's connection is kept (Task 49, I-31).** `before()` takes one with `store.take()`, `after()` gives it back
+  (`store.give`: rolled back if needed, trace callback cleared, at most 8 kept per process); `store.init` drains them. A
+  test or tool that traces a request's SQL patches `store.take`, not `store.connect` (a kept connection would not carry its
+  callback); `total_changes` counts from earlier requests, so compare with the value taken at the start.
 - **Process memory is per worker.** State that must hold across `--workers` lives in the database: one-time keys (`doc_keys`),
   named rate limiters (`security.LIMITS` → `rate_hits`, own short transaction), search-index changes (`index_changes`).
 - **Every route is in `tests/security/matrix.json`** (who may call it, demo, slow, `perm`, `audit_read`). A new or changed
@@ -193,6 +203,47 @@ rather than share it between, say, a load type and a tip label.
   registry; old free text stays readable. A new exam's defaults are read live from the published version
   (`/api/courses/{id}/exam-defaults`), never stored; an exam title is 2–200 characters, like a component name. The
   approval queue answers `{items, total, page, pages}` with a constant number of queries per page.
+- **Syllabus lifecycle (the syllabus program, 2026-12; `docs/plans/syllabus/`).**
+  - *Steps and status.* draft → submitted → approved → published; `returned` goes back to the head teacher. Only the
+    course's head teacher edits; every save is a new version. A step acts on the current version only, through a
+    conditional `set_status` after `BEGIN IMMEDIATE`. Submitting a newer version turns an earlier submitted or
+    approved, unpublished one `withdrawn` (a `withdraw` step; `store.init()` does it once for rows written before, `withdraw_superseded`). A newer
+    draft does not hide the waiting version: the state's `pending_id`/`pending_actions` and the overview read it.
+  - *Scope.* `syllabus.service.covers` (= `builder.scope_of`): a department head its grants or department; a dean's
+    office its faculty; an academic office all, or its faculties with a scoped grant. Anything outside is 404.
+  - *The gate (C2, `service.gate`).* It runs at submit and publish against today's university rules for the course's term
+    (`journal.term_rules`: a term with a published score keeps the grading and attendance rules it froze, Task 49) and
+    answers 409 with `checks.items`; the editor's checks and a publication read the same rules. Blocks: an outcome
+    taught in no week, assessed by no component, a placeholder week topic, a broken university rule. Warnings: hours ≠
+    credits × `tenant.syllabus.hours_per_credit`, an unmeasurable or double Bloom verb. Each item's `where` is a field
+    path (`^[a-z_]+(\.\d+(\.[a-z_]+)?)?$`) the editor focuses.
+    `tenant.syllabus` (`hours_per_credit` 1–60, `min_outcomes` 1–20, `min_literature` 0–50) changes through the admin
+    route only, audited with the old and new value.
+  - *Review notes (`syllabus_notes`, 0251).* The department head, dean's office and academic office write a note on a
+    section (C1: a note, never an edit). Only the head teacher resolves one. A note on someone's own course tells
+    nobody.
+  - *Approval.* Optional `protocol_no`/`protocol_date` (0252), printed in the approval block. Approving one's own
+    syllabus needs the protocol; nobody publishes a version they wrote. A publication over a recorded score needs
+    `override` and a reason only when it changes the scheme or the limit (the queue's `override`): the audit
+    `syllabus_publish_override` holds both schemes' SHA-256, and `journal.rescheme` (Task 49: the frozen scheme and the
+    final grades follow, 409 `statement_closed` once a statement of the course is closed) runs only if the scheme changed.
+  - *Publication.* It seals a `digest` and a 12-character Crockford `verify_code`. 0251's triggers keep a published
+    version's text, tags, code and digest unchanged, 0253's its decision (tests lift them with `sylhelp.tamper`); the
+    public check dates it by its `publish` step. A failed seal is audited (`syllabus_integrity`) and `ops.check` tells
+    the admins. The staff are told; the enrolled students only when it replaces a published version with a note (C6).
+    The AI policy is the tutor's ceiling: the teacher's own lock and narrower modes stay (`_tutor_after`).
+  - *Print and check.* `/syllabus/{cid}` is an official document: Azerbaijani labels (C8), the QR to
+    `/verify/syllabus/{code}` on the deployment's address, and the stamp «Elektron imza ilə təsdiqlənməyib» in prod
+    («DEMO» in the demo). The check is public: status and metadata only, never the text or a person, behind
+    `LIMITS["verify"]`.
+  - *Batch drafts.* «Layihələri hazırla» queues a term's courses with no syllabus and answers how many get a draft and
+    how many have nothing to draft from. The job `syllabus.drafts` (5 per 30 s) copies the same code's latest earlier
+    published syllabus (C5), else the assistant's draft. The C4 minimums never refuse a batch draft (the gate names them
+    at submission); a draft still refused is audited (`syllabus_draft_refused`). A course with nothing to draft from
+    gets no draft. Either way its head is told once until they read it. Q-1: such a course's content mark (newest
+    material, the code's newest earlier publication, the head) is kept in `syllabus_draft_waits` (0255); while it is
+    unchanged no batch or import queues the course again and the overview shows it as `content` («Məzmun gözlənilir»).
+    The person who started a batch is told its outcome when the job has worked it (setting `syllabus_draft_batches`).
 - **Accessibility (Task 42).** A screen built since Checkpoint F is in `SCREENS` of `tests/integration/test_a11y.py`
   and `tests/e2e/a11y.js`: axe at 1280 and 390 px, light and dark, no violation of any impact (`EXCLUDED` is empty); the
   10 core pages allow none serious or critical. Dark-theme text colours are tokens checked to 4.5:1; a table that
@@ -249,7 +300,61 @@ rather than share it between, say, a load type and a tip label.
   any other zone: never fall back to the host's time.
 - **Ops checks (2026-11-25).** `manage.py jobs check` runs from the host's cron in the app container: it reads the
   database as it is (no `store.init()`, migration or index build; exit 2 without a database). `ops.check` tells each
-  problem once a day by its mark (`periodic.ops_marks`). Workflow actions are pinned to commit SHAs (`test_workflow_pins.py`).
+  problem once a day by its mark (`periodic.ops_marks`), a failed syllabus seal per version. Workflow actions are pinned to commit SHAs (`test_workflow_pins.py`).
+- **Grade ledger (Task 49).** Every write to `grades`, `final_grades`, `attendance`, `attendance_opening` and
+  `grade_changes` goes through `journal.service` (SQL in `journal/repo.py` only, `test_layers.py`; the demo seed is the one
+  exception, before the ledger's genesis); each is a `grade_events` row chained by HMAC with the key (`core/ledger.py`).
+  A test needs no key of its own: `store.init` makes the demo key in the temporary `ZEKA_DATA`. The ledger, statements,
+  corrections, orders and snapshots are append-only or guarded by triggers (`0490`–`0492`): a test that writes behind the
+  application drops and re-creates the table's triggers in one transaction (`behind()` in `test_statements.py`), and
+  `integrity.check`'s `state` check then names the row. A closed statement's cells are locked (`grade_locks` + triggers):
+  writes answer 403 `statement_closed`; only a correction (dean's office, then the academic office, a registered order)
+  or a retake sheet reopens a cell, in the same transaction.
+- **Administrator, scopes, step-up (Task 49).** The administrator reads the academic record and never writes it, and never
+  holds an academic role (`0496`); a department head's or dean's office's grant names its scope. In prod a route marked
+  `stepup=True` asks the second factor within 5 minutes (`matrix.json` column `stepup`; `test_authz_matrix.py` fails on
+  an academic write route without it); four acts that cannot be undone also take the code in their own body
+  (`common.confirm_code`). A staff account's way in, MFA reset and SSO link are a second administrator's approval
+  (`identity/requests.py`); the direct route answers 409 `second_admin_required`.
+- **Refused writes are traced (Task 49, I-28).** A raised 4xx (not 401 or 429) of a write to `TRACED_WRITES`
+  (`legacy/common.py`) is an audit row `refused` with the request id, written after the rollback, at most
+  `LIMITS["refusal_trace"]` a minute per person; a new attack test checks it with `traced()`
+  (`tests/security/test_grade_integrity.py`). A root's line goes to the outside folder only after its act commits
+  (`integrity.sink_roots`, claimed under the write lock). An out-of-scope id answers byte for byte like
+  one that does not exist (SA-18, parametrised there).
+- **The demo's integrity flows (Task 49, I-31).** `store.seed_integrity` runs after the ledger's genesis on a freshly
+  seeded demo: the summer school before the demo term (code `YYYY-S`) with course ELM-2190 (group KM-25-1, teacher t00),
+  its statement closed, two orders, a correction waiting for the academic office and two `after_close` alerts
+  (`docs/DEMO.md` §10). The demo term stays unfrozen (no snapshot); a query over every course or the ledger counts it.
+- **Classroom (Task 50, `modules/classwork`, push in `modules/comms`; `docs/plans/classroom/`).** A teacher reaches only
+  their own units' students (`classwork.service.scope`, which is the journal's `unit_scope`: whose scores one writes);
+  every list, count, reminder and thread reads `repo._audience`, one SQL condition (its `+u.role` keeps SQLite on the
+  course's enrolments). A missing id and someone else's answer the same 404. A student's answer always goes through
+  `domain.student_view`: score, feedback, rubric levels and their reason appear only once the work is returned (the
+  export too). A score reaches the journal only through `journal.service` (ledger event, statement locks, step-up,
+  limits: a refusal rolls classwork's write back). A draft or scheduled assignment (`published_at` NULL) is 404 to
+  students everywhere and tells nobody until `classwork.publish` or «Dərc et». Work files come only by the raw upload
+  `POST /api/classwork/files` (`filecheck.py`; served by `/api/classwork/files/{id}`, never `/api/files`, as an
+  attachment marked «yoxlanılmayıb»). `submission_versions` and `submission_files` are append-only; each version has a
+  receipt (`domain.receipt`) that the teacher's page recomputes. A due-time reminder goes once per student, tier and due
+  time (`classwork_reminders`, `due_set_at`); a moved due time plans the tiers again. The similarity hint is the job
+  `classwork.similarity` (files read in a limited child process, `textx.py`): never computed on a request, never in a
+  student's or a department head's answer, and another class's student is not named. A rubric is frozen after the first
+  score. The VAPID key is `data/vapid.json` (or `ZEKA_VAPID_PRIVATE`), never in the database; a changed key drops every
+  subscription (`docs/runbooks/push.md`). The demo seeds its classwork through `classwork.service.seed_demo`
+  (`content/classwork.json`), from `store.seed_classwork` after the ledger's genesis (its scores are ledger events): a
+  test counting the demo teacher's work to check or the demo student's work counts those too.
+- **Where the programs meet (merge audit, 2026-12-20, MRG-SEC-1..8).** A work's score and return are ledger events too
+  (kind `work`, `ref` `submission#id`, `journal.work_events` from `classwork.service._ledger` at every grade, return,
+  revision, the demo seed and the genesis's baseline of an upgraded database): `integrity.check`'s `state` replays them against `submissions`, so a score changed behind
+  the application is a finding before a later total takes it in; a student's export and own ledger view leave them
+  out (a score not returned yet). A regrade or revision that moves a published total needs the teacher's own reason
+  (`reason`, a revision's note) by the journal's rule; a return writes the fixed one. A refusal raised inside another
+  module's open write records itself after the rollback (`HTTPError.kept`: the limit's alert, the step-up question's
+  audit row). A unit's groups, kind, subgroup, course or active flag changed once teaching began is the alert
+  `unit_scope_changed` (directory screen and imports). A syllabus publication with the override over scores asks the
+  second factor in prod. A push's title is the notice's own only for `comms.domain.PUSH_TITLE`, any other kind's
+  name; a classwork grade notice names the course's code only (SA-28 by SA-37).
 
 ## Branch state (2026-11-25)
 

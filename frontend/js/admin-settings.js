@@ -1,7 +1,7 @@
 // University settings (Task 17): profile, grading scheme, attendance rules, journal cut-over, lesson times and holidays,
 // document register, sessions, single sign-on, activation codes. Each card saves one section; the server checks it.
 // List values are edited one item per line: "Name | max | attendance", "A 91", "10 9", "09:00-10:20", "2026-01-01".
-import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S } from "./core.js";
+import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin } from "./core.js";
 import { HOME } from "./shell.js";
 
 const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -22,13 +22,14 @@ const READ = {
   journal: (w) => ({ cutover_date: $("[name=j-cutover]", w).value || null, edit_hours: Number($("[name=j-hours]", w).value) }),
   calendar: (w) => ({ lesson_times: lines($("[name=c-times]", w).value).map((x) => x.split(/\s*[-–]\s*/)), holidays: lines($("[name=c-holidays]", w).value) }),
   registry: (w) => ({ prefix: $("[name=r-prefix]", w).value.trim() }),
+  syllabus: (w) => Object.fromEntries(["hours_per_credit", "min_outcomes", "min_literature"].map((k) => [k, num($(`[name=y-${k}]`, w).value)])),
   sessions: (w) => ({ staff: { idle_minutes: num($("[name=s-staff-idle]", w).value), absolute_hours: num($("[name=s-staff-abs]", w).value) },
     student: { idle_minutes: num($("[name=s-student-idle]", w).value), absolute_hours: num($("[name=s-student-abs]", w).value) } }),
   sso: (w) => ({ enabled: $("[name=o-enabled]", w).checked, issuer: $("[name=o-issuer]", w).value.trim() || null, client_id: $("[name=o-client]", w).value.trim() || null,
     label: $("[name=o-label]", w).value.trim() || null, student_claim: $("[name=o-claim]", w).value.trim() || null,
     scopes: list($("[name=o-scopes]", w).value), mfa_amr: list($("[name=o-amr]", w).value), mfa_acr: list($("[name=o-acr]", w).value) }),
   activation: (w) => ({ days: num($("[name=v-days]", w).value) }),
-  retention: (w) => Object.fromEntries(["chats_days", "community_days", "notifications_days", "logs_days", "audit_days"].map((k) => [k, num($(`[name=p-${k}]`, w).value)])),
+  retention: (w) => Object.fromEntries(["chats_days", "community_days", "notifications_days", "logs_days", "audit_days", "classwork_years"].map((k) => [k, num($(`[name=p-${k}]`, w).value)])),
 };
 
 const field = (name, label, value, type = "text", extra = "") => html`<div class="field"><label class="label" for="${name}">${label}</label>
@@ -64,6 +65,10 @@ function view(s) {
       ${area("c-holidays", t("Bayram günləri"), cal.holidays.join("\n"), t("Hər sətirdə bir tarix: İİİİ-AA-GG"))}`)}
     ${card("registry", "file", t("Sənəd reyestri"), html`${field("r-prefix", t("Reyestr prefiksi"), s.registry.prefix)}
       <p class="small muted" style="margin:0">${t("Yeni sənədlərin nömrəsi bununla başlayır; verilmiş sənədlərin nömrəsi dəyişmir.")}</p>`)}
+    ${card("syllabus", "book", t("Sillabus"), html`<div class="row wrap">${field("y-hours_per_credit", t("Bir kreditin saatı"), s.syllabus.hours_per_credit, "number")}
+        ${field("y-min_outcomes", t("Təlim nəticələrinin ən az sayı"), s.syllabus.min_outcomes, "number")}
+        ${field("y-min_literature", t("Ədəbiyyat mənbələrinin ən az sayı"), s.syllabus.min_literature, "number")}</div>
+      <p class="small muted" style="margin:0">${t("Saatların cəmi kredit × saatdan fərqləndikdə sillabusda xəbərdarlıq görünür. Ən az saylar saxlamada yoxlanır.")}</p>`)}
     ${card("sessions", "lock", t("Sessiyalar"), html`<div class="row wrap">${field("s-staff-idle", t("İşçi: boş qalma, dəq."), s.sessions.staff.idle_minutes, "number")}
         ${field("s-staff-abs", t("İşçi: ümumi, saat"), s.sessions.staff.absolute_hours, "number")}</div>
       <div class="row wrap">${field("s-student-idle", t("Tələbə: boş qalma, dəq."), s.sessions.student.idle_minutes, "number")}
@@ -77,6 +82,7 @@ function view(s) {
     ${card("retention", "clock", t("Saxlama müddətləri"), html`<div class="row wrap">${field("p-chats_days", t("AI söhbətləri, gün"), s.retention.chats_days, "number")}
         ${field("p-community_days", t("Klub mesajları, gün"), s.retention.community_days, "number")}${field("p-notifications_days", t("Bildirişlər, gün"), s.retention.notifications_days, "number")}</div>
       <div class="row wrap">${field("p-logs_days", t("Texniki jurnallar, gün"), s.retention.logs_days, "number")}${field("p-audit_days", t("Audit jurnalı, gün"), s.retention.audit_days, "number")}</div>
+      <div class="row wrap">${field("p-classwork_years", t("Təhvil verilmiş işlərin faylları, il (0: müddətsiz)"), s.retention.classwork_years, "number")}</div>
       <p class="small muted" style="margin:0">${t("Gündəlik təmizləmə işi bu müddətdən köhnə sətirləri silir. Akademik qeydlər və imtahan jurnalı silinmir.")}</p>`)}
   </div>`;
 }
@@ -105,10 +111,15 @@ route("/admin/settings", async (el) => {
     b.classList.add("loading");
     try {
       const s = await api.put(`/api/admin/settings/${section}`, { value: READ[section](b.closest("[data-section]")) });
+      if (s.proposal) {                    // Task 49 (I-15): grading and attendance change only by the academic office's approval
+        b.classList.remove("loading");
+        toast(t("Təklif tədris hissəsinə göndərildi. Təsdiqdən sonra qüvvəyə minir: {term}", { term: s.proposal.term_name || "—" }), "ok");
+        return;
+      }
       if (section === "university") S.app.university = s.university;
       if (section === "grading") S.app.grading = { pass_mark: s.grading.pass_mark, scale: s.grading.scale };
       draw(s);
       toast(t("Saxlanıldı"), "ok");
-    } catch (err) { b.classList.remove("loading"); toast(err.message, "err"); }
+    } catch (err) { b.classList.remove("loading"); if (!(await secondAdmin(err))) toast(err.message, "err"); }   // Task 49: SSO by two administrators
   });
 });

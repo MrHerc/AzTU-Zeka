@@ -25,6 +25,8 @@ git clone <repo> /opt/zeka && cd /opt/zeka
 cp infra/.env.example infra/.env && chmod 600 infra/.env        # dəyərləri doldurun (aşağıdakı cədvəl)
 mkdir -p infra/secrets/ssh
 (umask 077; openssl rand -base64 48 > infra/secrets/backup.key)   # açarın kağız nüsxəsi seyfə: docs/runbooks/backup.md
+(umask 277; echo "k1:$(openssl rand -hex 32)" > infra/secrets/integrity.key)   # qiymət dəftərinin açarı: nüsxəsi seyfə, backupa girmir
+install -d -m 700 -o 10001 -g 10001 /srv/zeka-roots /srv/zeka-audit              # dəftərin kökləri və auditin nüsxəsi (runbooks/integrity.md)
 chown -R 10001:10001 infra/secrets && chmod 700 infra/secrets/ssh
 docker compose -f infra/compose.yml up -d --build
 docker compose -f infra/compose.yml exec app python backend/manage.py create-admin --username <ad> --name "<Ad Soyad>"
@@ -44,6 +46,9 @@ Ssh ilə backup üçün `infra/secrets/ssh/`-ə `id_ed25519` (600) və `known_ho
 | `ZEKA_WORKERS` | `2` | Eyni portu paylaşan proseslər. Nüvə sayından çox olmasın. İndeks bir dəfə qurulur və proseslər onu paylaşır (`docs/perf/baseline.md`) |
 | `BACKUP_REMOTE` | `zeka-backup@backup.aztu.edu.az:/srv/zeka-backups` | Ölkə daxilində ikinci host (ssh) və ya qoşulmuş qovluq. Prod-da boş olarsa `infra/backup.sh` 4 kodu ilə bitir |
 | `BACKUP_KEY_FILE` | `/run/secrets/backup_key` | Backup açarı. `compose` onu `infra/secrets/backup.key`-dən sirr kimi qoşur. Dəyəri dəyişməyin |
+| `ZEKA_INTEGRITY_SINK`, `ZEKA_AUDIT_SINK` | `/var/lib/zeka/roots`, `/var/lib/zeka/audit` | Dəftərin gündəlik kökləri (`roots.jsonl`) və auditin kənar nüsxəsi (`audit.jsonl`): hostun `/srv/zeka-roots` və `/srv/zeka-audit` qovluqları, data həcmindən kənar, mümkünsə başqa disk və ya host, fayllarda `chattr +a`. Olmasa `status` və saatlıq `ops.check` bunu yazır (`docs/runbooks/integrity.md`) |
+| `ZEKA_INTEGRITY_KEY_FILE` | `/run/secrets/integrity_key` | Qiymət dəftərinin (`grade_events`) HMAC açarı. `compose` onu `infra/secrets/integrity.key`-dən sirr kimi qoşur. Fayl `kid:hex` sətirləridir (sonuncu imzalayır, əvvəlkilər yoxlayır), hər açar ən azı 32 təsadüfi bayt, sahibi 10001, rejimi 400 və ya 600, data qovluğundan kənarda. Açarsız, zəif açarla, demo açarı ilə və ya açar data qovluğunda olanda prod başlamır. Açarın nüsxəsi seyfdə saxlanır: o itsə dəftəri yoxlamaq olmur |
+| `ZEKA_INTEGRITY_SINK` | boş | İstəyə görə: data qovluğundan kənar (başqa disk və ya host, yalnız əlavə rejimi) qovluq. Dəftərin kökləri onun `roots.jsonl` faylına sətir-sətir əlavə olunur |
 | `AZTU_LLM_PROVIDER` | boş | İstəyə görə xarici LLM: `openai`, `azure` və ya `anthropic`. Boş olarsa oflayn mühərrik cavab verir |
 | `AZTU_LLM_BASE_URL` | boş | OpenAI-uyğun və ya Azure son nöqtəsi |
 | `AZTU_LLM_API_KEY` | boş | LLM açarı. Yalnız `infra/.env`-də saxlanır, o da git-ə düşmür |
@@ -57,6 +62,7 @@ Ssh ilə backup üçün `infra/secrets/ssh/`-ə `id_ed25519` (600) və `known_ho
 | `ZEKA_SMTP_PASSWORD` | boş | Relenin parolu. Yalnız `infra/.env`-də saxlanır, git-ə düşmür |
 | `ZEKA_SMTP_FROM` | `zeka@aztu.edu.az` | Göndərənin ünvanı |
 | `ZEKA_SECURITY_CONTACT` | `mailto:security@aztu.edu.az` | Zəifliyi bildirmə ünvanı, `/.well-known/security.txt`-də göstərilir (Task 41). `mailto:` və ya `https:` ilə başlayır. Boş olarsa fayl yoxdur |
+| `ZEKA_VAPID_PRIVATE` | boş | Push bildirişlərinin VAPID gizli açarı (base64url, 32 bayt; Task 50). Boş olarsa açar ilk startda `data/vapid.json`-da (0600) yaranır və backup-a düşür. Açar dəyişəndə bütün abunələr silinir, brauzerlər yenidən abunə olur. Qaydalar və çıxış hostları: `docs/runbooks/push.md`. `ZEKA_SECURITY_CONTACT` push xidmətlərinə əlaqə ünvanı kimi də gedir |
 | `ZEKA_SECURITY_EXPIRES` | `2027-05-01` | Ünvanın yenidən yoxlanacağı tarix (İİİİ-AA-GG, ən çox bir il sonra): faylın `Expires` sahəsi. Boş, keçmiş və ya bir ildən uzaq olarsa fayl yoxdur. Tarixdən əvvəl ünvanı yoxlayın və tarixi yeniləyin |
 | `ZEKA_ALERT_BACKUP_HOURS` | `26` | Ən yeni backup bu qədər saatdan köhnədirsə, administratorlara xəbərdarlıq göndərilir. Saatlıq backup ilə `2` (`docs/runbooks/backup.md`, «Xəbərdarlıqlar») |
 | `ZEKA_ALERT_DISK_PCT` | `20` | Məlumat və ya backup diskində boş yer bu faizdən azdırsa, xəbərdarlıq göndərilir |

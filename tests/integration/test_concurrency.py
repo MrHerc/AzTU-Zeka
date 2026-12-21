@@ -125,6 +125,9 @@ def test_the_load_tool_saves_only_news_a_student_may_open(app_db, student, monke
     assert {n: student.get(f"/api/news/{n}").status for n in news} == dict.fromkeys(news, 200)
 
 
+ONE = dict.fromkeys("swt", ["zeka_sid=x"])        # every session pool of the read mix: one fake session
+
+
 def test_the_load_tool_reopens_a_keep_alive_connection_the_server_closed():
     """Task 42: the server closes a keep-alive connection idle for 30 s; a browser sends the next request again on a new
     one, and so does the tool, without counting an error. This server closes every connection after one answer."""
@@ -146,7 +149,7 @@ def test_the_load_tool_reopens_a_keep_alive_connection_the_server_closed():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), OneAnswer)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        out = loadtest.client((srv.server_address[1], 2, 0.5, "read", ["zeka_sid=x"], [1], 0, 0))
+        out = loadtest.client((srv.server_address[1], 2, 0.5, loadtest.READ, ONE, [1], 0, 0))
     finally:
         srv.shutdown()
         srv.server_close()
@@ -163,7 +166,7 @@ def test_a_closed_keep_alive_connection_on_windows_is_reopened_too(monkeypatch):
         conn.answered = True
         return 200
     monkeypatch.setattr(loadtest, "call", call)
-    out = loadtest.client((1, 1, 0.2, "read", ["zeka_sid=x"], [1], 0, 0))
+    out = loadtest.client((1, 1, 0.2, loadtest.READ, ONE, [1], 0, 0))
     assert len(out) > 2 and {r[1] for r in out} == {200} and all(r[3] for r in out[1:])
 
 
@@ -198,7 +201,7 @@ def test_the_load_tool_counts_a_request_never_answered_and_does_not_send_it_agai
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SecondHangs)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        out = loadtest.client((srv.server_address[1], 1, 1.2, "read", ["zeka_sid=x"], [1], 0, 0))
+        out = loadtest.client((srv.server_address[1], 1, 1.2, loadtest.READ, ONE, [1], 0, 0))
     finally:
         srv.shutdown()
         srv.server_close()

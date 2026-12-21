@@ -1,0 +1,14 @@
+{
+ "Dərc olunmuş sillabusun bütövlük yoxlaması keçmədi: {names}": "Опубликованный силлабус не прошёл проверку целостности: {names}",
+ "Fənnin sillabusu süni intellektdən istifadəni qadağan edir: bu fənn üzrə tutor bağlıdır.": "Силлабус дисциплины запрещает использование ИИ: тьютор по этой дисциплине отключён.",
+ "Sillabus layihəsi hazırlanmadı": "Проект силлабуса не подготовлен",
+ "{course}: köməkçinin layihəsi universitetin qaydalarına uyğun gəlmədi ({reason}). Sillabusu redaktorda hazırlayın.": "{course}: проект помощника не соответствует правилам университета ({reason}). Подготовьте силлабус в редакторе.",
+ "Bu fənn üzrə tutor bağlıdır": "Тьютор по этой дисциплине отключён",
+ "Fənnin sillabusu süni intellektdən istifadəni qadağan edir. Suallarınızı müəllimə verin.": "Силлабус дисциплины запрещает использование ИИ. Задавайте вопросы преподавателю.",
+ "Bu fənn üzrə tutor bağlıdır.": "Тьютор по этой дисциплине отключён.",
+ "Dərc olunmuş sillabusların bütövlüyü": "Целостность опубликованных силлабусов",
+ "Son sutkada yoxlamadan keçməyən: {list}": "Не прошли проверку за последние сутки: {list}",
+ "Pozuntu yoxdur": "Нарушений нет",
+ "Sonra": "Стало",
+ "Şərh yazılsa, fənnə yazılmış tələbələrə «Fənnin sillabusu yeniləndi» bildirişi göndərilir; şərhin mətni bildirişə daxil edilmir.": "Если вы напишете комментарий, записанным на дисциплину студентам будет отправлено уведомление «Силлабус дисциплины обновлён»; текст комментария в уведомление не включается."
+}

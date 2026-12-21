@@ -1,0 +1,53 @@
+/* «Siniflərim» (Task 50, CW-23): frontend/js/classes.js, #/teacher/classes, #/teacher/class/…, #/teacher/assignment/…, #/teacher/grade/… */
+.card-h h2.h3 { margin: 0; font-size: 15px; font-weight: 680; display: flex; align-items: center; gap: 8px; }
+.card-h h2.h3 svg { color: var(--blue-700); }
+details > summary.card-h { cursor: pointer; list-style: none; }
+details > summary.card-h::-webkit-details-marker { display: none; }
+.cls-card { color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+.cls-card:hover, .cls-card:focus-visible { border-color: var(--blue-100); box-shadow: var(--shadow-sm); }
+.cls-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.cls-count { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 8px; border-radius: 8px; background: var(--surface-2);
+  border: 1px solid var(--border); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cls-count b { color: var(--text); font-size: 13px; }
+.cls-count.b-blue, .cls-count.on { background: var(--blue-50); border-color: var(--blue-100); color: var(--text-2); }
+.cls-count.b-red { background: var(--coral-50); border-color: color-mix(in srgb, var(--coral) 30%, transparent); color: var(--text-2); }
+.cls-count.b-amber { background: var(--amber-50); border-color: color-mix(in srgb, var(--amber) 25%, transparent); color: var(--text-2); }
+.cls-count.b-violet { background: var(--navy-50); border-color: var(--navy-100); color: var(--text-2); }
+.cls-columns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.cls-col .card-b { display: grid; gap: 2px; padding: 12px 14px; }
+.cls-col b { font-size: 22px; line-height: 1.1; }
+.cls-wrap { position: relative; }    /* the containing block of the screen-reader labels inside: they scroll with the table, never widen the page */
+.cls-table { width: max-content; min-width: 100%; max-width: none; }    /* it scrolls in its region, never squeezes or widens the page */
+.cls-table th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--text); background: none; }
+.cls-table td .tiny, .cls-table th .tiny { font-weight: 400; }
+.cls-matrix th, .cls-matrix td { white-space: nowrap; }
+.cls-matrix thead th a { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: inherit;
+  text-transform: none; letter-spacing: 0; }   /* an assignment's title is typed text: shown as written */
+.cls-targets { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cls-grade { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cls-roster { max-height: calc(100vh - 220px); overflow-y: auto; }
+.cls-roster ol { margin: 0; padding: 6px; list-style: none; }
+.cls-who { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; border-radius: 10px; }
+.cls-who.active { background: var(--blue-50); box-shadow: inset 3px 0 0 var(--blue-700); }
+.cls-text { max-height: 360px; overflow-y: auto; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.cls-keys { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.post .pre-wrap { line-height: 1.55; }
+@media (max-width: 900px) {
+  .cls-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cls-grade { grid-template-columns: minmax(0, 1fr); }
+  .cls-roster { max-height: 260px; }
+}
+@media (max-width: 560px) {
+  .cls-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cls-keys { display: none; }
+}
+/* the rubric editor and the rubric's levels in grading (CW-40), the similarity hint (CW-43), the copy list (CW-42) */
+.rub-edit { list-style: none; margin: 0; padding: 0; }
+.rub-edit .rub-levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rub-pts { width: 90px; flex: 0 0 auto; }
+.rub-off { color: var(--red); font-weight: 600; }
+.rub-pick .chips { gap: 6px 14px; }
+.cls-flags { align-items: flex-start; }
+.cp-list { max-height: 50vh; overflow: auto; }
+.cp-list .list-item { align-items: flex-start; }
+.cls-miss-acts { padding-bottom: 0; }                    /* «Xatırlat» and «Qrupa uzat» before the list they act on (CW-23) */

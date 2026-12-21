@@ -152,6 +152,65 @@ ssenarisinin tam oxunmaları əvvəlki kimi qəsdəndir (`docs/perf/task42.md`).
 Qalan risk: icmal bir semestrin bütün fənlərini oxuyub Python-da süzür. 306 fənndə 5 ms-dir; 3 000 fənlik semestr
 ölçülməyib. Saat hesabatı səhifəsi hər dəfə versiyanın bütün vahidlərini hesablayır; 3 000 vahiddə p95 205 ms-dir.
 
+## Classroom (Task 50, CW-51), 2026-12-20
+
+Dəst dəyişdi: `faculty` və `university`-də yük fənləri indi sinifdir. Hər beş fənnin bir müəllimi var (`lt_t*`), hər fənndə
+50 tələbə, səkkiz dərc olunmuş tapşırıq (dördünün son tarixi keçib) və iki elan. İşin vəziyyətləri belədir: son tarixi
+keçmiş tapşırıqda 85 % təhvil (bunun 60 %-i qaytarılıb, 20 %-i qiymətlənib, 20 %-i yoxlanılmayıb, onda biri gecikib),
+qarşıdakında 30 %. Əlavə olaraq 10 000 / 50 000 yazılış və 46 000 / 253 000 göndəriş yaranıb, hər birinin versiyası var.
+
+Oxu ssenarisinə iki marşrut əlavə olundu. `GET /api/me/work` 10 % (yük tələbəsinin «İşlərim»-i), `GET /api/classes` 10 %
+(yük müəlliminin «Siniflərim»-i). Köhnə üç marşrutun payı 60/20/20-dən 48/16/16-ya düşdü. `--mix before` köhnə qarışığı
+göndərir, ona görə yan-yana ölçmək olur.
+
+Maşın 2026-11-18-dəkindən yavaşdır və paylaşılır: eyni vaxtda iki başqa quruluş işləyirdi (load average 3–4, 4 vCPU).
+Ona görə müqayisə eyni maşında, yan-yana aparılıb. 300 müştəri, 30 s:
+
+| Dəst | Proses | `--mix before` | `--mix now` | Fərq | 5xx (before / now) |
+|---|---|---|---|---|---|
+| faculty | 1 | 187 sorğu/san | 169 sorğu/san | −9,6 % | 4 / 0 |
+| university | 1 | 118 sorğu/san | 111 sorğu/san | −6 % | 450 / 305 |
+| university | 4 | 678 sorğu/san | 675 sorğu/san | −0,4 % | 0 / 0 |
+
+Universitet dəstində bir prosesin 503-ləri bu maşının vəziyyətidir, classroom-un nəticəsi deyil. Başlanğıc commit
+`810d54e` (`git archive`) eyni maşında, eyni əmrlə və köhnə qarışıqla 113 sorğu/san verdi, 525 cavab 503 oldu. Faculty
+dəstində eyni commit 181 sorğu/san verdi. Dörd prosesdə xəta yoxdur.
+
+Marşrutlar ardıcıl ölçülüb, hər biri 40 dəfə, mediana görə (faculty / university):
+
+| Marşrut | ms |
+|---|---|
+| `/api/student/home` | 4,2 / 5,2 |
+| `/api/schedule` | 2,7 / 2,7 |
+| `/api/courses` | 3,2 / 4,3 |
+| `/api/me/work` | 3,3 / 3,2 |
+| `/api/classes` | 7,6 / 7,4 |
+
+Ölçmə zamanı iki problem tapılıb düzəldildi:
+
+- Auditoriya şərti (`classwork/repo._audience`) SQLite-ı əvvəl bütün tələbələri rol indeksi ilə gəzməyə məcbur edirdi,
+  sonra fənnin yazılışlarına keçirdi. Bu sorğuda 2 000 tələbə gəzilirdi, universitetdə 10 000. `+u.role` ilə plan
+  yazılışlardan başlayır: 250 tələbəlik sorğu 1,7 ms-dən 0,3 ms-ə düşdü.
+- «Siniflərim» kartlarında hər tələbə-tapşırıq cütü üçün uzatma siyahısı gəzilirdi, uzatma olmasa da. Hər kart üçün
+  də bütün tələbələr süzülürdü. Hər iki yerə qısa yol əlavə olundu: proses daxilində 7,2 ms-dən 4,0 ms-ə.
+
+Fərq 10 %-dən azdır, amma yalnız bu paylaşılan maşında ölçülüb. Hədəf serverdə ölçmə Task 44-dədir.
+
+`python tools/queryplan.py --dataset university` də 1 000 sətirdən böyük cədvəlin tam oxunmasını tapmır, `leader`
+ssenarisindən başqa (o qəsdəndir). Yoxlananlar bunlardır:
+
+- `classwork` ssenarisi: əvvəlki ekranlar; rubrika və işarələri olan iş; sillabus həftələri; köçürmə mənbələri; kafedra
+  müdirinin sayları (`/api/classes/department`, 302 fənn, 490 ms).
+- yeni `jobs` ssenarisi: `classwork.remind`, `.digest` (saat 9), `.publish`, `.similarity`, `.files`, `push.send` və
+  işarələrlə iş fayllarının saxlama təmizliyi. Bu cədvəllər böyükdür: `submission_texts` 22 770, `submission_flags`
+  2 000, `push_subscriptions` 1 500, `push_outbox` 1 502, `classwork_reminders` 31 314.
+
+Qismən indeksin gəzilməsi tam oxunma sayılmır (`queryplan._partial`): belə indeks yalnız öz `WHERE`-inə uyan sətirləri
+saxlayır, yəni növbəni. Nümunələr: növbədəki mətnlər, yoxlanılacaq işlər, planlı tapşırıqlar.
+
+Qalan risk: kafedra müdirinin fənn səhifəsi 10 000 tələbəli fənndə proses daxilində 93 ms-dir. Belə fənn yalnız sintetik
+dəstdə olur: real axında 60–150 tələbə olur.
+
 ## Riskin həddi (plan A6)
 
 İndeks prosesin yaddaşındadır və hissə başına təxminən 7,4 KB tutur. Ölçmə yalnız sintetik mətnlə aparılıb, real AzTU
@@ -165,6 +224,7 @@ python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset demo
 python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset faculty
 python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset university
 python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset university --workers 4
+python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset faculty --mix before   # Task 50-dən əvvəlki qarışıq
 python tools/loadtest.py --scenario exam --users 300 --seconds 300 --dataset faculty
 python tools/loadtest.py --scenario exam --users 300 --seconds 60 --dataset faculty --burst --workers 4
 python tools/queryplan.py --dataset university
@@ -175,3 +235,5 @@ python -m pytest tests/integration/test_multiworker_state.py tests/load/test_que
 Başlanğıc, PSS və axtarış gecikməsi birdəfəlik skriptlə ölçülüb. Skript `tests/integration/test_multiworker_state.py`-nin
 köməkçilərini işlədir: server `--workers N` ilə başladılır, işçilərin `/proc/<pid>/smaps_rollup` Pss dəyəri oxunur, bir
 işçidə material yüklənir və digər işçidə axtarış edilir.
+
+Sillabusun saxlanması (S12, 2026-12-19; demo ELM-2105, 15 həftəlik plan, 39 mətn sahəsi, Chromium 1280 px): `PUT /api/syllabi/{id}` serverdə 8–11 ms, klikdən cavaba 11–16 ms, redaktorun yenidən çəkilməsinə 36–50 ms, ekrana 50–75 ms; maşın başqa testlərlə yüklü olanda 13–55 / 52–115 / 136–155 ms. 1 saniyə həddi aşılmır, düzəldiləcək səbəb yoxdur. Əvvəlki 1,2–2,1 s ölçüsünün hesabatı itib. Playwright-ın `click` ilə ölçülən vaxta klikdən əvvəlki gözləmə də düşür (ilk klikdə 0,3–0,95 s, səhifənin giriş animasiyası): fərq, ehtimal ki, oradandır.

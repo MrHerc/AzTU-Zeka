@@ -69,11 +69,16 @@ def reconcile(wave, folder, by=True):
         c.close()
 
 
+def entered_by(c) -> int:
+    """The demo's academic office (its dean's office account): who a writing import of scores names (--by, Task 49)."""
+    return store.row(c, "SELECT id FROM users WHERE username=?", (store.setting(c, "demo_logins")["office"],))["id"]
+
+
 def load(wave, kind, name, text, folder):
     (folder / name).write_bytes(text.encode())        # the very bytes loaded below (write_text gives CRLF on Windows)
     c = store.connect()
     try:
-        return migration.load(c, wave, SOURCE, kind, name, text.encode(), exported_at=EXPORTED)
+        return migration.load(c, wave, SOURCE, kind, name, text.encode(), exported_at=EXPORTED, user_id=entered_by(c))
     finally:
         c.close()
 
@@ -230,9 +235,9 @@ def test_one_form_per_student_and_course(world):
     c = store.connect()
     try:
         opening = importer.run(c, "attendance-opening", SOURCE, "o.csv", b"termSourcedId,courseSourcedId,userSourcedId,heldHours,"
-                               b"unexcusedHours,excusedHours\nT-2026,ETL-C1,ETL-S1,10,2,0\n", as_of=AS_OF)
+                               b"unexcusedHours,excusedHours\nT-2026,ETL-C1,ETL-S1,10,2,0\n", as_of=AS_OF, user_id=entered_by(c))
         lesson = importer.run(c, "attendance", SOURCE, "l.csv", b"classSourcedId,userSourcedId,date,start,status\n"
-                              b"ETL-K2,ETL-S1,2026-11-03,09:00,absent\n", as_of=AS_OF)
+                              b"ETL-K2,ETL-S1,2026-11-03,09:00,absent\n", as_of=AS_OF, user_id=entered_by(c))
     finally:
         c.close()
     assert "ayrı-ayrı dərslərin qeydləri idxal olunub" in opening["errors"][0]["reason"]["az"]
@@ -275,9 +280,9 @@ def test_no_writing_import_while_an_exam_is_going_on(world, monkeypatch):
     c = store.connect()
     try:
         with pytest.raises(tables.TableError, match="İmtahan gedir"):
-            importer.run(c, "grades", SOURCE, "g.csv", data, as_of=AS_OF)
+            importer.run(c, "grades", SOURCE, "g.csv", data, as_of=AS_OF, user_id=entered_by(c))
         assert importer.run(c, "grades", SOURCE, "g.csv", data, as_of=AS_OF, dry_run=True)["inserted"] == 1, "a dry run may"
-        assert importer.run(c, "grades", SOURCE, "g.csv", data, as_of=AS_OF, force=True)["written"]
+        assert importer.run(c, "grades", SOURCE, "g.csv", data, as_of=AS_OF, force=True, user_id=entered_by(c))["written"]
     finally:
         c.close()
     assert q("SELECT detail FROM audit WHERE action='import_forced' ORDER BY id DESC LIMIT 1")[0]["detail"] == f"{SOURCE} · g.csv · exams open: 1"
@@ -289,7 +294,7 @@ def test_a_load_over_the_file_limit_goes_in_files_each_one_atomic(world, monkeyp
     m["files"] = [f for f in m["files"] if f["kind"] == "attendance"]
     one = tmp_path / "lessons.json"
     one.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
-    assert etl.run(one, FIX, 9, AS_OF, EXPORTED, tmp_path / "w9", False, False) == 0
+    assert etl.run(one, FIX, 9, AS_OF, EXPORTED, tmp_path / "w9", False, False, admin_id()) == 0     # who enters it (Task 49)
     names = [f["filename"] for f in q("SELECT filename FROM migration_files WHERE wave=9 ORDER BY id")]
     assert names == [f"attendance_lessons.attendance.{i:03d}.csv" for i in range(1, 6)], "30 rows in files of 7"
     assert reconcile(9, tmp_path / "w9")["ok"]
@@ -297,7 +302,7 @@ def test_a_load_over_the_file_limit_goes_in_files_each_one_atomic(world, monkeyp
     try:
         with pytest.raises(tables.TableError, match="200 000"):
             importer.run(c, "attendance", SOURCE, "big.csv", (tmp_path / "w9" / names[0]).read_bytes()
-                         + b"ETL-K1,ETL-S1,2026-11-02,09:00,present\n", as_of=AS_OF)
+                         + b"ETL-K1,ETL-S1,2026-11-02,09:00,present\n", as_of=AS_OF, user_id=entered_by(c))
     finally:
         c.close()
 
@@ -366,6 +371,7 @@ def test_status_orders_are_not_imported_without_the_account_that_enters_them(wor
 def run_import(kind, data, as_of=AS_OF, dry_run=True, **kw):
     c = store.connect()
     try:
+        kw.setdefault("user_id", entered_by(c))
         return importer.run(c, kind, SOURCE, f"{kind}.csv", data.encode(), as_of=as_of, dry_run=dry_run, **kw)
     finally:
         c.close()
@@ -490,7 +496,7 @@ def test_a_real_open_exam_stops_a_writing_import(world):
     try:
         orig, exam_service.open_count = exam_service.open_count, opens_meanwhile
         with pytest.raises(tables.TableError, match="İmtahan gedir"):
-            importer.run(c, "grades", SOURCE, "g.csv", data.encode(), as_of=AS_OF)
+            importer.run(c, "grades", SOURCE, "g.csv", data.encode(), as_of=AS_OF, user_id=entered_by(c))
     finally:
         exam_service.open_count = orig
         c.close()
@@ -524,7 +530,7 @@ def test_a_failed_file_log_leaves_no_row_of_the_file(world, monkeypatch):
     try:
         with pytest.raises(sqlite3.OperationalError):
             migration.load(c, 15, SOURCE, "grades", "g15.csv", b"courseSourcedId,userSourcedId,component,score\nETL-C1,ETL-S4,Kollokvium 2,7\n",
-                           as_of=AS_OF)
+                           as_of=AS_OF, user_id=entered_by(c))
     finally:
         c.close()
     assert not q("SELECT 1 FROM grades WHERE component='Kollokvium 2' AND user_id=?", (uid("ETL-S4"),))

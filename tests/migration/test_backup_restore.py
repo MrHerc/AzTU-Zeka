@@ -343,3 +343,49 @@ def test_the_scripts_back_up_and_restore_and_prod_needs_a_second_host(data, key,
     bad = subprocess.run(["bash", str(ROOT / "infra" / "backup.sh")], env={**env, "BACKUP_REMOTE": "/proc/no/such/host"},
                          capture_output=True, text=True, timeout=120)
     assert bad.returncode == 3, bad.stderr
+
+
+def test_the_grade_ledger_s_key_never_enters_a_backup(data, key, tmp_path):
+    """Task 49 (I-01, SA-34): a key inside the data directory (the demo's) is neither in the set nor in what a restore writes."""
+    secret = secrets.token_hex(32)
+    (data / "integrity.key").write_text(f"# zeka demo integrity key: never valid in prod\nd1:{secret}\n")
+    dest = tmp_path / "backups"
+    manifest = make(data, dest, key)
+    assert "integrity.key" not in json.dumps(manifest) and secret not in json.dumps(manifest)
+    restored = tmp_path / "restored"
+    backup.restore(dest / manifest["db"], restored, key)
+    names = {p.name for p in [*dest.rglob("*"), *restored.rglob("*")]}
+    assert "integrity.key" not in names, names
+    assert not [p for p in [*dest.rglob("*"), *restored.rglob("*")] if p.is_file() and secret.encode() in p.read_bytes()]
+
+
+def test_the_push_key_is_kept_encrypted_and_restored_private(data, key, tmp_path):
+    """Task 50 (CW-05, SA-35): data/vapid.json is in the set, never in plain text, and comes back readable by its owner only."""
+    vapid = data / "vapid.json"
+    secret = secrets.token_urlsafe(32)
+    vapid.write_text(json.dumps({"private": secret, "public": "x"}))
+    vapid.chmod(0o600)
+    m = backup.create(data / "campus.db", data / "uploads", tmp_path / "backups", key, files={"vapid.json": vapid, "absent.json": data / "nope"})
+    assert m["files"] == {"vapid.json": hashlib.sha256(vapid.read_bytes()).hexdigest()}
+    for f in (tmp_path / "backups").rglob("*"):
+        if f.is_file():
+            assert secret.encode() not in f.read_bytes(), f
+    out = tmp_path / "restored"
+    r = backup.restore(tmp_path / "backups" / m["db"], out, key)
+    assert r["files"] == ["vapid.json"] and (out / "vapid.json").read_bytes() == vapid.read_bytes()
+    if os.name == "posix":
+        assert (out / "vapid.json").stat().st_mode & 0o777 == 0o600
+    assert backup.prune(tmp_path / "backups") == [] and (tmp_path / "backups" / "uploads" / f"{m['files']['vapid.json']}.enc").exists()
+
+
+def test_manage_backup_takes_the_push_key_along(data, key, tmp_path, monkeypatch):
+    import manage
+    from zeka.legacy import store
+    monkeypatch.setattr(store, "DB_PATH", data / "campus.db")
+    monkeypatch.setattr(store, "UPLOADS", data / "uploads")
+    monkeypatch.setattr(store, "DATA", data)
+    (data / "vapid.json").write_text('{"private": "k"}')
+    monkeypatch.delenv("BACKUP_REMOTE", raising=False)
+    assert manage.run_backup(tmp_path / "b", str(key), "") == 0
+    [m] = [json.loads(p.read_text()) for p in (tmp_path / "b").glob("*.json")]
+    assert set(m["files"]) == {"vapid.json"}

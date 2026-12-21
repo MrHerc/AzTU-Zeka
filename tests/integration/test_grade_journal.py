@@ -8,9 +8,12 @@ import csv
 import io
 from datetime import timedelta
 
+import json
+
 import pytest
 
 from zeka.legacy import store
+from zeka.modules.integration import importer
 
 SCHEME = ["Davamiyyət", "Sərbəst iş 1", "Sərbəst iş 2", "Laboratoriya / məşğələ", "Kollokvium 1", "Kollokvium 2", "İmtahan"]
 
@@ -64,6 +67,18 @@ def world(app_db):
     return {"course": course, "students": students, "term": term, "lec": lec, "sem": sem}
 
 
+def rules(section: str, value: dict):
+    """The university's rules as an approved scheme proposal leaves them (Task 49: the settings screen only proposes a
+    change, and a term with published scores keeps the rules it froze); this module's term has none frozen yet."""
+    c = store.connect()
+    try:
+        stored = store.setting(c, "tenant", {}) or {}
+        store.set_setting(c, "tenant", {**stored, section: value})
+        c.commit()
+    finally:
+        c.close()
+
+
 def put(client, world, cells, reason=None, lang=None):
     body = {"cells": [{"student_id": s, "component": c, "score": v} for s, c, v in cells]}
     if reason is not None:
@@ -102,11 +117,13 @@ def test_the_attendance_component_is_computed_and_follows_the_rule(app_db, world
     table = teacher.get(f"/api/journal/courses/{world['course']}/grades").json
     assert row_of(table, s["gj.a"])["attendance"] == 10.0 and row_of(table, s["gj.b"])["attendance"] == 8.0    # 4 of 20 hours missed
     att = admin.get("/api/admin/settings").json["attendance"]
-    assert admin.put("/api/admin/settings/attendance", {"value": {**att, "points_rule": [[10, 10], [30, 6]]}}).status == 200
+    assert admin.put("/api/admin/settings/attendance", {"value": {**att, "points_rule": [[10, 10], [30, 6]]}}).status == 202, "a proposal"
+    assert row_of(teacher.get(f"/api/journal/courses/{world['course']}/grades").json, s["gj.b"])["attendance"] == 8.0, "not in force"
+    rules("attendance", {**att, "points_rule": [[10, 10], [30, 6]]})
     try:
         assert row_of(teacher.get(f"/api/journal/courses/{world['course']}/grades").json, s["gj.b"])["attendance"] == 6.0
     finally:
-        admin.put("/api/admin/settings/attendance", {"value": att})
+        rules("attendance", att)
 
 
 def test_imported_absences_before_the_cut_over_lower_the_attendance_component(app_db, world):
@@ -138,6 +155,7 @@ def test_a_draft_is_seen_by_the_student_only_once_published(app_db, world):
 def test_a_change_after_publishing_needs_a_reason_and_is_logged(app_db, world):
     teacher, s = app_db.client("teacher"), world["students"]
     assert put(teacher, world, [(s["aysel"], "Kollokvium 1", 7)]).status == 400
+    assert put(teacher, world, [(s["aysel"], "Kollokvium 1", 7)], reason="xxx").status == 400, "ten meaningful characters (Task 49)"
     assert put(teacher, world, [(s["aysel"], "Kollokvium 1", 7)], reason="Yenidən yoxlama").status == 200
     log = teacher.get(f"/api/journal/courses/{world['course']}/grades/log").json
     assert {k: log[0][k] for k in ("component", "old_score", "new_score", "reason")} == {"component": "Kollokvium 1", "old_score": 9.0,
@@ -147,7 +165,7 @@ def test_a_change_after_publishing_needs_a_reason_and_is_logged(app_db, world):
 
 
 def test_the_final_grade_follows_the_scheme_and_the_exam_minimum(app_db, world):
-    teacher, admin, s = app_db.client("teacher"), app_db.client("admin"), world["students"]
+    teacher, s = app_db.client("teacher"), world["students"]
     sid = s["gj.a"]
     cells = [(sid, "Sərbəst iş 1", 5), (sid, "Sərbəst iş 2", 5), (sid, "Laboratoriya / məşğələ", 9), (sid, "Kollokvium 1", 9),
              (sid, "Kollokvium 2", 8), (sid, "İmtahan", 40)]
@@ -156,10 +174,13 @@ def test_the_final_grade_follows_the_scheme_and_the_exam_minimum(app_db, world):
     teacher.post(f"/api/journal/courses/{world['course']}/grades/publish")
     f = q("SELECT * FROM final_grades WHERE user_id=? AND course_id=?", (sid, world["course"]))[0]
     assert f["score"] == 10 + 5 + 5 + 9 + 9 + 8 + 40 == 86 and f["letter"] == "B" and f["passed"] == 1 and f["credits"] == 6
-    grading = admin.get("/api/admin/settings").json["grading"]
-    assert admin.put("/api/admin/settings/grading", {"value": {**grading, "exam": {**grading["exam"], "min": 45}}}).status == 200
+    # Task 49 (I-15): the term's rules froze at its first published score and every final follows them; the exam minimum
+    # here is set in that snapshot (the settings screen would only propose a change for a later term)
+    frozen = q("SELECT scheme FROM grading_snapshots WHERE term_id=? AND course_id=0", (world["term"]["id"],))[0]["scheme"]
+    g = json.loads(frozen)
+    snapshot(world["term"]["id"], json.dumps({**g, "grading": {**g["grading"], "exam": {**g["grading"]["exam"], "min": 45}}}))
     try:
-        assert put(teacher, world, [(sid, "İmtahan", 39)], reason="Apellyasiya").status == 200
+        assert put(teacher, world, [(sid, "İmtahan", 39)], reason="Apellyasiya komissiyası").status == 200
         f = q("SELECT * FROM final_grades WHERE user_id=? AND course_id=?", (sid, world["course"]))[0]
         assert f["letter"] == "F" and f["passed"] == 0, "below the exam minimum"
         debts = app_db.client("office").get("/api/journal/debts").json["items"]
@@ -168,31 +189,54 @@ def test_the_final_grade_follows_the_scheme_and_the_exam_minimum(app_db, world):
         assert "GJ.A" in csv_text and "Qiymət sınağı" in csv_text
         assert app_db.client("teacher").get("/api/journal/debts").status == 403
     finally:
-        admin.put("/api/admin/settings/grading", {"value": grading})
+        snapshot(world["term"]["id"], frozen)
 
 
-def grades_csv(rows) -> str:
+def snapshot(term_id: int, scheme: str):
+    """Rewrite a term's frozen rules, which the database refuses (its trigger is dropped and made again around it)."""
+    c = store.connect()
+    try:
+        sql = c.execute("SELECT sql FROM sqlite_master WHERE name='grading_snapshots_frozen'").fetchone()[0]
+        c.execute("DROP TRIGGER grading_snapshots_frozen")
+        c.execute("UPDATE grading_snapshots SET scheme=? WHERE term_id=? AND course_id=0", (scheme, term_id))
+        c.execute(sql)
+        c.commit()
+    finally:
+        c.close()
+
+
+def grades_csv(rows) -> bytes:
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(["courseSourcedId", "userSourcedId", "component", "score", "max", "asOf"])
     w.writerows(rows)
-    return base64.b64encode(out.getvalue().encode()).decode()
+    return out.getvalue().encode()
 
 
-def test_imported_scores_are_legacy_and_the_same_file_changes_nothing(app_db, world):
+def import_grades(data: bytes, by: int):
+    c = store.connect()
+    try:
+        return importer.run(c, "grades", "kts", "ballar.csv", data, user_id=by)
+    finally:
+        c.close()
+
+
+def test_imported_scores_are_legacy_and_the_same_file_changes_nothing(app_db, world, registrar):
     admin, s = app_db.client("admin"), world["students"]
     for kind, sid_, rid in (("courses", "GJ", world["course"]), ("users", "GB", s["gj.b"])):
         run("INSERT INTO import_links(kind,source_system,source_id,row_id,source_hash,imported_at) VALUES(?,?,?,?,'-','x')", (kind, "kts", sid_, rid))
-    body = {"kind": "grades", "source": "kts", "filename": "ballar.csv", "dry_run": False, "prefer_source": False,
-            "content_b64": grades_csv([["GJ", "GB", "Kollokvium 1", "8", "10", "2026-10-01"], ["GJ", "GB", "Referat", "5", "5", ""]])}
-    bad = admin.post("/api/admin/import", body).json
+    screen = {"kind": "grades", "source": "kts", "filename": "ballar.csv", "dry_run": True, "prefer_source": False,
+              "content_b64": base64.b64encode(grades_csv([["GJ", "GB", "Kollokvium 1", "8", "10", "2026-10-01"]])).decode()}
+    assert admin.post("/api/admin/import", screen).status == 400, "scores come in through manage.py import only (Task 49, V7)"
+    by = registrar.user["id"]
+    bad = import_grades(grades_csv([["GJ", "GB", "Kollokvium 1", "8", "10", "2026-10-01"], ["GJ", "GB", "Referat", "5", "5", ""]]), by)
     assert [e["row"] for e in bad["errors"]] == [3] and not bad["written"], "a component the scheme does not have"
-    body["content_b64"] = grades_csv([["GJ", "GB", "Kollokvium 1", "8", "10", "2026-10-01"]])
-    assert admin.post("/api/admin/import", body).json["inserted"] == 1
+    data = grades_csv([["GJ", "GB", "Kollokvium 1", "8", "10", "2026-10-01"]])
+    assert import_grades(data, by)["inserted"] == 1
     g = q("SELECT * FROM grades WHERE user_id=? AND course_id=? AND component='Kollokvium 1'", (s["gj.b"], world["course"]))[0]
-    assert g["source"] == "legacy" and g["status"] == "published" and g["entered_by"] == admin.user["id"] and g["as_of"] == "2026-10-01"
+    assert g["source"] == "legacy" and g["status"] == "published" and g["entered_by"] == by and g["as_of"] == "2026-10-01"
     assert g["reason"].startswith("import:ballar.csv:") and len(g["reason"]) == len("import:ballar.csv:") + 64
-    again = admin.post("/api/admin/import", body).json
+    again = import_grades(data, by)
     assert again["inserted"] == again["updated"] == 0
     cell = row_of(app_db.client("teacher").get(f"/api/journal/courses/{world['course']}/grades").json, s["gj.b"])["cells"]["Kollokvium 1"]
-    assert cell == {"score": 8.0, "status": "published", "source": "legacy"}
+    assert cell == {"score": 8.0, "status": "published", "source": "legacy", "exam_id": None}

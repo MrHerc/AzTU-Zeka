@@ -61,7 +61,7 @@ def close(req):
     return _answer(*service.close(req.db, req.user, req.params["id"]))
 
 
-@R("POST", "/api/exams/{id:int}/roster/{sid:int}/exception", roles=("office", "academic_office", "admin"))
+@R("POST", "/api/exams/{id:int}/roster/{sid:int}/exception", roles=("office", "academic_office"))    # never the administrator (Task 49)
 def exception(req):
     return _answer(*service.exception(req.db, req.user, req.params["id"], req.params["sid"], req.json()))
 
@@ -150,7 +150,7 @@ def proctors(req):
     return _answer(*service.set_proctors(req.db, req.user, req.params["id"], req.json()))
 
 
-@R("POST", "/api/exams/{id:int}/students/{sid:int}/{action}", roles=PROCTORS)
+@R("POST", "/api/exams/{id:int}/students/{sid:int}/{action}", roles=tuple(r for r in PROCTORS if r != "admin"))   # watches, never acts (Task 49)
 def act(req):
     return _answer(*service.act(req.db, req.user, req.params["id"], req.params["sid"], str(req.params["action"]), req.json()),
                    missing="Tələbə bu imtahanın siyahısında tapılmadı")
@@ -165,7 +165,7 @@ def signal(req):
 STAFF_READ = ("teacher", "dept_head", "office", "academic_office", "admin", "leader")
 
 
-@R("POST", "/api/exams/{id:int}/release", roles=MANAGERS)
+@R("POST", "/api/exams/{id:int}/release", roles=MANAGERS, stepup=True)    # Task 49 (I-19): it publishes the scores
 def release(req):
     return _answer(*service.release(req.db, req.user, req.params["id"]))
 
@@ -199,14 +199,17 @@ def statement_list(req):
     return service.statement_list(req.db, req.user)
 
 
-@R("POST", "/api/exams/{id:int}/statements/{gid:int}/close", roles=("office", "academic_office", "admin"))
+# the faculty's dean's office closes a submitted statement; never the academic office or the administrator (Task 49, I-11)
+@R("POST", "/api/exams/{id:int}/statements/{gid:int}/close", perm="journal.close", stepup=True)
 def close_statement(req):
     return _answer(*service.close_statement(req.db, req.user, req.params["id"], req.params["gid"]), missing="Qrup tapılmadı")
 
 
-@R("PUT", "/api/exams/{id:int}/scores/{sid:int}", roles=("office",))
-def change_score(req):
-    return _answer(*service.change_score(req.db, req.user, req.params["id"], req.params["sid"], req.json()), missing="Tələbə tapılmadı")
+# Task 49 (I-13, V1, V4): before the statement is closed the course's teacher grades a released score again here; after it,
+# only a correction changes it (the dean's office's own "change the score" is gone)
+@R("POST", "/api/exams/{id:int}/scores/{sid:int}/regrade", roles=MANAGERS, stepup=True)
+def regrade(req):
+    return _answer(*service.regrade(req.db, req.user, req.params["id"], req.params["sid"], req.json()), missing="Tələbə tapılmadı")
 
 
 @R("GET", "/api/exams/{id:int}/analysis", roles=MANAGERS)

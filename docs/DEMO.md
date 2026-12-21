@@ -118,6 +118,76 @@ saatların həftələrə bölgü qaydası demoda təsdiqlənib: layihə ayar add
 Ölçmə (4 vCPU-lu inkişaf maşını): 50 000 addımlıq hesablama 3–4 s, səhifənin standart 20 000 addımı 1,5 s. Render-in
 pulsuz planında CPU-nun onda biri var: demo bazası bir dövri iş addımına 60 s verir ki, hesablama bir addımda bitsin.
 
+## 9. Əlavə demo: sillabus layihədən dərcə və QR yoxlamasına (≈ 4 dəq.)
+
+ELM-2105 «Elektrik dövrələrinin nəzəriyyəsi» fənninin mühazirə materialları var, sillabusu isə yoxdur. Fəndə bal artıq
+yazılıb. Mətni yalnız fənnin rəhbər müəllimi dəyişir. Kafedra, dekanlıq və tədris hissəsi bölməyə şərh yazır, amma
+mətni redaktə etmir.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Müəllim (Rauf Əliyev) | **Sillabus** → ELM-2105 → **Layihə hazırla**. Nəticələri mühazirə başlıqlarından qurulur, kollokvium öz həftəsinin fəaliyyətidir. **Yoxlama siyahısı**nda «Blok» sətri varsa, ona klikləyin: sahə açılır. Düzəldin → **Yeni versiya kimi saxla**. Blok qalmayanda **Təsdiqə göndər** açılır. |
+| 2 | Dekanlıq (Nigar Rzayeva) | **Sillabus icmalı** → ELM-2105 sətri → oxu ekranı → **Rəy şərhləri**: bölmə «Həftəlik plan», mətn → **Şərh yaz**. Müəllim bildiriş alır və redaktorda **Həll olundu** düyməsini basır. |
+| 3 | Müəllim | **Təsdiqə göndər**. Göndərilən versiya dəyişmir; yeni saxlama yeni versiyadır. |
+| 4 | Kafedra müdiri (Vüsal Məmmədzadə) | **Sillabus təsdiqi** → **Bax**: fərq, yoxlama siyahısı, açıq şərhlər. **Geri qaytar** (şərhlə) müəllimə qayıdır. **Sillabusu təsdiqlə** pəncərəsində kafedra iclasının protokolunun nömrəsi və tarixi yazıla bilər: çapda görünür. |
+| 5 | Tədris hissəsi (Səadət Hacıyeva) | **Sillabus təsdiqi** → **Bax**. Fəndə bal olduğu üçün icazə qutusu görünür: işarələyin, səbəbi şərhdə yazın (audit jurnalına düşür) → **Dərc et**. |
+| 6 | Tələbə (Aysel Məmmədova) | Fənnin səhifəsi → **Sillabus**. Çap olunan sənəddə Azərbaycan dilində etiketlər, təsdiq bloku, QR və doğrulama kodu var. QR-i telefonla oxuyun: `/verify/syllabus/<kod>` girişsiz açılır və yalnız status və metadatanı göstərir. Sonrakı versiya dərc olunanda köhnə kod «Sillabus əvəzlənib» deyir. |
+| 7 | Tədris hissəsi | **Sillabus icmalı** → semestr 2027-Y → **Layihələri hazırla**. Eyni kodla əvvəlki semestrdə dərc olunmuş sillabus varsa, köçürülür. Materialı olmayan fənnin (məsələn ELM-2206) müəllimi «Sillabus üçün məzmun lazımdır» bildirişi alır. Cavab layihə alacaq və məzmun gözləyən fənləri ayrıca sayır. İş bitəndə tədris hissəsi nəticə bildirişi alır, ELM-2206 icmalda «Məzmun gözlənilir» olur. Düyməni təkrar bassanız, o fənn yenidən növbəyə yazılmır. |
+
+Dürüstlük qeydi: elektron imza (ASAN İmza / SİMA) hələ yoxdur. Prod-da çap «Elektron imza ilə təsdiqlənməyib», demoda
+«DEMO» damğası daşıyır. Avtomatik gəzinti: `tests/e2e/syllabus_walk.js`, nəticəsi `docs/review/syllabus-walk-2026-12.md`.
+
+## 10. Əlavə demo: qiymətlərin bütövlüyü (≈ 4 dəq.)
+
+Demo cari semestrdən əvvəlki **yay məktəbini** (2025/2026 tədris ili, iyul–avqust, altı həftə) və orada bir intensiv kurs
+yaradır: **ELM-2190 Elektrik ölçmələri (intensiv kurs)**, KM-25-1 qrupu, müəllimi Vüsal İsmayılov. Bütün balları dərc olunub,
+qrupun qiymət cədvəlini müəllim təhvil verib, dekanlıq bağlayıb (QR-lı sənəd, bütün xanalar kilidli). Cari semestrin qaydaları
+dondurulmur: cədvəl yalnız yay məktəbinin sxemini saxlayır. Apellyasiya komissiyası Ülviyyə Məmmədovanın imtahan işini yenidən yoxlayıb:
+müəllim reyestrdəki **№ 214/A** əmrinə əsasən düzəliş istəyib (İmtahan 18 → 24), dekanlıq təsdiqləyib, sorğu tədris
+hissəsini gözləyir. Reyestrdə iki əmr var (198/Ü və 214/A), **Bütövlük** səhifəsində iki xəbərdarlıq (bağlanmış cədvələ aid iki
+əməl: müəllimin sorğusu və dekanlığın təsdiqi). Hamısı tətbiqin öz xidmətləri ilə yazılıb: qiymət dəftərində hər addımın
+hadisəsi var, `python backend/manage.py integrity-check` təmizdir.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Dekanlıq (Nigar Rzayeva) | **Qiymət cədvəlləri** → semestr: yay məktəbi → ELM-2190 · KM-25-1 · «Bağlanıb» → **Aç**: dondurulmuş sətirlər. **Sənəd** QR-lı cədvəli açır. Xanalar yalnız oxunur: bağlanmış cədvəldə balı nə müəllim, nə dekanlıq, nə administrator dəyişir. |
+| 2 | Tədris hissəsi (Səadət Hacıyeva) | **Akademik qeyd** → **Düzəlişlər**: sorğu, əmr, səbəb, köhnə və yeni bal → **Tətbiq et**. Yekun F-dən E-yə keçir, köhnə QR sənəd «əvəz olunub» olur, yenisi verilir, tələbəyə bildiriş gedir (balsız). Prod-da bu addım autentifikator kodu istəyir. |
+| 3 | Tədris hissəsi | **Bütövlük** → **Xəbərdarlıqlar**: indi dördüncü də var: «Yekun qiymət kəsrdən keçid qiymətinə dəyişdi». Birini açıb qeydlə **Qəbul et**. **Dəftər** → Fənn: ELM-2190: təhvil, bağlama, kilid, düzəliş, yekun; hər sətirdə kim, hansı rolda, nə vaxt, köhnə və yeni dəyər. |
+| 4 | Administrator | **Universitet ayarları** → Qiymətləndirmə → keçid balını dəyişib saxlayın: dəyişiklik qüvvəyə minmir, tədris hissəsinə **təklif** gedir. **Audit jurnalı** → Əməliyyat: «Rədd edilmiş yazı cəhdi»: rədd edilmiş hər yazı cəhdi (kim, hansı rolda, sorğu ID-si, cavab) burada qalır, administratorun bal və ya davamiyyət yazmaq cəhdi də. |
+| 5 | Tədris hissəsi | **Akademik qeyd** → **Sxem təklifləri**: administratorun təklifi → **Rədd et** (və ya **Təsdiqlə**: yalnız hələ balı dərc olunmamış semestrə aiddir). |
+| 6 | Tədris hissəsi | **Akademik qeyd** → **Semestrin bağlanması** → semestr: yay məktəbi → **Semestri bağla**: bütün cədvəlləri bağlıdır. Bundan sonra yay məktəbinin balı yalnız əmrli düzəlişlə dəyişir. |
+| 7 | Terminal | `python backend/manage.py integrity-check` → «CLEAN». Müdaxilə məşqi: `docs/runbooks/integrity.md` «Müdaxilə məşqi». |
+
+## 11. Əlavə demo: sinif işi, «İşlərim» və «Siniflərim» (≈ 4 dəq.)
+
+Demo «Elektrik dövrələrinin nəzəriyyəsi» (ELM-2105) fənnində tapşırıqları hər vəziyyətdə yaradır. Mənbə
+`content/classwork.json`-dur, səpən `classwork.service.seed_demo`-dur. Yaradılanlar:
+
+- dərc olunmuş beş tapşırıq: biri rubrikalıdır, biri bu həftəyə düşür;
+- planlı qaralama: iki gündən sonra özü dərc olunacaq;
+- 120 tələbənin təhvilləri: hər vəziyyətdə, bəziləri gecikib;
+- yenidən işləməyə qaytarılmış işlər;
+- müəllimin sinif elanı;
+- iki tələbənin bir-birinə çox oxşayan referatı.
+
+Ballar jurnala qaralama kimi düşür. Zəka Radar hekayələrinin tələbələrinin işləri qiymətləndirilməyib: Radar hekayəsi
+dəyişmir.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Tələbə (Aysel) | Əsas səhifə: «Bu həftənin son tarixləri» kartında ev tapşırığı var. **İşlərim** beş vəziyyəti göstərir. «Görüləcək»də ev tapşırığı və yenidən işləməyə qaytarılmış «Laboratoriya işi 2» var. «Çatışmır»da referat var. «Göndərilib»də Kirxhof işi var: qiymətlənib, amma bal görünmür, çünki iş hələ qaytarılmayıb. «Qaytarılıb»da «Laboratoriya işi 1» balı və rəyi ilə var. |
+| 2 | Tələbə | «Laboratoriya işi 2»-ni açın: müəllimin qeydi və yeni son tarix görünür. Mətn yazın, fayl əlavə edin, **Yeni versiyanı təhvil ver**. Qəbz görünür. Müəllimə şəxsi şərh yazın. |
+| 3 | Müəllim (Rauf Əliyev) | **Siniflərim**: hər qrupun kartında yoxlanılmamış, çatışmayan, gecikmiş və qaytarılmamış işlərin sayı var. **Yoxlama növbəsi**ndə ən köhnə iş birinci gəlir. |
+| 4 | Müəllim | «Hesablama işi: Kirxhof qanunları» → **Qiymətləndir**: rubrikada səviyyələri seçin, bal özü hesablanır. Balı əl ilə dəyişsəniz səbəb sahəsi açılır. **Saxla və növbəti** (J/K, Ctrl+Enter). Sonra **Hamısını qaytar**: tələbələr balı indi görür və bildiriş alır (bildirişdə yalnız fənnin kodu var: nə bal, nə tapşırığın adı). Qaytarılmış işin balını dəyişəndə jurnaldakı bal dərc olunubsa, səbəb sahəsini doldurun (ən azı 10 simvol). |
+| 5 | Müəllim | «Referat»ın status səhifəsində iki iş «oxşarlıq» nişanı daşıyır. İşi açın: «Oxşarlıq işarəsi, qərar deyil» qutusu digər tələbənin adını göstərir. Tələbə bu işarəni heç yerdə görmür. |
+| 6 | Müəllim | «Kurs layihəsinin planı» qaralamadır: **Dərc et** basın, tələbələr bildiriş alır. Bir sinifdə **Əvvəlkindən köçür** ilə öz tapşırığınızı yeni son tarixlə qaralama kimi köçürün. Rubrikası, faylları və həftəsi də köçür. |
+| 7 | Müəllim | Status səhifəsində çatışmayan tələbələri seçin, **Xatırlat**. Bir tələbəyə 12 saatda bir dəfə gedir. |
+| 8 | Kafedra müdiri | **Kafedranın sinifləri**: kafedranın fənləri yalnız saylarla görünür. Tələbə adı, iş, bal və işarə yoxdur. |
+| 9 | İstənilən rol | **Profil → Bildirişlər**: kanalları növ üzrə seçin, sakit saatları qurun, **Bu cihazda bildirişləri aç**. Push yalnız HTTPS-də və ya `localhost`-da işləyir. iOS-da portal ana ekrana əlavə olunmalıdır. |
+
+Bilinməli: fayllar yalnız növünə görə yoxlanır, antivirusla yoxlanmır, ona görə «yoxlanılmayıb» kimi göstərilir. Oxşarlıq
+işi iki dəqiqədən bir işləyir: yeni təhvilin işarəsi dərhal yaranmır.
+
 ---
 
 ## English quick start

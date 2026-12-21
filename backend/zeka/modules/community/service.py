@@ -92,7 +92,8 @@ def join(c, user, cid: int) -> tuple[str, object]:
     if not LIMITS["club_ask"].hit(f"u{user['id']}"):           # a leave and join loop does not flood the leader (TM-E3)
         return "limited", T3("Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
     (repo.rejoin if m else repo.request_join)(c, cid, user["id"], iso(now()))
-    notify(c, cl["leader_id"], "event", T3("Kluba üzvlük sorğusu: {name}", name=cl["name"]), user["full_name"], f"/clubs/{cid}")
+    # the asker's name is on the club's page: an «event» notice's text reaches a lock screen (MRG-SEC-6)
+    notify(c, cl["leader_id"], "event", T3("Kluba üzvlük sorğusu: {name}", name=cl["name"]), "", f"/clubs/{cid}")
     return "ok", club(c, user, cid)
 
 

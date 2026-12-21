@@ -1,0 +1,28 @@
+{
+ "Qiymət dəftəri tapılmadı: yazı dayandırılıb. Tədris hissəsinə xəbər verin": "The grade ledger is missing: writing has stopped. Tell the academic office",
+ "Qiymət dəftəri yoxa çıxıb: qiymət yazıları dayandırılıb": "The grade ledger has disappeared: grade writing has stopped",
+ "Administrator akademik qeydə toxundu": "An administrator touched the academic record",
+ "Yeni qoşulmuş ikinci addımla təsdiqlənmiş əməl": "An action confirmed with a newly set up two-step sign-in",
+ "Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi": "The confirmation code was entered wrong many times: the session was ended",
+ "Fənn: {code}": "Course: {code}",
+ "Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitdikdən sonra isə kafedra müdiri yazır.": "You only see this attendance: the lesson's teacher marks it, and the head of department after the correction window ends.",
+ "İlk qeyd: «qayıb» və ya «gecikmə» seçilməyən hər kəs «iştirak edir» kimi yazılır.": "First record: everyone not marked «absent» or «late» is recorded as «present».",
+ "«Qalan hamı iştirak etdi» tələbələrin sayı ilə göndərilir": "«Everyone else was present» is sent with the number of students",
+ "«Qalan hamı iştirak etdi» yalnız dərsin ilk qeydində verilir: sonra yalnız dəyişən tələbələr göndərilir": "«Everyone else was present» is given only on a lesson's first record: after that only the students who change are sent",
+ "«Qalan hamı iştirak etdi» sayı siyahıya uyğun gəlmir: adı çəkilməyən {n} tələbədir": {
+  "one": "The «everyone else was present» count does not match the list: {n} student is not named",
+  "other": "The «everyone else was present» count does not match the list: {n} students are not named"
+ },
+ "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün": "Your account holds the administrator role together with an academic role: work in the administrator role, or have one of the roles removed",
+ "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur": "The administrator role is never held on one account with an academic role (teacher, department, dean's office, academic office)",
+ "Kafedra müdiri və dekanlıq rolu əhatə ilə verilir: fakültəni, kafedranı və ya fənni seçin": "The head of department and dean's office roles are granted with a scope: choose the faculty, the department or the course",
+ "Əməliyyatı təsdiqləyin": "Confirm the action",
+ "Autentifikator tətbiqindəki 6 rəqəmli kodu və ya bərpa kodunu yazın. Girişdə yazdığınız kod ikinci dəfə qəbul olunmur: növbəti kodu gözləyin.": "Enter the 6-digit code from your authenticator app or a recovery code. The code you used to sign in is not accepted twice: wait for the next one.",
+ "Davam etmək üçün hazırkı parolunuzu yazın.": "Enter your current password to continue.",
+ "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun": "Set up two-step sign-in first to confirm this action",
+ "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir": "This action is confirmed with a two-step sign-in code",
+ "Parolu olmayan hesab ikinci addımı administratorun vasitəsilə qoşur": "An account without a password sets up two-step sign-in through an administrator",
+ "Bunu siz etməmisinizsə, parolunuzu dəyişin və administratora xəbər verin.": "If this was not you, change your password and tell an administrator.",
+ "Hesabınıza ikinci addım qoşuldu": "Two-step sign-in was set up on your account",
+ "Bunu siz etməmisinizsə, dərhal administratora xəbər verin.": "If this was not you, tell an administrator at once."
+}

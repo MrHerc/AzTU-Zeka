@@ -147,13 +147,14 @@ def term(c, tid: int) -> dict:
 def scope_of(c, user) -> dict:
     """What the session's role covers: every unit (``all``), or units of these faculties, departments and courses.
     Administrator: all. Academic office: all as its primary role or with an unscoped grant, else its faculties. Dean's
-    office: its faculties. Department head: its grants (unscoped: all), or its own department without one. Others: nothing."""
+    office: its faculties. Department head: its grants (an unscoped one covers nothing, Task 49), or its own department
+    without one. Others: nothing."""
     role = user["role"]
     s: dict = {"all": role == "admin", "faculties": set(), "departments": set(), "courses": set()}
     if role not in ("academic_office", "office", "dept_head"):
         return s
     gs = repo.grants(c, user["id"], role)
-    if (role != "office" and any(g["scope_type"] is None for g in gs)) or (role == "academic_office" and user.get("primary_role", role) == role):
+    if role == "academic_office" and (any(g["scope_type"] is None for g in gs) or user.get("primary_role", role) == role):
         s["all"] = True
         return s
     for g in gs:
@@ -595,24 +596,27 @@ def reopen_availability(c, user, tid: int, uid: int, until) -> dict:
     return {"reopened_until": day}
 
 
-def my_course(c, user, course: dict) -> dict:
-    """«Cədvəlim» on the syllabus page (the owner, 2026-12-04): the teacher's availability of the course's term as the
-    dean's office approved it, and the course's lessons of the term (not cancelled), week by week (week 1 holds the first
-    teaching day), so the weekly plan shows each week's dates."""
+def my_course(c, teacher_id: int, course: dict, note: bool = True) -> dict:
+    """«Cədvəlim» on the syllabus page (the owner, 2026-12-04): a teacher's availability of the course's term as the
+    dean's office approved it, and the course's lessons of the term (not cancelled), by teaching week: 7-day blocks from
+    the first teaching day, the weeks of the weekly plan (``domain.teaching_week``), so the plan shows each week's dates.
+    ``teacher_id``: whose availability (the caller's own, or the course head's for a reviewer); ``note``: the dean's
+    office's return note is shown only to the grid's owner and the dean's office."""
     t = directory.get(c, "terms", course["term_id"]) if course.get("term_id") else None
     if not t:
         return {"term": None, "availability": None, "weeks": []}
-    st = repo.availability_status_of(c, t["id"], user["id"]) or {}
+    st = repo.availability_status_of(c, t["id"], teacher_id) or {}
     approved = bool(st.get("approved_at")) and not _waiting(st)
     days, periods = _grid_size(c)
     start, weeks = date.fromisoformat(t["teaching_start"]), dict[int, list[dict]]()
     for x in repo.course_lessons(c, course["id"], t["teaching_start"], t["teaching_end"]):
         if x["status"] != "cancelled":
-            weeks.setdefault(domain.week_no(date.fromisoformat(x["day"]), start), []).append({k: x[k] for k in ("day", "start", "end", "kind", "room")})
-    return {"term": {k: t[k] for k in ("id", "name", "teaching_start", "teaching_end")},
+            weeks.setdefault(domain.teaching_week(date.fromisoformat(x["day"]), start), []).append({k: x[k] for k in ("day", "start", "end", "kind", "room")})
+    return {"term": {k: t[k] for k in ("id", "name", "teaching_start", "teaching_end")} | {"weeks_expected": tenant.load(c)["timetable"]["weeks_expected"]},
             "published": bool(repo.published_version(c, t["id"])),
-            "availability": {"approved_at": st.get("approved_at") if approved else None, "waiting": _waiting(st), "return_note": st.get("return_note"),
-                             "cells": repo.subject_availability(c, t["id"], "teacher", user["id"]) if approved else [],
+            "availability": {"approved_at": st.get("approved_at") if approved else None, "waiting": _waiting(st),
+                             "return_note": st.get("return_note") if note else None,
+                             "cells": repo.subject_availability(c, t["id"], "teacher", teacher_id) if approved else [],
                              "days": days, "periods": periods, "times": bell(c)[1][:periods]},
             "weeks": [{"week": w, "lessons": sorted(ls, key=lambda x: (x["day"], x["start"]))} for w, ls in sorted(weeks.items())]}
 

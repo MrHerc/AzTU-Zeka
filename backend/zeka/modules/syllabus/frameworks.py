@@ -265,17 +265,20 @@ def outcome_items(c, cid: int, outcomes: list[str] | None = None, frozen: str | 
 
 
 def course_map(c, user, cid: int) -> dict | None:
-    if not service.may_read(c, user, cid):
+    co = repo.course(c, cid)
+    if not co or not service.may_read(c, user, cid):
         return None
-    return {"outcomes": outcome_items(c, cid), "can_map": user["role"] == "teacher"}
+    return {"outcomes": outcome_items(c, cid), "can_map": service.may_write(user, co)}
 
 
 def set_outcome(c, user, cid: int, oid: str, body) -> tuple[str, object]:
-    """Replace one outcome's tags: ('ok', map) | ('missing', reason) | ('invalid', reason). A teacher of the course only
-    (its head or a teacher of one of its units); the outcome must be one of the latest saved version."""
+    """Replace one outcome's tags: ('ok', map) | ('missing'|'forbidden'|'invalid', reason). The course's head only, who
+    writes the syllabus (S7): a unit's teacher reads the map; the outcome must be one of the latest saved version."""
     co = repo.course(c, cid)
     if not co or user["role"] != "teacher" or not service.may_read(c, user, cid):
         return "missing", E("Fənn tapılmadı")
+    if not service.may_write(user, co):
+        return "forbidden", E("Sillabusu fənnin rəhbər müəllimi yazır")
     latest = repo.latest(c, cid)
     if oid not in ({o["id"] for o in J(latest["data"], {}).get("outcomes", [])} if latest else set()):
         return "missing", E("Təlim nəticəsi tapılmadı: əvvəlcə sillabusu saxlayın")
@@ -333,6 +336,7 @@ def _report(c, user, sid: int, fid: int | None):
     texts: dict[tuple[int, str], str] = {}
     maps: list[tuple[int, str, int]] = []
     live: list[int] = []
+    readable = 0                                         # the courses whose outcomes this caller sees (S9)
     pubs = repo.published_of(c, [co["id"] for co in courses])
     for co in courses:
         v = pubs.get(co["id"])
@@ -341,6 +345,7 @@ def _report(c, user, sid: int, fid: int | None):
         elif service.may_read(c, user, co["id"]):
             v = repo.latest(c, co["id"])
             live.append(co["id"])
+        readable += v is not None
         for o in J(v["data"], {}).get("outcomes", []) if v else []:
             texts[(co["id"], o["id"])] = o["text"]
     maps += [(m["course_id"], m["outcome"], m["item_id"]) for m in repo.maps_for_courses(c, live, fw["id"])]
@@ -355,7 +360,7 @@ def _report(c, user, sid: int, fid: int | None):
     for s in repo.role_statements(c, fw["id"], STATEMENTS):
         per.setdefault(s["role_id"], []).append(s)
     cats = {r["code"]: r["title"] for r in repo.items_of_kind(c, fw["id"], "category")}
-    return spec, fw, courses, texts, covered, per, cats, repo.items_of_kind(c, fw["id"], "work_role")
+    return spec, fw, courses, texts, covered, per, cats, repo.items_of_kind(c, fw["id"], "work_role"), readable
 
 
 def coverage(c, user, sid: int, fid: int | None, role: str | None) -> dict | None:
@@ -364,7 +369,7 @@ def coverage(c, user, sid: int, fid: int | None, role: str | None) -> dict | Non
     rep = _report(c, user, sid, fid)
     if rep is None:
         return None
-    spec, fw, courses, texts, covered, per, cats, roles = rep
+    spec, fw, courses, texts, covered, per, cats, roles, readable = rep
     out, detail = [], None
     for r in roles:
         ss = per.get(r["id"], [])
@@ -378,7 +383,7 @@ def coverage(c, user, sid: int, fid: int | None, role: str | None) -> dict | Non
                                      for s in ss]}
     if role and detail is None:
         return None
-    return {"programme": spec, "framework": _fw(fw), "courses": len(courses), "outcomes": len(texts),
+    return {"programme": spec, "framework": _fw(fw), "courses": len(courses), "readable_courses": readable, "outcomes": len(texts),
             "labels": {k: KIND_LABEL[k] for k in STATEMENTS}, "roles": out, "role": detail}
 
 
@@ -387,7 +392,7 @@ def coverage_csv(c, user, sid: int, fid: int | None, lang: str) -> tuple[str, st
     rep = _report(c, user, sid, fid)
     if rep is None:
         return None
-    spec, fw, _, _, covered, per, cats, roles = rep
+    spec, fw, _, _, covered, per, cats, roles, _ = rep
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([S(h, lang) for h in (S_("İş rolu"), S_("İş rolunun adı"), S_("Kateqoriya"), S_("Növ"), S_("Bəyanat"),

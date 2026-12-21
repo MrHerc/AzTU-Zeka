@@ -131,7 +131,8 @@ def _to_baseline(c):
             c.execute(f'DROP TABLE "{t}"')
             c.execute(create[t])
     have = c.execute("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
-    for kind in ("index", "table"):                       # later indexes first: one of them uses a later column
+    # later triggers first (one of them names a later table: 0496), then later indexes (one of them uses a later column)
+    for kind in ("trigger", "index", "table"):
         for k, name in have:
             if k == kind and (k, name) not in keep:
                 c.execute(f'DROP {kind.upper()} "{name}"')
@@ -280,5 +281,55 @@ def test_0480_to_0483_keep_the_rows_already_there(tmp_path, mdir):
         c.execute(run, ("solve",))
         with pytest.raises(sqlite3.IntegrityError):      # one active run per term, whichever worker asks
             c.execute(run, ("check",))
+    finally:
+        c.close()
+
+
+def test_0251_gives_each_published_syllabus_a_code_and_guards_every_version(tmp_path, mdir):
+    """The syllabus program, batch 2 (K12, SA-4): a version published before 0251 gets a 12-character code, the others
+    none; afterwards a version's text never changes, a published one is never deleted, and 0252's protocol is the
+    approval's only."""
+    for v, _, path in migrate.discover():
+        if v < 251:
+            put(mdir, path.name, path.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "syl.db")
+    try:
+        migrate.apply(c, mdir)
+        ids = [c.execute("INSERT INTO syllabus_versions(course_id,version,status,data,created_at) VALUES(1,?,?,'{}','2026-01-01')",
+                         (n, status)).lastrowid for n, status in enumerate(("published", "published", "approved", "draft"), 1)]
+        c.commit()
+        for v, _, path in migrate.discover():
+            if v in (251, 252):
+                put(mdir, path.name, path.read_text(encoding="utf-8"))
+        migrate.apply(c, mdir)
+        codes = [r[0] for r in c.execute("SELECT verify_code FROM syllabus_versions ORDER BY id")]
+        assert all(re.fullmatch(r"[0-9A-F]{12}", x) for x in codes[:2]) and codes[0] != codes[1] and codes[2:] == [None, None], codes
+        for sql, vid in (("UPDATE syllabus_versions SET data='{}' WHERE id=?", ids[2]), ("DELETE FROM syllabus_versions WHERE id=?", ids[0]),
+                         ("UPDATE syllabus_versions SET status='draft' WHERE id=?", ids[0]),
+                         ("UPDATE syllabus_versions SET verify_code='X' WHERE id=?", ids[0]),
+                         ("UPDATE syllabus_versions SET protocol_no='1' WHERE id=?", ids[2])):
+            with pytest.raises(sqlite3.IntegrityError):
+                c.execute(sql, (vid,))
+        c.execute("DELETE FROM syllabus_versions WHERE id=?", (ids[3],))      # a draft is deleted
+    finally:
+        c.close()
+
+
+def test_0253_keeps_a_publication_s_decision(tmp_path, mdir):
+    """The syllabus program's review (SEC-SYL-1): a published version's time, person and note stay; a publication still
+    writes them while the version is approved."""
+    for v, _, path in migrate.discover():
+        if v <= 253:
+            put(mdir, path.name, path.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "syl.db")
+    try:
+        migrate.apply(c, mdir)
+        add = "INSERT INTO syllabus_versions(course_id,version,status,data,author_id,created_at,decided_at) VALUES(1,?,?,'{}',7,'2026-01-01',?)"
+        pub, appr = (c.execute(add, (n, st, "2026-01-02")).lastrowid for n, st in ((1, "published"), (2, "approved")))
+        for sql in ("UPDATE syllabus_versions SET decided_at='2020-01-01' WHERE id=?", "UPDATE syllabus_versions SET decided_by=1 WHERE id=?",
+                    "UPDATE syllabus_versions SET note='x' WHERE id=?"):
+            with pytest.raises(sqlite3.IntegrityError):
+                c.execute(sql, (pub,))
+        c.execute("UPDATE syllabus_versions SET status='published', decided_at='2026-02-01', decided_by=3 WHERE id=?", (appr,))
     finally:
         c.close()

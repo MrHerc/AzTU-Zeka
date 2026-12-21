@@ -41,11 +41,15 @@ DEFAULTS: dict = {
         "review_required": True, "review_silence": "approved", "official_document": True,
         "approver": {"title": "Tədris işləri üzrə prorektor", "name": ""},
         "publish_requires": ["term_dates", "lesson_times", "pattern"], "confirmed": []},
+    # the syllabus's checks (C3, C4): hours per credit (ECTS: 25-30 h; a difference is a warning), and the fewest learning
+    # outcomes and sources a syllabus is saved with (a university raises them, the code does not change)
+    "syllabus": {"hours_per_credit": 30, "min_outcomes": 1, "min_literature": 0},
 }
 # the defaults of the timetable section a person can confirm (readiness shows the others as "standart, təsdiqlənməyib")
 TT_CONFIRM = ("term_dates", "lesson_times", "pattern", "shifts", "rooms", "limits", "travel", "fixed_slots", "weights",
               "availability_cap", "review", "approver")
 SECTIONS = tuple(DEFAULTS)
+WHOLE = ("grading", "attendance")             # sections saved only whole (Task 49, V5)
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 PREFIX = re.compile(r"^[0-9A-Za-zƏəİıÖöÜüĞğŞşÇç]{2,12}$")
 LETTER = re.compile(r"^[A-Z][+-]?$")
@@ -79,11 +83,14 @@ def _iso(v) -> bool:
 
 
 def problem(section: str, v) -> dict | None:
-    """Why a section's new value cannot be saved, or None."""
+    """Why a section's new value cannot be saved, or None. A grading or attendance value is the whole section (Task 49, V5:
+    a partial one was filled in from the defaults and silently reset the rest of the rules every final grade follows)."""
     if section not in DEFAULTS or not isinstance(v, dict) or set(v) - set(DEFAULTS[section]):
         return E("Ayarın quruluşu düzgün deyil")
+    if section in WHOLE and set(v) != set(DEFAULTS[section]):
+        return E("Ayarın bütün sahələri göndərilməlidir: yarımçıq dəyər saxlanmır")
     return {"grading": _grading, "attendance": _attendance, "journal": _journal, "calendar": _calendar,
-            "registry": _registry, "timetable": _timetable}[section]({**DEFAULTS[section], **v})
+            "registry": _registry, "timetable": _timetable, "syllabus": _syllabus}[section]({**DEFAULTS[section], **v})
 
 
 def _grading(g: dict) -> dict | None:
@@ -150,6 +157,12 @@ def _calendar(cal: dict) -> dict | None:
 def _registry(r: dict) -> dict | None:
     if not isinstance(r["prefix"], str) or not PREFIX.fullmatch(r["prefix"]):
         return E("Reyestr prefiksi 2–12 hərf və ya rəqəmdir")
+    return None
+
+
+def _syllabus(sy: dict) -> dict | None:
+    if not (_int(sy["hours_per_credit"], 1, 60) and _int(sy["min_outcomes"], 1, 20) and _int(sy["min_literature"], 0, 50)):
+        return E("Bir kreditin saatı 1–60, nəticələrin ən az sayı 1–20, mənbələrin ən az sayı 0–50 tam ədəd olmalıdır")
     return None
 
 

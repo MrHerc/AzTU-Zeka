@@ -8,9 +8,14 @@ import pytest
 
 from zeka.core import clock, jobs
 from zeka.legacy import periodic, store  # noqa: F401  periodic registers the jobs
+from zeka.modules.classwork import service as classwork
 
-EXPECTED = ["attendance.barred", "exam.autosubmit", "lessons.generate", "ops.check", "outbox.send", "radar.snapshot", "radar.summary", "reminders.sla",
-            "retention.purge", "syllabus.drafts", "timetable.health", "timetable.work", "webhooks.send"]
+EXPECTED = ["admin_requests.expire", "attendance.barred", "audit.export", "classwork.digest", "classwork.files",
+            "classwork.publish", "classwork.remind", "classwork.similarity", "corrections.expire", "exam.autosubmit",
+            "integrity.alerts", "integrity.check", "integrity.root", "lessons.generate", "notify.fanout", "ops.check",
+            "outbox.send", "password.links", "push.send", "radar.snapshot", "radar.summary", "reminders.sla", "retention.purge",
+            "statements.remind", "syllabus.drafts", "timetable.health", "timetable.work", "webhooks.send"]
+DAY = timedelta(days=1)
 
 
 @pytest.fixture
@@ -35,7 +40,7 @@ def test_each_job_runs_once_when_its_interval_passes_and_not_before(copy):
     t0 = clock.now()
     first = jobs.run_due(copy, "test", t0, names=EXPECTED)
     assert first == [(n, "ok") for n in EXPECTED], first
-    assert jobs.run_due(copy, "test", t0 + timedelta(seconds=20), names=EXPECTED) == [], "the shortest interval is 30 s (timetable.work)"
+    assert jobs.run_due(copy, "test", t0 + timedelta(seconds=20), names=EXPECTED) == [], "the shortest interval is 30 s (timetable.work, push.send)"
     later = jobs.run_due(copy, "test", t0 + timedelta(days=8), names=EXPECTED)
     assert later == [(n, "ok") for n in EXPECTED], "every interval has passed once more: each runs once"
     assert all(copy.execute("SELECT COUNT(*) FROM job_runs WHERE name=? AND status='ok'", (n,)).fetchone()[0] == 2 for n in EXPECTED)
@@ -51,6 +56,22 @@ def test_an_overdue_request_reminds_the_dean_s_office_once(copy):
     after = copy.execute("SELECT COUNT(*) FROM notifications WHERE link=?", (f"/office/request/{r['id']}",)).fetchone()[0]
     assert after > before and copy.execute("SELECT COUNT(*) FROM reminders_sent WHERE kind='request' AND obj_id=? AND threshold LIKE 'overdue:%'",
                                            (r["id"],)).fetchone()[0] == 1, "once per step (Checkpoint E, TE46-9)"
+
+
+def test_an_assignment_due_within_a_day_is_reminded_once_by_classwork_remind_alone(copy):
+    """Task 50 (CW-30): the one-day block of reminders.sla is gone; classwork.remind tells each student once per tier."""
+    t = store.now()
+    aid = copy.execute("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,updated_at,"
+                       "published_at) SELECT 1, 'Sabahkı iş', 'x', ?, 1, 'Sərbəst iş 2', 'mark', teacher_id, ?, ?, ? FROM courses WHERE id=1",
+                       ((t + timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M"), store.iso(t - DAY), store.iso(t - DAY), store.iso(t - DAY))).lastrowid
+    copy.commit()
+    for _ in range(2):
+        periodic.reminders_sla(copy)
+        classwork.remind(copy)
+        copy.commit()
+    got = copy.execute("SELECT kind, COUNT(*) n, COUNT(DISTINCT user_id) u FROM notifications WHERE link=? GROUP BY kind",
+                       (f"/student/work/{aid}",)).fetchall()
+    assert [tuple(r) for r in got] == [("deadline", got[0]["u"], got[0]["u"])] and got[0]["u"] > 1, "one kind, once per student"
 
 
 def test_lessons_are_made_from_tomorrow_never_into_the_past(copy):

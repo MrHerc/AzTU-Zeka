@@ -360,6 +360,10 @@ def content_strings(reads: dict | None = None):
     nt = seed.get("next_term") or {}                          # the demo's next term: its name, courses and need reasons
     for s in [*(nt.get("names") or {}).values(), *(nt.get("reasons") or {}).values(), *[co.get("name") for co in nt.get("courses", [])]]:
         add(s, "seed.next_term")
+    demo = seed.get("integrity_demo") or {}                          # Task 49: the summer school, its intensive course and topics
+    block = demo.get("course") or {}
+    for x in [(demo.get("term") or {}).get("name"), block.get("name"), *block.get("topics", [])]:
+        add(x, "seed.integrity_demo")
     for sem in seed.get("past_semesters", []):
         add(sem.get("name"), "seed.past_semesters")
         for row in sem.get("courses", []):

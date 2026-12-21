@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from . import engine, store
 from ..modules.identity import domain as identity
-from ..core import events, tenant
+from ..core import clock, config, events, reqctx, security, tenant
 from ..core.i18n import E, S
 from .store import J, iso, now, row, rows, setting
 from ..core.web import HTTPError, Router, json_resp
@@ -60,6 +60,10 @@ def start_session(req, u, how: str, scope: str = "full") -> tuple[str, list]:
     c = req.db
     old = _sid(req)
     if old:                                   # no parallel sessions per browser; a sign-in always gets a fresh id
+        prev = row(c, "SELECT id, user_id FROM sessions WHERE id_hash=?", (identity.session_hash(old),))
+        if prev and prev["user_id"] != u["id"]:          # Task 50: another person's pushes stop on this browser
+            from ..modules.comms import service as comms
+            comms.drop_session(c, prev["id"])
         c.execute("DELETE FROM sessions WHERE id_hash=?", (identity.session_hash(old),))
     t = now()
     c.execute("DELETE FROM sessions WHERE last_seen<?", (iso(t - timedelta(seconds=identity.MAX_IDLE)),))
@@ -98,7 +102,8 @@ def rotate_session(req) -> list:
     """A new id for the current session after a privilege change (second factor, role, password): the old id stops
     working at once. Returns the cookie header."""
     sid = identity.new_session_id()
-    req.db.execute("UPDATE sessions SET id_hash=? WHERE id=?", (identity.session_hash(sid), req.user["session_id"]))
+    # a privilege change also ends the session's step-up confirmation (Task 49, SA-20)
+    req.db.execute("UPDATE sessions SET id_hash=?, stepup_at=NULL WHERE id=?", (identity.session_hash(sid), req.user["session_id"]))
     return [session_cookie(sid, max_age=session_limits(req.db, req.user["role"])[1])]
 
 
@@ -114,14 +119,18 @@ def _own_commit(req):
 def _session_user(req, sid: str):
     u = row(req.db, "SELECT u.*, s.id AS session_id, s.created_at AS session_created, s.last_seen AS session_seen, "
                     "s.scope AS session_scope, s.mfa_at AS session_mfa, s.role AS session_role, s.ip AS session_ip, s.seb_ok AS session_seb_ok, "
-                    "s.seb_nonce AS session_seb_nonce FROM sessions s "
-                    "JOIN users u ON u.id=s.user_id WHERE s.id_hash=?", (identity.session_hash(sid),))
+                    "s.seb_nonce AS session_seb_nonce, s.stepup_at AS session_stepup, s.anomaly_at AS session_anomaly, s.agent AS session_agent, "
+                    "EXISTS (SELECT 1 FROM role_grants g WHERE g.user_id=u.id AND g.role='admin') "
+                    "AS admin_grant FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=?", (identity.session_hash(sid),))
     if not u:
         return None
     u["primary_role"] = u["role"]
     if u["session_role"] and u["session_role"] != u["role"] and \
             row(req.db, "SELECT 1 FROM role_grants WHERE user_id=? AND role=? LIMIT 1", (u["id"], u["session_role"])):
         u["role"] = u["session_role"]            # the role this session acts in (Task 13); a revoked grant falls back
+    # Task 49 (SA-02): an account holding the administrator's role with an academic one (from before migration 0496) does
+    # not act in the academic role until one of them is taken away
+    u["role_conflict"] = u["role"] in identity.ACADEMIC_ROLES and (u["primary_role"] == "admin" or bool(u["admin_grant"]))
     t, seen = now(), datetime.fromisoformat(u["session_seen"])
     idle, absolute = session_limits(req.db, u["role"])
     if (t - seen).total_seconds() > idle or (t - datetime.fromisoformat(u["session_created"])).total_seconds() > absolute:
@@ -146,8 +155,9 @@ def _note_write(req, sql: str):
 
 
 def before(req, roles, auth):
-    req.db = store.connect()
-    req.changes_from = 0 if auth else None      # Task 39: rows changed past this count make an event (signed-in routes)
+    req.db = store.take()
+    # Task 39: rows changed past this count make an event (signed-in routes); a kept connection counts from earlier requests
+    req.changes_from = req.db.total_changes if auth else None
     if _TX_GUARD:
         req.first_write = None
         req.db.set_trace_callback(lambda sql: _note_write(req, sql))
@@ -174,10 +184,128 @@ def before(req, roles, auth):
         raise HTTPError(403, "Əvvəlcə ikinci addımı tamamlayın")
     elif must_change:
         raise HTTPError(403, "Əvvəlcə müvəqqəti parolu dəyişin")
+    if req.user and req.user.get("session_id"):          # Task 49: who acts, in which session and role (audit, grade ledger)
+        reqctx.update(actor_id=req.user["id"], role=req.user["role"], session=identity.session_hash(sid)[:8] if sid else None)
+        _watch_session(req)
     if auth and not req.user:
         raise HTTPError(401, "Daxil olmamısınız")
+    if req.user and req.user.get("role_conflict") and not req.path.startswith((*MUST_CHANGE_OPEN, "/api/me/role")):
+        raise HTTPError(403, "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün")
     if roles and req.user["role"] not in roles:
         raise HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
+    if req.route_stepup and config.prod():
+        _step_up(req)
+
+
+def _watch_session(req):
+    """Task 49 (I-21): a staff session that moves to another network (/24, IPv6 /48) or browser family is audited, its
+    owner told, and its next sensitive act asks the second factor again; a student's session is not watched."""
+    u = req.user
+    if u["role"] not in identity.MFA_ROLES or (u.get("session_scope") or "full") != "full":
+        return
+    agent = (req.headers.get("User-Agent") or "")[:200]
+    if not identity.anomaly(u.get("session_ip"), req.ip, u.get("session_agent"), agent):
+        return
+    from ..modules.identity import service as identity_service      # here: identity imports this module's layer
+    u["session_anomaly"] = identity_service.session_moved(req.db, u, req.ip, agent)
+    u["session_ip"], u["session_agent"] = req.ip, agent
+    _own_commit(req)
+
+
+def _stepup_check(c, u, what: str, commit) -> None:
+    """Raise unless the session confirmed the second factor within STEPUP_WINDOW and after its last network change. A
+    refusal is audited (``commit`` keeps it); an act within an hour of a network or browser change is an alert (I-21)."""
+    seen = [datetime.fromisoformat(x) if x else None for x in (u.get("session_stepup"), u.get("session_anomaly"))]
+    state = identity.stepup_state(bool(u.get("totp_enabled_at")), seen[0], seen[1], now())
+    if state == "enroll":
+        raise HTTPError(403, "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun", code="step_up_enroll")
+    if state == "required":
+        store.audit(c, u["id"], "step_up_asked", "session", what)
+        commit()
+        raise HTTPError(403, "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir", code="step_up_required")
+    _anomaly_act(c, u, what)
+
+
+def _anomaly_act(c, u, what: str):
+    if u.get("session_anomaly") and (now() - datetime.fromisoformat(u["session_anomaly"])).total_seconds() < identity.ANOMALY_HOLD:
+        from ..modules.integrity import service as integrity
+        integrity.alert(c, "session_anomaly_action", "high", actor_id=u["id"], detail=what[:200])
+
+
+def _step_up(req):
+    """Task 49 (I-09): in prod a route marked ``stepup=True`` runs only within STEPUP_WINDOW of a second-factor
+    confirmation of this session (``POST /api/auth/step-up``); never switched off by a setting (SA-34). The refusal names
+    a code the page acts on: ``step_up_required`` (it asks for the code and sends the request again) or ``step_up_enroll``
+    (no local second factor to confirm with). It comes before any lookup, so it is the same for every id (SA-18). A code
+    in the request's own body (``code``: the four acts of SA-24 send one) is checked here instead and confirms it."""
+    if req.json().text("code", 40):
+        _body_code(req)
+        _anomaly_act(req.db, req.user, req.path)
+        return
+    _stepup_check(req.db, req.user, req.path, lambda: _own_commit(req))
+
+
+def require_stepup(c, user, what: str) -> None:
+    """SA-23: an act that asks the second factor only in some cases (a published score changed, attendance corrected
+    after the teacher's window) asks it where the service knows the case, before any write and any rate-limit count.
+    Prod sessions only (a command or a job has none); a request that confirmed it with its own code passes."""
+    if not config.prod() or not user or not user.get("session_id") or user.get("code_confirmed"):
+        return
+    clean = not c.in_transaction            # with another module's write pending it rolls back: the request layer writes it again
+    try:
+        _stepup_check(c, user, what, c.commit if clean else (lambda: None))
+    except HTTPError as ex:
+        if not clean and ex.code == "step_up_required":
+            ex.kept = lambda c2: store.audit(c2, user["id"], "step_up_asked", "session", what)
+        raise
+    if clean and c.in_transaction:          # an alert of the act after a network change is kept, whatever comes next
+        c.commit()
+
+
+def second_admin_response(req, requests: list[dict]):
+    """Task 49 (I-17, SA-01): 409 ``second_admin_required`` with the request(s) the page opens for a second administrator
+    to approve (nothing was written). The attempt is audited like a refused write (I-28)."""
+    store.audit(req.db, req.user["id"], "refused", req.path.split("/")[2], f"{req.method} {req.path} → 409 second_admin_required")
+    return json_resp({"error": S("Bu əməliyyatı ikinci administrator təsdiqləyir: sorğu açın", req.lang), "code": "second_admin_required",
+                      "requests": requests}, 409)
+
+
+def _body_code(req) -> None:
+    """The second factor's code in the request's body (SA-22, SA-24): returns when it is right; otherwise raises, the
+    count of wrong codes committed first. A code is accepted once; a recovery code counts and is spent."""
+    from ..core.security import LIMITS
+    from ..modules.identity import service as identity_service      # here: identity imports this module's layer
+    u = req.user
+    if not LIMITS["step_up"].hit(u["id"]):
+        window = int(LIMITS["step_up"].window)
+        raise HTTPError(429, E("Çox sayda uğursuz cəhd. {n} saniyədən sonra yenidən cəhd edin.", n=window),
+                        headers=[("Retry-After", str(window))])
+    status, _ = identity_service.step_up(req.db, u, u["session_id"], req.json().text("code", 40))
+    _own_commit(req)                        # the wrong count, or the confirmation, holds whatever the handler does next
+    if status == "ok":
+        req.code_confirmed = u["code_confirmed"] = True
+        u["session_stepup"] = clock.local().isoformat(timespec="microseconds")       # the act still alerts after a change (I-21)
+        return
+    if status == "enroll":
+        raise HTTPError(403, "Bu əməliyyatı təsdiqləmək üçün əvvəlcə ikinci addımı qoşun", code="step_up_enroll")
+    if status == "locked":
+        raise HTTPError(401, "Çox sayda yanlış kod: giriş ləğv olundu. Parolu yenidən daxil edin.", code="session_ended",
+                        headers=[session_cookie(expire=True)])
+    raise HTTPError(403, "Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir: tətbiqdəki ən son kodu yazın", code="code_required")
+
+
+def confirm_code(req):
+    """Task 49 (SA-24): an act that cannot be undone (a correction applied, a scheme approved, a term closed, an
+    administrator's request approved) takes the second factor's code in its own body in prod, whatever the session's
+    step-up window says. Returns None when it may go on, else the refusal to send; a wrong code is counted and raised. A
+    route marked ``stepup=True`` checked the body's code already."""
+    if not config.prod() or getattr(req, "code_confirmed", False):
+        return None
+    if not req.json().text("code", 40):
+        return json_resp({"error": S("Bu əməliyyat ikinci addımın kodu ilə təsdiqlənir: tətbiqdəki ən son kodu yazın", req.lang),
+                          "code": "code_required"}, 403)
+    _body_code(req)
+    return None
 
 
 def _exam_scope(req, scope: str | None):
@@ -221,10 +349,59 @@ def after(req, ok):
                         f"#{req.read_object} · sahibi #{req.read_owner}")
         if ok:
             req.db.commit()
+            roots = reqctx.get().get("roots")
+            if roots:                               # Task 49: a committed act's root goes outside now, never before its commit
+                from ..modules.integrity import service as integrity
+                try:
+                    integrity.sink_roots(req.db, roots)
+                except (sqlite3.Error, OSError) as ex:      # the act is saved: audit.export writes the line within 30 s
+                    req.db.rollback()
+                    print(f"root not written outside yet: {req.path}: {ex}", file=sys.stderr, flush=True)
         else:
             req.db.rollback()
-        req.db.close()
+            _trace_refusal(req)
+            _keep_refusal(req)
+        store.give(req.db)
         req.db = None
+
+
+# Task 49 (I-28): a refused write to the academic record, the syllabus, the integrity screens or the administration leaves
+# an audit row though its transaction rolled back: who tried, in which role and session, the request's id and the answer.
+# Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
+TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
+                 "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/assignments/", "/api/courses/", "/api/integration/")
+UNTRACED_CODES = frozenset({"step_up_required"})
+# the audit is append-only: one person's refusals are traced up to LIMITS["refusal_trace"] a minute across the workers (a
+# loop of 403s does not grow it without end); the first ones name the attempt, the rest add nothing an auditor needs
+
+
+def _trace_refusal(req) -> None:
+    ex = sys.exc_info()[1]
+    if not (isinstance(ex, HTTPError) and 400 <= ex.status < 500 and ex.status not in (401, 429) and ex.code not in UNTRACED_CODES
+            and req.user and req.method in ("POST", "PUT", "DELETE") and req.path.startswith(TRACED_WRITES)
+            and getattr(req, "route_scope", None) != "exam") or not security.LIMITS["refusal_trace"].hit(req.user["id"]):
+        return
+    try:
+        store.audit(req.db, req.user["id"], "refused", req.path.split("/")[2],
+                    f"{req.method} {req.path} → {ex.status}" + (f" {ex.code}" if ex.code else ""))
+        req.db.commit()
+    except sqlite3.OperationalError as e:            # the trace never turns the refusal into a server error
+        req.db.rollback()
+        print(f"refusal not audited: {req.path}: {e}", file=sys.stderr, flush=True)
+
+
+def _keep_refusal(req) -> None:
+    """MRG-SEC-4: what a refusal raised inside another module's open write records (``HTTPError.kept``: a limit's alert, the
+    step-up question's audit row), written in a transaction of its own once that write rolled back."""
+    keep = getattr(sys.exc_info()[1], "kept", None)
+    if not keep:
+        return
+    try:
+        keep(req.db)
+        req.db.commit()
+    except sqlite3.OperationalError as e:            # the record never turns the refusal into a server error
+        req.db.rollback()
+        print(f"refusal not recorded: {req.path}: {e}", file=sys.stderr, flush=True)
 
 
 # ---------------------------------------------------------------- dean's office scope (Task 13, slice 2)

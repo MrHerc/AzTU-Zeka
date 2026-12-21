@@ -134,15 +134,22 @@ def main(argv=None) -> int:
     try:
         store.init()
         user_id = None
+        if not a.by and not a.dry_run:                     # Task 49 (V7, SA-05): a writing load names who enters it
+            print("error: --by is required: the account the load is entered by", file=sys.stderr)
+            return 2
         if a.by:
             import manage                                   # backend/manage.py: one rule for who may enter an import
             c = store.connect()
             try:
                 user_id = manage.staff_id(c, a.by)
+                problem = manage.by_problem(c, user_id, "grades") if user_id else None     # never the administrator (SA-05)
             finally:
                 c.close()
             if user_id is None:
                 print(f"error: --by {a.by}: no active staff account with this username", file=sys.stderr)
+                return 2
+            if problem:
+                print(f"error: --by {a.by}: {problem}", file=sys.stderr)
                 return 2
         return run(a.mapping, a.dir, a.wave, a.as_of, a.exported_at, out, a.dry_run, a.force, user_id)
     except migrate.MigrationError as ex:

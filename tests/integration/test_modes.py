@@ -1,5 +1,6 @@
 """Run modes (tasks/todo.md, Task 5): demo routes do not exist in prod, prod never seeds people nor deletes data."""
 import json
+import secrets
 import subprocess
 import time
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import manage
-from zeka.core import config, migrate, security
+from zeka.core import config, ledger, migrate, security
 from zeka.legacy import store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,8 +17,16 @@ DEMO_ONLY = [("POST", "/api/auth/demo"), ("GET", "/demo/login"), ("GET", "/api/d
 
 
 @pytest.fixture
-def prod(monkeypatch):
+def prod(monkeypatch, tmp_path):
+    """Prod mode with the grade ledger's key it needs (Task 49): outside the data directory, the owner's only."""
     monkeypatch.setattr(config, "MODE", "prod")
+    key = tmp_path / "ledger.key"
+    key.write_text(f"p1:{secrets.token_hex(32)}\n")
+    key.chmod(0o600)
+    monkeypatch.setenv(ledger.ENV, str(key))
+    yield
+    monkeypatch.delenv(ledger.ENV)
+    ledger.load(store.DATA, False)
 
 
 @pytest.mark.parametrize("method, path", DEMO_ONLY)
@@ -46,6 +55,8 @@ def test_empty_prod_database_has_the_catalogue_and_no_people(prod):
         assert store.setting(c, "university")["short"] == "AzTU"
         assert store.row(c, "SELECT COUNT(*) n FROM request_types")["n"] == 14
         assert store.row(c, "SELECT COUNT(*) n FROM courses")["n"] == 0
+        for t in ("assignments", "submissions", "submission_versions", "class_posts", "submission_flags"):    # Task 50 (SA-60)
+            assert store.row(c, f'SELECT COUNT(*) n FROM "{t}"')["n"] == 0, t  # nosec B608
     finally:
         c.close()
     assert manage.main(["create-admin", "--username", "it.admin", "--name", "İT Mərkəzi Admin"]) == 0
@@ -103,3 +114,24 @@ def test_the_access_log_is_one_json_object_per_request_and_a_path_cannot_forge_a
     assert len(forged) == 1 and forged[0]["status"] == 404 and forged[0]["ip"] == "127.0.0.1"
     assert "\n" in forged[0]["path"] and "secret-key" not in "".join(lines)        # no query string in the log
     assert {"time", "method", "ms", "worker"} <= set(forged[0])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("problem", ["none", "short", "inside", "demo", "open"])
+def test_prod_never_starts_without_a_usable_grade_ledger_key(tmp_path, problem):
+    """Task 49 (I-01, SA-08, SA-34): the key is set, outside ZEKA_DATA, readable by its owner only, 32 random bytes or more,
+    and never a demo key; otherwise the server does not start and says why (never the key itself)."""
+    import os
+    import secrets
+    data = tmp_path / "data"
+    data.mkdir()
+    key = (data if problem == "inside" else tmp_path) / "ledger.key"
+    value = secrets.token_hex(16 if problem == "short" else 32)
+    key.write_text(("# zeka demo integrity key: never valid in prod\n" if problem == "demo" else "") + f"k1:{value}\n")
+    key.chmod(0o644 if problem == "open" else 0o600)
+    env = {"ZEKA_MODE": "prod", "ZEKA_DATA": str(data), **({} if problem == "none" else {"ZEKA_INTEGRITY_KEY_FILE": str(key)})}
+    if problem == "open" and os.name != "posix":
+        pytest.skip("file modes")
+    code, err = _run(env, "--port", "0")
+    assert code != 0 and "Qiymət dəftərinin açarı" in err and value not in err, err[-400:]
+    assert not (data / "campus.db").exists(), "refused before the database is touched"

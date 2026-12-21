@@ -6,7 +6,7 @@ import secrets
 from datetime import date, timedelta
 
 from ...core import tenant
-from ...core.web import an_id
+from ...core.web import HTTPError, an_id
 from ...core.i18n import E, Lit, S_, T3
 from ...legacy.store import audit, iso, notify, now
 from ..directory import domain as directory_rules
@@ -286,11 +286,19 @@ def _tell(c, les: dict, day: str, title, body: str):
         notify(c, ids, "schedule", title, body, "/student/schedule")
 
 
+def _open_term(les: dict):
+    """Task 49 (I-15): a lesson of a term the academic office has closed does not change (its hours are in the closed
+    statements' attendance)."""
+    if les.get("term_closed"):
+        raise HTTPError(403, E("Semestr bağlanıb: onun balları, davamiyyəti və dərsləri dəyişmir"), code="term_closed")
+
+
 def cancel_lesson(c, user, lid: int, reason: str) -> str:
     """'ok' | 'missing' | 'recorded' (attendance is already written) | 'cancelled' (already) | 'invalid'."""
     les = repo.lesson(c, lid)
     if not les:
         return "missing"
+    _open_term(les)
     if les["status"] == "cancelled":
         return "cancelled"
     if repo.has_attendance(c, lid):
@@ -308,6 +316,7 @@ def move_lesson(c, user, lid: int, body):
     les = repo.lesson(c, lid)
     if not les or les["status"] == "cancelled":
         return "missing", None
+    _open_term(les)
     if repo.has_attendance(c, lid):
         return "recorded", None
     day = body.get("day")
@@ -405,3 +414,21 @@ def row_label(c, rid) -> dict | None:
     return {"id": r["id"], "term_id": r["term_id"], "unit_id": r["unit_id"], "course_id": r["course_id"], "repair": repair,
             "label": T3("{course} · {kind} · {day}, {start}–{end}", course=r["course"] or "", kind=kind or "—",
                         day=DAY_NAMES[r["weekday"]] if 0 < r["weekday"] < 8 else "", start=Lit(r["start"]), end=Lit(r["end"]))}
+
+
+# ---------------------------------------------------------------- for other modules (the syllabus's steps and overview)
+def heads_of(c, department_id: int | None, faculty_id: int | None, course_id: int | None = None) -> list[int]:
+    return repo.heads_of(c, department_id, faculty_id, course_id)
+
+
+def timetable_office(c) -> list[int]:
+    return repo.timetable_office(c)
+
+
+def academic_offices_of(c, faculty_id: int | None, department_id: int | None = None, course_id: int | None = None) -> list[int]:
+    return repo.academic_offices_of(c, faculty_id, department_id, course_id)
+
+
+def availability_approved(c, term_id: int) -> set[int]:
+    """The teachers whose availability grid of the term the dean's office approved, with no change waiting since (C14)."""
+    return {tid for tid, st in repo.availability_status(c, term_id).items() if st["approved_at"] and not st["pending"]}

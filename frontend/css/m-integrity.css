@@ -1,0 +1,7 @@
+/* The integrity screen (Task 49, I-23): alerts, the nightly check, the roots and the grade ledger; the audit filters. */
+.int-filters .field { margin: 0; min-width: 120px; }
+.int-filters .field .input { width: 100%; }
+.int-findings { margin: 6px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; }
+.int-findings code, .int-mac { font-size: 12px; word-break: break-all; }
+.int-bad { color: var(--red); }
+@media (max-width: 640px) { .int-filters .field { min-width: 100%; } }

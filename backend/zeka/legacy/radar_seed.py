@@ -175,7 +175,8 @@ def _tail(ctx: Ctx, exclude: set):
             _attempt(ctx, uid, qz["title"], [i == 0 for i in range(k_q)], ctx.t0 - timedelta(days=ctx.rng.randint(3, 9), hours=ctx.rng.randint(1, 6)))
 
 
-def seed(c, t0):
+def seed(c, t0) -> dict[str, int]:
+    """The storylines; their students by key (none in a semester's first days)."""
     store.build_indexes(c)            # questions + chunks of this seed (plans cite them)
     ctx = Ctx(c, t0)
     elm, fiz, komp = "ELM-2105", "FİZ-1103", "KOMP-1102"
@@ -184,7 +185,7 @@ def seed(c, t0):
     if n < 8:                          # first days of a semester: the cohort is too young for storylines
         radar.snapshot_history(c)
         radar.summarize(c)
-        return
+        return {}
     synth = [r["id"] for r in rows(c, "SELECT id FROM users WHERE role='student' AND synthetic=1 ORDER BY id")]
     picks = dict(zip(DEMO_STUDENTS, (synth[4], synth[11], synth[18], synth[27], synth[35], synth[44]), strict=False))
     for key, uid in picks.items():
@@ -281,3 +282,4 @@ def seed(c, t0):
             "ru": "Новые предупреждения по курсу «Теория электрических цепей»"}, "/radar", t0 - timedelta(hours=3))
     radar.snapshot_history(c)
     radar.summarize(c)                 # the dashboard's Radar line until the first radar.summary run (Task 42)
+    return picks

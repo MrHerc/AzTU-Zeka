@@ -5,8 +5,11 @@
 The repository's data/ folder is never touched: the dataset is built in a temporary ZEKA_DATA directory, the server is
 started from backend/run.py on a free port and stopped at the end.
 
-Scenarios: closed loop, no think time, one keep-alive connection per virtual user, 25 shared student sessions.
-    read    GET /api/student/home 60 %, GET /api/schedule 20 %, GET /api/courses 20 %
+Scenarios: closed loop, no think time, one keep-alive connection per virtual user, 25 shared student sessions (and, for
+the classroom's routes, 25 sessions of the load courses' students and 25 of their teachers, Task 50).
+    read    GET /api/student/home 48 %, GET /api/schedule 16 %, GET /api/courses 16 % (the demo students), GET /api/me/work
+            10 % (a load student's «İşlərim»), GET /api/classes 10 % (a load teacher's «Siniflərim»); before Task 50 the
+            first three were 60/20/20 %: ``--mix before`` sends that mix, for comparison with docs/perf/baseline.md
     write   PUT /api/me/prefs 70 %, POST /api/news/{id}/save 30 %
     mixed   the read mix 80 %, the write mix 20 %
     exam    Task 27: one exam, one distinct student per virtual user: enter, start, every answer, submit (one pass each),
@@ -18,6 +21,9 @@ Datasets (added on top of the demo seed):
     demo        nothing: 147 users, 6 courses
     faculty     2 000 students, 12 000 enrolments, 1 200 timetable rows, 20 000 quiz attempts, 20 000 material chunks
     university  10 000 students, 60 000 enrolments, 6 000 timetable rows, 100 000 quiz attempts, 100 000 material chunks
+    and, in both, the load courses as classes (Task 50): a teacher per five courses, 50 students in each course (10 000 and
+    50 000 more enrolments), eight published assignments per course with work in every state (about 46 000 and 230 000
+    submissions, each with its version) and two posts per course
 
 Output: requests, requests/s, p50/p95/p99 latency, 5xx, 4xx, connection errors; read/write/mixed add the requests sent
 again on a new connection after the server closed an idle keep-alive one ("reopened", what a browser does) and every
@@ -41,9 +47,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = {"demo": None, "faculty": (2000, 200, 20000, 20000), "university": (10000, 1000, 100000, 100000)}
-READ = [(60, "GET", "/api/student/home"), (20, "GET", "/api/schedule"), (20, "GET", "/api/courses")]
-WRITE = [(70, "PUT", "/api/me/prefs"), (30, "POST", "/api/news/{news}/save")]
-MIX = {"read": READ, "write": WRITE, "mixed": [(w * 0.8, m, p) for w, m, p in READ] + [(w * 0.2, m, p) for w, m, p in WRITE], "exam": []}
+# (weight, method, path, whose session: "s" the demo students, "w" the load courses' students, "t" their teachers)
+READ = [(48, "GET", "/api/student/home", "s"), (16, "GET", "/api/schedule", "s"), (16, "GET", "/api/courses", "s"),
+        (10, "GET", "/api/me/work", "w"), (10, "GET", "/api/classes", "t")]
+BEFORE = [(60, "GET", "/api/student/home", "s"), (20, "GET", "/api/schedule", "s"), (20, "GET", "/api/courses", "s")]
+WRITE = [(70, "PUT", "/api/me/prefs", "s"), (30, "POST", "/api/news/{news}/save", "s")]
+MIX = {"read": READ, "write": WRITE, "mixed": [(w * 0.8, m, p, k) for w, m, p, k in READ] + [(w * 0.2, m, p, k) for w, m, p, k in WRITE],
+       "exam": []}
+CW_COURSES, CW_CLASS = 5, 50          # Task 50: load courses per load teacher, students per load course
+CW_DUE = (-20, -13, -6, -1, 2, 6, 13, 20)       # days from now of each load course's assignments
 EXAM_QUESTIONS = 10    # per form, drawn from 30 exam questions
 SESSIONS = 25          # the demo login allows 30 per client per minute
 TIMEOUT = 60           # seconds a virtual user waits for an answer
@@ -90,9 +102,82 @@ def build_dataset(data: Path, name: str) -> None:
                             "VALUES(?,?,?,?,?,0,NULL,?)", (cid, "Yük testi materialı", "lt.md", "", per_course, now)).lastrowid
             c.executemany("INSERT INTO chunks(material_id,course_id,seq,heading,text) VALUES(?,?,?,?,?)",
                           [(mid, cid, k, f"Bölmə {k}", " ".join(rng.choices(words, k=120))) for k in range(per_course)])
+        classes(c, rng, sids, extra)
         c.commit()
     finally:
         c.close()
+
+
+def classes(c, rng: random.Random, sids: list[int], courses: list[int]) -> None:
+    """Task 50 (CW-51): the load courses as classes. A teacher (lt_t*) per CW_COURSES courses, CW_CLASS students in each
+    (every load student in a few), eight assignments per course published three weeks ago and due CW_DUE days from now,
+    and the work: past the due time 85 % handed in (of those 60 % returned, 20 % graded, 20 % to check; one in ten late),
+    ahead of it 30 % handed in; one version each; two posts per course."""
+    from datetime import timedelta
+    from zeka.legacy import store
+    t = store.now()
+    at = store.iso(t - timedelta(days=21))
+    c.executemany("INSERT INTO users(username,full_name,role,title,color,synthetic) VALUES(?,?,'teacher','',?,1)",
+                  [(f"lt_t{i}", f"Test Müəllim {i}", "#5a9bd3") for i in range(-(-len(courses) // CW_COURSES))])
+    teachers = [r["id"] for r in store.rows(c, "SELECT id FROM users WHERE username LIKE 'lt_t%' ORDER BY id")]
+    c.executemany("UPDATE courses SET teacher_id=? WHERE id=?", [(teachers[i // CW_COURSES], cid) for i, cid in enumerate(courses)])
+    roster = {cid: [sids[(i * CW_CLASS + k) % len(sids)] for k in range(CW_CLASS)] for i, cid in enumerate(courses)}
+    c.executemany("INSERT OR IGNORE INTO enrollments(user_id,course_id) VALUES(?,?)", [(s, cid) for cid, ss in roster.items() for s in ss])
+    first = None
+    subs = []
+    for i, cid in enumerate(courses):
+        tid = teachers[i // CW_COURSES]
+        for k, days in enumerate(CW_DUE):
+            due = (t + timedelta(days=days)).strftime("%Y-%m-%dT23:59")
+            aid = c.execute("INSERT INTO assignments(course_id,title,body,due_at,max_score,component,late_rule,created_by,created_at,updated_at,"
+                            "published_at,due_set_at) VALUES(?,?,'Yük tapşırığının mətni.',?,3,?,'mark',?,?,?,?,?)",
+                            (cid, f"Yük tapşırığı {k + 1}", due, "Sərbəst iş 1" if k < 4 else "Sərbəst iş 2", tid, at, at, at, at)).lastrowid
+            first = first or aid
+            for s in roster[cid]:
+                r = rng.random()
+                if (days < 0 and r < 0.15) or (days > 0 and r >= 0.3):
+                    continue                                                  # missing, or not yet handed in
+                handed = store.iso(t + timedelta(days=min(days, 0) - rng.random() * 3))
+                late = days < 0 and rng.random() < 0.1
+                g = rng.random() if days < 0 else 1.0
+                graded, back = g < 0.8, g < 0.6
+                subs.append((aid, s, handed, int(late), rng.choice((1, 2, 3)) if graded else None, tid if graded else None,
+                             handed if graded else None, handed if back else None, tid if back else None))
+        c.executemany("INSERT INTO class_posts(course_id,author_id,body,created_at) VALUES(?,?,?,?)",
+                      [(cid, tid, f"Yük elanı {n}", at) for n in range(2)])
+    c.executemany("INSERT INTO submissions(assignment_id,student_id,submitted_at,late,version_no,score,graded_by,graded_at,returned_at,"
+                  "returned_by) VALUES(?,?,?,?,1,?,?,?,?,?)", subs)
+    c.execute("INSERT INTO submission_versions(submission_id,version_no,text,submitted_at,late) "
+              "SELECT id, 1, 'Yük cavabı', submitted_at, late FROM submissions WHERE assignment_id >= ?", (first,))
+
+
+def cw_sessions(data: Path) -> dict[str, list[str]]:
+    """Task 50: 25 sessions of the load courses' students ("w") and of their teachers ("t"), written straight into the
+    throw-away database (the demo login cannot pick a teacher); the demo's students and teachers on the demo dataset."""
+    import sqlite3
+    sys.path.insert(0, str(ROOT / "backend"))
+    from zeka.core import clock
+    from zeka.modules.identity import domain as identity
+    from datetime import datetime
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        # the server's wall clock, never a test's patched one: the server runs in its own process (tests/conftest.py)
+        local = datetime.now(clock.zone()).replace(tzinfo=None).isoformat(timespec="seconds")
+        out: dict[str, list[str]] = {}
+        for pool, role, like in (("w", "student", "lt_s%"), ("t", "teacher", "lt_t%")):
+            ids = [r[0] for r in db.execute("SELECT id FROM users WHERE role=? AND status='active' AND username LIKE ? ORDER BY id LIMIT ?",
+                                            (role, like, SESSIONS))]
+            ids = ids or [r[0] for r in db.execute("SELECT id FROM users WHERE role=? AND status='active' ORDER BY id LIMIT ?", (role, SESSIONS))]
+            out[pool] = []
+            for uid in ids:
+                sid = identity.new_session_id()
+                db.execute("INSERT INTO sessions(id_hash,user_id,created_at,last_seen,scope,role) VALUES(?,?,?,?,'full',?)",
+                           (identity.session_hash(sid), uid, local, local, role))
+                out[pool].append(f"zeka_sid={sid}")
+        db.commit()
+        return out
+    finally:
+        db.close()
 
 
 def free_port() -> int:
@@ -155,21 +240,20 @@ def sessions(port: int, data: Path) -> tuple[list[str], list[int]]:
 
 def client(args) -> list[tuple[float, int, str, bool]]:
     """(latency, status, "METHOD path", reopened) per request; status 0 is a connection error."""
-    port, threads, seconds, scenario, tokens, news, seed, think = args
+    port, threads, seconds, mix, pools, news, seed, think = args
     import threading
     out: list[tuple[float, int, str, bool]] = []
     lock = threading.Lock()
     stop_at = time.time() + seconds
-    mix = MIX[scenario]
 
     def user(n):
         rng = random.Random(seed * 1000 + n)
         conn, used = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT), False
-        base = {"Cookie": tokens[n % len(tokens)], "X-Lang": "az", "Origin": f"http://127.0.0.1:{port}"}
+        base = {"X-Lang": "az", "Origin": f"http://127.0.0.1:{port}"}
         mine = []
         while time.time() < stop_at:
-            _, method, path = rng.choices(mix, weights=[w for w, _, _ in mix])[0]
-            body, headers = None, dict(base)
+            _, method, path, pool = rng.choices(mix, weights=[x[0] for x in mix])[0]
+            body, headers = None, {**base, "Cookie": pools[pool][n % len(pools[pool])]}
             if method != "GET":
                 body = json.dumps({"theme": rng.choice(["light", "dark"])} if path.endswith("prefs") else {})
                 headers["Content-Type"] = "application/json"
@@ -363,6 +447,8 @@ def main(argv=None) -> int:
     ap.add_argument("--proctors", type=int, default=3, help="exam: boards polled every 5 s during the sitting (Task 29)")
     ap.add_argument("--ramp", type=float, help="exam: every student enters within this many seconds (default: the first tenth)")
     ap.add_argument("--think", type=float, default=0, help="read/write/mixed: mean seconds a user waits between requests (0: none)")
+    ap.add_argument("--mix", choices=("now", "before"), default="now",
+                    help="read: the routes of now, or of before Task 50 (the three student routes only), for comparison")
     args = ap.parse_args(argv)
     with tempfile.TemporaryDirectory(prefix="zeka-load-") as tmp:
         data = Path(tmp)
@@ -416,8 +502,10 @@ def main(argv=None) -> int:
                          "exam_verify": verify.returncode, "exam_verify_out": verify.stdout.strip().splitlines()[-1:] or verify.stderr[-300:]}
             else:
                 tokens, news = sessions(port, data)
+                pools = {"s": tokens, **cw_sessions(data)}
+                mix = BEFORE if args.scenario == "read" and args.mix == "before" else MIX[args.scenario]
                 k = max(1, min(args.clients, args.users))
-                jobs = [(port, args.users // k + (1 if i < args.users % k else 0), args.seconds, args.scenario, tokens, news, i, args.think)
+                jobs = [(port, args.users // k + (1 if i < args.users % k else 0), args.seconds, mix, pools, news, i, args.think)
                         for i in range(k)]
                 with multiprocessing.get_context("spawn").Pool(k) as pool:
                     sent = [r for part in pool.map(client, jobs) for r in part]
@@ -437,7 +525,7 @@ def main(argv=None) -> int:
                 proc.communicate()
     rep = report(results, args.seconds)
     machine = {"cores": os.cpu_count(), "memory_gb": _memory_gb(), "python": sys.version.split()[0]}
-    print(json.dumps({"scenario": args.scenario, "dataset": args.dataset, "users": args.users, "workers": args.workers,
+    print(json.dumps({"scenario": args.scenario, "mix": args.mix, "dataset": args.dataset, "users": args.users, "workers": args.workers,
                       "think_s": args.think, "ramp_s": args.ramp, **machine, **rep, **extra}))
     bad = rep["5xx"] or rep["conn_errors"] or (rep["4xx"] and args.scenario != "exam") or extra.get("lost") or extra.get("exam_verify")
     return 1 if args.fail_on_errors and bad else 0

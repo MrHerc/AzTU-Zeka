@@ -255,7 +255,7 @@ def attach_files(c, u, rt, file_ids, rid, existing=0):
     if len(ids) + existing > spec.get("max", 3):
         raise HTTPError(400, E("Ən çox {n} fayl əlavə etmək olar", n=spec.get("max", 3)))
     for fid in ids:
-        f = row(c, "SELECT * FROM files WHERE id=? AND owner_id=? AND request_id IS NULL", (fid, u["id"]))
+        f = row(c, "SELECT * FROM files WHERE id=? AND owner_id=? AND request_id IS NULL AND purpose IS NULL", (fid, u["id"]))
         if not f:
             raise HTTPError(400, "Fayl tapılmadı və ya artıq istifadə olunub")
         if spec.get("accept") == "image" and not f["mime"].startswith("image/"):
@@ -691,7 +691,9 @@ def verify_page(req):
     state = store.payload_state(d) if d else "ok"
     if d and state == "ok":
         shown, p = _stored(d)
-        return html_resp(docs.render_verify(shown, p["holder"], _stored_ctx(p), req.lang, state))
+        # Task 49 (SA-19): a statement a correction replaced names the new one's register number and date, never its code
+        new = row(c, "SELECT reg_no, issued_at FROM documents WHERE id=?", (d["superseded_doc"],)) if d.get("superseded_doc") else None
+        return html_resp(docs.render_verify(shown, p["holder"], _stored_ctx(p), req.lang, state, superseded=new))
     return html_resp(docs.render_verify(d, None, ctx(c), req.lang, state))
 
 

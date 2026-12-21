@@ -1,8 +1,10 @@
-"""The closing protocol and the group statement (tasks/todo.md, Task 30): closing issues a QR protocol whose verification
-page shows the same root as the chain and as the e-mail to the teacher and the dean's office; after release the office
-closes a group's statement (a QR document); from then on only the office changes an exam score, with a reason and a
-grade appeal or an order number, in the grade journal, while the attempt itself stays as graded."""
+"""The closing protocol and the group statement (tasks/todo.md, Task 30; Task 49): closing issues a QR protocol whose
+verification page shows the same root as the chain and as the e-mail to the teacher and the dean's office; after release
+the teacher grades a score again on the exam's page only (never in the journal), submits the group's statement, and the
+dean's office closes it (a QR document); from then on the score changes only by a correction (test_statements.py),
+while the attempt itself stays as graded."""
 import json
+import sqlite3
 
 import pytest
 
@@ -87,43 +89,64 @@ def test_the_protocol_verifies_and_shows_the_root_that_was_e_mailed(app_db, worl
     assert app_db.client("student").post(f"/api/documents/{doc['id']}/link").status == 404
 
 
-def test_after_the_office_closes_the_statement_only_the_office_changes_a_score(app_db, world):
+def test_the_teacher_regrades_then_submits_and_after_the_office_closes_nothing_changes_the_score(app_db, world):
+    """Task 49 (I-11, I-13; V1, V4): before the statement is closed an online exam's score changes on the exam's page only
+    (the journal refuses the cell); the dean's office closes only a statement the teacher submitted; after it, neither
+    the teacher nor the office changes the score (a correction does, test_statements.py)."""
     eid = closed_exam(app_db, world)
     t, office = world["teacher"], world["office"]
     assert t.post(f"/api/exams/{eid}/release").status == 200
     sid, gid = world["ids"]["st.a"], world["group"]
     key = q("SELECT component FROM grades WHERE user_id=? AND course_id=? AND exam_id=?", (sid, world["course"], eid))[0]["component"]
-    # before the statement is closed the teacher still corrects the exam cell in the journal, with a reason
-    assert t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": [{"student_id": sid, "component": key, "score": 30}],
-                                                                   "reason": "yoxlamada səhv"}).status == 200
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "apellyasiya", "order_no": "15/3"}).status == 409
+    r = t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": [{"student_id": sid, "component": key, "score": 30}],
+                                                                "reason": "Yoxlamada səhv tapıldı"})
+    assert r.status == 403 and r.json["code"] == "exam_cell", "V1: never by hand in the journal"
+    assert t.post(f"/api/exams/{eid}/scores/{sid}/regrade", {"score": 30, "reason": "xxx"}).status == 400, "a reason that says nothing"
+    before = q("SELECT COUNT(*) n FROM exam_events WHERE exam_id=?", (eid,))[0]["n"]
+    r = t.post(f"/api/exams/{eid}/scores/{sid}/regrade", {"score": 30, "reason": "Yoxlamada səhv tapıldı"})
+    assert r.status == 200, r.text
+    assert q("SELECT kind FROM exam_events WHERE exam_id=? ORDER BY seq DESC LIMIT 1", (eid,))[0]["kind"] == "score.changed"
+    assert q("SELECT COUNT(*) n FROM exam_events WHERE exam_id=?", (eid,))[0]["n"] == before + 1
+    ev = q("SELECT * FROM grade_events WHERE kind='regrade' AND user_id=? ORDER BY seq DESC LIMIT 1", (sid,))[0]
+    assert ev["reason"] == "Yoxlamada səhv tapıldı" and json.loads(ev["new"])["score"] == "30.00"
+    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "apellyasiya", "order_no": "15/3"}).status == 404, "V4: gone"
+    row = next(x for x in t.get(f"/api/exams/{eid}/results").json["rows"] if x["student_id"] == sid)
+    assert row["points"] == 30.0 and row["total"] == row["semester"] + 30, "WALK-INT-2: the table shows the journal's score"
+    assert next(g for g in office.get(f"/api/exams/{eid}/statements").json["groups"] if g["group_id"] == gid)["status"] == "open"
 
     assert t.post(f"/api/exams/{eid}/statements/{gid}/close").status == 403            # the office closes it
     r = office.post(f"/api/exams/{eid}/statements/{gid}/close")
+    assert r.status == 409, "the teacher has not submitted it yet"
+    assert t.post(f"/api/journal/courses/{world['course']}/groups/{gid}/submit", {}).status == 200
+    assert next(g for g in office.get(f"/api/exams/{eid}/statements").json["groups"] if g["group_id"] == gid)["status"] == "submitted", \
+        "WALK-INT-3: the page offers the close for a submitted statement only"
+    r = office.post(f"/api/exams/{eid}/statements/{gid}/close")
     assert r.status == 200, r.text
     g = next(x for x in r.json["groups"] if x["group_id"] == gid)
-    assert g["closed"] and g["reg_no"]
+    assert g["closed"] and g["reg_no"] and g["status"] == "closed"
     assert office.post(f"/api/exams/{eid}/statements/{gid}/close").status == 409
     doc = q("SELECT * FROM documents WHERE id=?", (g["document_id"],))[0]
-    assert json.loads(doc["data"])["root"] in app_db.client().get(f"/verify/{doc['verify_code']}").text
+    data = json.loads(doc["data"])
+    assert data["root"] in app_db.client().get(f"/verify/{doc['verify_code']}").text
+    assert [x["status"] for x in data["rows"]] and data["ledger"]["seq"] > 0
 
-    r = t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": [{"student_id": sid, "component": key, "score": 20}], "reason": "yenə"})
+    r = t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": [{"student_id": sid, "component": key, "score": 20}],
+                                                                "reason": "Yoxlamada yenə səhv"})
     assert r.status == 403                                                               # locked for the teacher
-    assert t.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "x", "order_no": "1"}).status == 403
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "order_no": "15/3"}).status == 400          # no reason
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "apellyasiya"}).status == 400     # no basis
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "apellyasiya", "appeal_id": 999999}).status == 400
-    assert office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 99, "reason": "apellyasiya", "order_no": "15/3"}).status == 400
+    assert t.post(f"/api/exams/{eid}/scores/{sid}/regrade", {"score": 20, "reason": "Yoxlamada yenə səhv"}).status == 409
     raw = q("SELECT score FROM exam_attempts WHERE exam_id=? AND student_id=?", (eid, sid))[0]["score"]
-    r = office.put(f"/api/exams/{eid}/scores/{sid}", {"score": 40, "reason": "apellyasiya komissiyası", "order_no": "15/3"})
-    assert r.status == 200, r.text
     cell = q("SELECT * FROM grades WHERE user_id=? AND course_id=? AND component=?", (sid, world["course"], key))[0]
-    assert (cell["score"], cell["source"], cell["status"]) == (40.0, "appeal", "published")
-    log = q("SELECT * FROM grade_changes WHERE user_id=? AND course_id=? ORDER BY id DESC", (sid, world["course"]))[0]
-    assert (log["old_score"], log["new_score"], log["changed_by"]) == (30.0, 40.0, office.user["id"]) and "əmr № 15/3" in log["reason"]
+    assert (cell["score"], cell["source"], cell["status"]) == (30.0, "regrade", "published")
     assert q("SELECT score FROM exam_attempts WHERE exam_id=? AND student_id=?", (eid, sid))[0]["score"] == raw
     c = store.connect()
     try:
         assert service.verify(c, eid)["problems"] == []
+        sql = c.execute("SELECT sql FROM sqlite_master WHERE name='grades_locked_update'").fetchone()
+        assert sql, "the lock holds in the database"
+        try:
+            c.execute("UPDATE grades SET score=1 WHERE user_id=? AND course_id=? AND component=?", (sid, world["course"], key))
+            raise AssertionError("a direct UPDATE of a closed cell must fail")
+        except sqlite3.IntegrityError as ex:
+            assert "statement_closed" in str(ex)
     finally:
         c.close()

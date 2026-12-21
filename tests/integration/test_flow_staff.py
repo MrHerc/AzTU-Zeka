@@ -96,7 +96,7 @@ def test_feedback(student, leader):
 # ---------------------------------------------------------------- leadership & admin
 def test_analytics(leader):
     an = leader.get("/api/analytics").json
-    assert len(an["kpis"]) == 8 and len(an["courses"]) == 6 and an["requests_by_type"] and len(an["labels"]) == 8
+    assert len(an["kpis"]) == 8 and len(an["courses"]) == 7 and an["requests_by_type"] and len(an["labels"]) == 8   # + the summer school's (Task 49)
     assert an["totals"]["students"] == 120 and an["totals"]["teachers"] == 24 and an["insights"]
     assert 0 < an["attendance"]["rate"] <= 100 and 0 <= an["ai"]["cited_rate"] <= 100
     assert an["labels"][:3] == ["1-ci h.", "2-ci h.", "3-cü h."]
@@ -122,7 +122,7 @@ def test_llm_test_without_configuration(admin):
 
 
 def test_audit_log(admin, leader, student):
-    log = admin.get("/api/admin/audit").json
+    log = admin.get("/api/admin/audit").json["items"]           # a page of the newest rows (Task 49, I-26)
     assert log and {"action", "ts", "full_name"} <= set(log[0]) and any(e["action"] == "login" for e in log)
     assert leader.get("/api/admin/audit").status == 200 and student.get("/api/admin/audit").status == 403
 

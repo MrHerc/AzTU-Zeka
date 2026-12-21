@@ -9,7 +9,7 @@
  "Tədris hissəsi": "Учебная часть",
  "Çap et / PDF kimi saxla": "Распечатать / сохранить как PDF",
  "Sənədlərin onlayn doğrulanması": "Онлайн-проверка документов",
- "Şəxsi məlumatların qorunması məqsədilə yalnız minimal məlumat göstərilir. DEMO versiya.": "В целях защиты персональных данных показан только минимум информации. DEMO-версия.",
+ "Şəxsi məlumatların qorunması məqsədilə yalnız minimal məlumat göstərilir.": "В целях защиты персональных данных показан только минимум информации.",
  "Bu sənəd {date} tarixində ləğv edilib: {reason}": "Этот документ аннулирован {date}: {reason}",
  "Sənəd tapılmadı": "Документ не найден",
  "Bu doğrulama koduna uyğun sənəd reyestrdə yoxdur. Kodu yenidən yoxlayın.": "В реестре нет документа, соответствующего этому коду проверки. Проверьте код ещё раз.",

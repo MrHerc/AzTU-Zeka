@@ -104,7 +104,9 @@ def ticket_create(req):
     tid = create_ticket(c, u, cat, prio, subject, body, b.text("page", 200))
     fid = b.integer("file_id")
     if fid:
-        f = row(c, "SELECT id FROM files WHERE id=? AND owner_id=? AND request_id IS NULL", (fid, u["id"]))
+        f = row(c, "SELECT id FROM files WHERE id=? AND owner_id=? AND request_id IS NULL AND purpose IS NULL", (fid, u["id"]))
+        if not f:                          # Task 50 (SA-01): a classwork file or someone else's never rides along; the ticket is not made
+            raise HTTPError(400, "Fayl tapılmadı və ya artıq istifadə olunub")
         if f:
             c.execute("INSERT INTO support_messages(ticket_id,author_id,text,internal,file_id,created_at) VALUES(?,?,?,?,?,?)",
                       (tid, u["id"], "", 0, f["id"], t))
