@@ -218,3 +218,9 @@ def test_next_question_keywords():
     for w in ("davam", "next", "далее", "ещё"):
         assert tutor.NEXT_RX.search(engine.fold(w))
     assert not tutor.NEXT_RX.search("12 om")
+
+
+def test_the_topic_a_turn_inherits_by_is_the_answer_s_own(hits):
+    """F16: the next turn compares its topic with the stored ``meta.topic``: both are ``topic_of``."""
+    assert tutor.compose_tutor("socratic", "Om qanunu nədir?", hits, [], COURSE)["meta"]["topic"] == tutor.topic_of(hits)
+    assert tutor.topic_of([]) is None

@@ -148,6 +148,12 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
 SIMILAR = 0.5          # a worked example this like an open assignment's text is not shown (T-21)
 
 
+def topic_of(hits: list[dict]) -> str | None:
+    """The topic an answer of these hits is about (``meta.topic``): the first concept section's title."""
+    ordered = [h for h in hits if not _is_example(h)] or hits
+    return re.sub(r"\s*\(\d+\)$", "", ordered[0]["heading"]) if ordered else None
+
+
 def _ref(c: Cites, ordered: list[dict], hit: dict) -> str:
     """The citation of a hit that may come from outside the answer's hits (the course's worked example)."""
     if hit not in ordered:

@@ -649,7 +649,7 @@ def tutor_ask(req):
     elif result is None:
         hits = search_chunks(course["id"], searched)
         work = _open_work(c, u, course)
-        hint = _assignment_hint(course, work, searched, hist) or _inherits_hint(work, hist, msg, hits[0]["heading"] if hits else None)
+        hint = _assignment_hint(course, work, searched, hist) or _inherits_hint(work, hist, msg, tutor.topic_of(hits))
         if hint:
             mode = "socratic"                       # an open assignment's question: hints only, whatever was asked (T-23)
         flagged = [h["id"] for h in hits if ai.injection(h["text"])]
