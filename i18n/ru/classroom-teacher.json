@@ -134,5 +134,7 @@
  "Yükləndi: {name}": "Загружено: {name}",
  "Tapşırıq dərc edilsin?": "Опубликовать задание?",
  "Son tarix keçib və tapşırıq gecikmiş işi qəbul etmir: yeni versiya üçün tələbəyə yeni son tarix verin.": "Срок прошёл, а задание не принимает работы с опозданием: назначьте студенту новый срок для новой версии.",
- "Tələbənin indiki son tarixi: {d}. Yeni son tarix ondan gec olmalıdır.": "Текущий срок студента: {d}. Новый срок должен быть позже."
+ "Tələbənin indiki son tarixi: {d}. Yeni son tarix ondan gec olmalıdır.": "Текущий срок студента: {d}. Новый срок должен быть позже.",
+ "Sinif tapılmadı": "Класс не найден",
+ "Elan tapılmadı": "Объявление не найдено"
 }

@@ -5,7 +5,8 @@ returns them with «Hamısını qaytar»; the student sees the score; «Xatırla
 screen at 1280 and 390 px, light and dark: no horizontal scroll, the 120-student status page included, and every
 scrolling table a named, focusable region. CR-ACC-1: a returned work whose title, rubric, text, feedback and comments
 are spelled like catalogue keys reads as typed on the grading page in az, en and ru at 1440x900 and 390x844, the page's
-labels in the reader's language, every part's box inside the window. The static rules of classes.js are checked
+labels in the reader's language, every part's box inside the window; CR-ACC-2: a gone class's page gives the server's
+404 message in the reader's language. The static rules of classes.js are checked
 without a browser."""
 import json
 import re
@@ -125,6 +126,17 @@ def test_the_grading_page_reads_the_typed_rubric_work_and_comments_as_written(se
     vw = v["vw"]
     assert not v["scrolls"], "no horizontal scroll"
     assert all(b["width"] > 0 and b["height"] > 0 and b["left"] >= -0.5 and b["right"] <= vw + 0.5 for b in [*v["boxes"].values(), *v["levelBoxes"]]), v
+
+
+@browser
+@pytest.mark.parametrize("view", TYPED)
+def test_a_gone_class_s_page_says_so_in_the_reader_s_language(seen, view):
+    """CR-ACC-2: the server's 404 message is the reader's language too, next to the page's own title and way back."""
+    g, lang = got(seen, view)["gone"], view.split("/")[1]
+    message = {"az": "Sinif tapılmadı", "en": "Class not found", "ru": "Класс не найден"}[lang]
+    assert (g["title"], g["message"], g["back"]) == (label("Tapılmadı", lang), message, label("Geri qayıt", lang))
+    vw = g["vw"]
+    assert not g["scrolls"] and all(b["width"] > 0 and b["height"] > 0 and b["left"] >= -0.5 and b["right"] <= vw + 0.5 for b in g["boxes"].values()), g
 
 
 @browser

@@ -9,7 +9,8 @@
 // (the 120-student status page too), every scrolling table a named, focusable region, no page error. CR-ACC-1
 // ("typed"): the grading page of a returned work whose title, rubric, text, feedback and comments are spelled like
 // catalogue keys, in az, en and ru at 1440x900 and 390x844: the text as typed, the labels in the reader's language, the
-// boxes inside the window. SHOTS=<folder> keeps a screenshot of each. Prints one JSON line: { <check>: {...} | {error} }.
+// boxes inside the window; CR-ACC-2: a gone class's page too, its 404 message in the reader's language. SHOTS=<folder>
+// keeps a screenshot of each. Prints one JSON line: { <check>: {...} | {error} }.
 const path = require("path");
 const { chromium } = require("playwright");
 
@@ -259,8 +260,23 @@ async function typed(size, lang) {
         levelBoxes: [...work.querySelectorAll("#gr-rub label.check")].map(box),
       };
     }));
+    out.gone = await gone(p, `/#/teacher/class/${X.course}/99999`, `gone-class-${lang}-${size}`);
   } finally { await ctx.close(); }
   return out;
+}
+
+// CR-ACC-2: a page whose object is gone, in the reader's language: its title, the server's 404 message and the way back
+async function gone(p, hash, name) {
+  await p.goto(base + hash);
+  await p.waitForSelector(".empty #back-page");
+  await sleep(300);                                   // past the page's view transition (0.18 s)
+  await shot(p, name);
+  return p.evaluate(() => {
+    const box = (x) => { const r = x.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const back = document.querySelector("#back-page"), e = back.closest(".empty"), title = e.querySelector("b"), message = e.querySelector(".small");
+    return { title: title.textContent.trim(), message: message.textContent.trim(), back: back.textContent.trim(), vw: document.documentElement.clientWidth,
+      scrolls: document.documentElement.scrollWidth > window.innerWidth + 1, boxes: { title: box(title), message: box(message), back: box(back) } };
+  });
 }
 
 (async () => {
