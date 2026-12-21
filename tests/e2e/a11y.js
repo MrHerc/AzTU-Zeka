@@ -107,6 +107,10 @@ const SCREENS = X ? [
   ["journal-debts", "office", "/#/journal?view=debts"],
   // a held lesson the department head may still mark: each unselected mark is a radio with aria-checked="false", never ""
   ["journal-lesson", "dept_head", `/#/journal/lesson/${X.lesson}`, null, async (p) => { await p.waitForSelector('[role="radio"]'); }],
+  // Task 52 (B3): office hours, the teacher's ranges and closed days, the student's free seats, the dean's office's numbers
+  ["office-hours-teacher", "teacher", "/#/office-hours", null, async (p) => { await p.waitForSelector("[data-add]"); }],
+  ["office-hours-student", "student", "/#/office-hours"],
+  ["staff-office-hours", "office", "/#/staff/office-hours", null, async (p) => { await p.waitForSelector("table"); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

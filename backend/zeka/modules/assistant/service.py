@@ -207,7 +207,9 @@ def _office_hours(c, user, question: str, lang: str) -> dict:
             lines.append(f"**{p['full_name']}**: " + S("qəbul saatı təyin olunmayıb", lang))
             continue
         lines.append(f"**{p['full_name']}**")
-        lines += [f"- {S(WEEKDAYS[h['weekday']], lang)}, {h['start']}–{h['end']} · {h['place'] or h['online_url']}" for h in ranges]
+        # Task 52 (MSA-41): the online address only reaches a booking's owner; a one-off date is named as a date
+        lines += [f"- {h['day'] or S(WEEKDAYS[h['weekday']], lang)}, {h['start']}–{h['end']} · "
+                  f"{h['place'] or S('onlayn (keçid qəbula yazılandan sonra görünür)', lang)}" for h in ranges]
     if not lines:
         lines = [S("Fənlərinizin müəllimləri tapılmadı.", lang)]
     return _out("\n".join(lines), "office_hours", "office_hours", [{"type": "link", "label": S("Qəbul saatına yazıl", lang), "href": "/office-hours"}])

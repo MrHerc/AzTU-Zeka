@@ -459,6 +459,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("office_bookings", "student_id"): ("student_id = :uid", D),
     ("office_bookings", "teacher_id"): (None, K),
     ("office_bookings", "cancelled_by"): (None, K),
+    ("office_closures", "teacher_id"): ("teacher_id = :uid", D),     # Task 52 (OH-03): a closed day and its reason, kept 90 days
     ("office_hours", "teacher_id"): ("teacher_id = :uid", K),
     ("outbox", "user_id"): ("user_id = :uid", D),
     ("outcome_items", "mapped_by"): (None, K),

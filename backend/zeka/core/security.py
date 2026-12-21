@@ -173,6 +173,7 @@ LIMITS = {
     "msg_day": RateLimiter(600, 86400),     # messages per day
     "msg_start": RateLimiter(20, 3600),     # new direct conversations per hour
     "msg_report": RateLimiter(10, 3600),    # reports of messages per hour
+    "oh_book": RateLimiter(10, 3600),       # a student's office-hours bookings and cancels per hour (Task 52, MSA-44)
     "msg_review": RateLimiter(30, 3600),    # a moderator's readings of a report's copy per hour (MSA-12)
     "msg_upload_mb": RateLimiter(100, 86400),        # megabytes of message files a student uploads per day (MSA-52)
     "msg_upload_mb_staff": RateLimiter(300, 86400),  # megabytes of message files a member of staff uploads per day

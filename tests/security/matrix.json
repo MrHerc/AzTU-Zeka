@@ -1423,6 +1423,26 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/office-hours/closed": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/office-hours/stats": {
+  "access": [
+   "dept_head",
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/office-hours/teachers": {
   "access": [
    "student"
@@ -3398,6 +3418,26 @@
   "access": [
    "dept_head",
    "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/office-hours/close": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/office-hours/reopen": {
+  "access": [
+   "dept_head",
    "teacher"
   ],
   "audit_read": null,

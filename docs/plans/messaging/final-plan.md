@@ -274,3 +274,26 @@ B1 → B2 → B3 → B4 → B5. B3-ün faylları (`modules/qa`, `0522`) B1 və B
   bağlantısı dərhal, fayl və bloku `messaging.files` işində (24 saatdan köhnə yükləmə: növbəti saatda) silinir.
 - Admin ekranında «Mesajlaşma» kartı (açarlar və cəmlər) və saxlama müddəti sahəsi B2-də əlavə olundu: `retention`
   bölməsi bütün açarları tələb edir, sahəsiz ekran saxlaya bilməzdi.
+
+## 10. Qurma qeydləri (B3, 2026-12-21)
+
+- `0522` planın sütunlarına `office_hours.ended_at`-ı əlavə edir: statistika son 30 günün slotlarını aralığın yarandığı
+  gündən bitdiyi günə qədər sayır (bitmiş aralıq da). Köhnə `idx_office_bookings_slot` silinir, yerinə
+  `idx_office_bookings_seat (teacher_id, day, start, student_id) WHERE status='booked'`; tutum yazı kilidi altında yoxlanır.
+- Bir müəllim bir tarixdə ən çox 60 yer təklif edir (`domain.MAX_SEATS_DAY`, `busiest_day`): günü bağlama və aralığı
+  bitirmə bir sorğuda ən çox 60 rezervi ləğv edir (MSA-44), ayrıca partiya lazım olmur.
+- Müəllimin səbəbi: ləğvdə həmişə, aralığı bitirəndə yalnız başlamamış rezerv varsa, günü bağlayanda həmişə. Səbəb
+  rezervin `cancel_reason`-ında qalır və yalnız iki tərəfin `/office-hours` ekranındadır; bildiriş, e-poçt, push, iCal,
+  audit və statistikada yoxdur. Bağlanmış gün və ləğvin səbəbi 90 gündən sonra `retention.purge`-də silinir.
+- Bildiriş: tətbiqdaxili başlıq qarşı tərəfi adlandırır (`email=False`), e-poçtun başlığı adsızdır
+  (`comms.notify_email` ayrıca çağırılır), mətn yalnız tarix və vaxtdır; `schedule` push-da növün adıdır (MSA-42).
+- Xatırlatma: `reminders.sla` (15 dəq) pillələri `day:s`, `day:t`, `hour:s`, `hour:t` kimi `reminders_sent`-ə yazır;
+  pillə 15 dəq əvvəldən gedir, sakit saata düşən pillə sakit saatın başlanğıcına çəkilir; 24 s pilləsi vaxtından 2
+  saat sonra artıq getmir (dayanmadan sonra səs-küy olmasın), 1 s pilləsi görüşə qədər keçərlidir.
+- Kampus köməkçisi (`assistant/service.py`) müəllimin aralıqlarını onlayn ünvansız oxuyur (`office_hours.hours_of`), birdəfəlik
+  tarixi tarix kimi yazır (MSA-41).
+- Statistika (`GET /api/office-hours/stats`): dekanlıq öz fakültə qrantlarının kafedralarını, kafedra müdiri qrantlarının
+  kafedra və fənlərini (qrantsız: öz kafedrası) görür; dövr dünənə qədər 30 tam gündür.
+- Tələbə ekranındakı «Mesaj yaz» `#/messages?to={müəllim}`-ə aparır: B4-ün gələn qutusu bu parametri qəbul etməlidir.
+- `GET /api/office-hours/closed`, `POST /api/office-hours/reopen` planda yox idi: səhvən bağlanan günü açmaq üçün (ləğv
+  olunmuş rezervlər ləğvdə qalır).

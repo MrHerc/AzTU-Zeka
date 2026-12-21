@@ -74,10 +74,14 @@ def resolve(req):
     return _answer(*service.resolve(req.db, req.user, req.params["id"], req.json()), S_("Şikayət tapılmadı"))
 
 
-# ---------------------------------------------------------------- office hours (Task 34)
+# ---------------------------------------------------------------- office hours (Task 34; Task 52, B3)
+# A booking, a range, a teacher outside the caller's reach and one that does not exist answer the same 404 (MSA-40); every
+# handler reads its body before it reads anything else.
 def _office(status, value):
     if status == "taken":
         raise HTTPError(409, value)
+    if status == "limit":
+        raise HTTPError(429, value)
     return _answer(status, value, S_("Tapılmadı"))
 
 
@@ -93,7 +97,23 @@ def add_hours(req):
 
 @R("POST", "/api/office-hours/{id:int}/end", roles=TEACHERS)
 def drop_hours(req):
-    return _office(*office_hours.drop_hours(req.db, req.user, req.params["id"]))
+    body = req.json()
+    return _office(*office_hours.drop_hours(req.db, req.user, req.params["id"], body))
+
+
+@R("GET", "/api/office-hours/closed", roles=TEACHERS)
+def closed(req):
+    return office_hours.closed(req.db, req.user)
+
+
+@R("POST", "/api/office-hours/close", roles=TEACHERS)
+def close_day(req):
+    return _office(*office_hours.close_day(req.db, req.user, req.json()))
+
+
+@R("POST", "/api/office-hours/reopen", roles=TEACHERS)
+def reopen_day(req):
+    return _office(*office_hours.reopen_day(req.db, req.user, req.json()))
 
 
 @R("GET", "/api/office-hours/teachers", roles=("student",))
@@ -119,4 +139,10 @@ def bookings(req):
 
 @R("POST", "/api/office-hours/bookings/{id:int}/cancel", roles=("student", "teacher", "dept_head"))
 def cancel(req):
-    return _office(*office_hours.cancel(req.db, req.user, req.params["id"]))
+    body = req.json()
+    return _office(*office_hours.cancel(req.db, req.user, req.params["id"], body))
+
+
+@R("GET", "/api/office-hours/stats", roles=("office", "dept_head"))
+def stats(req):
+    return office_hours.stats(req.db, req.user)

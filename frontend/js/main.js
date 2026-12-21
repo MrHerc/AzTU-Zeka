@@ -21,6 +21,7 @@ import "./admin-directory.js";
 import "./admin-requests.js";
 import "./admin-kb.js";
 import "./qa.js";
+import "./office-hours.js";
 import "./community.js";
 import "./apps.js";
 import "./admin-import.js";

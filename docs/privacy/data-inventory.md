@@ -257,9 +257,10 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `news_rsvp.user_id` | Tədbirə qeydiyyat | bəli | sil | hesab qədər | T |
 | `news_saved.user_id` | Saxlanmış xəbərlər | bəli | sil | hesab qədər | T |
 | `notifications.user_id` | Bildirişlər | bəli | sil | `notifications_days` | T |
-| `office_bookings.student_id` | Qəbul saatına yazılış | bəli | sil | hesab qədər | T |
+| `office_bookings.student_id` | Qəbul saatına yazılış (mövzu və ləğvin səbəbi ilə; səbəb 90 gündən sonra silinir) | bəli | sil | hesab qədər | T |
 | `office_bookings.teacher_id` | Müəllimin qəbul saatına yazılanlar | yox: sətir tələbənindir | saxla | yazılış qədər | İ |
 | `office_bookings.cancelled_by` | Yazılışı ləğv edən | yox: icraçı | saxla | yazılış qədər | İ |
+| `office_closures.teacher_id` | Müəllimin bağladığı qəbul günü və səbəbi (səbəbi yalnız həmin günün tələbələri qəbul saatları ekranında görür; bildirişdə, e-poçtda, iCal-da və statistikada yoxdur) | bəli | sil | 90 gün | T |
 | `office_hours.teacher_id` | Müəllimin qəbul saatları | bəli | saxla | hesab qədər | T |
 | `outbox.user_id` | Göndərilən e-poçt məktubları | bəli | sil | `logs_days` | T |
 | `outcome_items.mapped_by` | Təlim nəticəsinə çərçivə bəndini əlavə edən | yox: iş məhsulu | saxla | fənn qədər | İ |
