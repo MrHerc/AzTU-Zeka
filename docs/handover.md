@@ -14,6 +14,16 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - Giriş koduna görə daxil olub ekranları gəzmədim, yalnız fayllar və `/healthz` yoxlandı.
 > - Sahibə hesabat verildi. Ehtiyat yoxlama silindi. **Bu iş bitib.** Qalanlar sahibin qərarlarıdır (5-ci bölmənin sonu).
 > - Aşağıdakı 4-cü və 5-ci bölmələr tarixçədir.
+>
+> **Windows serveri (2026-12-21, sahibin seçimi: Render deyil, öz kompüteri).** Sahib bu seçimləri etdi: demo rejimi, DNS Cloudflare-də.
+> - Skript `infra/windows/zeka-server.ps1` və təlimat `docs/runbooks/windows-server.md` `main`-dədir (`a39faa8`).
+> - Server `127.0.0.1:5070`-da dinləyir və Cloudflare Tunnel arxasındadır. Öz giriş kodunu `data\access-code.txt`-də saxlayır.
+> - Hər dəqiqə `main`-i izləyir. Yeni commit gələndə (yalnız fast-forward) serveri yenidən başladır. Düşən serveri də yenidən başladır.
+> - Cloud sessiyası kompüterə qoşula bilmədi: paylaşılan qovluq görünmədi. Quraşdırmanı sahibin kompüterindəki yerli Claude sessiyası edəcək. Tunnel tokenini Cloudflare panelində sahib özü yaradır.
+> - Açıq qalanlar:
+>   - sahibin domeni hələ verilməyib;
+>   - skript Windows-da hələ işlədilməyib, yalnız PowerShell 7 analizatoru ilə yoxlanıb və Linux-da sınanıb;
+>   - domen bəlli olanda onu `update_environment` ilə bu sessiyanın şəbəkə siyahısına əlavə et və saytı yoxla.
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları
