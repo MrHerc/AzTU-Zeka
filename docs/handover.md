@@ -6,7 +6,7 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > - Birləşmə budağı iş budağına birləşib: `1147fe1`. `main` eyni commit-ə fast-forward olunub və push edilib. Render deploy olunur.
 > - Merge-dən sonra keçənlər: ruff, mypy (160 fayl), node, i18n 100%, matris, layers, privacy, import və program_merge testləri (85 keçdi).
 > - Düzəlişlərdən sonrakı tam dəst: 3418 keçdi. 5 xəta yalnız `test_import`-un TX guard-ındandır. Fayl tək işlədiləndə 21 test keçir.
-> - Bilinən test qüsuru, köhnədir: `test_a_new_batch_revokes_the_old_codes` təkbaşına işlədiləndə düşür. O, eyni moduldakı əvvəlki testin A-0-ı aktivləşdirməsinə bağlıdır; fayl `810d54e`-dən bəri dəyişməyib.
+> - Bağlandı (2026-12-21): `test_a_new_batch_revokes_the_old_codes` öz fakültəsində öz tələbəsini aktivləşdirir. Fayl tək testlə, düz və tərs sırada keçir. Tərs sıra üç Forma №3 testinin də sıraya bağlılığını göstərdi: o da düzəldi.
 > - Render 09:07 UTC-də yeni versiyanı yayımlayır.
 >   - `/healthz` 200 qaytarır.
 >   - `frontend/js`-in 40 modulunun hamısı və `sw.js` 200 qaytarır.
@@ -170,7 +170,7 @@ Ehtiyat yoxlama: `trig_01Dv7ACoLap9qDSZTGVkvDvf`, 2026-12-21 08:40 UTC-də işl�
 - Sillabusun nəticə cümlələri qaydalı şablondur, məs. «… üzrə alınan nəticələri yoxlayır». Müəllim redaktə edir.
 - Demoda fənn adları bildirişdə yazıldığı kimi gəlir (`Lit`), səhifədə isə tərcümə olunur.
 - `manage.py jobs status` 30 saniyəlik job-ları «every 0 min» kimi göstərir. Bazadan qalıb.
-- Yük testi universitet datasında 300 klientlə 503-lər verdi, `--fail-on-errors` bunu tutmur. Araşdırılmayıb.
+- Bağlandı (2026-12-21): universitet datasında 503-lər. Səbəb tək prosesdə job runner-in thread-i idi: GIL-i handler-lərdən alırdı. İndi öz prosesidir. Ölçmələr: `docs/perf/baseline.md`. `--fail-on-errors` 5xx-də 1 qaytarırdı; çıxış kodu `| tail` ilə itirdi. İndi imtahanın lövhə xətalarını da sayır və səbəbi yazır.
 - Rəyin «itmiş məqsəd» yoxlaması qənaətə görə ayrıca aparılmadı. Onu tam dəst və brauzer qəbulu əvəz edir.
 
 ## 6. Bərpa qaydası

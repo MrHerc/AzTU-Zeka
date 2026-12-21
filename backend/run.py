@@ -115,9 +115,10 @@ def main():
         shown += f"  ·  {args.workers} proses"
     print(f"AzTU Rəqəmsal Kampus ({config.MODE}): http://127.0.0.1:{args.port}{shown}  (dayandırmaq üçün Ctrl+C)", flush=True)
     if args.workers == 1:
+        jobs_pid = fork_runner(log) if JOBS_ON and hasattr(os, "fork") else 0     # before the socket: the child must not hold the port
         srv = make_server(args.port, api.R, ROOT / "frontend", api.before, api.after, log, host=args.host)
         done = threading.Event()
-        if JOBS_ON:     # shortcut: one process runs the jobs in a thread; with --workers the supervisor gives them a process
+        if JOBS_ON and not jobs_pid:    # shortcut: Windows has no fork, so the jobs share the handlers' GIL in a thread
             threading.Thread(target=run_jobs, args=(log, done.is_set), daemon=True, name="jobs").start()
         try:
             srv.serve_forever()
@@ -126,6 +127,8 @@ def main():
         finally:
             done.set()
             srv.server_close()
+            if jobs_pid:
+                stop_runner(jobs_pid)
         return
     supervise(args, log)
 
@@ -151,6 +154,43 @@ def run_jobs(log, stop):
     """The periodic jobs (Task 36): one runner at a time across processes, by the lease in the database."""
     from zeka.legacy import periodic  # noqa: F401  registers the jobs
     jobs.loop(store.connect, f"{socket.gethostname()}:{os.getpid()}", stop=stop, log=log, first_delay=JOBS_DELAY)
+
+
+def fork_runner(log) -> int:
+    """A single-process server's job runner in its own forked process. As a thread it took the GIL from the handlers
+    for a whole cycle (radar.summary alone is 11 s of Python on the university dataset) and 300 waiting clients got 503s
+    (docs/perf/baseline.md, 2026-12-21). It stops on SIGTERM or when the server that forked it is gone."""
+    parent = os.getpid()
+    gc.freeze()             # the child's cyclic GC would otherwise unshare every inherited index page
+    pid = os.fork()
+    if pid:
+        return pid
+    signal.signal(signal.SIGINT, signal.SIG_IGN)            # Ctrl+C reaches the server, which stops the runner
+    done = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: done.set())
+    code = 0
+    try:
+        run_jobs(log, lambda: done.is_set() or os.getppid() != parent)
+    except BaseException as ex:                             # noqa: BLE001  the child must never return into the server
+        log(f"job runner {os.getpid()} failed: {type(ex).__name__}: {ex}")
+        code = 1
+    os._exit(code)
+
+
+def stop_runner(pid: int, wait: float = 10.0):
+    """Ask the runner to stop after its current job; a job still running after ``wait`` seconds is killed (its
+    transaction rolls back)."""
+    try:
+        os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                return
+            time.sleep(0.1)
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    except (ProcessLookupError, ChildProcessError):
+        pass
 
 
 def runner(log):

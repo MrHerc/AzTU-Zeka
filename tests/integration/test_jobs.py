@@ -3,8 +3,13 @@ once, a failing job stays in job_runs with its reason and the others go on, one 
 runner processes at the same moment still run a job once."""
 import multiprocessing
 import os
+import socket
 import sqlite3
+import subprocess
+import sys
+import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -128,3 +133,48 @@ def test_two_runner_processes_at_the_same_moment_run_a_job_once(db):
     got = [out.get(timeout=5) for _ in ps]
     assert sorted(len(x) for x in got) == [0, 1]
     assert c.execute("SELECT COUNT(*) FROM job_runs WHERE name='t.once' AND status='ok'").fetchone()[0] == 1
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="the runner's own process needs fork")
+def test_a_single_process_server_runs_its_jobs_in_a_child_that_ends_with_it(tmp_path):
+    """2026-12-21: a runner thread took the GIL from the handlers for a whole cycle (503s under load); the single-process
+    server forks it instead. The child holds the lease and runs the jobs; a server killed with -9 takes it along."""
+    root = Path(__file__).resolve().parents[2]
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("ZEKA_", "AZTU_LLM_")) and k not in ("PORT", "HOST", "PUBLIC_URL")}
+    data = tmp_path / "data"
+    proc = subprocess.Popen([sys.executable, str(root / "backend" / "run.py"), "--port", str(port)], cwd=tmp_path,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            env={**base, "ZEKA_DATA": str(data), "ZEKA_JOBS_DELAY": "0", "PYTHONIOENCODING": "utf-8"})
+    try:
+        holders: list = []
+        for _ in range(240):
+            time.sleep(0.5)
+            if (data / "campus.db").exists():
+                c = sqlite3.connect(data / "campus.db", timeout=15)
+                try:
+                    holders = [r[0] for r in c.execute("SELECT DISTINCT holder FROM job_runs")]
+                except sqlite3.OperationalError:
+                    holders = []                                   # the schema is still being written
+                finally:
+                    c.close()
+                if holders:
+                    break
+        assert len(holders) == 1, holders
+        child = int(holders[0].rsplit(":", 1)[1])
+        assert child != proc.pid and os.getpgid(child) == os.getpgid(proc.pid), "the runner is the server's own child"
+        proc.kill()
+        proc.wait()
+        for _ in range(600):                                      # it notices between two jobs, after the cycle at the latest
+            if subprocess.run(["ps", "-o", "stat=", "-p", str(child)], capture_output=True, text=True).stdout.strip() in ("", "Z"):
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("the job runner outlived its server")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()

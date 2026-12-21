@@ -433,6 +433,17 @@ def report(results, seconds) -> dict:
             "conn_errors": sum(1 for r in results if r[1] == 0)}
 
 
+def errors(rep: dict, extra: dict, scenario: str) -> int:
+    """Every error of a run, what --fail-on-errors exits 1 on. read/write/mixed: every non-2xx answer and lost connection
+    (the script sends nothing it expects refused). exam: 5xx, lost connections, the proctors' failed polls, lost answers
+    and a failed exam-verify; a 4xx there is an expected refusal (a late answer)."""
+    if scenario == "exam":
+        return (rep["5xx"] + rep["conn_errors"] + extra.get("board_errors", 0) + abs(extra.get("lost") or 0)
+                + (1 if extra.get("exam_verify") else 0))
+    return max(sum(n for codes in extra.get("errors_by_route", {}).values() for n in codes.values()),
+               rep["5xx"] + rep["4xx"] + rep["conn_errors"])
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--scenario", choices=sorted(MIX), default="read")
@@ -442,7 +453,7 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=1, help="server processes (backend/run.py --workers)")
     ap.add_argument("--clients", type=int, default=min(4, os.cpu_count() or 1), help="load generator processes")
     ap.add_argument("--fail-on-errors", action="store_true",
-                    help="exit 1 on any 5xx or connection error, and on any 4xx in read/write/mixed (the script sends none it expects)")
+                    help="exit 1 on any error (see errors()): every non-2xx in read/write/mixed; in exam 5xx, board errors, lost answers")
     ap.add_argument("--burst", action="store_true", help="exam: no pauses, every student at once (the worst case)")
     ap.add_argument("--proctors", type=int, default=3, help="exam: boards polled every 5 s during the sitting (Task 29)")
     ap.add_argument("--ramp", type=float, help="exam: every student enters within this many seconds (default: the first tenth)")
@@ -527,8 +538,11 @@ def main(argv=None) -> int:
     machine = {"cores": os.cpu_count(), "memory_gb": _memory_gb(), "python": sys.version.split()[0]}
     print(json.dumps({"scenario": args.scenario, "mix": args.mix, "dataset": args.dataset, "users": args.users, "workers": args.workers,
                       "think_s": args.think, "ramp_s": args.ramp, **machine, **rep, **extra}))
-    bad = rep["5xx"] or rep["conn_errors"] or (rep["4xx"] and args.scenario != "exam") or extra.get("lost") or extra.get("exam_verify")
-    return 1 if args.fail_on_errors and bad else 0
+    bad = errors(rep, extra, args.scenario)
+    if args.fail_on_errors and bad:
+        print(f"--fail-on-errors: {bad} error(s), exit 1", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

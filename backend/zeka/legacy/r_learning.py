@@ -120,7 +120,8 @@ def course_card(c, co, user=None, standing: bool = False):
     policy = syllabus.tutor_policy(c, co["id"])
     out["tutor_policy_locked"] = bool(policy and policy[1])     # SYL-W3: the syllabus forbids AI, not a teacher's pause
     out["materials"] = row(c, f"SELECT COUNT(*) n FROM materials m WHERE course_id=? AND {CURRENT}", (co["id"],))["n"]  # nosec B608
-    out["students"] = row(c, "SELECT COUNT(*) n FROM enrollments WHERE course_id=?", (co["id"],))["n"]
+    if not (user and user["role"] == "student"):     # staff screens show the class size; a student's never do, and its cost grows with the class
+        out["students"] = row(c, "SELECT COUNT(*) n FROM enrollments WHERE course_id=?", (co["id"],))["n"]
     out["next"] = next_lesson(c, co["id"])
     if user and user["role"] == "student":
         best = rows(c, "SELECT MAX(a.score*1.0/a.max_score) p FROM attempts a JOIN quizzes q ON q.id=a.quiz_id "
