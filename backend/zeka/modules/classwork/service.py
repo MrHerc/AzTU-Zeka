@@ -743,16 +743,23 @@ def _version(sub: dict | None, body) -> tuple[str, object] | None:
     return None
 
 
-def _to_journal(c, user, co: dict, a: dict, uids: list[int], comps: dict[str, float], reason: str):
+def _to_journal(c, user, co: dict, a: dict, uids: list[int], comps: dict[str, float], reason: str, typed: str | None = None,
+                ask: bool = False):
     """The students' totals of the assignment's component into the grade journal through journal.service only: one
     write_cell for one student, one save_grades call for many (decision 18, §1.7). A draft cell holds every graded work
     (the teacher's own view); a published one, which the student reads, only the returned ones, so a score not returned
     never reaches the student through it (SA-06): it moves at the return. Any refusal of the journal is raised, so
-    nothing of the request stays (SA-21)."""
+    nothing of the request stays (SA-21). ``ask``: a published total this act moves needs the teacher's own reason
+    ``typed``, by the journal's rule (MRG-SEC-3: a regrade of a returned work, a revision of one); a return, which shows
+    the student a score for the first time, writes the fixed reason only."""
     open_ = journal.published_cells(c, co["id"], a["component"], uids)
     scores = repo.component_scores(c, co["id"], a["component"], [u for u in uids if u not in open_])
     scores.update(repo.component_scores(c, co["id"], a["component"], [u for u in uids if u in open_], returned=True))
     totals = {u: domain.component_total(scores[u], comps[a["component"]]) for u in uids}
+    if ask and any(totals[u] != v for u, v in open_.items()):
+        problem = journal.reason_problem(typed)
+        if problem:
+            raise HTTPError(400, problem)
     if len(uids) == 1:
         status, value = journal.write_cell(c, user, co["id"], uids[0], a["component"], totals[uids[0]], reason)
     else:
@@ -765,13 +772,37 @@ def _to_journal(c, user, co: dict, a: dict, uids: list[int], comps: dict[str, fl
                         value if isinstance(value, (str, dict)) else E("Qiymət jurnalı bu yazını qəbul etmədi"))
 
 
+def _ledger(c, co: dict, a: dict, before: dict[int, dict | None], reason: str) -> None:
+    """MRG-SEC-1: each of these works whose score or return changed is a grade ledger event (journal.work_events), so a
+    score changed behind the application is found by the nightly check before a later total takes it in."""
+    if before:
+        after = [s for s in repo.submissions_of(c, a["id"]) if s["id"] in before]
+        journal.work_events(c, co["id"], a["component"], [(s["id"], s["student_id"], before[s["id"]], s) for s in after], reason)
+
+
 # The reason a score changed in the grade journal's change log: stored text, like a reason a teacher types (shown as
 # written in every language), so it is the university's language.
 REASONS = {"grade": "Tapşırıq", "revision": "Yenidən işləmə"}
 
 
-def _reason(kind: str, a: dict) -> str:
-    return f"{REASONS[kind]}: {a['title']}"
+def _reason(kind: str, a: dict, typed: str | None = None) -> str:
+    base = f"{REASONS[kind]}: {a['title']}"
+    return f"{typed[:200]} · {base}" if typed else base
+
+
+def _typed(raw) -> str | None:
+    """The teacher's own reason for a change of a score the student has seen (``reason``), as the journal keeps one."""
+    return " ".join(str(raw or "").split())[:300] or None
+
+
+def _graded_notice(what: str, co: dict) -> tuple[dict, dict]:
+    """The title and text of a notice of kind ``grade`` (MRG-SEC-8, SA-28 on classwork by SA-37): the course's code and
+    «sign in to see» only, never the assignment's title (typed text, which can hold a score or a name), a score or who
+    gave it. The link opens the work."""
+    code = Lit(co["code"])
+    title = {"updated": T3("{code} fənnində işinizin balı yeniləndi", code=code), "returned": T3("{code} fənnində işiniz qaytarıldı", code=code),
+             "revision": T3("{code} fənnində işiniz yenidən işləməyə qaytarıldı", code=code)}[what]
+    return title, T3("Sistemə daxil olub baxın.")
 
 
 def _component(c, co: dict, a: dict) -> dict[str, float]:
@@ -804,12 +835,13 @@ def grade_student(c, user, aid: int, student_id, body) -> tuple[str, object]:
     at = iso(now())
     sid = sub["id"] if sub else repo.open_work(c, aid, student_id)
     repo.grade(c, sid, *g, user["id"], at)
-    score = g[0]
-    _to_journal(c, user, co, a, [student_id], comps, _reason("grade", a))
+    score, typed = g[0], _typed(body.get("reason"))
+    _ledger(c, co, a, {sid: sub}, _reason("grade", a, typed))
+    _to_journal(c, user, co, a, [student_id], comps, _reason("grade", a, typed), typed, ask=True)
     audit(c, user["id"], "assignment_graded", "submission", f"#{sid} · {sub['score'] if sub else None} → {score}"
           + (f" · reason: {g[3]}" if g[3] else ""))
     if sub and sub["returned_at"] and sub["score"] != score:
-        _tell(c, a, [student_id], "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]))
+        _tell(c, a, [student_id], "grade", *_graded_notice("updated", co))
     return "ok", submission(c, user, sid)
 
 
@@ -862,14 +894,17 @@ def grade_many(c, user, aid: int, body) -> tuple[str, object]:
         todo[uid] = (sub, g)
     comps = _component(c, co, a)
     at = iso(now())
-    changed = []
+    changed, before, typed = [], {}, _typed(body.get("reason"))
     for uid, (sub, g) in todo.items():
-        repo.grade(c, sub["id"] if sub else repo.open_work(c, aid, uid), *g, user["id"], at)
+        sid = sub["id"] if sub else repo.open_work(c, aid, uid)
+        repo.grade(c, sid, *g, user["id"], at)
+        before[sid] = sub
         if sub and sub["returned_at"] and sub["score"] != g[0]:
             changed.append(uid)
-    _to_journal(c, user, co, a, list(todo), comps, _reason("grade", a))
+    _ledger(c, co, a, before, _reason("grade", a, typed))
+    _to_journal(c, user, co, a, list(todo), comps, _reason("grade", a, typed), typed, ask=True)
     audit(c, user["id"], "assignment_graded", "assignment", f"#{aid} · {len(todo)}")
-    _tell(c, a, changed, "grade", T3("Qiymət yeniləndi: {title}", title=Lit(a["title"])), Lit(co["name"]))
+    _tell(c, a, changed, "grade", *_graded_notice("updated", co))
     return "ok", {"graded": len(todo)}
 
 
@@ -908,12 +943,13 @@ def return_many(c, user, aid: int, body) -> tuple[str, object]:
 def _give_back(c, user, a: dict, co: dict, sids: list[int]) -> int:
     done = repo.give_back(c, sids, user["id"], iso(now()))
     if done:
+        _ledger(c, co, a, {d["id"]: {"score": d["score"], "returned_at": None} for d in done}, _reason("grade", a))
         comps = _components(c, co)
         shown = journal.published_cells(c, co["id"], a["component"], [d["student_id"] for d in done]) if a["component"] in comps else set()
         if shown:                                   # a published total takes in the scores just returned (SA-06); a draft has them
             _to_journal(c, user, co, a, sorted(shown), comps, _reason("grade", a))
         audit(c, user["id"], "work_returned", "assignment", f"#{a['id']} · {len(done)}")
-        _tell(c, a, [d["student_id"] for d in done], "grade", T3("Qiymət qaytarıldı: {title}", title=Lit(a["title"])), Lit(co["name"]))
+        _tell(c, a, [d["student_id"] for d in done], "grade", *_graded_notice("returned", co))
     return len(done)
 
 
@@ -955,11 +991,11 @@ def revision(c, user, sid: int, body) -> tuple[str, object]:
     at = iso(now())
     if not repo.revise(c, sub, note, due, user["id"], at):
         return "conflict", E("İşin yeni versiyası təhvil verilib: əvvəlcə ona baxın")
+    _ledger(c, co, a, {sub["id"]: sub}, _reason("revision", a, note))
     if comps:
-        _to_journal(c, user, co, a, [sub["student_id"]], comps, _reason("revision", a))
+        _to_journal(c, user, co, a, [sub["student_id"]], comps, _reason("revision", a, note), note, ask=True)
     audit(c, user["id"], "work_revision", "submission", f"#{sid} · v{sub['version_no']} · {sub['score']} → – · {due or ''}")
-    _tell(c, a, [sub["student_id"]], "grade", T3("Yenidən işləməyə qaytarıldı: {title}", title=Lit(a["title"])),
-          T3("{course} · yeni son tarix {due}", course=Lit(co["name"]), due=_when(due)) if due else Lit(co["name"]))
+    _tell(c, a, [sub["student_id"]], "grade", *_graded_notice("revision", co))
     return "ok", submission(c, user, sid)
 
 
@@ -1580,16 +1616,17 @@ def seed_demo(c, course_id: int, student_id: int, spec: dict, at: datetime, ungr
                 repo.revise(c, repo.submission(c, sid), x["note"], (at + timedelta(days=3)).strftime("%Y-%m-%dT23:59"), teacher["id"], when)
             elif want == "returned" or (not own and rng.random() < x["returned"]):
                 repo.give_back(c, [sid], teacher["id"], when)
+        _ledger(c, co, a, {s["id"]: None for s in repo.submissions_of(c, aid)}, _reason("grade", a))
     comps = _components(c, co)
     for a, uids in graded_by_component.values():
         _to_journal(c, teacher, co, a, sorted(uids), comps, _reason("grade", a))
     repo.insert_post(c, course_id, teacher["id"], spec["post"], stamp(timedelta(days=-1, hours=-2)))
     new, back, again = (repo.assignment(c, mine[k]) for k in ("home3", "lab1", "lab2"))
-    for kind, title, a, d, read in (("assignment", T3("Yeni tapşırıq: {title}", title=Lit(new["title"])), new, timedelta(days=-2, hours=-3), False),
-                                    ("grade", T3("Qiymət qaytarıldı: {title}", title=Lit(back["title"])), back, timedelta(days=-9), True),
-                                    ("grade", T3("Yenidən işləməyə qaytarıldı: {title}", title=Lit(again["title"])), again,
-                                     timedelta(days=-1, hours=-5), False)):
-        notify(c, student_id, kind, title, Lit(co["name"]), f"/student/work/{a['id']}", at + d, read=read, email=False, push=False)
+    for kind, (title, body), a, d, read in (("assignment", (T3("Yeni tapşırıq: {title}", title=Lit(new["title"])), Lit(co["name"])), new,
+                                              timedelta(days=-2, hours=-3), False),
+                                             ("grade", _graded_notice("returned", co), back, timedelta(days=-9), True),
+                                             ("grade", _graded_notice("revision", co), again, timedelta(days=-1, hours=-5), False)):
+        notify(c, student_id, kind, title, body, f"/student/work/{a['id']}", at + d, read=read, email=False, push=False)
     for _ in range(20):                                 # every seeded version compared now: the job starts with an empty queue
         if not repo.queued_texts(c, 1) or similarity(c, at, commit=False).startswith(("waiting", "compared 0")):
             break

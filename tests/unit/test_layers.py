@@ -87,15 +87,18 @@ def test_only_the_journal_s_repo_writes_the_journal_s_tables():
     which writes its ledger event in the same transaction; its SQL is in journal/repo.py and nowhere else."""
     import re
     write = re.compile(r'\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+"?(' + "|".join(JOURNAL_TABLES) + r')\b')
-    bad = {}
+    bad, seen = {}, set()
     for f in ZEKA.rglob("*.py"):
         rel = f.relative_to(ZEKA).as_posix()
+        seen.add(rel)
         if rel == "modules/journal/repo.py" or rel in SEEDS:
             continue
         found = sorted(set(write.findall(f.read_text(encoding="utf-8"))))
         if found:
             bad[rel] = found
     assert not bad, bad
+    # SA-37 (1): the classroom program's files are among those read (its scores go through journal.service only)
+    assert {"modules/classwork/service.py", "modules/classwork/repo.py", "modules/classwork/routes.py"} <= seen
 
 
 def test_the_generic_writers_never_reach_the_journal_s_tables():

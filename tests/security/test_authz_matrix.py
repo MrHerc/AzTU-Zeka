@@ -53,12 +53,16 @@ def test_the_matrix_names_only_known_roles_and_permissions():
 # prod. A write route whose path looks like one and does not is listed here with the reason; a new one fails until it is
 # marked stepup=True or listed on purpose.
 SENSITIVE = re.compile(r"^(POST|PUT|DELETE) /api/(journal|academic|integrity)/|^(POST|PUT|DELETE) /api/admin/(settings|users/\{id:int\}/roles)\b"
-                       r"|^POST /api/admin/requests/\{id:int\}/approve|^(POST|PUT|DELETE) \S*/(statements|scores)/|^POST /api/exams/\{id:int\}/release")
+                       r"|^POST /api/admin/requests/\{id:int\}/approve|^(POST|PUT|DELETE) \S*/(statements|scores)/|^POST /api/exams/\{id:int\}/release"
+                       r"|^POST /api/syllabi/\{id:int\}/versions/\{vid:int\}/publish")
 NO_STEPUP = {
     "PUT /api/journal/courses/{id:int}/grades": "a draft asks none; a published score's change asks it in journal.service (SA-23)",
     "PUT /api/journal/lessons/{id:int}/attendance": "a teacher's marks within the window are limited (I-20); a correction after it "
                                                     "asks it in journal.service (SA-23)",
     "POST /api/journal/lessons/{id:int}/teacher": "who teaches one lesson, not a mark or a score",
+    "POST /api/syllabi/{id:int}/versions/{vid:int}/publish": "a publication over no score, or one keeping the frozen scheme, moves no "
+                                                             "grade; one with the override over scores asks it in syllabus.service "
+                                                             "(MRG-SEC-5, SA-13)",
 }
 
 

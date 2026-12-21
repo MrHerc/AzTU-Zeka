@@ -53,13 +53,25 @@ def _staff_alert(c, user, rid: int, roles: set, what: str):
                     subject_id=rid, detail=what)
 
 
+def _teaching_began(c, course_id: int) -> bool:
+    co = repo.get(c, "courses", course_id)
+    term = repo.get(c, "terms", co["term_id"]) if co and co.get("term_id") else None
+    return bool(term and term["teaching_start"] and term["teaching_start"] <= today())
+
+
 def teacher_changed(c, actor_id: int | None, course_id: int, old, new, what: str) -> None:
     """Task 49 (I-23, N6): a course's or a unit's teacher changed once the term's teaching began: another account then
     writes its scores, so the academic office hears of it. The directory screen and every import call it (SEC-INT-5)."""
-    co = repo.get(c, "courses", course_id)
-    term = repo.get(c, "terms", co["term_id"]) if co and co.get("term_id") else None
-    if integrity_rules.teacher_reassigned(bool(term and term["teaching_start"] and term["teaching_start"] <= today()), old, new):
+    if integrity_rules.teacher_reassigned(_teaching_began(c, course_id), old, new):
         integrity.alert(c, "teacher_reassigned", actor_id=actor_id, course_id=course_id, subject_id=new, detail=f"{what} · {old} → {new}")
+
+
+def unit_scope_changed(c, actor_id: int | None, course_id: int, old, new, what: str) -> None:
+    """MRG-SEC-2 (N6, SA-63): a unit's groups, subgroup, course or active flag changed once the term's teaching began: whose
+    scores its teacher writes and whose classwork they read changes with it (a unit without groups covers every group of
+    the course), so the academic office hears of it as of a new teacher. The directory screen and every import call it."""
+    if integrity_rules.teacher_reassigned(_teaching_began(c, course_id), old, new):
+        integrity.alert(c, "unit_scope_changed", actor_id=actor_id, course_id=course_id, detail=f"{what} · {old} → {new}")
 
 
 def _teacher_alert(c, user, course_id: int, old, new, what: str):
@@ -67,6 +79,7 @@ def _teacher_alert(c, user, course_id: int, old, new, what: str):
 
 
 TERM_DATES = ("teaching_start", "teaching_end", "exam_start", "exam_end")
+UNIT_SCOPE = ("course_id", "kind", "subgroup")         # with its groups and active flag: whose scores the unit's teacher writes
 
 
 def term_dates_held(c, term_id: int) -> bool:
@@ -157,6 +170,10 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
         if entity in ("courses", "units") and "teacher_id" in changed:
             _teacher_alert(c, user, rid if entity == "courses" else current["course_id"], current["teacher_id"], changed["teacher_id"],
                            f"{entity[:-1]} {rid}")
+        if entity == "units" and changed.keys() & set(UNIT_SCOPE):     # a lecture reads the whole course (S1)
+            for cid in {current["course_id"], changed.get("course_id", current["course_id"])}:
+                unit_scope_changed(c, user["id"], cid, {k: current[k] for k in UNIT_SCOPE}, {k: changed.get(k, current[k]) for k in UNIT_SCOPE},
+                                   f"unit {rid}")
         if entity == "users" and changed.keys() & {"role", "email", "department_id"}:
             roles = identity.held_roles(c, current) | {changed.get("role") or current["role"]}
             if roles & set(identity_rules.MFA_ROLES):
@@ -188,6 +205,8 @@ def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = Fa
         return "second_admin", [{"kind": "reactivate", "user_id": rid, "payload": {}}]
     repo.set_active(c, entity, rid, active)
     audit(c, user["id"], "directory_activate" if active else "directory_deactivate", entity, str(rid))
+    if entity == "units" and bool(current["active"]) != active:
+        unit_scope_changed(c, user["id"], current["course_id"], {"active": bool(current["active"])}, {"active": active}, f"unit {rid}")
     if entity == "users" and current["status"] != ("active" if active else "disabled") and identity.has_staff_role(c, current):
         _staff_alert(c, user, rid, identity.held_roles(c, current), "activate" if active else "deactivate")
     return "ok"
@@ -202,8 +221,10 @@ def set_unit_groups(c, user, unit_id: int, group_ids) -> tuple[str, dict | None]
     ids = sorted(set(group_ids))
     if ids and repo.existing_groups(c, ids) != set(ids):
         return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field="group_ids")
+    old = repo.unit_groups(c, unit_id)
     repo.set_unit_groups(c, unit_id, ids)
     audit(c, user["id"], "directory_update", "units", f"{unit_id} · groups: {ids}")
+    unit_scope_changed(c, user["id"], repo.get(c, "units", unit_id)["course_id"], old, ids, f"unit {unit_id} groups")
     return "ok", None
 
 

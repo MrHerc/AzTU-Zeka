@@ -780,7 +780,11 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
                 audit(c, user_id, "import_overwrite", it.link, f"#{rid} · {ctx.source}:{it.source_id} · {', '.join(it.extra['fields'])}")
         it.row_id = rid
         if it.link in UNIT_LINKS and it.action != "relink":
+            old = repo.groups_of(c, rid) if it.action != "insert" else None
             repo.set_groups(c, rid, it.groups or [])
+            if old is not None and old != sorted(set(it.groups or [])):       # MRG-SEC-2: as on the directory screen
+                unit = repo.one(c, "teaching_units", ("course_id",), rid)
+                directory.unit_scope_changed(c, user_id, unit["course_id"], old, sorted(set(it.groups or [])), f"import {it.link} {rid}")
         written = domain.row_hash({**values, **({"groups": it.groups} if it.link in UNIT_LINKS else {})})
         for sid in (it.source_id, *it.extra.get("aliases", [])):
             repo.link(c, it.link, ctx.source, sid, rid, written)

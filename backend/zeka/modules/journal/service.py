@@ -642,10 +642,13 @@ def _limit(c, user, name: str, cells: int, course_id: int) -> None:
     lim, busy = LIMITS[name], c.in_transaction      # another module's change already writes (an assignment graded first)
     if lim.hit(user["id"], cells, conn=c if busy else None):
         return
-    if not busy:                                    # the refusal is kept; with another module's write pending, it rolls back too
-        integrity.alert(c, "rate_limited", "high", actor_id=user["id"], course_id=course_id, detail=f"{name} · {cells}")
+
+    def alert(c_):
+        integrity.alert(c_, "rate_limited", "high", actor_id=user["id"], course_id=course_id, detail=f"{name} · {cells}")
+    if not busy:                                    # the refusal is kept now; with another module's write pending, once it rolled back
+        alert(c)
         c.commit()
-    raise HTTPError(429, LIMITED, headers=[("Retry-After", str(int(lim.window)))])
+    raise HTTPError(429, LIMITED, headers=[("Retry-After", str(int(lim.window)))], kept=alert if busy else None)
 
 
 def guard_published_change(c, user, course_id: int, cells: int) -> None:
@@ -956,11 +959,30 @@ def debts(c, scope: str = "1=1", args: tuple = (), page: int | None = None) -> d
     return {"items": items, "total": total, "page": page or 1, "pages": max(1, -(-total // DEBT_PAGE)) if page else 1}
 
 
-def published_cells(c, course_id: int, component: str, uids: list[int]) -> set[int]:
-    """The students among ``uids`` whose score of ``component`` is published (classwork writes only what the student may
-    see into such a cell: SA-06 of Task 50)."""
+def published_cells(c, course_id: int, component: str, uids: list[int]) -> dict[int, float | None]:
+    """{student: published score} of the students among ``uids`` whose score of ``component`` is published (classwork
+    writes only what the student may see into such a cell: SA-06 of Task 50)."""
     want = set(uids)
-    return {u for (u, key), r in repo.grade_rows(c, course_id).items() if key == component and u in want and r["status"] == "published"}
+    return {u: r["score"] for (u, key), r in repo.grade_rows(c, course_id).items()
+            if key == component and u in want and r["status"] == "published"}
+
+
+def work_text(r) -> str | None:
+    """A classwork submission's score as the ledger holds it (MRG-SEC-1): the score and whether it was returned; None for
+    a work with neither."""
+    if not r or (r["score"] is None and not r["returned_at"]):
+        return None
+    return ledger.canonical({"score": ledger.num(r["score"]), **({"returned": 1} if r["returned_at"] else {})})
+
+
+def work_events(c, course_id: int, component: str, items: list[tuple[int, int, object, object]], reason: str) -> None:
+    """MRG-SEC-1: a classwork score is the source a component's cell is computed from, so each change of one (graded,
+    returned, sent back for revision) is a ledger event of kind ``work`` (``ref`` submission#id), in the transaction of the
+    change; the nightly check replays them against ``submissions``. ``items``: (submission, student, the row before, the
+    row after); one that did not change writes nothing."""
+    _events(c, [{"kind": "work", "user_id": uid, "course_id": course_id, "component": component, "old": old, "new": new,
+                 "reason": reason, "ref": f"submission#{sid}"}
+                for sid, uid, before, after in items if (old := work_text(before)) != (new := work_text(after))])
 
 
 def write_cell(c, user, course_id: int, student_id: int, component: str, value: float | None, reason: str) -> tuple[str, object]:
@@ -1059,6 +1081,11 @@ def expected_finals(c, course_id: int, uids) -> dict[int, str | None]:
         else:
             out[uid] = _final_of({"score": res["total"], "letter": res["letter"], "passed": int(bool(res["passed"]))})
     return out
+
+
+def reason_problem(reason) -> dict | None:
+    """The journal's rule for the reason of a published score's change, for another module that changes one (classwork)."""
+    return domain.reason_problem(reason)
 
 
 def cell_text(r) -> str | None:

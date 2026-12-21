@@ -344,6 +344,17 @@ rather than share it between, say, a load type and a tip label.
   subscription (`docs/runbooks/push.md`). The demo seeds its classwork through `classwork.service.seed_demo`
   (`content/classwork.json`), from `store.seed_classwork` after the ledger's genesis (its scores are ledger events): a
   test counting the demo teacher's work to check or the demo student's work counts those too.
+- **Where the programs meet (merge audit, 2026-12-20, MRG-SEC-1..8).** A work's score and return are ledger events too
+  (kind `work`, `ref` `submission#id`, `journal.work_events` from `classwork.service._ledger` at every grade, return,
+  revision and the demo seed): `integrity.check`'s `state` replays them against `submissions`, so a score changed behind
+  the application is a finding before a later total takes it in; a student's export and own ledger view leave them
+  out (a score not returned yet). A regrade or revision that moves a published total needs the teacher's own reason
+  (`reason`, a revision's note) by the journal's rule; a return writes the fixed one. A refusal raised inside another
+  module's open write records itself after the rollback (`HTTPError.kept`: the limit's alert, the step-up question's
+  audit row). A unit's groups, kind, subgroup, course or active flag changed once teaching began is the alert
+  `unit_scope_changed` (directory screen and imports). A syllabus publication with the override over scores asks the
+  second factor in prod. A push's title is the notice's own only for `comms.domain.PUSH_TITLE`, any other kind's
+  name; a classwork grade notice names the course's code only (SA-28 by SA-37).
 
 ## Branch state (2026-11-25)
 

@@ -146,8 +146,9 @@ def test_a_notification_keeps_the_typed_text_and_translates_its_title(w, lang):
     told = get(w["s"], "/api/notifications", lang)["items"]
     post = next(n for n in told if n["kind"] == "announcement" and n["link"] == f"/student/course/{w['course']}")
     assert post["body"] == "Əla" and post["title"] == S("Yeni elan: {course}", lang, course=Lit(COURSE)) != S("Yeni elan: {course}", "az", course=Lit(COURSE))
-    back = [n for n in told if n["title"] == S("Qiymət qaytarıldı: {title}", lang, title=Lit("Referat"))]
-    assert [n["body"] for n in back] == [COURSE] and back[0]["link"] == f"/student/work/{w['a']}"
+    code = q("SELECT code FROM courses WHERE id=?", (w["course"],))[0]["code"]          # MRG-SEC-8: a grade notice names the code only
+    back = [n for n in told if n["title"] == S("{code} fənnində işiniz qaytarıldı", lang, code=Lit(code)) and n["link"] == f"/student/work/{w['a']}"]
+    assert [n["body"] for n in back] == [S("Sistemə daxil olub baxın.", lang)] and "Referat" not in back[0]["title"]
 
 
 def test_the_e_mail_and_the_push_copies_keep_the_typed_text(w, monkeypatch):

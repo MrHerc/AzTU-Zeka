@@ -299,7 +299,7 @@ def give_back(c, sids: list[int], by: int, at: str) -> list[dict]:
         part = sids[i:i + 500]
         out += [dict(r) for r in c.execute(
             f"UPDATE submissions SET returned_at = ?, returned_by = ? WHERE id IN ({','.join('?' * len(part))}) "  # nosec B608
-            "AND score IS NOT NULL AND returned_at IS NULL AND revision_at IS NULL RETURNING id, student_id, assignment_id",
+            "AND score IS NOT NULL AND returned_at IS NULL AND revision_at IS NULL RETURNING id, student_id, assignment_id, score",
             (at, by, *part)).fetchall()]
     return out
 

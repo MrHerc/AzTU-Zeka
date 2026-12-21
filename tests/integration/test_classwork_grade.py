@@ -27,8 +27,11 @@ def cell(course: int, user: str):
     return got[0]["score"] if got else None
 
 
-def notes(user: str, text: str) -> list[dict]:
-    return [r for r in q("SELECT kind, title, body FROM notifications WHERE user_id=? ORDER BY id", (uid(user),)) if text in r["title"]]
+def notes(user: str, text: str, aid: int | None = None) -> list[dict]:
+    """The user's notices whose title holds ``text`` (of the work of assignment ``aid``: a grade notice names the course's
+    code only, MRG-SEC-8, so the link tells the works apart)."""
+    return [r for r in q("SELECT kind, title, body, link FROM notifications WHERE user_id=? ORDER BY id", (uid(user),))
+            if text in r["title"] and (aid is None or r["link"] == f"/student/work/{aid}")]
 
 
 def test_no_classwork_sql_touches_the_grade_table():
@@ -52,12 +55,13 @@ def test_a_score_is_hidden_until_returned_and_the_return_is_told_without_it(k):
     assert r.status == 200 and r.json["state"] == "returned"
     seen = s1.get(f"/api/assignments/{a['id']}").json
     assert seen["state"] == "returned" and seen["submission"]["score"] == 2.5 and seen["submission"]["feedback"] == "Yaxşı, amma qısa"
-    told = notes("aysel", "Qiymət qaytarıldı: Qaytarma")
+    told = notes("aysel", "fənnində işiniz qaytarıldı", a["id"])
     assert len(told) == 1 and told[0]["kind"] == "grade" and "2.5" not in told[0]["title"] + told[0]["body"]
-    assert lead.post(f"/api/submissions/{sub['id']}/return").status == 200 and len(notes("aysel", "Qiymət qaytarıldı: Qaytarma")) == 1, \
+    assert "Qaytarma" not in told[0]["title"] + told[0]["body"], "MRG-SEC-8: the course's code only, not the work's title"
+    assert lead.post(f"/api/submissions/{sub['id']}/return").status == 200 and len(notes("aysel", "fənnində işiniz qaytarıldı", a["id"])) == 1, \
         "a second return changes nothing and tells nobody"
     assert lead.post(f"/api/submissions/{sub['id']}/grade", {"version_no": 1, "score": 3}).status == 200
-    assert s1.get(f"/api/assignments/{a['id']}").json["submission"]["score"] == 3 and len(notes("aysel", "Qiymət yeniləndi: Qaytarma")) == 1
+    assert s1.get(f"/api/assignments/{a['id']}").json["submission"]["score"] == 3 and len(notes("aysel", "işinizin balı yeniləndi", a["id"])) == 1
     assert q("SELECT 1 FROM audit WHERE action='work_returned' AND detail LIKE ?", (f"#{a['id']} %",))
 
 
@@ -119,7 +123,7 @@ def test_a_revision_clears_the_score_lowers_the_journal_and_keeps_the_old_score(
     assert r.status == 200 and r.json["state"] == "revision" and r.json["score"] is None
     assert r.json["revisions"][0]["score"] == 2 and r.json["revisions"][0]["feedback"] == "Köhnə rəy", "the old score stays"
     assert cell(k["course"], "s002") == 2, "the component's total in the journal went down"
-    told = notes("s002", "Yenidən işləməyə qaytarıldı")
+    told = notes("s002", "yenidən işləməyə qaytarıldı", a["id"])
     assert len(told) == 1 and "Üçüncü" not in told[0]["title"] + told[0]["body"], "SA-33: the note stays in the portal"
     mine = s2.get(f"/api/assignments/{a['id']}").json
     assert mine["state"] == "revision" and mine["submission"]["revision_note"] == "Üçüncü məsələni yenidən həll edin"
@@ -224,7 +228,7 @@ def test_two_returns_of_all_at_once_tell_each_student_once(app_db, big):
             comms.fanout(c)
     finally:
         c.close()
-    got = q("SELECT user_id, COUNT(*) n FROM notifications WHERE kind='grade' AND title LIKE '%Axın tapşırığı%' GROUP BY user_id")
+    got = q("SELECT user_id, COUNT(*) n FROM notifications WHERE kind='grade' AND link=? GROUP BY user_id", (f"/student/work/{aid}",))
     assert len(got) == 120 and {r["n"] for r in got} == {1}
 
 

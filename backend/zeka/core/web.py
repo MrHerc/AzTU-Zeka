@@ -37,11 +37,13 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")      # Task 50: 
 
 class HTTPError(Exception):
     """An error answered to the client; ``message`` is an Azerbaijani catalog key or an i18n dict (``E(...)``). ``code``: a
-    stable machine word the page acts on (Task 49: ``step_up_required`` opens the confirmation dialog)."""
+    stable machine word the page acts on (Task 49: ``step_up_required`` opens the confirmation dialog). ``kept``: what the
+    refusal itself records, ``kept(connection)``, written by the request layer after the request's own writes rolled
+    back (MRG-SEC-4: a limit's alert or a step-up question raised inside another module's open write)."""
 
-    def __init__(self, status: int, message: str | dict, code: str | None = None, headers: list | None = None):
+    def __init__(self, status: int, message: str | dict, code: str | None = None, headers: list | None = None, kept=None):
         super().__init__(message)
-        self.status, self.message, self.code, self.headers = status, message, code, headers or []
+        self.status, self.message, self.code, self.headers, self.kept = status, message, code, headers or [], kept
 
 
 def _reject_constant(name):

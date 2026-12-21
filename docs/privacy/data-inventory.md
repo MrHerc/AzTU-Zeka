@@ -216,6 +216,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `grade_events.actor_id` | Yazını edən | yox: icraçı | saxla | Q-müddət | İ |
 | `integrity_alerts.actor_id` | Bütövlük xəbərdarlığının aktoru | yox: icraçı | saxla | `audit_days` | S |
 | `integrity_alerts.ack_by` | Xəbərdarlığı qəbul edən | yox: icraçı | saxla | `audit_days` | S |
+| `integrity_alerts.subject_id` | Xəbərdarlığın aid olduğu şəxs: düzəlişin tələbəsi, üzərində əməl edilən hesab | yox: nəzarət qeydi | saxla | `audit_days` | S |
 | `integrity_mail.user_id` | Xəbərdarlıq e-poçtlarının saatlıq sayı (həddən artığı icmala düşür, SA-29) | yox: texniki sayğac | sil | `audit_days` | S |
 | `admin_requests.user_id` | İki administratorun təsdiqi ilə şəxsin hesabına edilən əməl: növ, səbəb, vəziyyət (Task 49) | bəli | saxla | `audit_days` | S |
 | `admin_requests.requested_by` | Sorğunu açan administrator | yox: icraçı | saxla | `audit_days` | İ |

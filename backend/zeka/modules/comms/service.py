@@ -466,6 +466,8 @@ def notify_push(c, uids: list[int], kind: str, title, body, link: str, until: da
     expires = min(t + timedelta(seconds=domain.TTL_S), until or t + timedelta(seconds=domain.TTL_S))
     if expires <= t:
         return
+    if kind not in domain.PUSH_TITLE:               # MRG-SEC-6: a legacy title may name a student; the lock screen gets the kind
+        title = T3(domain.KINDS[kind]) if kind in domain.KINDS else "Zəka"
     payload = json.dumps({"t": title, "b": body if kind in domain.PUSH_BODY else "", "l": link or "/"}, ensure_ascii=False)
     items = []
     for i in range(0, len(uids), 500):

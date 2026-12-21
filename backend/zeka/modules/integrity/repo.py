@@ -163,7 +163,8 @@ def ledger(c, where: dict, limit: int, offset: int, context: bool) -> tuple[int,
         clauses.append(f"e.user_id IN ({','.join('?' * len(ids))})")
         args += ids
     if where.get("own"):
-        clauses.append("e.kind NOT IN ('draft', 'genesis') AND instr(IFNULL(e.new, ''), '\"status\":\"draft\"')=0")
+        # a classwork score's event (MRG-SEC-1) holds a score not returned yet: the student reads it on the work (SA-06)
+        clauses.append("e.kind NOT IN ('draft', 'genesis', 'work') AND instr(IFNULL(e.new, ''), '\"status\":\"draft\"')=0")
     cols = LEDGER_COLS + (CONTEXT_COLS if context else "")
     names = (", u.full_name student, a.full_name actor, co.code course_code FROM grade_events e LEFT JOIN users u ON u.id=e.user_id "
              "LEFT JOIN users a ON a.id=e.actor_id LEFT JOIN courses co ON co.id=e.course_id")
@@ -284,6 +285,12 @@ def grades(c):
 
 def finals(c):
     return c.execute("SELECT id, user_id, course_id, score, letter, passed FROM final_grades")
+
+
+def works(c):
+    """MRG-SEC-1: every classwork score and return, the source a component's cell is computed from."""
+    return c.execute("SELECT id, student_id, score, returned_at, graded_by, graded_at FROM submissions "
+                     "WHERE score IS NOT NULL OR returned_at IS NOT NULL")
 
 
 def marks(c):

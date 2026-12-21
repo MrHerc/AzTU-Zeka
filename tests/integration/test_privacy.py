@@ -19,7 +19,7 @@ from zeka.modules.identity import privacy, repo
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "privacy" / "data-inventory.md"
 # a column whose name says it holds a person's id; read from the live schema, not from the inventory under test
-PERSON = re.compile(r"(^|_)(user|student|owner|holder|author|teacher|reporter|actor|assignee|leader)_id$|_by$|^ip$")
+PERSON = re.compile(r"(^|_)(user|student|owner|holder|author|teacher|reporter|actor|assignee|leader|subject)_id$|_by$|^ip$")
 SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_")
 # the export rows that are filtered on purpose (drafts, unreleased exams, exam documents); every other one is exported whole
 FILTERED = {("grades", "user_id"), ("documents", "holder_id"), ("exam_events", "student_id"), ("grade_events", "user_id")}
@@ -52,7 +52,8 @@ def run(sql, args=()):
 def person_columns() -> set:
     out = {("users", "id")}
     for t in q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
-        out |= {(t["name"], col["name"]) for col in q(f'PRAGMA table_info("{t["name"]}")') if PERSON.search(col["name"])}  # nosec B608
+        out |= {(t["name"], col["name"]) for col in q(f'PRAGMA table_info("{t["name"]}")') if PERSON.search(col["name"])  # nosec B608
+                and not (t["name"] in repo.VIA and col["name"] == "subject_id")}      # a teacher, a room or a group: VIA
     return out
 
 
@@ -69,7 +70,7 @@ def exact(uid: int) -> dict:
     attempts = {a["id"] for a in q("SELECT id, exam_id, student_id FROM exam_attempts") if a["student_id"] == uid and a["exam_id"] in released}
     return {
         "grades": sum(g["user_id"] == uid and g["status"] == "published" for g in q("SELECT user_id, status FROM grades")),
-        "grade_events": sum(e["user_id"] == uid and e["kind"] != "draft" and '"status":"draft"' not in (e["new"] or "")
+        "grade_events": sum(e["user_id"] == uid and e["kind"] not in ("draft", "work") and '"status":"draft"' not in (e["new"] or "")
                             for e in q("SELECT user_id, kind, new FROM grade_events")),
         "documents": sum(d["holder_id"] == uid and d["kind"] not in ("exam_protocol", "exam_statement")
                          for d in q("SELECT holder_id, kind FROM documents")),

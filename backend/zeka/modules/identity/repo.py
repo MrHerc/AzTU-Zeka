@@ -361,7 +361,8 @@ def remove_identity(c, uid: int, identity_id: int):
 # that is missing here.
 D, K = "delete", "keep"
 RELEASED = "exam_id IN (SELECT id FROM exams WHERE status = 'released')"
-LEDGER_OWN = "user_id = :uid AND kind <> 'draft' AND instr(IFNULL(new, ''), '\"status\":\"draft\"') = 0"
+# a classwork score's event (MRG-SEC-1) is not: it may hold a score not returned yet (the work's row is exported, SA-06)
+LEDGER_OWN = "user_id = :uid AND kind NOT IN ('draft', 'work') AND instr(IFNULL(new, ''), '\"status\":\"draft\"') = 0"
 INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("users", "id"): ("id = :uid", "anonymise"),
     ("academy_progress", "user_id"): ("user_id = :uid", D),
@@ -411,6 +412,7 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("grade_events", "actor_id"): (None, K),
     ("integrity_alerts", "actor_id"): (None, K),
     ("integrity_alerts", "ack_by"): (None, K),
+    ("integrity_alerts", "subject_id"): (None, K),     # the student of a correction, the account an act was on (MRG-SEC-7)
     ("integrity_mail", "user_id"): (None, D),            # Task 49 (SA-29): how many alert e-mails a person got in an hour
     # Task 49, B3: an administrator's request about the person's account is in their export (the record stays); the
     # password links are security records (their token's hash), never exported, deleted a month after they end

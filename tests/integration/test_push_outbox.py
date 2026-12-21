@@ -184,3 +184,42 @@ def test_quiet_hours_and_push_choices_are_saved_and_shown(student):
     assert student.put("/api/me/notifications", {"email": {"grade": False}}).status == 200
     prefs = json.loads(q("SELECT prefs FROM users WHERE id=?", (student.user["id"],))[0]["prefs"])
     assert prefs["quiet"] == "off" and prefs["push"] == {"deadline": False} and prefs["email"] == {"grade": False}
+
+
+def test_a_kind_whose_title_may_name_a_student_pushes_only_its_name(student):
+    """MRG-SEC-6 (SA-28, SA-33): store.notify pushes by default, and a legacy title can name a student with a fact about
+    them («{student}: qayıb üzrlü hesab edildi» to a teacher); outside the kinds written for a lock screen the push's
+    title is the kind's name and its text is empty. The portal's notice keeps its own title."""
+    from zeka.modules.comms import domain
+    student.post("/api/push/subscribe", Browser().json())
+    run("DELETE FROM push_outbox")
+    uid = student.user["id"]
+    for kind in ("attendance", "exam", "request", "radar_unknown_kind"):
+        notify(uid, kind, "Əliyev Kamran: qayıb üzrlü hesab edildi", "Əliyev Kamran")
+    got = {r["kind"]: json.loads(r["payload"]) for r in pushes(uid)}
+    assert set(got) == {"attendance", "exam", "request", "radar_unknown_kind"}
+    for kind, p in got.items():
+        assert "Əliyev" not in json.dumps(p, ensure_ascii=False) and p["b"] == "", kind
+    assert got["attendance"]["t"]["az"] == "Davamiyyət" and got["radar_unknown_kind"]["t"] == "Zəka"
+    assert q("SELECT 1 FROM notifications WHERE user_id=? AND kind='attendance' AND title LIKE '%Əliyev%'", (uid,)), "the portal's own"
+    assert domain.PUSH_BODY <= domain.PUSH_TITLE and not {"attendance", "exam", "request", "message", "security"} & domain.PUSH_TITLE
+
+
+def test_no_lock_screen_title_names_a_person():
+    """MRG-SEC-6: a notice of a kind in PUSH_TITLE is never written with a person's name in its title or text."""
+    import ast
+    from pathlib import Path
+
+    from zeka.modules.comms import domain
+    root = Path(store.__file__).resolve().parents[1]
+    bad = []
+    for f in root.rglob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if not isinstance(n, ast.Call) or getattr(n.func, "attr", getattr(n.func, "id", "")) not in ("notify", "notify_many", "_tell"):
+                continue
+            kinds = [i for i, a in enumerate(n.args) if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value in domain.PUSH_TITLE]
+            if kinds:
+                text = " ".join(ast.unparse(a) for a in n.args[kinds[0] + 1:kinds[0] + 3])       # the title and the text
+                if "full_name" in text or "author" in text:
+                    bad.append(f"{f.relative_to(root)}:{n.lineno}")
+    assert not bad, bad

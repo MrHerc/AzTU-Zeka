@@ -389,7 +389,8 @@ def test_publication_writes_the_components_the_tutor_and_the_limit_the_journal_a
     assert page.status == 200 and "Layihə işi" in page.text
 
 
-def test_a_course_with_scores_is_published_only_with_the_office_s_audited_permission(app_db, actors):
+def test_a_course_with_scores_is_published_only_with_the_office_s_audited_permission(app_db, actors, monkeypatch):
+    from zeka.core import config
     t, head, reg, cid = actors["teacher"], actors["head"], actors["registrar"], actors["course"]
     sid = app_db.client("student").user["id"]
     run("INSERT INTO grades(user_id,course_id,component,score,max,status,source) VALUES(?,?,'Layihə işi',30,40,'published','zeka') "
@@ -400,6 +401,18 @@ def test_a_course_with_scores_is_published_only_with_the_office_s_audited_permis
     assert item["graded"] is True and item["override"] is True, "the scheme changes: the window asks the permission (SYL-W1)"
     assert step(reg, actors, vid, "publish").status == 409
     assert step(reg, actors, vid, "publish", override=True).status == 409, "a reason too"
+    # MRG-SEC-5 (SA-13, I-19): a new scheme over entered scores moves every final grade: in prod the second factor first
+    run("UPDATE users SET totp_enabled_at=? WHERE id=?", (store.iso(store.now()), reg.user["id"]))
+    monkeypatch.setattr(config, "MODE", "prod")
+    try:
+        r = step(reg, actors, vid, "publish", override=True, note="Kafedranın qərarı №12")
+        assert r.status == 403 and r.json["code"] == "step_up_required", r.text
+        assert q("SELECT 1 FROM audit WHERE user_id=? AND action='step_up_asked' AND detail=?",
+                 (reg.user["id"], f"/api/syllabi/{cid}/versions/{vid}/publish")), "asked, though the step's write rolled back"
+        assert status(vid) == "approved"
+    finally:
+        monkeypatch.setattr(config, "MODE", "demo")
+        run("UPDATE users SET totp_enabled_at=NULL WHERE id=?", (reg.user["id"],))
     r = step(reg, actors, vid, "publish", override=True, note="Kafedranın qərarı №12")
     assert r.status == 200 and r.json["published"]["id"] == vid
     audit = q("SELECT detail FROM audit WHERE action='syllabus_publish_override' AND detail LIKE ?", ("%Kafedranın qərarı №12%",))

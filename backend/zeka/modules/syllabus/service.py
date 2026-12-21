@@ -448,6 +448,9 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
             return "blocked", E("Xüsusi icazənin səbəbini şərhdə yazın")
         if graded and body.get("override") is not True:
             return "blocked", E("Bu fəndə artıq bal yazılıb: dərc etmək üçün tədris hissəsinin xüsusi icazəsi və səbəbin göstərilməsi lazımdır")
+        if graded:                              # MRG-SEC-5 (SA-13, I-19): a new scheme over entered scores moves every final grade
+            from ...legacy.common import require_stepup     # here: the common layer reads the modules
+            require_stepup(c, user, f"/api/syllabi/{cid}/versions/{vid}/publish")
     kept = "" if action == "publish" else note           # a publication's note is its permission's reason: the audit's only
     if action == "publish":
         seal = {"digest": digest(c, v)}

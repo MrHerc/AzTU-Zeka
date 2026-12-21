@@ -19,7 +19,7 @@ const KINDS = () => ({ genesis: t("Dəftərin başlanğıcı"), baseline: t("İl
   attendance: t("Davamiyyət"), excuse: t("Üzrlü buraxılış"), opening: t("Açılış saatları"), final: t("Yekun qiymət"), final_drop: t("Yekun silindi"),
   scheme: t("Qiymətləndirmə sxemi"), submit: t("Cədvəl təhvil verildi"), return: t("Cədvəl qaytarıldı"), close: t("Cədvəl bağlandı"),
   retake: t("Təkrar imtahan vərəqi"), unlock: t("Kilid açıldı"), lock: t("Kilid qoyuldu"), correct: t("Düzəlişin tətbiqi"), term_close: t("Semestr bağlandı"),
-  restore: t("Ehtiyat nüsxədən bərpa") });
+  restore: t("Ehtiyat nüsxədən bərpa"), work: t("Tapşırığın balı") });
 const pager = (r, attr) => (r.pages > 1 ? html`<div class="row wrap card-b">${r.page > 1 ? html`<button class="btn btn-sm" ${attr}="${r.page - 1}">${t("Əvvəlki")}</button>` : ""}
   <span class="small muted">${t("Səhifə {p} / {n}", { p: r.page, n: r.pages })}</span>
   ${r.page < r.pages ? html`<button class="btn btn-sm" ${attr}="${r.page + 1}">${t("Növbəti")}</button>` : ""}</div>` : "");

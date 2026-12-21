@@ -251,8 +251,13 @@ def require_stepup(c, user, what: str) -> None:
     Prod sessions only (a command or a job has none); a request that confirmed it with its own code passes."""
     if not config.prod() or not user or not user.get("session_id") or user.get("code_confirmed"):
         return
-    clean = not c.in_transaction            # with another module's write pending the refusal is not committed: all rolls back
-    _stepup_check(c, user, what, c.commit if clean else (lambda: None))
+    clean = not c.in_transaction            # with another module's write pending it rolls back: the request layer writes it again
+    try:
+        _stepup_check(c, user, what, c.commit if clean else (lambda: None))
+    except HTTPError as ex:
+        if not clean and ex.code == "step_up_required":
+            ex.kept = lambda c2: store.audit(c2, user["id"], "step_up_asked", "session", what)
+        raise
     if clean and c.in_transaction:          # an alert of the act after a network change is kept, whatever comes next
         c.commit()
 
@@ -355,6 +360,7 @@ def after(req, ok):
         else:
             req.db.rollback()
             _trace_refusal(req)
+            _keep_refusal(req)
         store.give(req.db)
         req.db = None
 
@@ -382,6 +388,20 @@ def _trace_refusal(req) -> None:
     except sqlite3.OperationalError as e:            # the trace never turns the refusal into a server error
         req.db.rollback()
         print(f"refusal not audited: {req.path}: {e}", file=sys.stderr, flush=True)
+
+
+def _keep_refusal(req) -> None:
+    """MRG-SEC-4: what a refusal raised inside another module's open write records (``HTTPError.kept``: a limit's alert, the
+    step-up question's audit row), written in a transaction of its own once that write rolled back."""
+    keep = getattr(sys.exc_info()[1], "kept", None)
+    if not keep:
+        return
+    try:
+        keep(req.db)
+        req.db.commit()
+    except sqlite3.OperationalError as e:            # the record never turns the refusal into a server error
+        req.db.rollback()
+        print(f"refusal not recorded: {req.path}: {e}", file=sys.stderr, flush=True)
 
 
 # ---------------------------------------------------------------- dean's office scope (Task 13, slice 2)

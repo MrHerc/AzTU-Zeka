@@ -33,6 +33,7 @@ RULES: dict[str, tuple[str, str]] = {
     "import_write": (INFO, S_("İdxal qiymət jurnalına yazdı")),
     "import_overwrite": (HIGH, S_("İdxal dərc olunmuş balın üzərinə yazdı")),
     "teacher_reassigned": (HIGH, S_("Semestr başlayandan sonra fənnin və ya tədris vahidinin müəllimi dəyişdi")),
+    "unit_scope_changed": (HIGH, S_("Semestr başlayandan sonra tədris vahidinin qrupları, növü və ya fəallığı dəyişdi")),
     # accounts, limits and sessions (identity, directory, journal)
     "temp_password": (INFO, S_("Hesaba parol bərpası linki göndərildi")),
     "temp_password_shown": (HIGH, S_("Hesabın müvəqqəti parolu administratora göstərildi")),

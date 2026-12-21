@@ -624,6 +624,8 @@ route("/teacher/grade/:id", async (el, p, q) => {
           <input class="input" id="gr-score" type="number" min="0" max="${s.max_score}" step="0.25" value="${r.score ?? ""}" style="width:120px"></div></div>
         ${s.rubric ? html`<div class="field" id="gr-why-f" ${sub_ && sub_.score_reason ? "" : "hidden"}><label class="label" for="gr-why">${t("Balın rubrikadan fərqlənmə səbəbi")}</label>
           <input class="input" id="gr-why" maxlength="1000" value="${(sub_ && sub_.score_reason) || ""}"></div>` : ""}
+        ${r.state === "returned" ? html`<div class="field"><label class="label" for="gr-chg">${t("Səbəb (ən azı 10 simvol)")}</label>
+          <input class="input" id="gr-chg" maxlength="300"></div>` : ""}
         <div class="field"><label class="label" for="gr-fb">${t("Rəy")}</label><textarea class="input" id="gr-fb" rows="3" maxlength="5000">${(sub_ && sub_.feedback) || ""}</textarea></div>
         <div class="row wrap"><button class="btn btn-primary" id="gr-save">${ic("check", 15)} ${t("Saxla və növbəti")}</button>
           ${r.state === "graded" ? html`<button type="button" class="btn" id="gr-return">${ic("send", 15)} ${t("Qaytar")}</button>` : ""}
@@ -686,6 +688,8 @@ route("/teacher/grade/:id", async (el, p, q) => {
       if (m && m.every((x) => x !== null)) body.rubric_marks = m;
       const reason = $("#gr-why", work);
       if (reason && !reason.closest("[hidden]") && reason.value.trim()) body.score_reason = reason.value.trim();
+      const why = $("#gr-chg", work);               // a returned score's change: the journal's reason (MRG-SEC-3)
+      if (why && why.value.trim()) body.reason = why.value.trim();
       const x = await api.post(url, body);
       Object.assign(r, { score: x.score, state: x.state, submission_id: x.id, version_no: x.version_no });
       toast(t("Saxlanıldı: {name}", { name: r.full_name }), "ok");

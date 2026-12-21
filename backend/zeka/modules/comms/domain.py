@@ -8,6 +8,7 @@ A failed attempt is tried again after 1, 2, 4, ... minutes (at most six hours) a
 Push: a subscription's endpoint must be an https address of a known push service (Google, Mozilla, Apple, Microsoft);
 its keys an uncompressed P-256 point and a 16-byte secret. A push carries a title and a link, and a short text only for
 the kinds whose text is public (a deadline, a new assignment, an announcement, news): never a score, a comment or a name.
+The title is the notice's own only for the kinds written for a lock screen (``PUSH_TITLE``); any other's is its kind's name.
 Quiet hours (default 22:00–08:00, Baku time) hold a push until they end.
 """
 from __future__ import annotations
@@ -31,6 +32,9 @@ OFF_BY_DEFAULT = frozenset({"news", "event", "quiz", "academy", "radar", "plan"}
 EMAIL_OFF = OFF_BY_DEFAULT | {"assignment", "announcement", "comment"}             # Task 50 (§1.18): in the portal and by push
 PUSH_OFF = OFF_BY_DEFAULT
 PUSH_BODY = frozenset({"deadline", "assignment", "announcement", "news", "event"})  # a lock screen shows only these texts
+# MRG-SEC-6 (SA-28, SA-33): the kinds whose titles were written for a lock screen (a course, an assignment, a public news
+# item: never a score or another person's name); any other kind's push says only what it is (its label), its text in the portal
+PUSH_TITLE = PUSH_BODY | {"grade", "comment", "grade_change"}
 MAX_ATTEMPTS = 20                                 # about three days of waits (Checkpoint D, T-7): an outage does not lose mail
 DEFAULT_QUIET = ("22:00", "08:00")
 

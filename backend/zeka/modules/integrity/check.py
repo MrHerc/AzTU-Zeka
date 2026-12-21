@@ -9,7 +9,8 @@ the result; ``manage.py integrity-check`` runs it on a read-only connection and 
 2. ``roots``: every anchor (``integrity_roots``, the outside ``roots.jsonl``, the chain heads in the audit export, and
    ``--root``) is an event of the chain with the same MAC; an anchor beyond the head is a cut tail. A range lost to a
    recorded restore (``manage.py integrity-restore``) is listed apart, never as clean.
-3. ``state``: the ledger replayed (scores, final grades, attendance marks, opening balances) equals the tables; a row
+3. ``state``: the ledger replayed (scores, final grades, attendance marks, opening balances and the classwork scores a
+   component's cell is computed from, MRG-SEC-1) equals the tables; a row
    changed, added or removed without its event is named with its key, its last writer and time; each statement's state,
    each later sheet's students, each closed term and every lock equal what the ledger's own events made them (a
    statement set back to open or a lock removed behind the triggers is found even when the triggers are made again).
@@ -195,7 +196,8 @@ def run(c, *, root: str | None = None, backup_set: Path | None = None, backup_ke
 # ---------------------------------------------------------------- 1. the chain and its guards
 def _chain(c, part: dict) -> tuple[dict | None, dict]:
     expect, prev, last = 1, GENESIS, None
-    replay: dict = {"cells": {}, "finals": {}, "history": {}, "openings": {}, "statements": {}, "members": {}, "terms": {}, "locks": []}
+    replay: dict = {"cells": {}, "finals": {}, "history": {}, "openings": {}, "statements": {}, "members": {}, "terms": {}, "locks": [],
+                    "works": {}}
     for r in repo.events(c):
         r = dict(r)
         if r["seq"] != expect:
@@ -235,6 +237,8 @@ def _replay(state: dict, e: dict) -> None:
         state["locks"].append({k: e[k] for k in ("kind", "course_id", "user_id", "new", "ref", "seq", "at", "actor_id")})
     if kind == "term_close" and ref.startswith("term#"):
         state["terms"][int(ref.split("#")[1])] = mark
+    if kind == "work" and ref.startswith("submission#"):
+        state["works"][int(ref.split("#")[1])] = mark
     if comp == "final" and kind in FINAL_KINDS:
         if e["course_id"] is not None:
             state["finals"][(e["user_id"], e["course_id"])] = mark
@@ -383,6 +387,16 @@ def _state(c, part: dict, replay: dict) -> None:
                                                                        "user_id": r["student_id"], "course_id": r["course_id"]}, mark))
     for oid, mark in openings.items():
         _add(part, _finding("row_missing", {"table": "attendance_opening", "id": oid}, mark))
+    works = dict(replay["works"])
+    for r in repo.works(c):
+        r = dict(r)
+        mark = works.pop(r["id"], None)
+        if not mark or mark[0] != journal.work_text(r):
+            _add(part, _finding("no_event" if not mark else "differs", {"table": "submissions", "submission_id": r["id"],
+                                                                       "user_id": r["student_id"]}, mark, r["graded_by"], r["graded_at"]))
+    for sid, mark in works.items():                 # a score the ledger holds that the work no longer has
+        if mark[0] is not None:
+            _add(part, _finding("differs", {"table": "submissions", "submission_id": sid}, mark))
     _marks(c, part)
     _statements(c, part, replay)
     _locks(c, part, replay)
