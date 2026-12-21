@@ -15,14 +15,14 @@ route("/admin/kb", async (el) => {
       <div class="row wrap" style="gap:8px;margin-bottom:12px">
         <input class="input grow" id="kb-filter" placeholder="${t("Başlıqda axtar")}" value="${filter}" aria-label="${t("Başlıqda axtar")}">
         <button class="btn btn-primary" data-new>${ic("plus", 15)} ${t("Yeni məqalə")}</button></div>
-      <div class="card"><table class="table"><thead><tr><th>${t("Başlıq")}</th><th>${t("Mənbə")}</th><th>${t("Yenidən baxış")}</th>
+      <div class="card"><div class="table-wrap" tabindex="0" role="region" aria-label="${t("Bilik bazası")}"><table class="table"><thead><tr><th>${t("Başlıq")}</th><th>${t("Mənbə")}</th><th>${t("Yenidən baxış")}</th>
         <th>${t("Status")}</th><th>${t("Versiya")}</th></tr></thead><tbody>
         ${shown.map((a) => html`<tr class="clickable" data-id="${a.id}" tabindex="0"><td><b>${a.heading}</b></td>
           <td class="small">${a.source || "—"}${a.source_ref ? html` · ${a.source_ref}` : ""}</td>
           <td>${a.review_at || "—"} ${a.overdue ? html`<span class="badge b-amber">${t("Vaxtı keçib")}</span>` : ""}</td>
           <td><span class="badge ${a.status === "published" ? "b-green" : "b-gray"}">${STATUS()[a.status] || a.status}</span></td>
           <td>${a.version}</td></tr>`)}
-      </tbody></table></div>`);
+      </tbody></table></div></div>`);
   };
   const reload = async () => { list = await api.get("/api/kb"); draw(); };
   const form = async (id) => {

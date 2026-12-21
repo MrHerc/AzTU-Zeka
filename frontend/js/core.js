@@ -37,6 +37,11 @@ async function req(method, url, body, retried = false) {
   if (!r.ok) {
     // Task 49 (I-09): an act prod confirms with the second factor again; once confirmed it is sent once more
     if (r.status === 403 && data && data.code === "step_up_required" && !retried && await stepUp()) return req(method, url, body, true);
+    // a published score this act changes takes the teacher's reason (MRG-SEC-3, SEC-MRG-B): asked here, then sent once more
+    if (r.status === 400 && data && data.code === "reason_required" && body && !body.reason) {
+      const why = await askReason(data.error);
+      if (why) return req(method, url, { ...body, reason: why }, retried);
+    }
     const err = new Error((data && data.error) || t("Xəta baş verdi ({status})", { status: r.status }));
     err.status = r.status;
     err.data = data;            // e.g. the clashes of a refused timetable row (Task 19)
@@ -244,6 +249,19 @@ function stepUp() {
                 } }] });
   }).finally(() => { stepping = null; });
   return stepping;
+}
+
+// The reason a refused act asks for (code reason_required): the typed text, or null when the dialog is closed.
+function askReason(why) {
+  return new Promise((resolve) => {
+    let done = false;
+    modal({ title: t("Səbəb"), size: "sm", onClose: () => { if (!done) resolve(null); },
+      body: html`<div class="stack"><p class="muted" style="margin:0">${why}</p>
+        <div class="field"><label class="label" for="ask-reason">${t("Səbəb (ən azı 10 simvol)")}</label>
+          <textarea class="input" id="ask-reason" rows="3" maxlength="300"></textarea></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" },
+                { label: t("Təsdiqlə"), cls: "btn-primary", onClick: (w) => { done = true; resolve(w.querySelector("#ask-reason").value.trim() || null); } }] });
+  });
 }
 
 // Task 49 (SA-24): an act that cannot be undone (a correction applied, a scheme approved, a term closed) takes the second

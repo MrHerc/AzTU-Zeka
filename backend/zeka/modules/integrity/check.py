@@ -238,7 +238,7 @@ def _replay(state: dict, e: dict) -> None:
     if kind == "term_close" and ref.startswith("term#"):
         state["terms"][int(ref.split("#")[1])] = mark
     if kind == "work" and ref.startswith("submission#"):
-        state["works"][int(ref.split("#")[1])] = mark
+        state["works"][int(ref.split("#")[1])] = (*mark, e["user_id"], e["course_id"], e["component"])   # whose, where (SEC-MRG-D)
     if comp == "final" and kind in FINAL_KINDS:
         if e["course_id"] is not None:
             state["finals"][(e["user_id"], e["course_id"])] = mark
@@ -391,7 +391,7 @@ def _state(c, part: dict, replay: dict) -> None:
     for r in repo.works(c):
         r = dict(r)
         mark = works.pop(r["id"], None)
-        if not mark or mark[0] != journal.work_text(r):
+        if not mark or mark[0] != journal.work_text(r) or mark[4:] != (r["student_id"], r["course_id"], r["component"]):
             _add(part, _finding("no_event" if not mark else "differs", {"table": "submissions", "submission_id": r["id"],
                                                                        "user_id": r["student_id"]}, mark, r["graded_by"], r["graded_at"]))
     for sid, mark in works.items():                 # a score the ledger holds that the work no longer has

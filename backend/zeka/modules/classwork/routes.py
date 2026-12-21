@@ -183,7 +183,7 @@ def grade_many(req):
 
 @R("POST", "/api/submissions/{id:int}/return", roles=TEACHERS)
 def return_one(req):
-    return _answer(*service.return_one(req.db, req.user, req.params["id"]), missing=GONE_WORK)
+    return _answer(*service.return_one(req.db, req.user, req.params["id"], req.json()), missing=GONE_WORK)
 
 
 @R("POST", "/api/assignments/{id:int}/return", roles=TEACHERS)

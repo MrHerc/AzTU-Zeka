@@ -2,7 +2,7 @@
 // a retake sheet), the corrections of closed statements (the dean's office approves first, then the academic office
 // applies them), the academic office's registry of orders, the grading scheme proposals and the term's close. Every text
 // a person typed (a note, a reason, an order's subject) is shown through the escaping html template, never raw().
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, go, askCode, t, S, fmtDate, fmtDateTime } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, confirmBox, route, pageHead, loading, failed, empty, go, askCode, t, S, fmtDate, fmtDateTime } from "./core.js";
 import { HOME } from "./shell.js";
 import { sheetBadge } from "./journal.js";
 
@@ -56,7 +56,7 @@ async function statementModal(id, after) {
       ...(v.can_return ? [{ label: t("Qaytar"), cls: "btn-ghost", onClick: () => { giveBack(id, after); } }] : []),
       ...(v.can_retake && v.eligible.length ? [{ label: t("Təkrar imtahan vərəqi"), cls: "btn-ghost", onClick: () => { retake(id, v.eligible, after); } }] : []),
       ...(v.can_close ? [{ label: t("Cədvəli bağla"), cls: "btn-primary", onClick: async () => {
-        if (!confirm(t("Cədvəl bağlanacaq və QR kodlu sənəd kimi veriləcək. Bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir. Davam edək?"))) return false;
+        if (!(await confirmBox(t("Cədvəli bağla"), t("Cədvəl bağlanacaq və QR kodlu sənəd kimi veriləcək. Bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir. Davam edək?"), t("Cədvəli bağla")))) return false;
         try { await api.post(`/api/journal/statements/${id}/close`); toast(t("Cədvəl bağlandı"), "ok"); after(); }
         catch (err) { toast(err.message, "err"); return false; }
       } }] : [])] });
@@ -272,7 +272,7 @@ route("/academic/records", async (el, p, q) => {
       catch (err) { toast(err.message, "err"); return false; }
     } }] }));
   on(el, "click", "#t-close", async () => {
-    if (!tm || !confirm(t("Semestr bağlanacaq və bu geri qaytarılmır. Davam edək?"))) return;
+    if (!tm || !(await confirmBox(t("Semestrin bağlanması"), t("Semestr bağlanacaq və bu geri qaytarılmır. Davam edək?"), t("Təsdiqlə"), true))) return;
     const code = await askCode(t("Semestrin bağlanması"));
     if (code === null) return;
     try { await api.post(`/api/academic/terms/${tm.id}/close`, { code }); toast(t("Semestr bağlandı"), "ok"); term(); }

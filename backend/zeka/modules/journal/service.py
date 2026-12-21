@@ -695,6 +695,13 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
     statements.guard(c, co, [(enrolled[uid], comp) for uid, comp in drafts if uid in enrolled])
     if drafts:
         schemes.ensure(c, co, user["id"])                       # the term's and the course's rules freeze at the first score (I-15)
+        from ..classwork import service as classwork            # here: classwork writes its totals through this module
+        held = classwork.returned_totals(c, co, drafts)
+        if held:                # SEC-MRG-A: a draft holding a work not returned yet is published with the returned works' total
+            status, value = save_grades(c, user, course_id, {"cells": [{"student_id": u, "component": k, "score": v}
+                                                                     for (u, k), v in held.items()]}, answer=False)
+            if status != "ok":
+                return ("invalid", value[0]["reason"]) if status == "cells" else (status, value)  # type: ignore[index]
     cells = repo.publish(c, course_id, mine, iso(now()))
     _events(c, [{"kind": "publish", "user_id": x["user_id"], "course_id": course_id, "component": x["component"],
                  "old": _cell(x["score"], "draft", x["exam_id"], x["attempt_no"]),

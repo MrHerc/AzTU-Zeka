@@ -288,9 +288,11 @@ def finals(c):
 
 
 def works(c):
-    """MRG-SEC-1: every classwork score and return, the source a component's cell is computed from."""
-    return c.execute("SELECT id, student_id, score, returned_at, graded_by, graded_at FROM submissions "
-                     "WHERE score IS NOT NULL OR returned_at IS NOT NULL")
+    """MRG-SEC-1: every classwork score and return, the source a component's cell is computed from, with the student, the
+    course and the component it counts for (SEC-MRG-D: a work moved to another student or component is a finding)."""
+    return c.execute("SELECT s.id, s.student_id, a.course_id, a.component, s.score, s.returned_at, s.graded_by, s.graded_at "
+                     "FROM submissions s LEFT JOIN assignments a ON a.id = s.assignment_id "
+                     "WHERE s.score IS NOT NULL OR s.returned_at IS NOT NULL")
 
 
 def marks(c):

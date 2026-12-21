@@ -14,7 +14,19 @@ def _checks(out: dict | None, lang: str) -> dict | None:
     teacher's text and goes out as written (raw_i18n), its findings are the platform's."""
     if out and out.get("checks"):
         out["checks"]["items"] = [x | {"text": localize(x["text"], lang)} for x in out["checks"]["items"]]
+    for v in (out, (out or {}).get("latest"), (out or {}).get("published")):
+        _names(v, lang)
     return out
+
+
+def _names(v: dict | None, lang: str) -> dict | None:
+    """A prerequisite's name is the registry's course name (F4): translated as that course is everywhere else, while the
+    syllabus around it goes out as the teacher wrote it. A save keeps the code only, so the name never goes back."""
+    pre = ((v or {}).get("data") or {}).get("prerequisites")
+    if pre:
+        v["data"]["prerequisites"] = [x | {"name": localize(x["name"], lang)} if isinstance(x, dict) and x.get("name") else x  # type: ignore[index]
+                                      for x in pre]
+    return v
 
 
 def _generator(req):
@@ -42,7 +54,7 @@ def draft(req):
     if status == "forbidden":
         raise HTTPError(403, "Sillabusu fənnin rəhbər müəllimi yazır")
     _generator(req)
-    return {"data": service.draft(req.db, req.user, req.params["id"])}
+    return _names({"data": service.draft(req.db, req.user, req.params["id"])}, req.lang)
 
 
 def _invalid(req, value, where):
@@ -228,7 +240,7 @@ def resolve_note(req):
 def course_syllabus(req):
     """The course's published syllabus: its students see only this version (Task 25)."""
     req.raw_i18n = True
-    return {"published": service.published_for(req.db, req.user, req.params["id"])}
+    return {"published": _names(service.published_for(req.db, req.user, req.params["id"]), req.lang)}
 
 
 # ---------------------------------------------------------------- frameworks and the outcome map (Task 24)

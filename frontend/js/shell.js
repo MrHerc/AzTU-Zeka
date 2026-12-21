@@ -363,6 +363,8 @@ export function passwordModal(forced = false) {
       <div class="field"><label class="label" for="pw-rep">${t("Yeni parol (təkrar)")}</label>
         <input class="input" id="pw-rep" type="password" autocomplete="new-password" maxlength="128"></div>
       <p class="small muted" style="margin:0">${t("Ən azı 15 simvol. Bir neçə sözdən ibarət cümlə həm yadda qalır, həm etibarlıdır; xüsusi simvol tələb olunmur.")}</p></div>`,
+    // Enter in a field saves, as the sign-in form does (F6)
+    onMount: (w) => w.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".modal-b input")) { e.preventDefault(); w.querySelector("[data-act='0']").click(); } }),
     actions: [{ label: t("Parolu saxla"), cls: "btn-primary", onClick: async (w) => {
       const nw = w.querySelector("#pw-new").value;
       if (nw !== w.querySelector("#pw-rep").value) { toast(t("Yeni parollar eyni deyil"), "err"); return false; }
