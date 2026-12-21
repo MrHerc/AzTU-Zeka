@@ -69,7 +69,8 @@ def test_students_and_teachers_only_reach_their_own_courses(app_db, admin):
     # a course the demo teacher does not teach
     other = next(co for co in admin.get("/api/courses").json if co["teacher"] != app_db.client("teacher").get("/api/me").json["full_name"])
     assert app_db.client("teacher").get(f"/api/courses/{other['id']}").status == 403
-    assert app_db.client("teacher").post(f"/api/tutor/{other['id']}/ask", {"message": "Salam"}).status == 403
+    # Task 51 (SA-T10): another course's tutor answers like a course that does not exist
+    assert app_db.client("teacher").post(f"/api/tutor/{other['id']}/ask", {"message": "Salam"}).status == 404
     assert app_db.client("student").get("/api/courses/999").status == 404
 
 

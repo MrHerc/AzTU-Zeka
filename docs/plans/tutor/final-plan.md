@@ -270,7 +270,9 @@ Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. Sonrakı p
 - **Sitatın saxlanması.** `messages.cites` yeni yazıda `{id, material, heading}`; köhnə tam ədəd oxunur. Silinmiş bölmə
   tarixçədə `gone: true` ilə başlığı göstərir. `common.cite_store` yazır, `cite_list` hər ikisini oxuyur.
 - **`source_chunk`.** `_material` qaydasından keçir; kənar, olmayan və əvəz olunmuş bölmə eyni 404 «Mənbə tapılmadı».
-  İşçilərin (dekanlıq, rəhbərlik, admin) oxuması dəyişmədi: təhlükəsizlik sənədinin §5.1 açıq qərarı.
+  İşçilərin (dekanlıq, rəhbərlik, admin) oxuması dəyişmədi: təhlükəsizlik sənədinin §5.1 açıq qərarı. Tutor marşrutları
+  (`history`, `ask`, `clear`, `forward`) kənar fənnə olmayan fənnin 404-ü ilə cavab verir (`r_learning._tutor_course`);
+  analitika marşrutu D paketində eyni köməkçidən keçəcək.
 - **Hibrid axtarış (`engine.retrieve`).** Örtük sualın «anlayışlarına» görə hesablanır (lüğətin bildiyi ifadə bir
   anlayışdır). Qaydalar: rəqəmin çəkisi 0 (məsələnin verilənidir); bilinən texniki termin 2 dəfə ağır; heç bir bölmədə
   olmayan söz sualın orta çəkisi qədər (en/ru sualda yarısı); lüğətin texniki termini heç bir materialda yoxdursa

@@ -138,6 +138,16 @@ def test_another_courses_section_and_a_missing_one_answer_the_same_404(app_db, o
     same(student.get(f"/api/source/chunk/{theirs}", lang="en"), student.get(f"/api/source/chunk/{missing}", lang="en"))
 
 
+@pytest.mark.parametrize("method, path, body", [("GET", "history", None), ("POST", "ask", {"message": "Diod nədir?"}),
+                                                ("POST", "clear", {}), ("POST", "forward", {"question": "Diod nədir?"})])
+def test_another_courses_tutor_answers_like_a_missing_course(app_db, other, method, path, body):
+    student = app_db.client("student")
+    a = student.request(method, f"/api/tutor/{other}/{path}", body)
+    b = student.request(method, f"/api/tutor/{other + 100000}/{path}", body)
+    assert a.status == 404
+    same(a, b)
+
+
 def test_a_replaced_material_keeps_its_citation_in_the_history_by_title(app_db, course):
     teacher, student = app_db.client("teacher"), app_db.client("student")
     v1 = upload(teacher, course, docx(["# Varikaplar", "Varikap — tutumu tətbiq olunan gərginlikdən asılı olan yarımkeçirici dioddur."]),

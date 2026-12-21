@@ -405,9 +405,20 @@ def practice_turn(c, course, msg, hist, lang="az"):
     return {"text": intro + tutor.format_practice(q, lang), "cites": [], "meta": {"mode": "practice", "practice_qid": q["id"], "topic": q["topic"]}}
 
 
+def _tutor_course(req, cid: int):
+    """The course of a tutor route (SA-T10): another course's tutor answers like a course that does not exist, byte for
+    byte; whom course_access lets in does not change."""
+    try:
+        return course_access(req, cid)
+    except HTTPError as ex:
+        if ex.status != 403:
+            raise
+        raise HTTPError(404, "Fənn tapılmadı") from None
+
+
 @R("GET", "/api/tutor/{cid:int}/history")
 def tutor_history(req):
-    course = course_access(req, req.params["cid"])
+    course = _tutor_course(req, req.params["cid"])
     hs = history(req.db, req.user["id"], course["id"], "tutor", 40)
     return {"course": course_card(req.db, course), "messages": [msg_out(m) for m in hs], "usage": ai.usage(req.db, req.user, course["id"]),
             "engine": engine.engine_info(req.db)}
@@ -416,7 +427,7 @@ def tutor_history(req):
 @R("POST", "/api/tutor/{cid:int}/ask", roles=("student", "teacher"), slow=True)
 def tutor_ask(req):
     c, u = req.db, req.user
-    course = course_access(req, req.params["cid"])
+    course = _tutor_course(req, req.params["cid"])
     body = req.json()
     msg = body.text("message", 2000)
     if not msg:
@@ -464,7 +475,7 @@ def tutor_ask(req):
 
 @R("POST", "/api/tutor/{cid:int}/clear")
 def tutor_clear(req):
-    course_access(req, req.params["cid"])
+    _tutor_course(req, req.params["cid"])
     req.db.execute("DELETE FROM messages WHERE user_id=? AND course_id=? AND channel='tutor'", (req.user["id"], req.params["cid"]))
     return {"ok": True}
 
@@ -479,7 +490,7 @@ def rate(req):
 @R("POST", "/api/tutor/{cid:int}/forward", roles=("student",))
 def forward(req):
     c = req.db
-    course = course_access(req, req.params["cid"])
+    course = _tutor_course(req, req.params["cid"])
     b = req.json()
     q = b.text("question", 2000)
     if not q:
