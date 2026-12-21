@@ -98,6 +98,21 @@ def units(source):
     return out
 
 
+@pytest.fixture
+def scratch(load_world):
+    """Courses a test adds to the shared registry leave it afterwards and e.quliyev's department is put back: the other
+    Forma №3 tests count units against the registry load_world built, in any order."""
+    added: list[int] = []
+    yield added
+    c = db()
+    try:
+        c.executemany("UPDATE courses SET active=0 WHERE id=?", [(i,) for i in added])
+        c.execute("UPDATE users SET department_id=NULL WHERE id=?", (load_world["teachers"]["e.quliyev"],))
+        c.commit()
+    finally:
+        c.close()
+
+
 def load(admin, fixture, source, dry_run=False):
     r = imp(admin, "teaching-load", fixture, (FIX / fixture).read_bytes(), source=source, dry_run=dry_run)
     assert r.status == 200, r.text
@@ -106,9 +121,9 @@ def load(admin, fixture, source, dry_run=False):
 
 def test_forma3_preview_shows_the_readers_report_and_writes_nothing(app_db, load_world):
     """The preview: per post ok / blocked / hidden with its controls, the conflicts by cell, the notes and load totals."""
-    rep = load(app_db.client("admin"), "forma3_blocks.xlsx", "f3-a", dry_run=True)
+    rep = load(app_db.client("admin"), "forma3_blocks.xlsx", "f3-p", dry_run=True)
     f = rep["forma3"]
-    assert rep["written"] is False and not units("f3-a")
+    assert rep["written"] is False and not units("f3-p")
     assert (f["layout"], f["year"], f["unclassified"]) == ("A", "2026/2027", 0)
     assert {p["ref"]: p["status"] for p in f["posts"]} == {"#0!A7": "ok", "#0!A22": "ok", "#0!A48": "ok", "#0!A61": "blocked",
                                                            "#0!A72": "ok", "#1!A4": "blocked"}
@@ -125,7 +140,7 @@ def test_forma3_preview_shows_the_readers_report_and_writes_nothing(app_db, load
     assert rep["inserted"] == 9 and listed["#0!U54"].startswith("Fənn tapılmadı"), "a subject the registry lacks is listed"
     assert len(listed) == 8 and listed["#0!F26"].startswith("Müəllim tapılmadı"), \
         "two people of the registry share this name and «Akifovna» cannot tell them apart: listed, never guessed"
-    there = imp(app_db.client("admin", lang="en"), "teaching-load", "a.xlsx", (FIX / "forma3_blocks.xlsx").read_bytes(), source="f3-a", dry_run=True).json["forma3"]
+    there = imp(app_db.client("admin", lang="en"), "teaching-load", "a.xlsx", (FIX / "forma3_blocks.xlsx").read_bytes(), source="f3-p", dry_run=True).json["forma3"]
     assert next(c["message"] for c in there["conflicts"] if c["code"] == "year_conflict").startswith("The academic year")
 
 
@@ -372,16 +387,23 @@ def test_ten_wrong_codes_from_one_address_block_it_and_another_address_still_wor
     assert activate(app_db.client(), "A-1", codes["A-1"], ip="10.8.8.8").status == 200, "a wrong attempt does not spend the code"
 
 
-def test_a_new_batch_revokes_the_old_codes(app_db, codes, proxy):
+def test_a_new_batch_revokes_the_old_codes(app_db, proxy):
+    """Its own faculty: no other test's codes are revoked, and it needs no other test's activation."""
     admin = app_db.client("admin")
-    assert imp(admin, "users", "n.csv", csv_bytes(HEADER, [["an", "akt.yeni", "Nərmin", "Əliyeva", "student", "A-N", "İT-25-1", ""]])).status == 200
-    fid = admin.get("/api/directory/faculties?q=" + urllib.parse.quote("İTT")).json["items"][0]["id"]
+    fid = admin.post("/api/directory/faculties", {"code": "AKT", "name": "Aktivasiya fakültəsi"}).json["id"]
+    assert admin.post("/api/directory/groups", {"name": "AKT-25-1", "year": 2025, "faculty_id": fid}).status == 200
+    rows = [["an", "akt.yeni", "Nərmin", "Əliyeva", "student", "A-N", "AKT-25-1", ""],
+            ["ae", "akt.erk", "Fidan", "Nəsibova", "student", "A-E", "AKT-25-1", ""]]
+    assert imp(admin, "users", "n.csv", csv_bytes(HEADER, rows)).json["inserted"] == 2
 
     def batch():
         return {r["student_no"]: r["code"] for r in csv.DictReader(io.StringIO(admin.post("/api/admin/activation-codes", {"faculty_id": fid}).json["csv"]))}
 
-    old, new = batch()["A-N"], batch()
-    assert "A-0" not in new, "an activated account gets no new code"
+    first = batch()
+    assert set(first) == {"A-N", "A-E"}
+    assert activate(app_db.client(), "A-E", first["A-E"], ip="10.7.7.6").status == 200
+    old, new = first["A-N"], batch()
+    assert set(new) == {"A-N"}, "an activated account gets no new code"
     rows = q("SELECT revoked_at FROM activation_codes WHERE user_id=(SELECT id FROM users WHERE username='akt.yeni') ORDER BY id")
     assert len(rows) == 2 and rows[0]["revoked_at"] and rows[1]["revoked_at"] is None
     assert activate(app_db.client(), "A-N", old, ip="10.7.7.7").status == 401
@@ -469,7 +491,7 @@ def test_forma3_units_a_corrected_file_no_longer_applies_leave_the_builder(app_d
     assert {i for i, a in now.items() if not a} == gone and sum(now.values()) == other["inserted"] + other["updated"] + other["unchanged"]
 
 
-def test_forma3_a_subject_two_departments_teach_goes_to_the_files_department(app_db, load_world):
+def test_forma3_a_subject_two_departments_teach_goes_to_the_files_department(app_db, load_world, scratch):
     """Acceptance on the departments' real files (Tasks 47-48): one subject was taught by two departments in the same term,
     so its name matched two courses and every unit of it was refused in both files as «Fənn tapılmadı». The file's
     department (the one most of its teachers belong to) tells the two courses apart."""
@@ -479,6 +501,7 @@ def test_forma3_a_subject_two_departments_teach_goes_to_the_files_department(app
             for k in (1, 2)]
     mine, other = (admin.post("/api/directory/courses", {"code": f"F3-ALQ-{k}", "name": "Alqoritmlər", "credits": 5, "department_id": d}).json["id"]
                    for k, d in enumerate(deps))
+    scratch += [mine, other]
     c = db()
     try:
         c.execute("UPDATE users SET department_id=? WHERE id=?", (deps[0], load_world["teachers"]["e.quliyev"]))
@@ -491,7 +514,7 @@ def test_forma3_a_subject_two_departments_teach_goes_to_the_files_department(app
     assert {got[a]["course_id"] for a in ("#0!E11", "#0!F11", "#0!F13")} == {mine} != {other}
 
 
-def test_forma3_the_office_chooses_the_department_of_a_post_two_departments_teach(app_db, load_world):
+def test_forma3_the_office_chooses_the_department_of_a_post_two_departments_teach(app_db, load_world, scratch):
     """Deferred (Task 48): when a file's subject is taught by courses of two departments, the preview offers each such
     post a choice of department (default: the file's department, as before) and the import applies the choice, audited.
     A choice for a post the file does not have, or a department that teaches none of its subjects, is a 400."""
@@ -501,6 +524,7 @@ def test_forma3_the_office_chooses_the_department_of_a_post_two_departments_teac
             for k in (1, 2)]
     courses = [admin.post("/api/directory/courses", {"code": f"F3-SEC-{k}", "name": "Alqoritmlər", "credits": 5, "department_id": d}).json["id"]
                for k, d in enumerate(deps)]
+    scratch += courses
     c = db()
     try:
         c.execute("UPDATE users SET department_id=? WHERE id=?", (deps[0], load_world["teachers"]["e.quliyev"]))
@@ -530,13 +554,15 @@ def test_forma3_the_office_chooses_the_department_of_a_post_two_departments_teac
     assert post["ref"] in detail and str(deps[1]) in detail
 
 
-def test_forma3_offers_a_department_choice_only_for_a_subject_two_departments_teach(app_db, load_world):
+def test_forma3_offers_a_department_choice_only_for_a_subject_two_departments_teach(app_db, load_world, scratch):
     """MUT-I06: a subject only one department teaches gives its post no choice of department."""
     admin = app_db.client("admin")
     fid = admin.get("/api/directory/faculties").json["items"][0]["id"]
     dep = admin.post("/api/directory/departments", {"faculty_id": fid, "code": "F3ONE", "name": "Tək kafedra"}).json["id"]
     for k, name in enumerate(("Verilənlər bazaları", "Elektronika", "Fizika", "Siqnalların emalı", "Alqoritmlər")):
-        assert admin.post("/api/directory/courses", {"code": f"F3-ONE-{k}", "name": name, "credits": 5, "department_id": dep}).status == 200
+        r = admin.post("/api/directory/courses", {"code": f"F3-ONE-{k}", "name": name, "credits": 5, "department_id": dep})
+        assert r.status == 200
+        scratch.append(r.json["id"])
     pre = admin.post("/api/admin/import", {"kind": "teaching-load", "source": "f3-one", "filename": "f.xlsx",
                                            "content_b64": b64((FIX / "forma3_blocks.xlsx").read_bytes()), "dry_run": True}).json["forma3"]
     offered = [p["departments"] for p in pre["posts"] if p.get("departments")]
