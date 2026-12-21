@@ -3,7 +3,8 @@
 //   node tests/e2e/messaging.js <base url> '{"teacher_id": <the demo teacher>, "teacher_name": "<a part of the name>", "course": <a course
 //     the teacher teaches the demo student's group>, "group": <that group>, "other": "<another student of the group>", "day": "<YYYY-MM-DD>"}'
 // UI-02: the student writes from «Yeni mesaj» (a file named like markup, a hostile text and an https link); the teacher,
-// with the conversation open, sees the next message within 10 s and answers; the student sees the answer and «Oxundu»;
+// with the conversation open, sees the next message within 10 s, «Oxundu» shows under it, the teacher answers and the
+// student sees the answer (the receipt then goes: the answer says as much);
 // a hidden tab polls nothing and a visible one starts again; the teacher's «Mesajlar» badge rises within 30 s; a draft
 // left in the box is nowhere in the page or the browser's storage after signing out, nor for the next account (MSA-30).
 // UI-03: from «Siniflərim» the teacher opens the class chat, a student mentions with @ and the list, the teacher hides
@@ -77,9 +78,10 @@ async function direct(out) {
     await typeSend(s.p, "İkinci sual: kollokvium nə vaxtdır?");
     out.teacherSaw = await until(async () => (await logText(t.p)).includes("İkinci sual"), 10000);
     out.teacherMs = Date.now() - t0;
+    out.seen = await until(() => s.p.$("#dm-seen"), 12000).then((x) => !!x);       // the teacher's page read it
     await typeSend(t.p, "Cümə günü, saat 10:00-da.");
     out.studentSaw = await until(async () => (await logText(s.p)).includes("Cümə günü"), 10000);
-    out.seen = await until(() => s.p.$("#dm-seen"), 12000).then((x) => !!x);
+    out.seenAfterAnswer = !!(await s.p.$("#dm-seen"));
     // MSA-31: text, link and file name stay text
     out.scripts = await Promise.all([s.p, t.p].map((p) => p.evaluate(() => window.__x === undefined)));
     out.imgAsText = (await logText(t.p)).includes("<img src=x onerror");

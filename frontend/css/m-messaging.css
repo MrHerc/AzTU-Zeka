@@ -1,4 +1,5 @@
-/* Messages (Task 52, UI-02/03/05): the inbox, a conversation, a class chat, the academic office's queue of reports. */
+/* Messages (Task 52, UI-02/03/05): the inbox, a conversation, a class chat, the academic office's queue of reports;
+   the office hours' headings (UI-06). */
 .dm-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; height: calc(100vh - 200px); min-height: 460px; }
 .dm-side { display: flex; flex-direction: column; gap: 10px; padding: 14px; overflow-y: auto; min-width: 0; }
 .dm-main { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-width: 0; }
@@ -53,6 +54,7 @@
 fieldset.field { border: 0; padding: 0; margin: 0 0 10px; } fieldset.field legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; padding: 0; }
 .dm-reasons .check { margin-bottom: 4px; }
 
+.dm-plain { list-style: none; margin: 0; padding: 0; }
 .dm-copy { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dm-copy .dm { max-width: 100%; align-self: stretch; }
 .dm-copy .dm.reported { border-left: 4px solid var(--coral-700); }
@@ -75,3 +77,5 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 10px; } fieldset.field legen
   .dm-compose { padding: 8px 10px 10px; }
   body:has(.dm-layout.has-open) .fab-feedback { display: none; }        /* it covered the send button */
 }
+.dm-rep > aside { align-self: start; }
+.dm-rep h2.h3, h2.oh-h { font-size: 15px; font-weight: 680; display: flex; align-items: center; gap: 8px; }

@@ -98,7 +98,7 @@ def got(seen, key):
 def test_a_student_and_a_teacher_write_and_read_within_seconds(seen):
     d = got(seen, "direct")
     assert d["fileUp"] and d["teacherSaw"] and d["teacherMs"] <= 10000, d
-    assert d["studentSaw"] and d["seen"], "the answer arrives and «Oxundu» shows under the student's message"
+    assert d["seen"] and d["studentSaw"] and not d["seenAfterAnswer"], "«Oxundu» under the student's message, then the answer"
     assert d["badge"] and d["badgeMs"] <= 32000, d
 
 

@@ -35,7 +35,7 @@ async function teacherPage(el) {
   const meetingRow = (b) => html`<tr><td>${when(b)}</td><td>${b.student}</td><td class="small">${b.topic || ""}</td><td>${state(b)}</td>
     <td>${b.can_cancel ? html`<button class="btn btn-ghost btn-sm" data-cancel="${b.id}">${t("Ləğv et")}</button>` : ""}</td></tr>`;
   mount(el, html`${pageHead(t("Qəbul saatları"), t("Tələbələriniz iki həftə əvvəlcədən qəbula yazılır; bir görüşə 10 nəfərədək"))}
-    <div class="card stack"><h2 class="h3">${t("Yeni aralıq")}</h2>
+    <div class="card pad stack"><h2 class="h3 oh-h">${t("Yeni aralıq")}</h2>
       <div class="row wrap" style="gap:8px">
         <label class="field"><span>${t("Təkrar")}</span><select class="input" name="kind"><option value="weekly">${t("Hər həftə")}</option><option value="once">${t("Bir tarixdə")}</option></select></label>
         <label class="field" data-weekly><span>${t("Həftənin günü")}</span><select class="input" name="weekday">${WEEKDAY().slice(1).map((d, i) => html`<option value="${i + 1}">${d}</option>`)}</select></label>
@@ -48,17 +48,17 @@ async function teacherPage(el) {
         <label class="field"><span>${t("Onlayn keçid")}</span><input class="input" name="online_url" type="url" maxlength="300" placeholder="https://…"></label>
       </div>
       <div><button class="btn btn-primary" data-add>${t("Əlavə et")}</button></div></div>
-    <div class="card mt"><h2 class="h3">${t("Aralıqlar")}</h2>${hours.length ? region(t("Aralıqlar"), html`<table class="table"><thead><tr><th scope="col">${t("Gün")}</th><th scope="col">${t("Vaxt")}</th>
+    <div class="card pad mt"><h2 class="h3 oh-h">${t("Aralıqlar")}</h2>${hours.length ? region(t("Aralıqlar"), html`<table class="table"><thead><tr><th scope="col">${t("Gün")}</th><th scope="col">${t("Vaxt")}</th>
       <th scope="col">${t("Görüş")}</th><th scope="col">${t("Yer sayı")}</th><th scope="col">${t("Yer")}</th><th scope="col"><span class="sr-only">${t("Əməliyyat")}</span></th></tr></thead>
       <tbody>${hours.map(rangeRow)}</tbody></table>`) : empty("clock", t("Qəbul saatı yoxdur"))}</div>
-    <div class="card mt stack"><h2 class="h3">${t("Bağlanmış günlər")}</h2>
+    <div class="card pad mt stack"><h2 class="h3 oh-h">${t("Bağlanmış günlər")}</h2>
       <p class="small muted">${t("Bağlanan günün görüşləri ləğv olunur; səbəbi yalnız həmin tələbələr bu səhifədə görür.")}</p>
       ${closed.length ? html`<ul class="stack" style="list-style:none;padding:0;margin:0">${closed.map((x) => html`<li class="row" style="gap:8px"><b>${fmtDate(x.day)}</b><span class="small">${x.reason}</span>
         <button class="btn btn-ghost btn-sm" data-reopen="${x.day}">${t("Yenidən aç")}</button></li>`)}</ul>` : ""}
       <div class="row wrap" style="gap:8px"><label class="field"><span>${t("Tarix")}</span><input class="input" name="close_day" type="date" min="${today}"></label>
         <label class="field" style="flex:1;min-width:200px"><span>${t("Səbəb")}</span><input class="input" name="close_reason" maxlength="300"></label></div>
       <div><button class="btn" data-close>${t("Bu günü bağla")}</button></div></div>
-    <div class="card mt"><h2 class="h3">${t("Görüşlər")}</h2>${bookings.length ? region(t("Görüşlər"), html`<table class="table"><thead><tr><th scope="col">${t("Vaxt")}</th>
+    <div class="card pad mt"><h2 class="h3 oh-h">${t("Görüşlər")}</h2>${bookings.length ? region(t("Görüşlər"), html`<table class="table"><thead><tr><th scope="col">${t("Vaxt")}</th>
       <th scope="col">${t("Tələbə")}</th><th scope="col">${t("Mövzu")}</th><th scope="col">${t("Vəziyyət")}</th><th scope="col"><span class="sr-only">${t("Əməliyyat")}</span></th></tr></thead>
       <tbody>${bookings.map(meetingRow)}</tbody></table>`) : empty("inbox", t("Görüş yoxdur"))}</div>`);
 }
@@ -73,7 +73,7 @@ async function studentPage(el, pick) {
   const row = (b) => html`<tr><td>${when(b)}</td><td>${b.teacher}</td><td class="small">${b.place || ""}${b.online_url ? html` ${online(b.online_url)}` : ""}</td>
     <td class="small">${b.topic || ""}</td><td>${state(b)}</td><td>${b.can_cancel ? html`<button class="btn btn-ghost btn-sm" data-cancel="${b.id}" data-at="${b.day}T${b.start}">${t("Ləğv et")}</button>` : ""}</td></tr>`;
   mount(el, html`${pageHead(t("Qəbul saatları"), t("Sizə dərs deyən müəllimin qəbuluna yazılın"))}
-    <div class="card stack">${teachers.length ? html`<div class="row wrap" style="gap:8px;align-items:flex-end">
+    <div class="card pad stack">${teachers.length ? html`<div class="row wrap" style="gap:8px;align-items:flex-end">
         <label class="field"><span>${t("Müəllim")}</span><select class="input" id="oh-teacher">
           ${teachers.map((x) => html`<option value="${x.id}" ${x.id === pick.id ? "selected" : ""}>${x.full_name}</option>`)}</select></label>
         <a class="btn btn-ghost" href="#/messages?to=${pick.id}">${ic("message", 15)} ${t("Mesaj yaz")}</a></div>
@@ -82,7 +82,7 @@ async function studentPage(el, pick) {
           html`<button class="btn btn-sm" data-slot="${s.hours_id}|${s.day}|${s.start}" aria-label="${t("{day} {start}, {n} boş yer", { day: fmtDate(s.day), start: s.start, n: s.left })}">
             ${s.start}${s.capacity > 1 ? html` · ${t("{n} yer", { n: s.left })}` : ""}${s.online ? html` · ${t("onlayn")}` : ""}</button>`)}</div></div>`) : empty("clock", t("Boş vaxt yoxdur"))}`
       : empty("users", t("Bu gün sizə dərs deyən müəllim tapılmadı"))}</div>
-    <div class="card mt"><h2 class="h3">${t("Görüşlərim")}</h2>${bookings.length ? region(t("Görüşlərim"), html`<table class="table"><thead><tr><th scope="col">${t("Vaxt")}</th>
+    <div class="card pad mt"><h2 class="h3 oh-h">${t("Görüşlərim")}</h2>${bookings.length ? region(t("Görüşlərim"), html`<table class="table"><thead><tr><th scope="col">${t("Vaxt")}</th>
       <th scope="col">${t("Müəllim")}</th><th scope="col">${t("Yer")}</th><th scope="col">${t("Mövzu")}</th><th scope="col">${t("Vəziyyət")}</th><th scope="col"><span class="sr-only">${t("Əməliyyat")}</span></th></tr></thead>
       <tbody>${bookings.map(row)}</tbody></table>`) : empty("inbox", t("Görüş yoxdur"))}</div>`);
 }
@@ -146,7 +146,7 @@ route("/staff/office-hours", async (el) => {
   try { s = await api.get("/api/office-hours/stats"); } catch (err) { return mount(el, failed(err.message)); }
   const fill = (f) => (f === null ? "—" : f === "few" ? t("az (5 görüşdən az)") : `${f}%`);
   mount(el, html`${pageHead(t("Qəbul saatları statistikası"), t("{first} – {last}: müəllim üzrə saylar; tələbə, mövzu və səbəb göstərilmir", { first: fmtDate(s.first), last: fmtDate(s.last) }))}
-    <div class="card">${s.teachers.length ? region(t("Qəbul saatları statistikası"), html`<table class="table"><thead><tr><th scope="col">${t("Müəllim")}</th>
+    <div class="card pad">${s.teachers.length ? region(t("Qəbul saatları statistikası"), html`<table class="table"><thead><tr><th scope="col">${t("Müəllim")}</th>
       <th scope="col">${t("Həftəlik saat")}</th><th scope="col">${t("Slot (30 gün)")}</th><th scope="col">${t("Doluluq")}</th><th scope="col">${t("Bağlanmış gün")}</th></tr></thead>
       <tbody>${s.teachers.map((x) => html`<tr><th scope="row">${x.full_name}</th><td>${x.weekly_hours}</td><td>${x.slots}</td><td>${fill(x.fill)}</td><td>${x.closed_days}</td></tr>`)}</tbody></table>`)
       : empty("users", t("Əhatənizdə müəllim yoxdur"))}</div>`);

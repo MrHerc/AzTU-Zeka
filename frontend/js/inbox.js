@@ -179,12 +179,11 @@ async function conversation(box, id, onListChange) {
       <div class="dm-body">${body}</div>${files.length ? html`<ul class="dm-files">${files}</ul>` : ""}
       ${acts.length ? html`<div class="dm-acts">${acts}</div>` : ""}</article>`;
   };
-  // «Oxundu» under the last of one's own messages the other member has read (direct conversations only, decision 10)
+  // «Oxundu» under one's own last message once the other member has read it (direct conversations only, decision 10);
+  // an answer after it says as much, as in Teams
   const seenHtml = () => {
-    const up = st.v.read_up_to;
-    if (!direct || up == null) return "";
-    const mine = st.dms.filter((m) => m.mine && m.id <= up);
-    return mine.length && mine.at(-1).id === st.dms.filter((m) => m.mine).at(-1).id ? html`<p class="dm-seen tiny" id="dm-seen">${ic("check", 13)} ${t("Oxundu")}</p>` : "";
+    const up = st.v.read_up_to, last = st.dms.at(-1);
+    return direct && up != null && last && last.mine && last.id <= up ? html`<p class="dm-seen tiny" id="dm-seen">${ic("check", 13)} ${t("Oxundu")}</p>` : "";
   };
   const logHtml = () => html`${st.v.more ? html`<div class="center"><button class="btn btn-ghost btn-sm" id="dm-earlier">${t("Əvvəlki mesajlar")}</button></div>` : ""}
     ${st.dms.length ? st.dms.map(dmHtml) : html`<p class="small muted center dm-none">${t("Hələ mesaj yoxdur")}</p>`}${seenHtml()}`;
@@ -439,7 +438,7 @@ async function membersModal(id, teacher, st) {
     ${teacher && x.role === "student" ? html`<button class="btn btn-sm ${until(x) ? "" : "btn-ghost"}" data-silence="${x.id}" data-days="${until(x) ? 0 : 7}">
       ${until(x) ? t("Məhdudiyyəti götür") : t("7 günlük sustur")}</button>` : ""}</li>`;
   const m = modal({ title: t("Üzvlər: {n}", { n: items.length }), size: "lg", body: html`<p class="small muted">${t("Üzvlər qrupun bu günkü tərkibidir: qeydiyyatı bitən tələbə söhbəti artıq görmür.")}</p>
-    <ul class="list dm-members" id="dm-mem">${items.map(row)}</ul>` });
+    <ul class="list dm-plain" id="dm-mem">${items.map(row)}</ul>` });
   on(m.el, "click", "[data-silence]", async (e, b) => {
     try {
       const r = await api.post(`/api/messaging/conversations/${id}/silence`, { user_id: +b.dataset.silence, days: +b.dataset.days });
@@ -464,7 +463,7 @@ async function newMessage() {
     if (qv.length < 2) return mount(out, "");
     try {
       const r = await api.get(`/api/messaging/people?q=${encodeURIComponent(qv)}`);
-      mount(out, r.items.length ? html`<ul class="list">${r.items.map((p) => html`<li class="list-item"><div class="grow"><b class="small">${p.full_name}</b>
+      mount(out, r.items.length ? html`<ul class="list dm-plain">${r.items.map((p) => html`<li class="list-item"><div class="grow"><b class="small">${p.full_name}</b>
           <div class="tiny muted">${roleName(p.role)}${p.group ? ` · ${p.group}` : ""}${p.courses && p.courses.length ? ` · ${p.courses.join(", ")}` : ""}</div></div>
           <button class="btn btn-sm btn-primary" data-start="${p.id}" aria-label="${t("Yaz: {name}", { name: p.full_name })}">${ic("message", 14)} ${t("Yaz")}</button></li>`)}</ul>`
         : html`<p class="small muted">${t("Heç kim tapılmadı")}</p>`);
@@ -491,7 +490,7 @@ async function openClass(pre = null) {
       ${o.conversation_id ? html`<a class="btn btn-sm btn-ghost" href="#/messages/${o.conversation_id}">${t("Açıqdır: keç")}</a>` : ""}</li>`)}`;
   const m = modal({ title: t("Sinif söhbəti aç"), size: "lg", body: html`<label class="field"><span>${t("Fənn")}</span><select class="select" id="dm-course">
       ${courses.map((c) => html`<option value="${c.id}" ${c.id === course ? "selected" : ""}>${c.code} · ${c.name}</option>`)}</select></label>
-    <fieldset class="field"><legend>${t("Siniflər")}</legend><ul class="list" id="dm-opts">${boxes()}</ul></fieldset>
+    <fieldset class="field"><legend>${t("Siniflər")}</legend><ul class="list dm-plain" id="dm-opts">${boxes()}</ul></fieldset>
     <p class="tiny muted">${t("Üzvlər sinfin bu günkü tələbələri və onu öyrədən müəllimlərdir. Söhbəti istənilən vaxt dayandıra (yalnız siz yazırsınız) və ya arxivləyə bilərsiniz.")}</p>`,
     actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Aç"), cls: "btn-primary", onClick: async (w) => {
       const targets = $$("[data-o]:checked", w).map((x) => { const [g, s] = x.dataset.o.split("|"); return { group_id: +g, subgroup: s === "" ? null : +s }; });
@@ -552,11 +551,11 @@ route("/staff/messages/reports/:id", async (el, p) => {
     <dt>${t("Növ")}</dt><dd>${kindOf(x.kind)}</dd><dt>${t("Müəllif")}</dt><dd>${x.student ? t("Tələbə") : t("Əməkdaş")}</dd><dt>${t("Vəziyyət")}</dt><dd>${rbadge(x.status)}</dd>
     ${x.status === "closed" ? html`<dt>${t("Nəticə")}</dt><dd>${outcomeOf(x)}</dd>` : ""}</dl>`;
   const head = pageHead(t("Şikayət #{id}", { id }), t("Dondurulmuş surət yalnız səbəb yazıldıqdan sonra açılır"), "", qcrumbs([t("Şikayət #{id}", { id })]));
-  const gate = () => html`<section class="card stack" aria-labelledby="rep-open-h"><h2 class="h3" id="rep-open-h">${ic("lock", 16)} ${t("Surəti aç")}</h2>
+  const gate = () => html`<section class="card pad stack" aria-labelledby="rep-open-h"><h2 class="h3" id="rep-open-h">${ic("lock", 16)} ${t("Surəti aç")}</h2>
     <label class="field"><span>${t("Açma səbəbi (ən azı 10 simvol)")}</span><textarea class="input" id="rep-reason" rows="3" minlength="10" maxlength="500" aria-describedby="rep-reason-help"></textarea></label>
     <p class="tiny muted" id="rep-reason-help">${t("Mesajdan sitat gətirməyin. Səbəb və şikayətin nömrəsi audit jurnalına yazılır.")}</p>
     <div><button class="btn btn-primary" id="rep-open" disabled>${ic("eye", 15)} ${t("Aç")}</button></div></section>`;
-  const copyHtml = (o) => html`<section class="card stack" aria-labelledby="rep-copy-h"><h2 class="h3" id="rep-copy-h">${t("Dondurulmuş surət")}</h2>
+  const copyHtml = (o) => html`<section class="card pad stack" aria-labelledby="rep-copy-h"><h2 class="h3" id="rep-copy-h">${t("Dondurulmuş surət")}</h2>
     ${o.note ? html`<p class="small"><b>${t("Şikayətçinin qeydi")}:</b> <span class="pre-wrap">${o.note}</span></p>` : ""}
     <ol class="dm-copy">${o.copy.map((x) => html`<li class="dm ${x.reported ? "reported" : ""}"><div class="dm-meta"><b>${x.who}</b>
         ${x.party === "reporter" ? html` <span class="badge b-blue">${t("şikayətçi")}</span>` : x.party === "author" ? html` <span class="badge b-amber">${t("müəllif")}</span>` : ""}
@@ -566,7 +565,7 @@ route("/staff/messages/reports/:id", async (el, p) => {
       ${x.before_edit ? html`<details><summary class="tiny">${t("Redaktədən əvvəlki mətn")}</summary><p class="pre-wrap small">${x.before_edit}</p></details>` : ""}
       ${x.files && x.files.length ? html`<ul class="dm-files">${x.files.map((f) => html`<li><a class="file-chip" href="/api/messaging/reports/${id}/files/${f.id}" download>${ic("download", 13)}
         <span class="ellipsis">${f.filename}</span> <span class="tiny muted">${fmtSize(f.size)}</span></a> ${unscanned(f.filename)}</li>`)}</ul>` : ""}</li>`)}</ol></section>
-    <section class="card stack" aria-labelledby="rep-dec-h"><h2 class="h3" id="rep-dec-h">${t("Qərar")}</h2>
+    <section class="card pad stack" aria-labelledby="rep-dec-h"><h2 class="h3" id="rep-dec-h">${t("Qərar")}</h2>
       <fieldset class="field"><legend>${t("Nəticə")}</legend>
         <label class="check"><input type="radio" name="outcome" value="unfounded" checked> ${OUTCOME().unfounded}</label>
         <label class="check"><input type="radio" name="outcome" value="warning"> ${OUTCOME().warning}</label>
@@ -576,9 +575,9 @@ route("/staff/messages/reports/:id", async (el, p) => {
       <label class="field"><span>${t("Qeyd (istəyə görə)")}</span><textarea class="input" id="rep-note" rows="2" maxlength="500"></textarea></label>
       <p class="tiny muted">${t("Şikayətçi yalnız «baxıldı» bildirişi alır; müəllif yalnız tədbir olduqda xəbər tutur.")}</p>
       <div><button class="btn btn-primary" id="rep-decide">${t("Qərarı ver")}</button></div></section>`;
-  const draw = (x, extra = "") => mount(el, html`${head}<div class="grid g-12 dm-rep"><div class="stack">${extra}</div><aside class="card">${meta(x)}</aside></div>`);
-  if (r.status === "closed") return draw(r, html`<div class="card">${empty("check", t("Şikayət bağlanıb"), outcomeOf(r))}</div>`);
-  if (r.status === "reviewing" && !r.mine) return draw(r, html`<div class="card">${empty("lock", t("Bu şikayətə başqa moderator baxır"))}</div>`);
+  const draw = (x, extra = "") => mount(el, html`${head}<div class="grid g-12 dm-rep"><div class="stack">${extra}</div><aside class="card pad">${meta(x)}</aside></div>`);
+  if (r.status === "closed") return draw(r, html`<div class="card pad">${empty("check", t("Şikayət bağlanıb"), outcomeOf(r))}</div>`);
+  if (r.status === "reviewing" && !r.mine) return draw(r, html`<div class="card pad">${empty("lock", t("Bu şikayətə başqa moderator baxır"))}</div>`);
   draw(r, gate());
   const reason = $("#rep-reason", el), openBtn = $("#rep-open", el);
   reason.addEventListener("input", () => { openBtn.disabled = reason.value.trim().length < 10; });
