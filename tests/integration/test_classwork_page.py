@@ -28,7 +28,7 @@ def test_work_js_puts_no_user_text_into_raw_markup():
     """SA-42: raw() never takes user text; no Markdown for user text; the upload is the raw route, one file at a time."""
     src = WORK.read_text(encoding="utf-8")
     assert not re.search(r"\b(raw|md)\(", src) and "innerHTML" not in src
-    assert "/api/classwork/files?name=${encodeURIComponent(file.name)}" in src and "application/octet-stream" in src
+    assert 'url = "/api/classwork/files"' in src and "${url}?name=${encodeURIComponent(file.name)}" in src and "application/octet-stream" in src
     assert "/api/files" not in src.replace("/api/classwork/files", "")
 
 
