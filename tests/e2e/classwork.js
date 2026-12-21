@@ -8,7 +8,8 @@
 // horizontal scroll at 390 px. Then: a title with markup is shown as text; a classwork file can be neither a service
 // worker nor a page in a frame. CR-ACC-1 ("typed": a returned assignment whose title, rubric, feedback and comments are
 // spelled like catalogue keys): its page in az, en and ru at 1440x900 and 390x844 shows that text as typed, its labels in
-// the reader's language, and the boxes of the page's parts inside the window. SHOTS=<folder> keeps a screenshot of each
+// the reader's language, and the boxes of the page's parts inside the window; CR-ACC-2: so does a gone assignment's
+// page, its 404 message in the reader's language. SHOTS=<folder> keeps a screenshot of each
 // page. Prints one JSON line: { <check>: {...} | {error} }.
 const fs = require("fs");
 const path = require("path");
@@ -150,7 +151,7 @@ async function typed(size, lang) {
     await p.waitForSelector("#thread .comment");
     await sleep(300);
     await shot(p, `typed-${lang}-${size}`);
-    return await p.evaluate(() => {
+    const out = await p.evaluate(() => {
       const box = (x) => { const r = x.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const text = (x) => x.textContent.trim();
       const shown = (x) => x.innerText.trim();             // as rendered: a text-transform shows here (round 2, problem 2)
@@ -176,7 +177,23 @@ async function typed(size, lang) {
         levelBoxes: [...document.querySelectorAll(".rub-levels")].map((ul) => [...ul.children].map(box)),
       };
     });
+    out.gone = await gone(p, "/#/student/work/99999999", `gone-work-${lang}-${size}`);
+    return out;
   } finally { await ctx.close(); }
+}
+
+// CR-ACC-2: a page whose object is gone, in the reader's language: its title, the server's 404 message and the way back
+async function gone(p, hash, name) {
+  await p.goto(base + hash);
+  await p.waitForSelector(".empty #back-page");
+  await sleep(300);                                   // past the page's view transition (0.18 s)
+  await shot(p, name);
+  return p.evaluate(() => {
+    const box = (x) => { const r = x.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const back = document.querySelector("#back-page"), e = back.closest(".empty"), title = e.querySelector("b"), message = e.querySelector(".small");
+    return { title: title.textContent.trim(), message: message.textContent.trim(), back: back.textContent.trim(), vw: document.documentElement.clientWidth,
+      scrolls: document.documentElement.scrollWidth > window.innerWidth + 1, boxes: { title: box(title), message: box(message), back: box(back) } };
+  });
 }
 
 (async () => {

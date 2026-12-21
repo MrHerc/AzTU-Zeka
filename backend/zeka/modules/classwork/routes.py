@@ -8,14 +8,14 @@ import math
 import urllib.parse
 
 from ...core.security import LIMITS
-from ...core.i18n import E, lit3
+from ...core.i18n import E, S_, lit3
 from ...core.web import HTTPError, Response, Upload
 from ...legacy import common, store
 from . import filecheck, service
 
 STUDENT, TEACHERS = ("student",), service.TEACHERS
 BOTH = STUDENT + TEACHERS
-GONE, GONE_WORK, GONE_FILE = "Tapşırıq tapılmadı", "Göndəriş tapılmadı", "Fayl tapılmadı"
+GONE, GONE_WORK, GONE_FILE = S_("Tapşırıq tapılmadı"), S_("Göndəriş tapılmadı"), S_("Fayl tapılmadı")
 # CR-ACC-1: the keys of an answer that hold what a teacher or a student typed: an assignment's title, text and topic, a
 # rubric, a work's text, feedback, notes and file names, a comment, a post. Everything else (course and component
 # names, terms, T3 labels) is localised as usual; state codes are never translated anyway.
@@ -223,7 +223,7 @@ def review(req):
 @R("GET", "/api/classes/{course:int}/{group:int}", roles=TEACHERS, audit_read="class_list")
 def class_page(req):
     out = _found(service.class_page(req.db, req.user, req.params["course"], req.params["group"], req.qint("subgroup", None, 1, 9)),
-                 "Sinif tapılmadı")
+                 S_("Sinif tapılmadı"))
     _list_read(req, f"C{req.params['course']}/G{req.params['group']}")
     return out
 
@@ -249,12 +249,12 @@ def post_create(req):
 
 @R("PUT", "/api/posts/{id:int}", roles=TEACHERS)
 def post_edit(req):
-    return _answer(*service.post_edit(req.db, req.user, req.params["id"], req.json()), missing="Elan tapılmadı")
+    return _answer(*service.post_edit(req.db, req.user, req.params["id"], req.json()), missing=S_("Elan tapılmadı"))
 
 
 @R("DELETE", "/api/posts/{id:int}", roles=TEACHERS)
 def post_delete(req):
-    return _answer(*service.post_delete(req.db, req.user, req.params["id"]), missing="Elan tapılmadı")
+    return _answer(*service.post_delete(req.db, req.user, req.params["id"]), missing=S_("Elan tapılmadı"))
 
 
 # ---------------------------------------------------------------- private comments (CW-12)

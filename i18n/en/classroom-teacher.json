@@ -143,5 +143,7 @@
  "Yükləndi: {name}": "Uploaded: {name}",
  "Tapşırıq dərc edilsin?": "Publish the assignment?",
  "Son tarix keçib və tapşırıq gecikmiş işi qəbul etmir: yeni versiya üçün tələbəyə yeni son tarix verin.": "The due date has passed and this assignment does not accept late work: give the student a new due date for the new version.",
- "Tələbənin indiki son tarixi: {d}. Yeni son tarix ondan gec olmalıdır.": "The student's current due date: {d}. A new one must be later."
+ "Tələbənin indiki son tarixi: {d}. Yeni son tarix ondan gec olmalıdır.": "The student's current due date: {d}. A new one must be later.",
+ "Sinif tapılmadı": "Class not found",
+ "Elan tapılmadı": "Announcement not found"
 }

@@ -206,3 +206,25 @@ def test_a_title_typed_like_an_i18n_literal_stays_as_written_in_every_copy(w, mo
         assert subject == new["title"] and json.loads(comms._message(push[0], lang))["title"] == new["title"]
         assert comms.render("notification", json.loads(mail[1]["params"]), lang, "https://zeka.test")[1].split("\n")[2] == typed
         assert json.loads(comms._message(push[1], lang))["body"] == typed
+
+
+GONE = {"Tapşırıq tapılmadı": {"en": "Assignment not found", "ru": "Задание не найдено"},
+        "Göndəriş tapılmadı": {"en": "Submission not found", "ru": "Работа не найдена"},
+        "Sinif tapılmadı": {"en": "Class not found", "ru": "Класс не найден"},
+        "Elan tapılmadı": {"en": "Announcement not found", "ru": "Объявление не найдено"}}
+
+
+@pytest.mark.parametrize("lang", ("az", *LANGS))
+def test_an_assignment_a_work_a_class_and_a_post_that_are_not_there_say_so_in_the_reader_s_language(app_db, lang):
+    """CR-ACC-2: classwork's 404 messages come from the catalogue like «Fənn tapılmadı» does, not in Azerbaijani only."""
+    lead, s = app_db.client("teacher"), student(app_db, "aysel")
+    course = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    for who, method, path, body, key in ((s, "GET", "/api/assignments/99999999", None, "Tapşırıq tapılmadı"),
+                                         (lead, "GET", "/api/assignments/99999999", None, "Tapşırıq tapılmadı"),
+                                         (s, "GET", "/api/submissions/99999999", None, "Göndəriş tapılmadı"),
+                                         (lead, "POST", "/api/submissions/99999999/return", {}, "Göndəriş tapılmadı"),
+                                         (lead, "GET", f"/api/classes/{course}/99999", None, "Sinif tapılmadı"),
+                                         (lead, "PUT", "/api/posts/99999999", {"body": "Əla"}, "Elan tapılmadı"),
+                                         (lead, "DELETE", "/api/posts/99999999", None, "Elan tapılmadı")):
+        r = who.request(method, path, body, lang=lang)
+        assert (r.status, r.json["error"]) == (404, key if lang == "az" else GONE[key][lang]), (method, path, r.text)

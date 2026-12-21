@@ -3,7 +3,8 @@ and the dark theme: the menu entry, this week's deadlines on the home page and t
 uploaded and handed in with their "not scanned" label, no horizontal scroll on a phone; a title with markup stays text;
 a classwork file is neither a service worker nor a page in a frame. CR-ACC-1: a returned assignment whose title,
 rubric, feedback and comments are spelled like catalogue keys shows them as typed on the student's page in az, en and ru
-at 1440x900 and 390x844, its own labels in the reader's language, every part's box inside the window. The static rules
+at 1440x900 and 390x844, its own labels in the reader's language, every part's box inside the window; CR-ACC-2: a gone
+assignment's page gives the server's 404 message in the reader's language. The static rules
 of work.js are checked without a browser."""
 import json
 import re
@@ -124,3 +125,13 @@ def test_the_typed_rubric_feedback_and_comments_read_as_written_in_every_languag
     assert not v["wrapScrolls"] or (v["region"]["tab"] == "0" and v["region"]["role"] == "region" and v["region"]["name"])
     for levels in v["levelBoxes"]:                    # one under the other, none on top of the next
         assert all(b["height"] > 0 for b in levels) and all(a["bottom"] <= b["top"] + 0.5 for a, b in zip(levels, levels[1:], strict=False)), levels
+
+
+@browser
+@pytest.mark.parametrize("view", TYPED)
+def test_a_gone_assignment_s_page_says_so_in_the_reader_s_language(seen, view):
+    """CR-ACC-2: the server's 404 message is the reader's language too, next to the page's own title and way back."""
+    g, lang = got(seen, view)["gone"], view.split("/")[1]
+    message = {"az": "Tapşırıq tapılmadı", "en": "Assignment not found", "ru": "Задание не найдено"}[lang]
+    assert (g["title"], g["message"], g["back"]) == (label("Tapılmadı", lang), message, label("Geri qayıt", lang))
+    assert not g["scrolls"] and all(inside(b, g["vw"]) for b in g["boxes"].values()), g["boxes"]
