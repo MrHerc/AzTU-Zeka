@@ -11,7 +11,7 @@ import { teacherExams } from "./exams.js";
 const LET = "ABCD";
 const crumbsT = (...c) => [[t("Əsas"), "/teacher"], ...c];
 // Accepted upload formats (shared between the upload card and its info tip).
-const FORMATS = ".docx,.pptx,.txt,.md";
+const FORMATS = ".docx,.pptx,.pdf,.txt,.md";
 const MAX_MB = 10;                       // the server's limit of a material file (store.MAX_FILE)
 
 // ---------------------------------------------------------------- dashboard
@@ -158,7 +158,7 @@ function materialsTab(tgt, c) {
         ${infoTip(t("Dəstəklənən formatlar: Word (DOCX), PowerPoint (PPTX), mətn (TXT) və Markdown (MD). Maksimum ölçü {mb} MB. PDF dəstəyi pilot mərhələsində əlavə olunacaq.", { mb: MAX_MB }))}</h3></div>
       <div class="card-b">
         <label class="dropzone" id="dz"><input type="file" id="file" accept="${FORMATS}" hidden><div style="color:var(--blue-700)">${ic("upload", 30)}</div>
-          <b>${t("Faylı buraya sürükləyin və ya seçin")}</b><div class="small muted mt-sm">${t("DOCX, PPTX, TXT, MD · maksimum {mb} MB", { mb: MAX_MB })}</div></label>
+          <b>${t("Faylı buraya sürükləyin və ya seçin")}</b><div class="small muted mt-sm">${t("DOCX, PPTX, PDF, TXT, MD · maksimum {mb} MB", { mb: MAX_MB })}</div></label>
         <div id="proc" class="mt" aria-live="polite"></div></div></div>
       <div class="notice ai">${ic("sparkles", 16)}<div><b>${t("Məsləhət")}:</b> ${t("Əsas anlayışları «Termin — tərif» formatında yazın — AI onlardan həm tutorda, həm də testlərin yaradılmasında istifadə edir.")}</div></div>
       ${refCard(c.references, c.references_checked, { note: t("Tələbələr bu siyahını fənn səhifəsində görür.") })}</div></div>`);
@@ -168,7 +168,7 @@ function materialsTab(tgt, c) {
   let replaces = null;                                  // a new version of this material (Task 22)
   async function upload(f) {
     const ext = "." + (f.name.split(".").pop() || "").toLowerCase();
-    if (!FORMATS.split(",").includes(ext)) return toast(t("Format dəstəklənmir. DOCX, PPTX, TXT və ya MD faylı seçin."), "err");
+    if (!FORMATS.split(",").includes(ext)) return toast(t("Format dəstəklənmir. DOCX, PPTX, PDF, TXT və ya MD faylı seçin."), "err");
     if (f.size > MAX_MB * 1024 * 1024) return toast(t("Fayl çox böyükdür ({size}). Maksimum {mb} MB.", { size: fmtSize(f.size), mb: MAX_MB }), "err");
     const draw = (k, extra = "") => mount(proc, html`<div class="steps">${STEPS.map((s, i) => html`<div class="step ${i < k ? "ok" : i === k ? "run" : ""}"><span class="si">${i < k ? raw(ic("check", 12).__html) : ""}</span>${s}</div>`)}</div>${raw(extra)}`);
     draw(0);

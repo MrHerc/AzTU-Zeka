@@ -6,7 +6,10 @@ It is intentionally small: when a PDF cannot be decoded the caller falls back to
 
 Uploaded PDFs are untrusted input. ``extract_pages_isolated`` runs the parser in a child process with a wall-clock
 timeout and (on POSIX) CPU and memory limits, so a hostile file cannot pin a server thread or exhaust memory;
-decompression is capped per stream (decompression bombs).
+decompression is capped per stream and per file (decompression bombs). Pages are read in the order of the page tree
+(each node once: a cyclic /Kids ends; /Count is never trusted), else in object order; the cross-reference table is not
+read at all (a looping /Prev cannot loop). ``material_pages`` (Task 51, T-13; SA-T12) is the strict reading of a
+course material: an encrypted file, one over its page limit or one with no text is refused with a reason.
 """
 from __future__ import annotations
 
@@ -23,17 +26,30 @@ _ENDOBJ = re.compile(rb"\bendobj")
 _REF = re.compile(rb"(\d{1,10})\s+0\s+R")
 _STREAM = re.compile(rb"stream\r?\n(.*)\r?\n?endstream", re.S)
 MAX_STREAM = 8 * 1024 * 1024        # decoded bytes kept per stream
+MAX_TOTAL = 64 * 1024 * 1024        # decoded bytes of one file in all
+MAX_MATERIAL_PAGES = 600            # pages of a course material
+MAX_NODES = 20_000                  # page tree nodes visited
+MAX_TEXT = 2_000_000                # characters kept of one file
+_BUDGET = [MAX_TOTAL]
 CHILD_TIMEOUT = 15                  # seconds for one isolated extraction
 CHILD_MEMORY = 384 * 1024 * 1024    # address-space limit of the child process (POSIX)
 _SLOTS = threading.BoundedSemaphore(2)
 
 
+class Refused(Exception):
+    """A material PDF this reader will not take: ``encrypted``, ``pages`` (over the limit) or ``budget`` (a bomb)."""
+
+
 def _inflate(data: bytes) -> bytes:
+    if _BUDGET[0] <= 0:
+        raise Refused("budget")
     for trim in (data, data.rstrip(b"\r\n")):
         try:
-            return zlib.decompressobj().decompress(trim, MAX_STREAM)
+            out = zlib.decompressobj().decompress(trim, min(MAX_STREAM, _BUDGET[0]))
         except zlib.error:
             continue
+        _BUDGET[0] -= len(out)
+        return out
     return b""
 
 
@@ -241,44 +257,114 @@ def _content_text(data: bytes, fonts) -> str:
     return "\n".join(dedup)
 
 
-def extract_pages(raw: bytes, max_pages: int = 30) -> list[str]:
+_ROOT = re.compile(rb"/Root\s+(\d{1,10})\s+\d{1,5}\s+R")
+_KIDS = re.compile(rb"/Kids\s*\[([^\]]*)\]")
+_PAGES = re.compile(rb"/Pages\s+(\d{1,10})\s+\d{1,5}\s+R")
+
+
+def _tree(doc: _Doc, raw: bytes, max_pages: int, strict: bool) -> list[tuple[bytes, bytes]]:
+    """(page, the nearest node holding /Resources) in the page tree's order; [] when the file has no readable tree."""
+    roots = _ROOT.findall(raw)
+    cat = doc.get(roots[-1]) if roots else b""
+    top = _PAGES.search(cat)
+    if not top:
+        return []
+    out: list[tuple[bytes, bytes]] = []
+    seen: set[int] = set()
+    stack = [(int(top.group(1)), b"")]
+    while stack:
+        num, res = stack.pop()
+        if num in seen or len(seen) >= MAX_NODES:
+            continue
+        seen.add(num)
+        body = doc.get(num)
+        res = body if b"/Resources" in body else res
+        if re.search(rb"/Type\s*/Pages", body):
+            kids = _KIDS.search(body)
+            stack.extend((int(r), res) for r in reversed(_REF.findall(kids.group(1)) if kids else []))
+        elif re.search(rb"/Type\s*/Page(?!s)", body):
+            out.append((body, res))
+            if len(out) > max_pages:
+                if strict:
+                    raise Refused("pages")
+                return out[:max_pages]
+    return out
+
+
+def extract_pages(raw: bytes, max_pages: int = 30, strict: bool = False) -> list[str]:
+    """The text of each page. ``strict`` (a material): raises Refused for an encrypted file, more than ``max_pages`` pages
+    or a file that unpacks to more than MAX_TOTAL; otherwise such a file gives what could be read."""
     if not raw.startswith(b"%PDF"):
         return []
+    _BUDGET[0] = MAX_TOTAL
+    try:
+        return _extract(raw, max_pages, strict)
+    except Refused:
+        if strict:
+            raise
+        return []
+
+
+def _extract(raw: bytes, max_pages: int, strict: bool) -> list[str]:
+    if strict and re.search(rb"/Encrypt\s*(?:\d|<<)", raw):
+        raise Refused("encrypted")
     doc = _Doc(raw)
-    pages = [(n, b) for n, b in sorted(doc.objs.items()) if re.search(rb"/Type\s*/Page(?!s)", b)]
-    out = []
-    for _, page in pages[:max_pages]:
-        fonts = _fonts(doc, page)
+    pages = _tree(doc, raw, max_pages, strict)
+    if not pages:
+        found = [b for _, b in sorted(doc.objs.items()) if re.search(rb"/Type\s*/Page(?!s)", b)]
+        if strict and len(found) > max_pages:
+            raise Refused("pages")
+        pages = [(b, b) for b in found]
+    out: list[str] = []
+    size = 0
+    for page, res in pages[:max_pages]:
+        fonts = _fonts(doc, page if b"/Resources" in page else res)
         cm = re.search(rb"/Contents\s*(\[[^\]]*\]|\d+\s+0\s+R)", page)
         refs = _REF.findall(cm.group(1)) if cm else []
         text = []
         for r in refs:
             _, data = _split(doc.get(r))
-            if data:
+            if data and b"BT" in data:                     # text is shown only between BT and ET
                 text.append(_content_text(data, fonts))
         page_text = re.sub(r"[ \t]+\n", "\n", "\n".join(text)).strip()
-        out.append(re.sub(r"\n{3,}", "\n\n", page_text))
+        out.append(re.sub(r"\n{3,}", "\n\n", page_text)[:max(0, MAX_TEXT - size)])
+        size += len(out[-1])
     return out
+
+
+def _run(raw: bytes, max_pages: int, timeout: float, strict: bool):
+    """The child's JSON answer, or None when it failed, overran or the server is busy."""
+    if not _SLOTS.acquire(timeout=5):
+        return None
+    try:
+        # bandit B603: fixed argv, no shell
+        p = subprocess.run([sys.executable, "-I", __file__, str(int(max_pages)), *(["strict"] if strict else [])],  # nosec B603
+                           input=raw, capture_output=True, timeout=timeout, check=False)
+        return json.loads(p.stdout.decode("utf-8")) if p.returncode == 0 else None
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return None
+    finally:
+        _SLOTS.release()
 
 
 def extract_pages_isolated(raw: bytes, max_pages: int = 30, timeout: float = CHILD_TIMEOUT) -> list[str]:
     """extract_pages() in a separate interpreter; [] when the file cannot be parsed in time or the server is busy."""
     if not raw.startswith(b"%PDF"):
         return []
-    if not _SLOTS.acquire(timeout=5):
-        return []
-    try:
-        # bandit B603: fixed argv, no shell
-        p = subprocess.run([sys.executable, "-I", __file__, str(int(max_pages))], input=raw, capture_output=True,  # nosec B603
-                           timeout=timeout, check=False)
-        if p.returncode != 0:
-            return []
-        out = json.loads(p.stdout.decode("utf-8"))
-        return [str(x) for x in out][:max_pages] if isinstance(out, list) else []
-    except (subprocess.SubprocessError, OSError, ValueError):
-        return []
-    finally:
-        _SLOTS.release()
+    out = _run(raw, max_pages, timeout, False)
+    return [str(x) for x in out][:max_pages] if isinstance(out, list) else []
+
+
+def material_pages(raw: bytes, timeout: float = CHILD_TIMEOUT) -> tuple[list[str] | None, str]:
+    """A course material's pages, read in the limited child (T-13, SA-T12): (pages, "") or (None, why): ``encrypted``,
+    ``pages`` (more than MAX_MATERIAL_PAGES), ``unreadable`` (not a PDF, a bomb, overran, crashed or no text at all)."""
+    if not raw[:1024].lstrip().startswith(b"%PDF-"):
+        return None, "unreadable"
+    out = _run(raw, MAX_MATERIAL_PAGES, timeout, True)
+    if isinstance(out, dict) and out.get("error") in ("encrypted", "pages"):
+        return None, out["error"]
+    pages = [str(x) for x in out.get("pages", [])] if isinstance(out, dict) and isinstance(out.get("pages"), list) else []
+    return (pages, "") if any(p.strip() for p in pages) else (None, "unreadable")
 
 
 def _child_main():
@@ -288,8 +374,15 @@ def _child_main():
         resource.setrlimit(resource.RLIMIT_CPU, (CHILD_TIMEOUT, CHILD_TIMEOUT + 1))
     except (ImportError, ValueError, OSError):      # Windows has no resource module; the parent's timeout still applies
         pass
-    pages = extract_pages(sys.stdin.buffer.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 30)
-    sys.stdout.write(json.dumps(pages))       # ASCII-only: safe on any console code page
+    max_pages, strict = int(sys.argv[1]) if len(sys.argv) > 1 else 30, sys.argv[2:3] == ["strict"]
+    raw = sys.stdin.buffer.read()
+    if not strict:
+        sys.stdout.write(json.dumps(extract_pages(raw, max_pages)))       # ASCII-only: safe on any console code page
+        return
+    try:
+        sys.stdout.write(json.dumps({"pages": extract_pages(raw, max_pages, strict=True)}))
+    except Refused as ex:
+        sys.stdout.write(json.dumps({"error": "unreadable" if str(ex) == "budget" else str(ex)}))
 
 
 if __name__ == "__main__":

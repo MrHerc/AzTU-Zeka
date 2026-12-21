@@ -554,13 +554,31 @@ def history(c, uid, course_id, channel, limit=12):
 
 
 def cite_list(ids):
+    """The citations of an answer, each with its place in the material (``loc``: material id, page, section, anchor) so a
+    click opens the exact section (Task 51, T-10). ``ids``: chunk ids, or the stored ``{id, material, heading}`` of
+    ``cite_store``: a section its material's newer version replaced stays in the history as ``gone`` with its old title."""
     out = []
-    for i, cid in enumerate(ids or []):
+    for i, ref in enumerate(ids or []):
+        cid = ref.get("id") if isinstance(ref, dict) else ref
         d = engine.INDEX["chunks"].docs.get(cid)
         if d:
             m = d[2]
             out.append({"n": i + 1, "id": cid, "kind": "chunk", "material": m["material"], "heading": m["heading"],
-                        "snippet": engine.plain(m["text"])[:160]})
+                        "snippet": engine.plain(m["text"])[:160],
+                        "loc": {"material_id": m["material_id"], "page": m.get("page"), "section": m.get("section"),
+                                "anchor": m.get("anchor")}})
+        elif isinstance(ref, dict) and isinstance(ref.get("material"), str):
+            out.append({"n": i + 1, "id": cid, "kind": "chunk", "material": ref["material"][:200],
+                        "heading": str(ref.get("heading") or "")[:200], "snippet": "", "gone": True})
+    return out
+
+
+def cite_store(ids):
+    """What a tutor message keeps of its citations: the chunk id with its material's and section's title (T-10)."""
+    out = []
+    for cid in ids or []:
+        d = engine.INDEX["chunks"].docs.get(cid)
+        out.append({"id": cid, "material": d[2]["material"], "heading": d[2]["heading"]} if d else cid)
     return out
 
 
@@ -582,7 +600,10 @@ def msg_out(m, kb=False):
 
 
 def search_chunks(course_id, q, k=4):
-    return engine.INDEX["chunks"].search(q, k=k, where=lambda m: m["course_id"] == course_id)
+    """The course's sections that answer ``q`` (Task 51, T-11: hybrid retrieval with the course head's own term lines);
+    [] is the honest "no source". The course filter is inside the search: no stage sees another course's section."""
+    return engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id,
+                           extra=engine.INDEX["tutor_terms"].docs.get(course_id))
 
 
 def q_load(c, qid):

@@ -10,7 +10,7 @@ import re
 from datetime import datetime, timedelta
 
 from . import engine, refs, store, tutor
-from .common import (R, cite_list, course_access, history, kb_cite_list, msg_out, q_load,
+from .common import (R, cite_list, cite_store, course_access, history, kb_cite_list, msg_out, q_load,
                      save_msg, search_chunks, week_index)
 from ..core import tenant
 from ..core.i18n import E, S, S_, T3, Lit
@@ -188,7 +188,7 @@ def _material(req, mid: int):
 @R("GET", "/api/materials/{id:int}")
 def material_get(req):
     m = _material(req, req.params["id"])
-    m["chunks"] = rows(req.db, "SELECT id, seq, heading, text FROM chunks WHERE material_id=? ORDER BY seq", (m["id"],))
+    m["chunks"] = rows(req.db, "SELECT id, seq, heading, text, page, section, anchor FROM chunks WHERE material_id=? ORDER BY seq", (m["id"],))
     m["glossary"] = [{"term": t, "definition": d} for t, d in engine.glossary(m["text"])]
     m["references"], m["references_checked"] = refs.for_material(m["filename"]), refs.checked()
     return m
@@ -212,12 +212,19 @@ def material_file(req):
 
 @R("GET", "/api/source/chunk/{id:int}")
 def source_chunk(req):
-    ch = row(req.db, "SELECT ch.*, m.title material, co.name course FROM chunks ch JOIN materials m ON m.id=ch.material_id "
+    """A cited section with its place (page, section path, anchor), under the material's own rule (SA-T10): another
+    course's section, a replaced version's for a student and a missing one answer the same 404, byte for byte."""
+    ch = row(req.db, "SELECT ch.id, ch.material_id, ch.course_id, ch.seq, ch.heading, ch.text, ch.page, ch.section, ch.anchor, "
+                     "m.title material, co.name course FROM chunks ch JOIN materials m ON m.id=ch.material_id "
                      "JOIN courses co ON co.id=ch.course_id WHERE ch.id=?", (req.params["id"],))
-    if not ch:
-        raise HTTPError(404, "Mənbə tapılmadı")
-    if req.user["role"] in ("student", "teacher"):
-        course_access(req, ch["course_id"])
+    try:
+        if not ch:
+            raise HTTPError(404, "Mənbə tapılmadı")
+        _material(req, ch["material_id"])
+    except HTTPError as ex:
+        if ex.status not in (403, 404):
+            raise
+        raise HTTPError(404, "Mənbə tapılmadı") from None
     return ch
 
 
@@ -434,7 +441,7 @@ def tutor_ask(req):
     else:
         hits = search_chunks(course["id"], masked)
         result = None
-        if hits and hits[0]["score"] >= 1.2:
+        if hits:                                    # [] is the honest "no source": no model is asked (T-11, F14)
             # the operator's and the administrator's switches, the budget, a teacher's daily cap and the consent (Task 51)
             use, note = ai.gate(c, u)
             if use:
@@ -449,7 +456,7 @@ def tutor_ask(req):
     _ai_consent(c, u)                  # SA-T08: a consent withdrawn while the model was answering keeps nothing
     um = save_msg(c, u["id"], course["id"], "tutor", "user", msg, meta={"mode": mode, "pii": pii})
     meta = {**result["meta"], **({"note": note} if note else {})}
-    am = save_msg(c, u["id"], course["id"], "tutor", "assistant", result["text"], result["cites"], meta)
+    am = save_msg(c, u["id"], course["id"], "tutor", "assistant", result["text"], cite_store(result["cites"]), meta)
     return {"user": {"id": um, "role": "user", "content": msg, "meta": {"mode": mode, "pii": pii}, "cites": []},
             "answer": {"id": am, "role": "assistant", "content": result["text"], "meta": meta, "cites": cite_list(result["cites"])},
             "usage": used}
@@ -684,7 +691,7 @@ def upload_material(req):
     if len(text.strip()) < 40:
         raise HTTPError(400, "Fayldan kifayət qədər mətn çıxarılmadı")
     title = (b.text("title") or re.sub(r"\.[^.]+$", "", name)).strip()[:200]
-    if not text.lstrip().startswith("#"):
+    if not text.lstrip().startswith("# "):              # a deck's or a PDF's "## Slayd/Səhifə N" still gets the title (T-10)
         text = f"# {title}\n\n" + text
     replaces = b.integer("replaces", None, lo=1)
     if replaces is not None:
@@ -728,8 +735,19 @@ def tutor_settings(req):
         raise HTTPError(400, "Sillabusun AI siyasəti bu tutor rejiminə icazə vermir")
     if policy and policy[1] and not b.get("locked"):
         raise HTTPError(400, "Sillabusun AI siyasəti süni intellekti qadağan edir: tutor bağlı qalır")
-    req.db.execute("UPDATE courses SET tutor_modes=?, tutor_rules=?, tutor_locked=? WHERE id=?",
-                   (json.dumps(modes), b.text("rules", 2000), 1 if b.get("locked") else 0, co["id"]))
+    terms = co.get("tutor_terms") or ""
+    if "terms" in b:            # the head's own synonyms for the tutor's search: literal phrases, never a pattern (T-12, SA-T13)
+        terms, bad = engine.clean_terms(b.text("terms"))
+        if bad == 0:
+            raise HTTPError(400, T3("Terminlər ən çox {n} sətir ola bilər", n=engine.TERM_LINES))
+        if bad:
+            raise HTTPError(400, T3("Sətir {n}: «termin = sinonim, sinonim» şəklində olmalıdır (ən çox {max} simvol)",
+                                    n=bad, max=engine.TERM_CHARS))
+    req.db.execute("UPDATE courses SET tutor_modes=?, tutor_rules=?, tutor_locked=?, tutor_terms=? WHERE id=?",
+                   (json.dumps(modes), b.text("rules", 2000), 1 if b.get("locked") else 0, terms or None, co["id"]))
+    if terms != (co.get("tutor_terms") or ""):
+        engine.INDEX["tutor_terms"].add(co["id"], terms)
+        store.log_index(req.db, "tutor_terms", [co["id"]])         # every worker's search reads the new lines
     audit(req.db, req.user["id"], "tutor_settings", "course", co["code"])
     return course_detail(req)
 

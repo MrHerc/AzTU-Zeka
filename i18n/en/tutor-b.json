@@ -1,0 +1,7 @@
+{
+ "PDF şifrələnib: şifrəsiz nüsxəsini yükləyin": "The PDF is encrypted: upload a copy without a password",
+ "PDF-də səhifə həddən çoxdur: faylı hissələrə bölüb yükləyin": "The PDF has too many pages: split the file and upload its parts",
+ "Fayldan mətn çıxarılmadı": "No text could be extracted from the file",
+ "Terminlər ən çox {n} sətir ola bilər": "Terms can have at most {n} lines",
+ "Sətir {n}: «termin = sinonim, sinonim» şəklində olmalıdır (ən çox {max} simvol)": "Line {n} must read “term = synonym, synonym” (at most {max} characters)"
+}

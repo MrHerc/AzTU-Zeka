@@ -1,0 +1,7 @@
+{
+ "PDF şifrələnib: şifrəsiz nüsxəsini yükləyin": "PDF зашифрован: загрузите копию без пароля",
+ "PDF-də səhifə həddən çoxdur: faylı hissələrə bölüb yükləyin": "В PDF слишком много страниц: разделите файл и загрузите его частями",
+ "Fayldan mətn çıxarılmadı": "Не удалось извлечь текст из файла",
+ "Terminlər ən çox {n} sətir ola bilər": "Термины: не более {n} строк",
+ "Sətir {n}: «termin = sinonim, sinonim» şəklində olmalıdır (ən çox {max} simvol)": "Строка {n} должна иметь вид «термин = синоним, синоним» (не более {max} символов)"
+}

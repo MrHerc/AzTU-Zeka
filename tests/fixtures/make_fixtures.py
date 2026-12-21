@@ -7,12 +7,16 @@ forma3_sheets.xlsx   layout B: a sheet per teacher with a two-row header and lab
                      Both carry every case of docs/forms/forma-3.md that the tests name (tests/unit/test_forma3.py).
 users_10k.csv        10 000 students in the OneRoster users format, in the demo groups
 attendance_lessons.csv, attendance_opening.csv, grades.csv, status_events.csv   an old system's exports (Task 38)
+material_az.pdf      a three-page lecture PDF with the Azerbaijani letters (a font with its own ToUnicode map), its page
+                     objects numbered out of the page order (Task 51, T-13); ``hostile_pdfs()`` gives the files a PDF
+                     reader must refuse in time (SA-T12), built in memory only
 """
 from __future__ import annotations
 
 import csv
 import io
 import zipfile
+import zlib
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -473,14 +477,91 @@ def status_events() -> str:
                  ["ETL-S5", "Qəbul", "ETL-25/Q", "25.08.2025", "01.09.2025", ""]])
 
 
+# ---------------------------------------------------------------- PDF (Task 51, T-13; SA-T12)
+PDF_PAGES = [
+    "Transformator — dəyişən cərəyanın gərginliyini çevirən elektromaqnit qurğusudur.",
+    "Transformatorun birinci dolağı şəbəkəyə qoşulur, ikinci dolaq yükə enerji ötürür.",
+    "Çevirmə əmsalı dolaqlardakı sarğıların sayının nisbətinə bərabərdir: k = w1 / w2.",
+]
+_AZ = "əƏşŞçÇğĞıİöÖüÜ—"                  # one byte each from 0x80 in the font's own encoding
+
+
+def _pdf(objects: list[bytes], trailer: bytes = b"") -> bytes:
+    out, offsets = b"%PDF-1.5\n", []
+    for i, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R%s >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, trailer, xref)
+
+
+def _stream(data: bytes, extra: bytes = b"") -> bytes:
+    data = zlib.compress(data)
+    return b"<< /Length %d /Filter /FlateDecode%s >>\nstream\n" % (len(data), extra) + data + b"\nendstream"
+
+
+def _show(text: str) -> bytes:
+    raw = bytes(0x80 + _AZ.index(ch) if ch in _AZ else ord(ch) for ch in text)
+    return b"(" + raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
+
+
+def material_pdf() -> bytes:
+    """Three pages, each one sentence; the pages' objects are 7, 5, 6 so only the page tree gives their order."""
+    cmap = (b"/CIDInit /ProcSet findresource begin\nbegincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n"
+            b"1 beginbfrange\n<20> <7E> <0020>\nendbfrange\n%d beginbfchar\n" % len(_AZ)
+            + b"".join(b"<%02X> <%04X>\n" % (0x80 + i, ord(ch)) for i, ch in enumerate(_AZ)) + b"endbfchar\nendcmap")
+    page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R >>"
+    return _pdf([
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [7 0 R 5 0 R 6 0 R] /Count 3 /Resources << /Font << /F1 3 0 R >> >> >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 4 0 R >>",
+        _stream(cmap),
+        page % 9, page % 10, page % 8,                                # objects 5, 6, 7: pages 2, 3, 1
+        *(_stream(b"BT /F1 12 Tf 56 780 Td " + _show(t) + b" Tj ET") for t in PDF_PAGES),   # objects 8, 9, 10
+    ])
+
+
+def hostile_pdfs() -> dict[str, bytes]:
+    """Files a reader must refuse within its time limit, never with a server error (SA-T12)."""
+    zeros = zlib.compress(b"\0" * (9 * 1024 * 1024), 9)
+    bomb = b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(zeros) + zeros + b"\nendstream"
+    n = 10_000
+    many = _pdf([b"<< /Type /Catalog /Pages 2 0 R >>",
+                 b"<< /Type /Pages /Count 1000000000 /Kids [" + b" ".join(b"%d 0 R" % (i + 4) for i in range(n)) + b"] >>",
+                 _stream(b"BT /F1 12 Tf 56 780 Td (bir) Tj ET")] + [b"<< /Type /Page /Parent 2 0 R /Contents 3 0 R >>"] * n)
+    full = material_pdf()
+    return {
+        "flate_bomb": _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                            b"<< /Type /Page /Parent 2 0 R /Contents [" + b" ".join(b"%d 0 R" % i for i in range(4, 16)) + b"] >>",
+                            *[bomb] * 12]),
+        "cyclic_kids": _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 2 >>",
+                             b"<< /Type /Pages /Parent 2 0 R /Kids [2 0 R 3 0 R 4 0 R] /Count 2 >>",
+                             b"<< /Type /Page /Parent 3 0 R /MediaBox [0 0 595 842] >>"]),
+        "ten_thousand_pages": many,
+        "xref_loop": _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                           b"<< /Type /Page /Parent 2 0 R >>"], b" /Prev 9 /XRefStm 9") + b"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Prev 9 >>\n",
+        "truncated": full[:full.index(b"stream")],
+        "encrypted": _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                           b"<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
+                           b"<< /Filter /Standard /V 2 /R 3 /Length 128 /O <00> /U <00> /P -4 >>",
+                           _stream(b"BT /F1 12 Tf 56 780 Td (\x8f\x12\xa0\x33) Tj ET")], b" /Encrypt 4 0 R"),
+        "scanned": _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                         b"<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>",
+                         _stream(b"q 595 0 0 842 0 0 cm /Im1 Do Q"),
+                         b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x80\nendstream"]),
+    }
+
+
 def main():
     (HERE / "forma3_blocks.xlsx").write_bytes(forma3_blocks())
     (HERE / "forma3_sheets.xlsx").write_bytes(forma3_sheets())
     (HERE / "users_10k.csv").write_text(users_10k(), encoding="utf-8")
+    (HERE / "material_az.pdf").write_bytes(material_pdf())
     for name, text in (("attendance_lessons.csv", attendance_lessons()), ("attendance_opening.csv", attendance_opening()),
                        ("grades.csv", etl_grades()), ("status_events.csv", status_events())):
         (HERE / name).write_text(text, encoding="utf-8")
-    print("written:", ", ".join(p.name for p in sorted(HERE.glob("*.*")) if p.suffix in (".xlsx", ".csv")))
+    print("written:", ", ".join(p.name for p in sorted(HERE.glob("*.*")) if p.suffix in (".xlsx", ".csv", ".pdf")))
 
 
 if __name__ == "__main__":

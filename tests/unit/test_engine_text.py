@@ -15,7 +15,7 @@ def test_fold_removes_diacritics():
 
 
 def test_tokens_latin_cyrillic_and_digits():
-    assert engine.tokens("Om qanunu, 12 V!") == ["om", "qanunu", "12", "v"]
+    assert engine.tokens("Om qanunu, 12 V!") == ["om", "qanunu", "12", "volt"]     # a unit after a number is its name (T-11)
     assert engine.tokens("Справка для банка") == ["справка", "для", "банка"]
     assert engine.tokens("") == []
 
@@ -36,7 +36,7 @@ def test_stem_keeps_numbers_and_short_words():
 
 
 def test_terms_drops_stop_words_and_single_letters_but_keeps_digits():
-    assert engine.terms("Om qanunu nədir və 5 V?") == ["om", "qanun", "5"]
+    assert engine.terms("Om qanunu nədir və 5 V?") == ["om", "qanun", "5", "volt"]
     assert engine.terms("the a an is", drop_stop=True) == []
     assert "the" in engine.terms("the law", drop_stop=False)
 
@@ -109,3 +109,34 @@ def test_similarity_is_jaccard_on_stems():
     assert engine.similarity("Om qanunu nədir?", "Om qanununu izah et") == 1.0
     assert engine.similarity("Om qanunu", "Kirxhof qanunu") == pytest.approx(1 / 3)
     assert engine.similarity("", "x") == 0.0
+
+
+# ---------------------------------------------------------------- Task 51 (T-11, F22): language, units, endings
+@pytest.mark.parametrize("text, lang", [
+    ("Om qanunu nədir?", "az"), ("Kondensatorun tutumu necə hesablanır", "az"), ("Kirxhof qanunu haqqında", "az"),
+    ("What is Ohm's law?", "en"), ("How does a capacitor work", "en"), ("Что такое закон Ома?", "ru"),
+    ("Объясни производную, пожалуйста", "ru"), ("RC 12 V", None), ("", None), ("Kirxhof", None),
+])
+def test_detect_lang(text, lang):
+    assert engine.detect_lang(text) == lang
+
+
+@pytest.mark.parametrize("a, b", [("тока", "ток"), ("закона", "закон"), ("цепи", "цепь"), ("сопротивления", "сопротивление"),
+                                  ("производной", "производная")])
+def test_russian_endings_meet_in_one_stem(a, b):
+    assert engine.stem(a) == engine.stem(b)
+
+
+def test_a_unit_after_a_number_is_its_name():
+    assert engine.tokens("12 V, 4 Ω, 2 A, 50 Hs, 10 kΩ, 220V") == ["12", "volt", "4", "om", "2", "amper", "50", "hers", "10", "om", "220", "volt"]
+    assert engine.tokens("2a + b, a və b") == ["2a", "b", "a", "və", "b"], "a letter after a number is a unit only after a space"
+
+
+def test_course_term_lines_are_checked_and_cleaned():
+    assert engine.clean_terms("  şimşək  =  cərəyan ,  ildırım \n\n") == ("şimşək = cərəyan , ildırım", None)
+    assert engine.clean_terms("a\u202e = b\x00") == ("a = b", None), "control and direction characters are dropped"
+    assert engine.clean_terms("yalnız söz") == ("", 1) and engine.clean_terms("a = b\n= c") == ("", 2)
+    assert engine.clean_terms("a = ,") == ("", 1) and engine.clean_terms("a = " + "b" * 200) == ("", 1)
+    assert engine.clean_terms("\n".join(f"a{i} = b" for i in range(201))) == ("", 0)
+    assert engine.clean_terms("") == ("", None)
+    assert engine.parse_terms("şimşək = cərəyan, ildırım") == [["şimşək", "cərəyan", "ildırım"]]

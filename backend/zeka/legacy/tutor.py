@@ -35,7 +35,8 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
     if _THANKS.search(q) and len(q) < 60:
         return {"text": s("Buyurun. Başqa sualınız olarsa, kömək etməyə hazıram. Mövzunu möhkəmləndirmək üçün **Məşq** rejimindən istifadə edə bilərsiniz."),
                 "cites": [], "meta": {"mode": mode, "kind": "thanks"}}
-    if not hits or hits[0]["score"] < 1.2:
+    # common.search_chunks gives [] when no section holds the question (T-11, F14); a raw BM25 hit list keeps the old floor
+    if not hits or ("coverage" not in hits[0] and hits[0]["score"] < 1.2):
         return {"text": s("Bu sualın cavabını fənn materiallarında tapmadım.\n\nDəqiqliyi "
                           "qorumaq üçün yalnız müəllimin yüklədiyi materiallara əsaslanıram. Sualı "
                           "başqa sözlərlə yazın və ya **«Müəllimə göndər»** düyməsi ilə müəllimə ünvanlayın."),

@@ -80,7 +80,9 @@ def faq_material(c, cid: int, title: str, by: int, at: str) -> int:
 
 def add_faq_chunk(c, mid: int, cid: int, heading: str, text: str) -> int:
     seq = row(c, "SELECT COALESCE(MAX(seq), -1) + 1 AS n FROM chunks WHERE material_id=?", (mid,))["n"]
-    return c.execute("INSERT INTO chunks(material_id,course_id,seq,heading,text) VALUES(?,?,?,?,?)", (mid, cid, seq, heading, text)).lastrowid
+    # its place for a citation (Task 51, T-10): the topic's title as the section, an anchor unique by its sequence number
+    return c.execute("INSERT INTO chunks(material_id,course_id,seq,heading,text,section,anchor) VALUES(?,?,?,?,?,?,?)",
+                     (mid, cid, seq, heading, text, heading[:300], f"faq-{seq + 1}")).lastrowid
 
 
 def drop_faq_chunk(c, chunk_id: int):

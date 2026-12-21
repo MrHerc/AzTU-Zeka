@@ -158,8 +158,155 @@ def test_extract_text_pptx_orders_slides_numerically():
     assert text.index("## Slayd 9:") < text.index("## Slayd 10:") < text.index("## Slayd 11:")
 
 
-def test_extract_text_rejects_unknown_types():
+def test_extract_text_rejects_unknown_types_and_unreadable_pdfs():
     with pytest.raises(ValueError):
         engine.extract_text("x.pdf", b"%PDF")
     with pytest.raises(zipfile.BadZipFile):
         engine.extract_text("x.docx", b"not a zip")
+
+
+# ---------------------------------------------------------------- Task 51 (T-10): where a section is
+def test_chunk_doc_gives_page_section_path_and_anchor():
+    md = "# Elektrik\n\n## Slayd 7: Om qanunu\n\nI = U / R.\n\n## Səhifə 12\n\nMətn.\n\n## Paralel\n\n### Alt bölmə\n\nAbzas."
+    parts = engine.chunk_doc(md)
+    assert [(p["heading"], p["page"], p["section"]) for p in parts] == [
+        ("Slayd 7: Om qanunu", 7, "Elektrik › Slayd 7: Om qanunu"), ("Səhifə 12", 12, "Elektrik › Səhifə 12"),
+        ("Paralel", None, "Elektrik › Paralel › Alt bölmə")]
+    assert [p["anchor"] for p in parts] == ["slayd-7-om-qanunu", "sehife-12", "paralel"]
+    assert engine.chunk_markdown(md) == [(p["heading"], p["text"]) for p in parts]
+
+
+def test_a_long_section_is_cut_at_sentence_ends_and_each_part_repeats_the_last_sentence():
+    sents = [f"Cümlə nömrə {i} burada bitir." for i in range(60)]
+    parts = engine.chunk_doc("## Uzun\n\n### Alt\n\n" + " ".join(sents), max_chars=300)
+    assert len(parts) > 4 and all(len(p["text"]) <= 300 + 40 for p in parts)
+    assert parts[0]["text"].startswith("### Alt\n\n"), "a ### line stays with its text"
+    for a, b in zip(parts, parts[1:], strict=False):
+        assert b["text"].startswith(a["text"].rsplit(". ", 1)[-1]), "the next part opens with the last sentence before it"
+        assert b["section"] == "Uzun › Alt"
+    joined = " ".join(p["text"] for p in parts)
+    assert all(s in joined for s in sents), "no sentence is lost"
+    assert [p["heading"] for p in parts] == [f"Uzun ({i})" for i in range(1, len(parts) + 1)]
+
+
+def test_anchors_are_made_here_never_taken_from_the_file():
+    """SA-T11: a heading becomes [a-z0-9-]{1,80}, unique within its material."""
+    import re
+    hostile = ['"]<img src=x onerror=1>', "x" * 300, "Закон Ома", "Om qanunu", "Om qanunu", "#!/../", ""]
+    taken: set = set()
+    got = [engine.anchor_for(h, taken) for h in hostile]
+    assert all(re.fullmatch(r"[a-z0-9-]{1,80}", a) for a in got) and len(set(got)) == len(got)
+    assert got[3:5] == ["om-qanunu", "om-qanunu-2"]
+
+
+# ---------------------------------------------------------------- Task 51 (T-11): hybrid retrieval
+def _course_index():
+    ix = engine.BM25()
+    docs = [
+        (1, 1, "m1", "Om qanunu", "Om qanunu: dövrə hissəsindəki cərəyan gərginliklə düz, müqavimətlə tərs mütənasibdir. I = U / R."),
+        (2, 1, "m1", "Nümunə: Om qanununun tətbiqi", "Gərginlik 12 V, müqavimət 4 Ω olduqda cərəyan 3 A olur."),
+        (3, 1, "m2", "Kirxhofun birinci qanunu", "Düyünə daxil olan cərəyanların cəmi düyündən çıxan cərəyanların cəminə bərabərdir."),
+        (4, 1, "m2", "Paralel birləşmə", "Paralel birləşmədə ekvivalent müqavimətin tərs qiyməti müqavimətlərin tərs qiymətlərinin cəminə bərabərdir."),
+        (5, 1, "m3", "Kondensator", "Kondensatorun elektrik tutumu yükün gərginliyə nisbətidir: C = q / U."),
+        (6, 2, "m9", "Om qanunu", "Başqa fənnin mətni: Om qanunu burada da yazılıb, cərəyan və gərginlik."),
+    ]
+    for i, course, mid, head, text in docs:
+        ix.add(i, text, {"course_id": course, "material_id": mid, "heading": head, "material": mid, "text": text, "section": head}, head)
+    return ix
+
+
+def _ids(ix, q, course=1, extra=None):
+    return [h["id"] for h in engine.retrieve(ix, q, 4, where=lambda m: m["course_id"] == course, extra=extra)]
+
+
+@pytest.mark.parametrize("q", ["Om qanunu nədir?", "What is Ohm's law?", "Что такое закон Ома?", "Что гласит закон Ома?",
+                               "Zəhmət olmasa, Om qanununu izah edə bilərsənmi?"])
+def test_a_question_in_three_languages_finds_the_azerbaijani_section(q):
+    assert _ids(_course_index(), q)[0] == 1
+
+
+def test_synonyms_and_terms_expand_the_question():
+    ix = _course_index()
+    assert _ids(ix, "Kondensatorun tutumu necə hesablanır?")[0] == 5
+    assert _ids(ix, "What is the capacitance of a capacitor?")[0] == 5
+    assert _ids(ix, "Эквивалентное сопротивление при параллельном соединении")[0] == 4
+
+
+@pytest.mark.parametrize("q", ["Futbol çempionatını kim qazandı?", "Who won the football world cup?", "Кто выиграл чемпионат мира?",
+                               "Kvant xromodinamikasında qluonlar", "Transformator nədir?", "", "və bu bir"])
+def test_no_section_holds_the_question_answers_no_source(q):
+    """F14: the threshold is the share of the question's weight a section holds, not an absolute BM25 score."""
+    assert _ids(_course_index(), q) == []
+
+
+def test_a_concept_question_cites_the_concept_before_the_worked_example():
+    ix = _course_index()
+    assert _ids(ix, "Om qanunu")[0] == 1
+    assert 2 in _ids(ix, "12 V və 4 Ω olan dövrədə cərəyan nə qədərdir?")
+
+
+def test_at_most_two_sections_of_one_material():
+    ix = engine.BM25()
+    for i in range(6):
+        ix.add(i, f"Om qanunu cərəyan gərginlik müqavimət {i}", {"course_id": 1, "material_id": "same", "heading": "Om", "text": ""})
+    assert len(engine.retrieve(ix, "Om qanunu cərəyan", 4, where=lambda m: m["course_id"] == 1)) == 2
+
+
+def test_a_stem_shared_by_two_words_is_not_one_term():
+    """'transformator' and 'transient' share 'trans': the term list matches the word, not five letters."""
+    assert not engine._same(("transformator",), ("transient",)) and engine._same(("kondensatorun",), ("kondensator",))
+    assert not engine._same(("state",), ("statement",)) and engine._same(("тока",), ("ток",))
+
+
+def test_the_course_filter_holds_in_every_stage():
+    """SA-T13: two courses with the same words and the same course terms; no hit ever comes from the other course."""
+    import random
+    ix = _course_index()
+    extra = engine.Groups([["şimşək", "cərəyan"]])
+    words = ["Om", "qanunu", "cərəyan", "gərginlik", "Ohm's", "law", "закон", "Ома", "şimşək", "müqavimət", "nədir", "paralel"]
+    rng = random.Random(51)
+    for _ in range(200):
+        q = " ".join(rng.choice(words) for _ in range(rng.randint(1, 5)))
+        assert all(h["course_id"] == 1 for h in engine.retrieve(ix, q, 4, where=lambda m: m["course_id"] == 1, extra=extra))
+        assert all(h["course_id"] == 2 for h in engine.retrieve(ix, q, 4, where=lambda m: m["course_id"] == 2))
+
+
+def test_course_terms_are_literal_phrases_and_widen_only_their_course():
+    import time
+    ix = _course_index()
+    lines, bad = engine.clean_terms("xyzvolt = gərginlik\n(a+)+$ = cərəyan, ((((a*)*)*)*)\n")
+    assert bad is None
+    extra = engine.Groups(engine.parse_terms(lines))
+    assert _ids(ix, "xyzvolt nədir?") == [] and _ids(ix, "xyzvolt nədir?", extra=extra)
+    t = time.perf_counter()
+    assert _ids(ix, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", extra=extra) == []
+    assert time.perf_counter() - t < 0.05, "a term is never a pattern"
+    assert _ids(ix, "xyzvolt nədir?", course=2, extra=None) == []
+
+
+def test_the_expanded_question_searches_at_most_64_stems(monkeypatch):
+    seen = {}
+    real = engine.BM25.search_weighted
+
+    def spy(self, q, k=5, where=None):
+        seen["n"] = len(q)
+        return real(self, q, k, where)
+    monkeypatch.setattr(engine.BM25, "search_weighted", spy)
+    engine.retrieve(_course_index(), " ".join(["Om qanunu cərəyan gərginlik müqavimət tutum kondensator tezlik törəmə inteqral"] * 3) +
+                    " limit funksiya dövr siyahı lüğət sürət təcil qüvvə kütlə enerji güc faza amplituda rezonans", 4)
+    assert 0 < seen["n"] <= engine.MAX_QUERY_TERMS
+
+
+def test_postings_follow_adds_and_removes(index):
+    index.remove(2)
+    assert all(2 not in ids for ids in index.post.values())
+    index.add(9, "Kirxhof", {"course_id": 1})
+    assert index.post[engine.stem("kirxhof")] == {9}
+    assert index.search("Kirxhof")[0]["id"] == 9
+
+
+def test_the_term_list_has_three_languages_and_three_hundred_terms():
+    import json
+    data = json.loads((engine.CONTENT / "terms-xl.json").read_text(encoding="utf-8"))["terms"]
+    assert len(data) >= 300 and all(t["az"] and t["en"] and t["ru"] for t in data)
+    assert len(engine.lexicon().alts) >= 300

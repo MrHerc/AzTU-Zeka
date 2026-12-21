@@ -259,3 +259,31 @@ A və B `engine.py` və `common.py`-nin ayrı hissələrinə toxunur; ardıcıl 
 - Büdcə həddi ən çox 4 paralel çağırış qədər aşa bilər.
 - LLM yolu real provayderlə sınanmır (D-20): yalnız saxta server. Prodda açılmazdan əvvəl operator `docs/runbooks/ai.md`-dəki əl yoxlamasını edir.
 - `student.js`-dəki material pəncərəsinin bölməyə sürüşməsi üçün mövcud kod oxunmayıb: T-31 qurucusu yoxlayır.
+
+## 7. Paket B: icra qeydləri (2026-12-21)
+
+Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. Sonrakı paketlər bunlara söykənir.
+
+- **Parçalayıcı.** `engine.chunk_doc(md)` lüğət qaytarır (`heading, text, page, section, anchor`); `chunk_markdown` köhnə
+  formanı saxlayır (üst-üstə düşmə olmadan). Demo materiallarının parçaları dəyişmədi (16 materialda say və mətn eyni).
+  Bölmə yolu ayırıcısı ` › `. Səhifə: `## Slayd N: …` (pptx) və `## Səhifə N` (pdf) başlığından.
+- **Sitatın saxlanması.** `messages.cites` yeni yazıda `{id, material, heading}`; köhnə tam ədəd oxunur. Silinmiş bölmə
+  tarixçədə `gone: true` ilə başlığı göstərir. `common.cite_store` yazır, `cite_list` hər ikisini oxuyur.
+- **`source_chunk`.** `_material` qaydasından keçir; kənar, olmayan və əvəz olunmuş bölmə eyni 404 «Mənbə tapılmadı».
+  İşçilərin (dekanlıq, rəhbərlik, admin) oxuması dəyişmədi: təhlükəsizlik sənədinin §5.1 açıq qərarı.
+- **Hibrid axtarış (`engine.retrieve`).** Örtük sualın «anlayışlarına» görə hesablanır (lüğətin bildiyi ifadə bir
+  anlayışdır). Qaydalar: rəqəmin çəkisi 0 (məsələnin verilənidir); bilinən texniki termin 2 dəfə ağır; heç bir bölmədə
+  olmayan söz sualın orta çəkisi qədər (en/ru sualda yarısı); lüğətin texniki termini heç bir materialda yoxdursa
+  cavab «mənbə yoxdur» (məs. sinifsiz fənndə «sinif»). Hədd `COVER = 0.5`, sonrakı bölmələr `0.34`. Planın «en/ru
+  sualda lüğətdə termin yoxdursa mənbə yoxdur» qaydası bu çəkilərlə ödənir: ingilis materialına ingiliscə sual öz
+  sözləri ilə tapılır.
+- **Söz eyniliyi.** Lüğət ifadəsi kökün 5 hərfi ilə yox, sözün ilk 7 hərfi ilə tutuşdurulur («transformator» ≠
+  «transient», «state» ≠ «statement»). Rus sözünün sonluğu atılır («тока» = «ток»). Ədəddən sonra vahid öz adı ilə
+  oxunur («4 Ω» → `om`), indeksdə də.
+- **Dil.** `engine.detect_lang` (planda `domain.detect_lang`): mətn qatının köməkçisidir, C paketi ondan istifadə edir.
+- **Fənnin terminləri.** `INDEX["tutor_terms"]` (`engine.TermIndex`), dəyişiklik `log_index` ilə bütün işçilərə gedir.
+  Sahə göndərilməyən PUT mövcud sətirləri saxlayır.
+- **PDF.** Mövcud `legacy/pdftext.py` genişləndi (yeni modul yazılmadı): səhifə ağacı sırası, düyün başına bir ziyarət,
+  fayl başına 64 MB açma büdcəsi, 600 səhifə tavanı, `/Encrypt` → rədd, `BT` olmayan axın oxunmur. Səbəblər: şifrəli,
+  səhifə çoxdur, mətn yoxdur. Windows-da uşaq prosesin yalnız vaxt həddi var (yaddaş həddi yoxdur).
+- **Ölçü.** Mənbə tapma: 94 bölmədə mediana 0,3 ms, 10 000-dən çox bölmədə 1,2 ms (`tests/load/test_tutor_search.py`).
