@@ -167,6 +167,9 @@ Ehtiyat yoxlama: `trig_01Dv7ACoLap9qDSZTGVkvDvf`, 2026-12-21 08:40 UTC-də işl�
 
 ## 7. Artefaktlar
 
+- **İş axını səhifəsi (sahib baxır):** https://claude.ai/artifact/WDM37Bwer3j77z8A1xt24y.
+  - Fayl: `/tmp/claude-0/s/806723227989/scratchpad/zeka-flow.html`. Fayl itibsə, onu `Artifact read url` ilə bərpa et.
+  - Hər addımdan sonra `steps` massivini və «Yenilənib» sətrini dəyiş, sonra eyni fayl yolu ilə yenidən yay.
 - Təqdimat: https://claude.ai/artifact/MKsysiX9xa8AEdaKJWYCFF
 - Sillabus axını: https://claude.ai/artifact/M91YDdQESZWwmHtPA9vMkB
 - Prod hazırlıq siyahısı: `docs/review/prod-readiness-2026-12-06.md`
