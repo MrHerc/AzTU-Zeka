@@ -58,6 +58,7 @@ python tools/i18n.py stats                # coverage per language (must stay 100
 python tools/i18n.py rename MAP.json [--apply]   # rewrite Azerbaijani keys {old: new} in code, content, tests and en/ru (dry run by default)
 
 docker compose -f infra/compose.demo.yml up --build            # demo container (loopback only, resets data on every start)
+powershell -File infra\windows\zeka-server.ps1 -Domain D [-Install]   # demo on a Windows PC behind a Cloudflare Tunnel, own access code (docs/runbooks/windows-server.md)
 docker compose -f infra/compose.yml up -d --build              # prod: Caddy (TLS) + app, infra/.env, docs/runbooks/deploy.md
 infra/backup.sh && infra/restore.sh backups/latest.enc /tmp/restore-test   # encrypted backup, docs/runbooks/backup.md
 ```
