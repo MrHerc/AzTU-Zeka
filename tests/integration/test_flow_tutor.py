@@ -42,8 +42,12 @@ def test_socratic_guardrail(student):
 def test_english_course_and_english_replies(student):
     a = ask(student, "used to və used for fərqi nədir?", course=6).json["answer"]
     assert a["cites"]
-    en = ask(student, "Om qanunu nədir?", lang="en").json["answer"]
-    assert "[1]" in en["content"] and "materiallar əsasında" not in en["content"]
+    en = ask(student, "What does Ohm's law state?").json["answer"]          # F22: the question's language, whatever the page's
+    assert "[1]" in en["content"] and "materiallar əsasında" not in en["content"] and "based on the materials" in en["content"]
+    az = ask(student, "Om qanunu nədir?", lang="en").json["answer"]
+    assert "materiallar əsasında" in az["content"]
+    ru = ask(student, "Что такое закон Ома?").json["answer"]
+    assert "[1]" in ru["content"] and "materiallar əsasında" not in ru["content"]
 
 
 def test_unknown_topic_has_no_source(student):

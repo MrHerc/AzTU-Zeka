@@ -289,3 +289,55 @@ Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. Sonrakı p
   fayl başına 64 MB açma büdcəsi, 600 səhifə tavanı, `/Encrypt` → rədd, `BT` olmayan axın oxunmur. Səbəblər: şifrəli,
   səhifə çoxdur, mətn yoxdur. Windows-da uşaq prosesin yalnız vaxt həddi var (yaddaş həddi yoxdur).
 - **Ölçü.** Mənbə tapma: 94 bölmədə mediana 0,3 ms, 10 000-dən çox bölmədə 1,2 ms (`tests/load/test_tutor_search.py`).
+
+## 8. Paket C: icra qeydləri (2026-12-21)
+
+Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. D və E paketləri bunlara söykənir.
+
+- **Sual axını (`r_learning.tutor_ask`).** Sıra SA-T22-dəki kimidir: fənn (kənar 404), razılıq (403), sürət həddi
+  (429), sillabus və müəllim kilidi (423, qaldırılır), imtahan/test bloku (423 **qaytarılır**: `{error, code, reason}`,
+  hadisə `blocked` saatda bir dəfə, 0513-ün unikal indeksi), limitlər (`ai.reserve`), rejim, maskalama və inyeksiya,
+  tapşırıq, axtarış, mühərrik, çıxış yoxlaması, sonda bütün yazılar. Model gözlənərkən heç bir yazı kilidi yoxdur
+  (`test_tutor_llm.py`-də sübut olunub).
+- **Cavab dili (F22).** `engine.detect_lang(sual) or req.lang`: cavab sualın dilində, sitat materialın dilində.
+  Bloklama mətni və `meta.note` interfeys dilindədir.
+- **Bloklama.** `exam_open`: fənnin açıq imtahanı; tələbənin gedən imtahan cəhdi və ya açıq imtahanın siyahısı (bütün
+  fənlər, SA-T21). `quiz_open`: bu fənnin bitməmiş testi və ya istənilən fənnin bitməmiş **qiymətli** testi, vaxt +
+  `QUIZ_GRACE` keçənə qədər. Vaxtsız test 2 dəqiqədən sonra bloklamır. Bloklama bitəndən 10 dəqiqə sonraya qədər model
+  çağırılmır (SA-T26; `exam.service.ended_since`, test cəhdinin bitmə vaxtı). `tutor_history.blocked.reason`:
+  `consent | syllabus | locked | exam_open | quiz_open | limit` (yalnız oxu, hadisə yazmır).
+- **Tapşırıq uyğunluğu (`ai.domain.matches`).** Leksik kök yox, **anlayış atomları** (`engine.concept_atoms`): hər
+  anlayış lüğətin bütün dillərdəki deyilişlərinin kökləri çoxluğudur; iki anlayış çoxluqları kəsişəndə eynidir. Bununla
+  ingilis/rus tərcüməsi və «capacitor charging» ↔ «kondensatorun dolması» tutulur. Son iki istifadəçi növbəsi ilə
+  birləşmə yalnız cari sual tapşırıqla ən azı bir anlayış bölüşəndə və əvvəlki növbə özü `hints_only` deyilsə yoxlanır
+  (yoxsa tapşırıqdan sonrakı hər ümumi sual da tutulurdu). Tapşırığın mətni `classwork.service.view`-dən gəlir
+  (`list_for` mətni vermir; F6 düzəldilir), yalnız açıq tapşırıqlar üçün; `classwork` dəyişməyib.
+- **Açıqlıq (`ai.domain.open_assignment`).** Qaytarılıb (yenidən işləmə deyilsə) → yox; effektiv müddətədək → bəli;
+  sonra yalnız `late_rule='mark'` və iş verilməyibsə.
+- **Nərdivan.** Pillə yenə tarixçədən sayılır. 4-cü pillə işlənmiş nümunədir: əvvəl hitlərdən, yoxsa fənnin
+  `retrieve(mövzu, yalnız nümunə başlıqları)` nəticəsindən. 1–3-cü pillədə nümunənin həllində olub şərtində olmayan
+  ədədlər (`engine.result_numbers`) olan heç bir material cümləsi göstərilmir; 3-cü pillə yalnız nümunənin şərtidir
+  (`engine.example_parts`). `hints_only`-də 4-cü pillə əvəzinə 3-cü pillə və müəllim tövsiyəsi (`level` 2 qalır).
+- **Anlama yoxlaması.** İzahın sonunda `meta.check`: `{kind: question, qid}` (təsdiqli məşq sualı, qiymətli testdə
+  olmayan, mövzu üzrə) və ya `{kind: cloze, id, _answer}` (göstərilməyən cümlədə boşluq; qiymətli testin bölməsindən
+  heç vaxt). `_answer` yalnız bazadadır: `common.msg_out` `_*`, `tokens`, `cost` açarlarını iç-içə də atır. Növbəti
+  növbə: «Keç/Skip/Пропустить» keçir; məşq sualına hərf/ədəd/Doğru-Yanlış; boşluğa ən çox iki söz (sual işarəsi
+  yoxdursa). Başqa mesaj yeni sualdır. Nəticə hadisə `practice`-dir (`ref=qid`).
+- **Hadisələr.** Tələbənin hər sualı bir `ask` və ya `no_source` (salam/təşəkkür və yoxlama cavabı istisna), üstəlik
+  `assignment_hint` (`ref` = tapşırıq id), `injection` (`flag` = `question` və ya `source`, `ref` = chunk id), məşq
+  `practice` (`flag` = `correct`, `wrong` və ya `wrong:B`), reytinq `rating` (mesaj başına bir sətir, `flag` 1/-1;
+  0 sətri silir). Müəllim və işçi heç vaxt.
+- **LLM yolu.** Sistem mətni `ai.domain.system_text(mode, lang, CANARY)`: kurs, şəxs, material, qayda yoxdur;
+  `CANARY` proses başına təsadüfi. Data son istifadəçi mesajında: `ID <kod>`, sonra `<<<kod COURSE>>>`,
+  `TEACHER_NOTES` (≤500), `SOURCE n` (≤4 × 1500), `QUESTION` bloklar; `<<<`/`>>>` və görünməz simvollar datadan atılır.
+  Son mesajın tavanı `ai.service.LAST_MAX`. Çıxış (`ai.domain.check_output`) rədd səbəbləri: `size` (>6000),
+  `hidden` (bidi), `marker` (kanareyka, kod, `<<<`), `role` (sətir başında Müəllim/System/…), `citation`, `number`
+  (mənbədə, sualda, müəllim qaydasında olmayan, 10-dan böyük və ya kəsr ədəd), `support` (sitatsız cümlələrin >30%-i
+  mənbədə dəstəksiz; mənbə dili başqadırsa yalnız lüğət terminləri ilə). LaTeX ağ siyahıdan kənar komanda mətnə
+  çevrilir. Rədd → oflayn cavab, `meta.note` sabit mətn.
+- **Məşq (T-25, SA-T20).** Hovuz: `approved ∧ practice ∧` fənnin dərc olunmuş heç bir `graded` testində deyil;
+  axtarış nəticəsi də hovuzla süzülür; gözləyən sual sonradan qiymətli testə düşübsə qiymətləndirilmir.
+- **Yönləndirmə (SA-T27).** Gövdə `message_id` verir (frontend yeniləndi); `context` oxunmur. Bildiriş: «{fənn}:
+  tutordan yönləndirilmiş sual».
+- **Açıq qalan.** Fayl əlavəsinin mətni tapşırıqla tutuşdurulmur. Uyğunluq leksikdir: lüğətdə olmayan sözlərlə
+  tamamilə başqa cür yazılmış tapşırıq tutulmaya bilər (Sokratik və izah rejimi onsuz da son cavab vermir).

@@ -638,13 +638,14 @@ def tutor_ask(req):
     searched = ai.mask(masked, ai.tokens_of(c, u["id"]))       # the asker's own name is never searched
     injected = ai.injection(msg)
     hist = history(c, u["id"], course["id"], "tutor", 12)
+    lang = engine.detect_lang(msg) or req.lang          # F22: the answer in the question's language, the quotations in theirs
     note = None
     hint: dict | None = None
     flagged: list[int] = []
     pending = _pending_check(hist) if mode == "explain" else None
-    result = check_turn(c, course, pending, masked, req.lang) if pending else None
+    result = check_turn(c, course, pending, masked, lang) if pending else None
     if result is None and mode == "practice":
-        result = practice_turn(c, course, masked, hist, req.lang)
+        result = practice_turn(c, course, masked, hist, lang)
     elif result is None:
         hits = search_chunks(course["id"], searched)
         work = _open_work(c, u, course)
@@ -658,10 +659,10 @@ def tutor_ask(req):
             if use:
                 try:   # earlier turns are stored as typed; the whole body is masked again before it leaves the platform
                     # (ai.sender). The toggle only changes the offline engine: nothing leaves unmasked (Checkpoint F, SA-F5)
-                    result = tutor.llm_tutor(mode, engine.mask_pii(msg)[0], safe, _masked_history(hist, True), course, req.lang,
+                    result = tutor.llm_tutor(mode, engine.mask_pii(msg)[0], safe, _masked_history(hist, True), course, lang,
                                              ai.sender(c, u, course["id"], "tutor"))
                     if mode == "explain":
-                        result = tutor.attach_check(result, _check_for(c, course, searched, safe), req.lang)
+                        result = tutor.attach_check(result, _check_for(c, course, searched, safe), lang)
                 except tutor.Refused:
                     note = T3("Modelin cavabı yoxlamadan keçmədi: cavabı oflayn mühərrik verdi.")
                 except Exception as ex:  # noqa: BLE001  network, address, size, format: the offline engine answers
@@ -669,7 +670,7 @@ def tutor_ask(req):
         if result is None:
             graded = _graded_chunks(c, course["id"]) if mode == "explain" else frozenset()
             result = tutor.compose_tutor(
-                mode, masked, hits, hist, course, req.lang, hints_only=bool(hint), assignment_text=(hint or {}).get("text", ""),
+                mode, masked, hits, hist, course, lang, hints_only=bool(hint), assignment_text=(hint or {}).get("text", ""),
                 example_for=lambda topic: _example_of(course["id"], topic),
                 practice=_check_for(c, course, searched, hits) if mode == "explain" else None, banned=graded)
     _ai_consent(c, u)                  # SA-T08: a consent withdrawn while the model was answering keeps nothing
