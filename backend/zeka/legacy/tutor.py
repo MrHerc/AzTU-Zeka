@@ -6,10 +6,13 @@ Quotations from course material stay in the material's own language (and are alw
 from __future__ import annotations
 
 import re
+import secrets
 
-from .engine import (Cites, _NUM_EXAMPLE, _is_example, _pick, _socratic_level, code_blocks, formulas, glossary,
-                     llm_chat, plain, split_sentences, terms, top_sentences)
+from .engine import (Cites, _NUM_EXAMPLE, _is_example, _pick, _socratic_level, code_blocks, concept_keys, detect_lang,
+                     example_parts, formulas, glossary, llm_chat, numbers, result_numbers, similarity, split_sentences, terms,
+                     top_sentences)
 from ..core.i18n import L, S, S_
+from ..modules.ai import domain as ai_domain
 
 _DIRECT = re.compile(r"(cavab\w* (de|yaz|ver|göstər)|hazır cavab|həll\w* (yaz|ver|de|göstər)|sadəcə cavab|tam həll|"
                      r"give me the answer|just (give|tell)( me)? the answer|full solution|solve it for me|"
@@ -17,12 +20,22 @@ _DIRECT = re.compile(r"(cavab\w* (de|yaz|ver|göstər)|hazır cavab|həll\w* (ya
 _GREET = re.compile(r"^(salam|hello|hi|hey|good (morning|afternoon|evening)|sabahınız xeyir|günortanız xeyir|axşamınız xeyir|"
                     r"привет|здравствуй(те)?|добрый (день|вечер)|доброе утро)\b", re.I)
 _THANKS = re.compile(r"(sağ ol|təşəkkür|thank|спасибо|благодарю)", re.I)
-LANG_NAME = {"az": "Azerbaijani", "en": "English", "ru": "Russian"}
 LETTERS = "ABCD"
 
 
-def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict], course: dict, lang: str = "az") -> dict:
-    """Offline grounded answer. hits: [{id, heading, text, material, score}]"""
+def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict], course: dict, lang: str = "az", *,
+                  hints_only: bool = False, assignment_text: str = "", example_for=None, practice: dict | None = None,
+                  banned: frozenset | set = frozenset()) -> dict:
+    """Offline grounded answer. hits: [{id, heading, text, material, score}].
+
+    Socratic: a ladder of four steps, one a turn while the topic stays (counted from the history, F12): a direction, the
+    concept and its source, a partial step with a worked example's statement, then the material's worked example
+    (statement and solution, cited); after it the teacher. «Give me the answer» climbs a step, it never skips to the end.
+    Steps 1–3 never show what an example works out. ``hints_only`` (an open assignment, T-23): the fourth step only when
+    the example is not like the assignment (``engine.similarity`` < 0.5), else the third again. ``example_for(topic)``:
+    the course's worked example of the topic when no hit is one.
+    Explain: 3–6 points, each cited, a formula or code, and a check question (``practice``: an approved practice question
+    of the course, else a gap in a cited sentence; never from a chunk of ``banned``, SA-T20)."""
     s = lambda text, **k: S(text, lang, **k)  # noqa: E731
     q = question.strip()
     if _GREET.match(q) and len(q) < 40:
@@ -49,7 +62,6 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
     c = Cites(ordered)
     top = ordered[0]
     topic = re.sub(r"\s*\(\d+\)$", "", top["heading"])
-    sents = top_sentences(ordered, q, 3)
     fs = [(i, f) for i, h in enumerate(ordered[:2]) for f in formulas(h["text"]) if not _is_example(h)]
     codes = [(i, cb) for i, h in enumerate(ordered[:2]) for cb in code_blocks(h["text"])]
     gl = [g for h in ordered[:2] for g in glossary(h["text"])]
@@ -57,6 +69,12 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
     term = next((t for t, _ in gl if set(terms(t)) & qset), gl[0][0] if gl else None)
 
     if mode == "explain":
+        sents = top_sentences(ordered, q, 6, max_other=2)
+        for sent in split_sentences(top["text"]):              # at least three points while the section has them
+            if len(sents) >= 3:
+                break
+            if (0, sent) not in sents:
+                sents.append((0, sent))
         parts = [s("**{topic}** — materiallar əsasında qısa izah:", topic=topic) + "\n"]
         for hi, sent in sents:
             parts.append(f"- {sent} {c.ref(hi)}")
@@ -66,22 +84,22 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
         elif codes:
             hi, cb = codes[0]
             parts.append("\n" + s("Nümunə kod {ref}:", ref=c.ref(hi)) + f"\n\n```python\n{cb}\n```")
-        if len(gl) >= 2:
-            check = s("**{a}** ilə **{b}** arasındakı fərqi öz sözlərinizlə izah edə bilərsinizmi?", a=gl[0][0], b=gl[1][0])
-        elif fs:
-            check = s("Düsturdakı kəmiyyətlərdən biri iki dəfə artarsa, nəticə necə dəyişər?")
-        else:
-            check = s("Mövzunu bir nümunə ilə izah etməyə çalışın, sonra **Məşq** rejimində özünüzü yoxlayın.")
-        parts.append("\n" + s("**Özünüzü yoxlayın:** {check}", check=check))
-        return {"text": "\n".join(parts), "cites": c.order, "meta": {"mode": mode, "topic": topic}}
+        out = {"text": "\n".join(parts), "cites": c.order, "meta": {"mode": mode, "topic": topic}}
+        return attach_check(out, practice or cloze(ordered, {x for _, x in sents}, banned), lang)
 
     # --- Socratic (default)
     level = _socratic_level(history, topic)
     direct = bool(_DIRECT.search(q))
     problem = bool(re.search(r"\d", q))
     intro = s("Sokratik rejimdə hazır cavab vermirəm — məqsəd məsələni özünüzün həll etməyinizdir. Gəlin addım-addım irəliləyək.") + "\n\n" if direct else ""
+    example = examples[0] if examples else (example_for(topic) if example_for and level >= 2 else None)
+    hidden = set().union(*(result_numbers(h["text"]) for h in [*examples, *([example] if example else [])])) - numbers(q)
+    sents = [x for x in top_sentences(ordered, q, 3) if not numbers(x[1]) & hidden]
     hint_pool = [x for x in sents if not _NUM_EXAMPLE.search(x[1])] or sents
-    hi, key = hint_pool[0] if hint_pool else (0, plain(top["text"])[:220])
+    hi, key = hint_pool[0] if hint_pool else (0, next((x for x in split_sentences(top["text"]) if not numbers(x) & hidden), topic)[:220])
+    capped = level >= 3 and hints_only and (not example or similarity(example["text"], assignment_text) >= SIMILAR)
+    if capped:
+        level = 2
     if level == 0:
         if problem:
             ask = s("Məsələdə hansı kəmiyyətlər verilib və hansını tapmaq lazımdır? Onları ayrıca yazın və hansı qanunun tətbiq olunduğunu düşünün.")
@@ -102,19 +120,77 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
             text = intro + s("Davam edək. **2-ci addım.** Bu fikrə diqqət edin: «{s}» {ref}\n\nBu, "
                              "sizin məsələnizə necə tətbiq olunur? Həll addımınızı yazın.", s=nxt[1], ref=c.ref(nxt[0]))
     elif level == 2:
-        if examples:
-            ei = ordered.index(examples[0])
-            exs = " ".join(split_sentences(examples[0]["text"])[:2])
+        stated = " ".join(example_parts(example["text"])[0][:2]) if example else ""
+        if example and stated:
             text = intro + s("**3-cü addım.** Materialdakı oxşar nümunənin şərtinə baxın: «{ex}» {ref}\n\nHəllə "
                              "baxmadan əvvəl eyni məntiqi öz məsələnizə tətbiq edin və nəticəni yazın — birlikdə yoxlayaq.",
-                             ex=exs, ref=c.ref(ei))
+                             ex=stated, ref=_ref(c, ordered, example))
         else:
             text = intro + s("**3-cü addım.** Əldə etdiklərinizi birləşdirib yekun nəticəni yazın. Vahidlərin uyğunluğunu və "
                              "qiymətin realistik olduğunu yoxlayın. Mənbəyə yenidən baxa bilərsiniz: {ref}", ref=c.ref(0))
+        if capped:
+            text += "\n\n" + s("Bu sual açıq tapşırığa aiddir: tutor yalnız istiqamət verir. Çətinlik çəkirsinizsə, "
+                                 "**«Müəllimə göndər»** düyməsi ilə müəllimə yazın.")
+    elif level == 3 and example:
+        part_given, part_solved = example_parts(example["text"])
+        text = intro + s("**4-cü addım.** Materialdakı işlənmiş nümunə {ref}:\n\n**Şərt.** {given}\n\n**Həll.** {solved}\n\n"
+                         "İndi eyni addımları öz məsələnizdə təkrarlayın: hansı qiymətlər fərqlidir?",
+                         ref=_ref(c, ordered, example), given=" ".join(part_given) or "—", solved=" ".join(part_solved) or "—")
     else:
         text = s("Yaxşı irəliləyirsiniz. Hələ əmin deyilsinizsə, həllinizi **«Müəllimə göndər»** düyməsi ilə müəllimə göndərin — o, "
                  "yoxlayıb şərh edəcək. Mövzunun qısa izahı üçün **İzah** rejiminə keçə bilərsiniz. {ref}", ref=c.ref(0))
-    return {"text": text, "cites": c.order, "meta": {"mode": "socratic", "topic": topic, "level": level, "guardrail": direct}}
+    meta = {"mode": "socratic", "topic": topic, "level": level, "guardrail": direct}
+    if hints_only:
+        meta["hints_only"] = True
+    return {"text": text, "cites": c.order, "meta": meta}
+
+
+SIMILAR = 0.5          # a worked example this like an open assignment's text is not shown (T-21)
+
+
+def _ref(c: Cites, ordered: list[dict], hit: dict) -> str:
+    """The citation of a hit that may come from outside the answer's hits (the course's worked example)."""
+    if hit not in ordered:
+        ordered.append(hit)
+    return c.ref(ordered.index(hit))
+
+
+_GAP_WORD = re.compile(r"(?:[A-Za-zƏəIıİiÖöÜüŞşÇçĞğА-Яа-яЁё]){5,}")
+
+
+def cloze(hits: list[dict], used: set, banned: frozenset | set = frozenset()) -> dict | None:
+    """A check question made of the material: a sentence of a cited section that the answer did not show, with one
+    content word left out. The word is kept on the server only (``_answer``, SA-T25); a chunk a graded test asks about
+    is never used (``banned``, SA-T20)."""
+    for h in hits[:3]:
+        if h["id"] in banned:
+            continue
+        for sent in split_sentences(h["text"]):
+            if sent in used or len(sent) < 40 or len(sent) > 260 or numbers(sent):
+                continue
+            ws = [w for w in _GAP_WORD.findall(sent) if terms(w)]
+            if not ws:
+                continue
+            word = max(ws, key=len)
+            return {"kind": "cloze", "text": sent.replace(word, "_____", 1), "id": h["id"], "_answer": word}
+    return None
+
+
+def attach_check(result: dict, check: dict | None, lang: str) -> dict:
+    """The explanation's «check yourself» question (T-21): its text after the answer, the question in ``meta.check``
+    (a practice question by id, or a gap whose word stays on the server)."""
+    if not check:
+        return result
+    s = lambda text, **k: S(text, lang, **k)  # noqa: E731
+    if check["kind"] == "question":
+        body = format_practice(check["q"], lang)
+        meta = {"kind": "question", "qid": check["q"]["id"]}
+    else:
+        body = s("Boşluğu doldurun: «{gap}»", gap=check["text"])
+        meta = {"kind": "cloze", "id": check["id"], "_answer": check["_answer"]}
+    result["text"] += "\n\n" + s("**Özünüzü yoxlayın:** {check}", check=body) + "\n\n" + s("Cavabınızı yazın və ya **«Keç»** yazıb davam edin.")
+    result["meta"]["check"] = meta
+    return result
 
 
 def compose_campus(question: str, hits: list[dict], lang: str = "az") -> dict:
@@ -140,24 +216,47 @@ def compose_campus(question: str, hits: list[dict], lang: str = "az") -> dict:
     return {"text": "\n".join(parts), "cites": c.order, "actions": actions, "meta": {}}
 
 
+CANARY = "zk-" + secrets.token_hex(6)      # in the model's instructions only: an answer holding it leaked them (T-24)
+SOURCES, SOURCE_CHARS, RULES_CHARS, HISTORY_TURNS, TURN_CHARS = 4, 1500, 500, 6, 1000
+
+
+class Refused(Exception):
+    """A model's answer that did not pass ``ai.domain.check_output``: the offline engine answers instead."""
+
+    def __init__(self, kind: str):
+        super().__init__(kind)
+        self.kind = kind
+
+
 def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], course: dict, lang: str = "az", chat=None) -> dict:
-    """``chat``: the question's own sender (``ai.service.sender``: masked, counted); without it the adapter, uncounted."""
-    style = {"socratic": "Use the Socratic method: NEVER give the final answer to an assignment or problem. Give one hint at a time, "
-                         "ask a guiding question and let the student reason.",
-             "explain": "Explain the topic clearly and briefly (3-6 bullet points) and finish with one self-check question."}.get(mode, "")
-    src = "\n\n".join(f"[{i + 1}] ({h['material']} — {h['heading']})\n{h['text'][:1500]}" for i, h in enumerate(hits[:4]))
-    system = (f"You are the AI tutor for the course '{L(course['name'], 'en')}' at Azerbaijan Technical University. "
-              "Use ONLY the sources below; never invent facts that are not in them and say so when you do not know. "
-              "Cite the source after every factual claim as [n]. Address the student formally. "
-              f"Answer in {LANG_NAME.get(lang, 'Azerbaijani')}. {style} Teacher's rules: {course.get('tutor_rules') or '-'}\n\nSOURCES:\n{src}")
-    msgs = [{"role": m["role"], "content": m["content"]} for m in history[-6:]]
-    msgs.append({"role": "user", "content": question})
-    text = (chat or llm_chat)(system, msgs)
-    used = sorted({int(n) for n in re.findall(r"\[(\d)\]", text) if 0 < int(n) <= len(hits[:4])})
-    order = [hits[n - 1]["id"] for n in used] or [hits[0]["id"]]
+    """The model's answer (T-24): fixed instructions (``ai.domain.system_text``: no course, person or material in them),
+    then the data as blocks under a code made for this request: the course's name, the teacher's notes (≤500
+    characters), at most 4 sources × 1500 characters and the question. The last 6 turns of the history go before it,
+    a student's turn that tries to instruct the model left out (SA-T14). The answer is checked before anyone sees it
+    (citations, support in the sources, made-up numbers, the marker); a refusal raises ``Refused``. ``chat``: the
+    question's own sender (``ai.service.sender``: masked, counted); without it the adapter, uncounted."""
+    tag = secrets.token_hex(5)
+    srcs = hits[:SOURCES]
+    blocks = [f"ID {tag}", ai_domain.data_block(tag, "COURSE", L(course["name"], lang)),
+              ai_domain.data_block(tag, "TEACHER_NOTES", (course.get("tutor_rules") or "-")[:RULES_CHARS])]
+    for i, h in enumerate(srcs):
+        blocks.append(ai_domain.data_block(tag, f"SOURCE {i + 1}", f"{h['material']} › {h['heading']}\n{h['text'][:SOURCE_CHARS]}"))
+    blocks.append(ai_domain.data_block(tag, "QUESTION", question))
+    msgs = [{"role": m["role"], "content": m["content"][:TURN_CHARS]} for m in history[-HISTORY_TURNS:]
+            if m["role"] in ("user", "assistant") and not (m["role"] == "user" and ai_domain.injection(m["content"]))]
+    msgs.append({"role": "user", "content": "\n\n".join(blocks)})
+    text = (chat or llm_chat)(ai_domain.system_text(mode, lang, CANARY), msgs)
+    source_text = "\n".join(f"{h['heading']} {h['text'][:SOURCE_CHARS]}" for h in srcs)
+    cross = (detect_lang(source_text) or "az") != lang          # another language than the sources: its known terms only
+    clean, why = ai_domain.check_output(text, len(srcs), keys=lambda t: concept_keys(t, lex_only=cross), source_text=source_text,
+                                        question=question, canary=CANARY, tag=tag, extra_numbers=course.get("tutor_rules") or "")
+    if why or clean is None:
+        raise Refused(why or "size")
+    used = sorted({int(n) for n in re.findall(r"\[(\d{1,3})\]", clean)})
+    order = [srcs[n - 1]["id"] for n in used]
     mapping = {str(n): str(i + 1) for i, n in enumerate(used)}
-    text = re.sub(r"\[(\d)\]", lambda m: f"[{mapping.get(m.group(1), m.group(1))}]", text)
-    return {"text": text, "cites": order, "meta": {"mode": mode, "topic": hits[0]["heading"], "engine": "llm"}}
+    clean = re.sub(r"\[(\d{1,3})\]", lambda m: f"[{mapping[str(int(m.group(1)))]}]", clean)
+    return {"text": clean, "cites": order, "meta": {"mode": mode, "topic": srcs[0]["heading"], "engine": "llm"}}
 
 
 def format_practice(q: dict, lang: str = "az") -> str:

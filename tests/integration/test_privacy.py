@@ -801,7 +801,9 @@ def test_the_classwork_export_is_the_student_s_own_work_without_what_is_not_retu
     assert "Gizli səbəb" not in r.text and "Gizli rəy" not in r.text
     assert any(v["text"] == "mənim öz cavabım" for v in t["submission_versions"]) and "başqasının cavabı" not in r.text
     assert any(x["body"] == "Sualım var" for x in t["work_comments"])
-    assert "submission_texts" not in t and "submission_flags" not in t and "flag" not in r.text
+    # the tutor's own events (Task 51) have a column of that name: the similarity hints are looked for everywhere else
+    rest = json.dumps({k: v for k, v in t.items() if k != "ai_events"}, ensure_ascii=False)
+    assert "submission_texts" not in t and "submission_flags" not in t and "flag" not in rest
     assert "submission_texts.student_id" in r.json["not_exported"]
     assert lead.post(f"/api/submissions/{w1['id']}/return").status == 200
     mine = next(x for x in s1.get("/api/me/export").json["tables"]["submissions"] if x["id"] == w1["id"])
@@ -907,14 +909,15 @@ def test_a_withdrawal_deletes_the_tutor_events_and_keeps_the_counts_without_the_
     assert _ask(s).status == 200
     _event(uid)
     exported = s.get("/api/me/export").json["tables"]
-    assert [e["topic"] for e in exported["ai_events"]] == ["Om qanunu"] and exported["ai_usage"], "the person's own rows are exported"
+    topics = [e["topic"] for e in exported["ai_events"]]
+    assert "Om qanunu" in topics and len(topics) == 2 and exported["ai_usage"], "the person's own rows (the question's, this one) are exported"
     total = q("SELECT SUM(questions) n, SUM(tokens_in) t FROM ai_usage")[0]
     assert s.post("/api/consent", {"ai": False, "versions": {"ai": privacy.version("ai")}}).status == 200
     assert q("SELECT COUNT(*) n FROM ai_events WHERE user_id=?", (uid,))[0]["n"] == 0
     assert q("SELECT COUNT(*) n FROM ai_usage WHERE user_id=?", (uid,))[0]["n"] == 0
     assert q("SELECT SUM(questions) n, SUM(tokens_in) t FROM ai_usage")[0] == total, "the totals do not change"
     detail = json.loads(q("SELECT detail FROM audit WHERE action='consent' AND user_id=? ORDER BY id DESC LIMIT 1", (uid,))[0]["detail"])
-    assert detail["ai_events"] == 1 and detail["ai_usage"] >= 1
+    assert detail["ai_events"] == 2 and detail["ai_usage"] >= 1
 
 
 def test_old_tutor_events_follow_the_chats_retention(app_db):

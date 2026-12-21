@@ -1,0 +1,13 @@
+{
+ "İmtahan davam edir: imtahan bitənə qədər AI tutor bağlıdır.": "An exam is in progress: the AI tutor is closed until the exam ends.",
+ "Bitməmiş testiniz var: test bitənə qədər AI tutor bağlıdır.": "You have an unfinished test: the AI tutor is closed until the test ends.",
+ "**Düzdür!** Buraxılmış söz: **{w}**.": "**Correct!** The missing word: **{w}**.",
+ "Bu dəfə alınmadı. Buraxılmış söz: **{w}**.": "Not quite this time. The missing word: **{w}**.",
+ "{course}: tutordan yönləndirilmiş sual": "{course}: a question forwarded from the tutor",
+ "Yaxşı, keçək. Növbəti sualınızı yazın.": "All right, let's skip it. Write your next question.",
+ "Modelin cavabı yoxlamadan keçmədi: cavabı oflayn mühərrik verdi.": "The model's answer did not pass the check: the offline engine answered instead.",
+ "Boşluğu doldurun: «{gap}»": "Fill in the gap: “{gap}”",
+ "Cavabınızı yazın və ya **«Keç»** yazıb davam edin.": "Write your answer, or type **“Skip”** to go on.",
+ "Bu sual açıq tapşırığa aiddir: tutor yalnız istiqamət verir. Çətinlik çəkirsinizsə, **«Müəllimə göndər»** düyməsi ilə müəllimə yazın.": "This question belongs to an open assignment: the tutor only gives directions. If you are stuck, write to the teacher with the **“Send to teacher”** button.",
+ "**4-cü addım.** Materialdakı işlənmiş nümunə {ref}:\n\n**Şərt.** {given}\n\n**Həll.** {solved}\n\nİndi eyni addımları öz məsələnizdə təkrarlayın: hansı qiymətlər fərqlidir?": "**Step 4.** The worked example in the material {ref}:\n\n**Problem.** {given}\n\n**Solution.** {solved}\n\nNow repeat the same steps in your own problem: which values are different?"
+}

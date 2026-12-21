@@ -291,7 +291,7 @@ export async function chatView(el, cfg) {
         label: t("Göndər"), cls: "btn-primary", onClick: async (w) => {
           const question = w.querySelector("#fq").value.trim();
           if (!question) { toast(t("Sual mətni boş ola bilməz"), "err"); return false; }
-          await api.post(`${cfg.base}/forward`, { question, anonymous: w.querySelector("#fa").checked, context: m.content.slice(0, 1200) });
+          await api.post(`${cfg.base}/forward`, { question, anonymous: w.querySelector("#fa").checked, message_id: m.id });
           toast(t("Sual müəllimə göndərildi"), "ok");
         },
       }],

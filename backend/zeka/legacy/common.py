@@ -592,9 +592,20 @@ def kb_cite_list(ids):
     return out
 
 
+_INNER = ("tokens", "cost")
+
+
+def _public_meta(meta) -> dict:
+    """What a message's meta shows its reader (SA-T25): no key the server keeps for itself (``_*``, a check question's
+    answer among them), no token count or cost."""
+    if not isinstance(meta, dict):
+        return {}
+    return {k: _public_meta(v) if isinstance(v, dict) else v for k, v in meta.items() if not k.startswith("_") and k not in _INNER}
+
+
 def msg_out(m, kb=False):
     cites = m["cites"] if isinstance(m["cites"], list) else J(m["cites"], [])
-    meta = m["meta"] if isinstance(m["meta"], dict) else J(m["meta"], {})
+    meta = _public_meta(m["meta"] if isinstance(m["meta"], dict) else J(m["meta"], {}))
     return {"id": m["id"], "role": m["role"], "content": m["content"], "meta": meta, "rating": m.get("rating"),
             "created_at": m["created_at"], "cites": kb_cite_list(cites) if kb else cite_list(cites)}
 

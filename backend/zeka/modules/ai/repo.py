@@ -123,6 +123,21 @@ def add_event(c, at: str, cid: int, uid: int, kind: str, mode, topic, terms: lis
                       None if ref is None else str(ref), flag)).lastrowid
 
 
+def add_blocked(c, at: str, cid: int, uid: int, reason: str) -> bool:
+    """A refused question: at most one event per student, course, reason and hour (0513, SA-T22)."""
+    return c.execute("INSERT OR IGNORE INTO ai_events(at,course_id,user_id,kind,ref,flag) VALUES(?,?,?,'blocked',NULL,?)",
+                     (at, cid, uid, reason)).rowcount == 1
+
+
+def set_rating(c, at: str, cid: int, uid: int, mid: int, flag: str | None, topic: str | None):
+    """A rating is one event per message (0513, SA-T28): changed in place, gone when taken back."""
+    if flag is None:
+        c.execute("DELETE FROM ai_events WHERE user_id=? AND kind='rating' AND ref=?", (uid, str(mid)))
+    elif not c.execute("UPDATE ai_events SET flag=?, at=? WHERE user_id=? AND kind='rating' AND ref=?", (flag, at, uid, str(mid))).rowcount:
+        c.execute("INSERT INTO ai_events(at,course_id,user_id,kind,topic,ref,flag) VALUES(?,?,?,'rating',?,?,?)",
+                  (at, cid, uid, topic, str(mid), flag))
+
+
 def events_of(c, uid: int) -> list[dict]:
     """A person's own events: their export only."""
     return rows(c, "SELECT id, at, course_id, kind, mode, topic, terms, ref, flag FROM ai_events WHERE user_id=? ORDER BY id", (uid,))

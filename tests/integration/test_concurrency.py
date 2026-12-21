@@ -272,7 +272,8 @@ def test_tutor_answers_waiting_on_the_llm_leave_reads_and_writes_fast(teacher, s
     open_ai()                                    # the administrator's switch and budget (Task 51)
     # Task 40: the external AI needs a consent to the version the page showed (Checkpoint F, SF-F9)
     assert teacher.post("/api/consent", {"ai": True, "external": True, "versions": {"external_ai": privacy.version("external_ai")}}).status == 200
-    monkeypatch.setattr(r_learning, "search_chunks", lambda course_id, q: [{"score": 5.0}])
+    hit = {"id": 1, "score": 5.0, "coverage": 1.0, "heading": "Om qanunu", "material": "Mühazirə", "text": "Om qanunu"}
+    monkeypatch.setattr(r_learning, "search_chunks", lambda course_id, q: [dict(hit)])
     monkeypatch.setattr(tutor, "llm_tutor", lambda *a, **k: time.sleep(1.5) or {"text": "ok", "cites": [], "meta": {"mode": "explain"}})
     with ThreadPoolExecutor(4) as pool:
         pending = [pool.submit(teacher.post, f"/api/tutor/{cid}/ask", {"message": "Om qanunu nədir?"}) for _ in range(4)]

@@ -776,11 +776,58 @@ def _pick(options, seed):
     return options[sum(map(ord, seed)) % len(options)]
 
 
+_EXAMPLE_WORD = re.compile(r"(?:nümunə|misal|example|пример)")
+
+
 def _is_example(h) -> bool:
-    return "nümunə" in h["heading"].lower()
+    """A worked example's section, by its heading in any of the three languages (F13)."""
+    return bool(_EXAMPLE_WORD.search(az_lower(h.get("heading") or "")))
 
 
 _NUM_EXAMPLE = re.compile(r"\d\s*(?:kΩ|Ω|V|A|Vt|µF|F|s)\b")
+_SOLVING = re.compile(r"=|≈|(?<![\wəıöüşçğ])(?:olur|alınır|olar|tapırıq|cavab\w*|is|equals|gives|равн\w*|получаем|получается)(?![\wəıöüşçğ])", re.I)
+NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
+
+
+def example_parts(text: str) -> tuple[list[str], list[str]]:
+    """A worked example's statement (its first sentences, before the first one that works something out: an «=», «olur»,
+    «alınır» ...) and its solution (the rest). The Socratic steps 1–3 show the statement only (T-21)."""
+    sents = split_sentences(text)
+    cut = next((i for i, s in enumerate(sents) if _SOLVING.search(s)), len(sents))
+    return sents[:cut], sents[cut:]
+
+
+def numbers(text: str) -> set[str]:
+    """The numbers of a text, «1,5» and «1.5» alike."""
+    return {n.replace(",", ".") for n in NUMBER.findall(text or "")}
+
+
+def result_numbers(text: str) -> set[str]:
+    """What a worked example works out: the numbers of its solution that its statement does not give."""
+    given, solved = example_parts(text)
+    return numbers(" ".join(solved)) - numbers(" ".join(given))
+
+
+def concept_atoms(text: str, extra: Groups | None = None) -> list[frozenset[str]]:
+    """The content concepts of a text, each as the stems of every way the term list and the course's lines say it
+    (numbers left out): two texts share a concept when its sets meet, whatever language and phrasing each uses ("the
+    capacitor's charging" and «kondensatorun dolması»; an English or Russian rewording of an assignment, SA-T23)."""
+    qw = list({st: (st, w) for st, w in reversed(words(_PLACEHOLDER.sub(" ", text or "")))}.values())[::-1]
+    return [frozenset(t for a in c["alts"] for t in a if not t.isdigit()) for c in concepts(qw, [lexicon(), *([extra] if extra else [])])
+            if not _digits(c)]
+
+
+def concept_keys(text: str, extra: Groups | None = None, lex_only: bool = False) -> set[str]:
+    """The content concepts of a text, each as one key the same in every language the term list knows (an English or
+    Russian rewording of an Azerbaijani assignment has the same keys, SA-T23); numbers left out. ``lex_only``: the known
+    terms only (a text in another language than its sources is compared on those)."""
+    qw = list({st: (st, w) for st, w in reversed(words(_PLACEHOLDER.sub(" ", text or "")))}.values())[::-1]
+    out = set()
+    for c in concepts(qw, [lexicon(), *([extra] if extra else [])]):
+        if _digits(c) or (lex_only and not c["lex"]):
+            continue
+        out.add(" ".join(min(c["alts"])) if c["lex"] else " ".join(c["orig"]))
+    return out
 
 
 def top_sentences(hits, query, n=3, max_other=1):

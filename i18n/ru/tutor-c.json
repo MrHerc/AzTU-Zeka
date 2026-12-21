@@ -1,0 +1,13 @@
+{
+ "İmtahan davam edir: imtahan bitənə qədər AI tutor bağlıdır.": "Идёт экзамен: ИИ-тьютор закрыт до окончания экзамена.",
+ "Bitməmiş testiniz var: test bitənə qədər AI tutor bağlıdır.": "У вас незавершённый тест: ИИ-тьютор закрыт до окончания теста.",
+ "**Düzdür!** Buraxılmış söz: **{w}**.": "**Верно!** Пропущенное слово: **{w}**.",
+ "Bu dəfə alınmadı. Buraxılmış söz: **{w}**.": "На этот раз не получилось. Пропущенное слово: **{w}**.",
+ "{course}: tutordan yönləndirilmiş sual": "{course}: вопрос, переданный из тьютора",
+ "Yaxşı, keçək. Növbəti sualınızı yazın.": "Хорошо, пропустим. Напишите следующий вопрос.",
+ "Modelin cavabı yoxlamadan keçmədi: cavabı oflayn mühərrik verdi.": "Ответ модели не прошёл проверку: ответил офлайн-движок.",
+ "Boşluğu doldurun: «{gap}»": "Заполните пропуск: «{gap}»",
+ "Cavabınızı yazın və ya **«Keç»** yazıb davam edin.": "Напишите ответ или напишите **«Пропустить»**, чтобы продолжить.",
+ "Bu sual açıq tapşırığa aiddir: tutor yalnız istiqamət verir. Çətinlik çəkirsinizsə, **«Müəllimə göndər»** düyməsi ilə müəllimə yazın.": "Этот вопрос относится к открытому заданию: тьютор даёт только подсказки. Если вы затрудняетесь, напишите преподавателю кнопкой **«Отправить преподавателю»**.",
+ "**4-cü addım.** Materialdakı işlənmiş nümunə {ref}:\n\n**Şərt.** {given}\n\n**Həll.** {solved}\n\nİndi eyni addımları öz məsələnizdə təkrarlayın: hansı qiymətlər fərqlidir?": "**Шаг 4.** Разобранный пример из материала {ref}:\n\n**Условие.** {given}\n\n**Решение.** {solved}\n\nТеперь повторите те же шаги в своей задаче: какие значения отличаются?"
+}

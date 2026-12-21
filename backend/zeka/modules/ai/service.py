@@ -32,6 +32,8 @@ SYSTEM_MAX = 9000                    # characters of a system text: the instruct
 TURN_MAX = 1000                      # characters of an earlier turn (SA-T04)
 QUESTION_MAX = 2000
 TURNS = 6
+LAST_MAX = QUESTION_MAX + 4 * 1600 + 600     # the last message: the question and the tutor's data blocks (≤4 sources × 1500, T-24)
+BLOCK_REASONS = ("exam_open", "quiz_open")
 REASONS = {
     "not_configured": S_("Operator AI modelini qoşmayıb (config.json və ya AZTU_LLM_*)"),
     "operator_off": S_("Xarici AI xidməti operator tərəfindən bağlıdır (ZEKA_EXTERNAL_LLM)"),
@@ -169,7 +171,7 @@ def sender(c, user: dict, course_id: int | None, channel: str):
     def send(system: str, messages: list[dict], max_tokens: int | None = None) -> str:
         msgs = [{"role": m["role"], "content": mask(m["content"], tokens)[:TURN_MAX]} for m in messages[:-1][-TURNS:]]
         if messages:
-            msgs.append({"role": messages[-1]["role"], "content": mask(messages[-1]["content"], tokens)[:QUESTION_MAX]})
+            msgs.append({"role": messages[-1]["role"], "content": mask(messages[-1]["content"], tokens)[:LAST_MAX]})
         body_system = mask(system, tokens)[:SYSTEM_MAX]
         limit = min(max_tokens or s["max_tokens"], s["max_tokens"])
         try:
@@ -233,6 +235,19 @@ def event(c, user: dict, course_id: int, kind: str, *, mode: str | None = None, 
         return None
     terms = terms_of(text, tokens_of(c, user["id"])) if text else None
     return repo.add_event(c, iso(now()), course_id, user["id"], kind, mode, topic, terms, ref, flag)
+
+
+def blocked(c, user: dict, course_id: int, reason: str) -> bool:
+    """A student's refused question (an open exam, an unfinished test): once an hour per course and reason (SA-T22)."""
+    if user["role"] != "student" or reason not in BLOCK_REASONS:
+        return False
+    return repo.add_blocked(c, iso(now()), course_id, user["id"], reason)
+
+
+def rate(c, user: dict, course_id: int, message_id: int, rating: int, topic: str | None):
+    """A student's rating of a tutor answer: one event per message, 1 / -1, removed with 0 (SA-T28)."""
+    if user["role"] == "student":
+        repo.set_rating(c, iso(now()), course_id, user["id"], message_id, str(rating) if rating else None, topic)
 
 
 def injection(text: str) -> bool:

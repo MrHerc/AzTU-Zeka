@@ -131,6 +131,8 @@ LIMITS = {
     "login_fail": RateLimiter(10, 600),     # wrong access codes per client per 10 minutes
     "ai": RateLimiter(30, 60),              # tutor / assistant / generator calls per user per minute
     "ai_test": RateLimiter(5, 600),         # «Bağlantını yoxla» calls to the model per administrator per 10 minutes (Task 51, SA-T06)
+    "tutor_forward": RateLimiter(5, 600),   # tutor questions a student forwards to the teacher per 10 minutes (Task 51, SA-T27)
+    "tutor_forward_day": RateLimiter(20, 86400),  # ... and per day
     "upload": RateLimiter(40, 600),         # uploads per user per 10 minutes
     "preview": RateLimiter(30, 60),         # PDF/DOCX previews per user per minute
     "link": RateLimiter(120, 60),           # one-time document links per user per minute

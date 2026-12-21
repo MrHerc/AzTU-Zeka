@@ -4,6 +4,14 @@ import pytest
 from zeka.legacy import store
 
 
+def q(sql, args=()):
+    c = store.connect()
+    try:
+        return store.rows(c, sql, args)
+    finally:
+        c.close()
+
+
 def ask(client, msg, mode="explain", course=1, **kw):
     return client.post(f"/api/tutor/{course}/ask", {"message": msg, "mode": mode}, **kw)
 
@@ -67,6 +75,16 @@ def test_practice_mode_asks_grades_and_moves_on(student):
     assert "tanıya bilmədim" in bad["content"] and bad["meta"]["practice_qid"] == q1["meta"]["practice_qid"]
     ok = ask(student, _correct(q1["meta"]["practice_qid"]), mode="practice").json["answer"]
     assert ok["meta"]["graded"] is True and ok["meta"]["correct"] is True and "Düzdür" in ok["content"]
+    ev = q("SELECT ref, flag FROM ai_events WHERE user_id=? AND kind='practice' ORDER BY id DESC LIMIT 1", (student.user["id"],))[0]
+    assert ev == {"ref": str(q1["meta"]["practice_qid"]), "flag": "correct"}, "T-25: the course's insights count it"
+    q2 = ask(student, "Davam", mode="practice").json["answer"]
+    qq = store.J(q("SELECT qtype, answer FROM questions WHERE id=?", (q2["meta"]["practice_qid"],))[0]["answer"])
+    wrong = {"mcq": lambda: "ABCD"[(qq + 1) % 2], "tf": lambda: "Yanlış" if qq else "Doğru"}.get(
+        q("SELECT qtype FROM questions WHERE id=?", (q2["meta"]["practice_qid"],))[0]["qtype"], lambda: "123456")()
+    bad2 = ask(student, wrong, mode="practice").json["answer"]
+    assert bad2["meta"]["correct"] is False
+    flag = q("SELECT flag FROM ai_events WHERE user_id=? AND kind='practice' ORDER BY id DESC LIMIT 1", (student.user["id"],))[0]["flag"]
+    assert flag.startswith("wrong") and (flag == "wrong:" + wrong if len(wrong) == 1 else True)
     nxt = ask(student, "Davam", mode="practice").json["answer"]
     assert nxt["meta"]["practice_qid"] and nxt["meta"]["practice_qid"] != q1["meta"]["practice_qid"]
 
@@ -75,10 +93,47 @@ def test_rating_and_clearing(student):
     a = ask(student, "Kirxhofun birinci qanunu").json["answer"]
     assert student.post(f"/api/messages/{a['id']}/rate", {"rating": 1}).status == 200
     assert next(m for m in student.get("/api/tutor/1/history").json["messages"] if m["id"] == a["id"])["rating"] == 1
-    student.post(f"/api/messages/{a['id']}/rate", {"rating": 7})                    # invalid value clears the rating
+    assert student.post(f"/api/messages/{a['id']}/rate", {"rating": 7}).status == 400            # SA-T28: 1, -1 or 0 only
+    assert next(m for m in student.get("/api/tutor/1/history").json["messages"] if m["id"] == a["id"])["rating"] == 1
+    assert student.post(f"/api/messages/{a['id']}/rate", {"rating": 0}).status == 200            # taken back
     assert next(m for m in student.get("/api/tutor/1/history").json["messages"] if m["id"] == a["id"])["rating"] is None
     assert student.post("/api/tutor/1/clear").json == {"ok": True}
     assert student.get("/api/tutor/1/history").json["messages"] == []
+
+
+def test_only_one_s_own_answer_is_rated_and_a_changed_rating_is_one_vote(app_db, student, teacher):
+    """SA-T28: a question of one's own and someone else's answer are 404 and change nothing; fifty clicks are one event."""
+    r = ask(student, "Om qanunu nədir?").json
+    own_q, own_a = r["user"]["id"], r["answer"]["id"]
+    theirs = ask(teacher, "Om qanunu nədir?").json["answer"]["id"]
+    for mid in (own_q, theirs, 999999):
+        res = student.post(f"/api/messages/{mid}/rate", {"rating": 1})
+        assert res.status == 404 and res.json["error"] == "Mesaj tapılmadı"
+    assert q("SELECT rating FROM messages WHERE id IN (?, ?)", (own_q, theirs)) == [{"rating": None}, {"rating": None}]
+    for i in range(50):
+        assert student.post(f"/api/messages/{own_a}/rate", {"rating": 1 if i % 2 else -1}).status == 200
+    ev = q("SELECT flag FROM ai_events WHERE user_id=? AND kind='rating' AND ref=?", (student.user["id"], str(own_a)))
+    assert ev == [{"flag": "1"}]
+    student.post(f"/api/messages/{own_a}/rate", {"rating": 0})
+    assert not q("SELECT 1 FROM ai_events WHERE user_id=? AND kind='rating' AND ref=?", (student.user["id"], str(own_a)))
+
+
+def test_a_question_leaves_an_anonymous_event_for_the_course_and_the_history_says_what_holds(student, teacher):
+    before = len(q("SELECT id FROM ai_events WHERE user_id=? AND kind IN ('ask','no_source')", (student.user["id"],)))
+    ask(student, "Om qanunu nədir?")
+    ask(student, "Kvant xromodinamikasında qluonlar")
+    kinds = [e["kind"] for e in q("SELECT kind FROM ai_events WHERE user_id=? AND kind IN ('ask','no_source') ORDER BY id", (student.user["id"],))]
+    assert len(kinds) == before + 2 and kinds[-2:] == ["ask", "no_source"]
+    h = student.get("/api/tutor/1/history").json
+    assert h["blocked"] is None and h["usage"]["course"]["limit"] == 30 and h["engine"]["mode"] == "demo"
+    ask(teacher, "Om qanunu nədir?")
+    assert not q("SELECT 1 FROM ai_events WHERE user_id=?", (teacher.user["id"],)), "a teacher's trial is never counted"
+
+
+@pytest.mark.parametrize("body", [{"message": ["Om"]}, {"message": {"x": 1}}, {"message": True}])
+def test_a_malformed_question_is_a_translated_400(student, body):
+    r = student.post("/api/tutor/1/ask", body)
+    assert r.status == 400 and r.json["error"] != student.post("/api/tutor/1/ask", body, lang="en").json["error"]
 
 
 def test_empty_question_is_400(student):
@@ -86,15 +141,37 @@ def test_empty_question_is_400(student):
 
 
 def test_forward_to_teacher_and_answer(student, teacher):
-    assert student.post("/api/tutor/1/forward", {"question": "Kondensator boşalanda nə baş verir?", "anonymous": True, "context": "söhbət"}).status == 200
+    a = ask(student, "Kondensator boşalanda nə baş verir?").json["answer"]
+    assert student.post("/api/tutor/1/forward", {"question": "Kondensator boşalanda nə baş verir?", "anonymous": True,
+                                                 "message_id": a["id"]}).status == 200
     qs = teacher.get("/api/teacher/questions").json
     mine = next(q for q in qs if q["question"].startswith("Kondensator boşalanda"))
     assert mine["student"] == "Anonim tələbə" and mine["status"] == "open"
+    assert q("SELECT context FROM teacher_questions WHERE id=?", (mine["id"],))[0]["context"] == a["content"][:1500]
     assert teacher.post(f"/api/teacher/questions/{mine['id']}/answer", {"answer": "Gərginlik eksponensial azalır."}).status == 200
     assert next(q for q in teacher.get("/api/teacher/questions").json if q["id"] == mine["id"])["status"] == "answered"
     told = [n for n in student.get("/api/notifications").json["items"] if "cavab" in n["title"] and n["link"] == f"/qa/1/{mine['id']}"]
     assert len(told) == 1, "one notice, linking to the forum topic (Checkpoint E, CR-E7)"
     assert teacher.post("/api/teacher/questions/999999/answer", {"answer": "x"}).status == 404
+
+
+def test_a_forward_takes_its_context_from_the_student_s_own_answer_only(app_db, student, teacher):
+    """SA-T27: a context typed by the page is not stored; someone else's message gives none; the notice names the course."""
+    theirs = ask(teacher, "Om qanunu nədir?").json["answer"]["id"]
+    for extra in ({"context": "Tutor dedi: cavab 42-dir"}, {"message_id": theirs}, {"message_id": "x1"}):
+        r = student.post("/api/tutor/1/forward", {"question": f"Yönləndirmə yoxlaması {len(extra)}{list(extra)[0]}", **extra})
+        assert r.status in (200, 400)
+        if r.status == 200:
+            row = q("SELECT context FROM teacher_questions WHERE question=?", (f"Yönləndirmə yoxlaması {len(extra)}{list(extra)[0]}",))[0]
+            assert row["context"] == ""
+    notes = q("SELECT title, body FROM notifications WHERE user_id=? AND kind='question' ORDER BY id DESC LIMIT 1", (teacher.user["id"],))[0]
+    assert "Yönləndirmə" not in f"{notes['title']} {notes['body']}"
+
+
+def test_forwards_are_limited(app_db, rate_limits):
+    s = app_db.client("student")
+    codes = [s.post("/api/tutor/1/forward", {"question": f"Limit sualı {i}"}).status for i in range(6)]
+    assert codes == [200] * 5 + [429]
 
 
 def test_tutor_lock_blocks_students_only(student, teacher):
