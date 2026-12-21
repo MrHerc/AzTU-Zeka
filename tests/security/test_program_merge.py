@@ -188,6 +188,40 @@ def test_a_classwork_score_changed_behind_the_application_is_found_by_the_check(
     assert works() == []
 
 
+def test_the_ledger_s_start_holds_the_graded_works_of_an_upgraded_database(app_db, k, tmp_path):
+    """MRG-SEC-1 on an upgrade: a database from before both programs (810d54e) holds graded works and no ledger; the
+    genesis's baseline takes each of them in as a ``work`` event, so the first nightly check is clean, not a finding for
+    every work graded before the upgrade."""
+    import sqlite3
+
+    from zeka.modules.integrity import check
+    from zeka.modules.journal import service as journal
+    src, path = store.connect(), tmp_path / "before-ledger.db"          # the works the tests above graded and returned
+    dst = sqlite3.connect(path)
+    try:
+        src.backup(dst)
+    finally:
+        src.close()
+        dst.close()
+    c = sqlite3.connect(path)
+    c.row_factory = sqlite3.Row
+    try:
+        c.execute("BEGIN IMMEDIATE")                # the ledger's tables as 810d54e had them: none, so empty here
+        for g in store.rows(c, "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('grade_events', 'integrity_roots')"):
+            c.execute(f'DROP TRIGGER "{g["name"]}"')
+        c.execute("DELETE FROM grade_events")
+        c.execute("DELETE FROM integrity_roots")
+        c.commit()
+        graded = store.rows(c, "SELECT id FROM submissions WHERE score IS NOT NULL OR returned_at IS NOT NULL")
+        assert graded
+        journal.ensure_baseline(c)
+        c.commit()
+        assert store.row(c, "SELECT COUNT(*) n FROM grade_events WHERE kind='work' AND actor_id IS NULL")["n"] == len(graded)
+        assert [f for f in check.run(c)["checks"]["state"]["findings"] if f.get("table") == "submissions"] == []
+    finally:
+        c.close()
+
+
 def test_a_classwork_grade_over_the_limit_leaves_its_alert(app_db, k, monkeypatch):
     """MRG-SEC-4: classwork opens its write first, so the journal's limit refuses inside it; the refusal's alert is written
     after the request rolled back, as the grade table's own is, and nothing of the grade stays."""

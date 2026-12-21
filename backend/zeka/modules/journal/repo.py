@@ -407,6 +407,13 @@ def state_text(c, table: str):
     return c.execute(f"SELECT {text} FROM {table} ORDER BY {order}")  # nosec B608 - constants
 
 
+def works(c):
+    """MRG-SEC-1: every classwork score and return there is before the ledger starts (a database upgraded from before
+    either program), with its course and component: the baseline's one ``work`` event per work."""
+    return c.execute("SELECT s.id, s.student_id, a.course_id, a.component, s.score, s.returned_at FROM submissions s "
+                     "JOIN assignments a ON a.id = s.assignment_id WHERE s.score IS NOT NULL OR s.returned_at IS NOT NULL ORDER BY s.id")
+
+
 def lesson_marks(c):
     """(lesson_id, course_id, user_id, status) of every mark, by lesson: the baseline's one event per lesson."""
     return c.execute("SELECT a.lesson_id, l.course_id, a.user_id, a.status FROM attendance a LEFT JOIN lessons l ON l.id=a.lesson_id "

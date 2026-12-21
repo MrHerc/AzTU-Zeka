@@ -169,6 +169,9 @@ def _baseline(c) -> int:
     for r in repo.state_rows(c, "attendance_opening"):
         add({"user_id": r["student_id"], "course_id": r["course_id"], "component": "opening", "new": _opening_of(r),
              "ref": f"attendance_opening#{r['id']}"})
+    for r in repo.works(c):                         # MRG-SEC-1: a graded work of an upgraded database, as a later one is
+        add({"kind": "work", "user_id": r["student_id"], "course_id": r["course_id"], "component": r["component"], "new": work_text(r),
+             "ref": f"submission#{r['id']}"})
     _events(c, batch)
     return n + len(batch)
 

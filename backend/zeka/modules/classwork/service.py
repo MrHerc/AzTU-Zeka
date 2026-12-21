@@ -945,7 +945,7 @@ def _give_back(c, user, a: dict, co: dict, sids: list[int]) -> int:
     if done:
         _ledger(c, co, a, {d["id"]: {"score": d["score"], "returned_at": None} for d in done}, _reason("grade", a))
         comps = _components(c, co)
-        shown = journal.published_cells(c, co["id"], a["component"], [d["student_id"] for d in done]) if a["component"] in comps else set()
+        shown = journal.published_cells(c, co["id"], a["component"], [d["student_id"] for d in done]) if a["component"] in comps else {}
         if shown:                                   # a published total takes in the scores just returned (SA-06); a draft has them
             _to_journal(c, user, co, a, sorted(shown), comps, _reason("grade", a))
         audit(c, user["id"], "work_returned", "assignment", f"#{a['id']} · {len(done)}")

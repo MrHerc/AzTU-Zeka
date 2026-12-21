@@ -82,7 +82,7 @@ SYSTEM_KINDS = frozenset({"genesis", "baseline"})
 # every kind of the ledger (journal.service writes them; the screen filters by them)
 LEDGER_KINDS = ("genesis", "baseline", "draft", "publish", "change", "exam", "regrade", "import", "attendance", "excuse", "opening",
                 "final", "final_drop", "scheme", "submit", "return", "close", "retake", "unlock", "lock", "correct", "term_close",
-                "statement", "restore")
+                "statement", "restore", "work")
 
 
 def severity(rule: str) -> str:

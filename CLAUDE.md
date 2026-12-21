@@ -346,7 +346,7 @@ rather than share it between, say, a load type and a tip label.
   test counting the demo teacher's work to check or the demo student's work counts those too.
 - **Where the programs meet (merge audit, 2026-12-20, MRG-SEC-1..8).** A work's score and return are ledger events too
   (kind `work`, `ref` `submission#id`, `journal.work_events` from `classwork.service._ledger` at every grade, return,
-  revision and the demo seed): `integrity.check`'s `state` replays them against `submissions`, so a score changed behind
+  revision, the demo seed and the genesis's baseline of an upgraded database): `integrity.check`'s `state` replays them against `submissions`, so a score changed behind
   the application is a finding before a later total takes it in; a student's export and own ledger view leave them
   out (a score not returned yet). A regrade or revision that moves a published total needs the teacher's own reason
   (`reason`, a revision's note) by the journal's rule; a return writes the fixed one. A refusal raised inside another
