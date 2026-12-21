@@ -6,11 +6,12 @@ import pytest
 
 from zeka.legacy import store
 
-from .msgfix import API, build_class, channel, conv, run, sent
+from .msgfix import API, build_class, channel, conv, run, sent, without_demo
 
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    without_demo()
     return build_class(app_db, "MSG-401")
 
 

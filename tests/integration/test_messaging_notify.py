@@ -18,7 +18,7 @@ from zeka.modules.comms import service as comms
 from zeka.modules.messaging import service as messaging
 
 from .classfix import enrol, unit
-from .msgfix import API, build_class, channel, conv, messaging_settings, q, run, send, sent, student, uid
+from .msgfix import API, build_class, channel, conv, messaging_settings, q, run, send, sent, student, uid, without_demo
 from .pushfake import Browser
 
 MARK = "Zqxvorbit"                    # a word of a message: never in a notice, an e-mail or a push
@@ -26,6 +26,7 @@ MARK = "Zqxvorbit"                    # a word of a message: never in a notice, 
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    without_demo()
     k = build_class(app_db, "MSG-601")
     for name in ("aysel", "s002", "s003", "rauf", "leyla", "elcin"):
         run("UPDATE users SET email=?, prefs='{}' WHERE id=?", (f"{name}@aztu.test", uid(name)))

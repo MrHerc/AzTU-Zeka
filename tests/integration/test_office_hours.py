@@ -21,6 +21,12 @@ def q(sql, args=()):
 @pytest.fixture(scope="module")
 def oh(app_db):
     admin, teacher = app_db.client("admin"), app_db.client("teacher")
+    c = store.connect()
+    try:                                    # the demo's office hours (content/messaging.json): these tests start from none
+        c.execute("DELETE FROM office_hours")
+        c.commit()
+    finally:
+        c.close()
     cid = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
     gid = q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"]
     names = {}

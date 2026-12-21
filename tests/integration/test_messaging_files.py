@@ -12,7 +12,7 @@ from zeka.modules.classwork import service as classwork
 from zeka.modules.messaging import service
 
 from .classfix import build_class, q, run, student, uid, upload as cw_upload
-from .msgfix import API, conv, messaging_settings, send, sent, upload
+from .msgfix import API, conv, messaging_settings, send, sent, upload, without_demo
 
 MB = 2 ** 20
 
@@ -23,6 +23,7 @@ def pdf(size: int, fill: bytes = b"0") -> bytes:
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    without_demo()
     return build_class(app_db, "MSG-301")
 
 

@@ -10,11 +10,12 @@ from zeka.legacy import store
 from zeka.modules.classwork import service as classwork
 
 from .classfix import unit
-from .msgfix import API, build_class, conv, messaging_settings, q, run, send, sent, start, teacher, uid, view
+from .msgfix import API, build_class, conv, messaging_settings, q, run, send, sent, start, teacher, uid, view, without_demo
 
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    without_demo()
     k = build_class(app_db, "MSG-101")
     k["t05"] = teacher(app_db, "t05")
     unit(k["course"], "seminar", uid("t05"), [k["groups"][0]])           # t05 teaches İT-25-1 (aysel) here only

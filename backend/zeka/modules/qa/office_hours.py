@@ -236,6 +236,17 @@ def calendar_events(c, uid: int, first: str, last: str) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- the demo (Task 52, SC-03)
+def seed_demo(c, spec: list[dict], at: datetime) -> None:
+    """The demo teachers' weekly office hours (content/messaging.json), from ``store.seed_messaging`` only: no booking,
+    no notice; a student books one in the demo."""
+    for h in spec:
+        tid = repo.user_id(c, h["teacher"])
+        v = {"weekday": h["weekday"], "start": h["start"], "end": h["end"], "slot_min": h["slot_min"], "place": h.get("place"),
+             "online_url": h.get("online_url"), "capacity": h["capacity"], "day": None}
+        repo.add_hours(c, tid, v, iso(at))
+
+
 # ---------------------------------------------------------------- reminders (OH-04)
 def remind(c, once) -> int:
     """The periodic reminder (reminders.sla, every 15 minutes): each side of a booking hears 24 hours and 1 hour before the

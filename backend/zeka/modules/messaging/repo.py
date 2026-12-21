@@ -645,3 +645,14 @@ def totals(c, at: str) -> dict:
 
 def admins(c) -> list[int]:
     return [r["id"] for r in rows(c, "SELECT id FROM users WHERE role = 'admin' AND status = 'active'")]
+
+
+# ---------------------------------------------------------------- the demo (SC-03)
+def ids_by_username(c, names: list[str]) -> dict[str, int]:
+    marks, args = _marks(sorted(set(names)), "n")
+    return {r["username"]: r["id"] for r in rows(c, f"SELECT id, username FROM users WHERE username IN ({marks})", args)}  # nosec B608
+
+
+def class_of(c, code: str, group: str):
+    return row(c, "SELECT co.id AS course_id, g.id AS group_id FROM courses co, study_groups g WHERE co.code = ? AND g.name = ? "
+                  "ORDER BY co.id LIMIT 1", (code, group))

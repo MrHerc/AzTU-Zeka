@@ -1057,6 +1057,45 @@ def extract(c, rid: int, by: int, reason: str) -> tuple[int, dict | None]:
          "hidden_at": m["hidden_at"]} for m in msgs]}
 
 
+# ---------------------------------------------------------------- the demo (SC-03)
+def seed_demo(c, spec: dict, at) -> None:
+    """The demo's conversations (content/messaging.json), called by ``store.seed_messaging`` only (prod never seeds): each
+    message written as ``send`` leaves it (the conversation's marks, the search terms, the author's own read mark) with
+    the page's read before each reply, then every member's read mark as the file says. No notice, e-mail or push
+    (``channel_notices`` stays empty, ``notified_id`` 0). Deterministic: times from ``at``."""
+    people = [p for d in spec["direct"] for p in d["people"]] + [m["from"] for m in spec["channel"]["messages"]] + [spec["channel"]["by"]]
+    people += [n for m in spec["channel"]["messages"] for n in m.get("mentions", [])] + list(spec["channel"]["read"])
+    uid = repo.ids_by_username(c, people)
+    stamp = lambda m: iso(at + timedelta(minutes=m))                         # noqa: E731
+
+    def write(cid: int, direct: bool, msgs: list[dict]) -> list[int]:
+        ids: list[int] = []
+        for m in msgs:
+            who = uid[m["from"]]
+            if ids:                                                      # the page the author answers from was read
+                (repo.read_direct if direct else repo.read_channel)(c, cid, who, ids[-1])
+            mentions = json.dumps([uid[n] for n in m["mentions"]]) if m.get("mentions") else None
+            mid = repo.add_message(c, cid, who, m["text"], mentions, None, stamp(m["minutes"]))
+            repo.set_terms(c, cid, mid, _terms(m["text"]))
+            repo.sent(c, cid, mid, who, stamp(m["minutes"]), direct)
+            ids.append(mid)
+        return ids
+
+    for d in spec["direct"]:
+        a, b = domain.pair(uid[d["people"][0]], uid[d["people"][1]])
+        first = d["messages"][0]
+        cid = repo.add_direct(c, a, b, uid[first["from"]], stamp(first["minutes"]))
+        ids = write(cid, True, d["messages"])
+        for name, n in d["read"].items():
+            repo.read_direct(c, cid, uid[name], ids[n - 1])
+    ch = spec["channel"]
+    cls = repo.class_of(c, ch["course"], ch["group"])
+    cid = repo.add_channel(c, cls["course_id"], uid[ch["by"]], stamp(ch["minutes"]), [(cls["group_id"], None)])
+    ids = write(cid, False, ch["messages"])
+    for name, n in ch["read"].items():
+        repo.read_channel(c, cid, uid[name], ids[n - 1])
+
+
 jobs.periodic("messaging.files", timedelta(hours=1), clean_files)
 jobs.periodic("messaging.notify", timedelta(seconds=30), notify_channels)
 jobs.periodic("messaging.digest", timedelta(hours=1), digest)

@@ -20,13 +20,14 @@ from zeka.modules.identity import privacy
 from zeka.modules.messaging import service as messaging
 
 from .classfix import enrol
-from .msgfix import API, build_class, channel, conv, q, run, send, sent, student, uid, upload, view
+from .msgfix import API, build_class, channel, conv, q, run, send, sent, student, uid, upload, view, without_demo
 
 MARK = "Vrexmolt"
 
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    without_demo()
     k = build_class(app_db, "MSG-801")
     enrol(k["course"], "s007", group=k["groups"][0])
     k["s7"] = student(app_db, "s007")

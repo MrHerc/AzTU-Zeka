@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.msgfix import API, build_class, conv, run, send, sent, start, student, uid, upload, view
+from tests.integration.msgfix import API, build_class, conv, run, send, sent, start, student, uid, upload, view, without_demo
 from tests.security.test_grade_integrity import traced
 from zeka.legacy import common, store
 
@@ -36,6 +36,7 @@ def q(sql, args=()):
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    without_demo()
     k = build_class(app_db, "MSG-501")
     k["cid"] = conv(k["s1"], k["lead"].user["id"])
     k["mid"] = sent(k["s1"], k["cid"], "Şəxsi sual")["id"]

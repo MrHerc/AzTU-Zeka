@@ -12,6 +12,15 @@ from .classfix import build_class, q, run, student, teacher, uid  # noqa: F401  
 API = "/api/messaging"
 
 
+DEMO = ("conversations", "conversation_members", "conversation_targets", "channel_reads", "conversation_messages", "message_terms")
+
+
+def without_demo():
+    """The demo's seeded conversations dropped (content/messaging.json, SC-03): these tests start from no conversation."""
+    for t in DEMO:
+        run(f"DELETE FROM {t}")  # nosec B608 - constant names
+
+
 def start(client, other: int):
     return client.post(f"{API}/conversations", {"user_id": other})
 

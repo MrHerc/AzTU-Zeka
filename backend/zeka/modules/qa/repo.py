@@ -134,6 +134,10 @@ def hours(c, hid: int):
     return row(c, "SELECT * FROM office_hours WHERE id=?", (hid,))
 
 
+def user_id(c, username: str) -> int:
+    return c.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+
+
 def add_hours(c, teacher_id: int, v: dict, at: str) -> int:
     return c.execute("INSERT INTO office_hours(teacher_id,weekday,start,end,slot_min,place,online_url,capacity,day,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
                      (teacher_id, v["weekday"], v["start"], v["end"], v["slot_min"], v["place"], v["online_url"], v["capacity"], v["day"], at)).lastrowid
