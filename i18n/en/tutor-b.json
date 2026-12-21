@@ -3,5 +3,6 @@
  "PDF-də səhifə həddən çoxdur: faylı hissələrə bölüb yükləyin": "The PDF has too many pages: split the file and upload its parts",
  "Fayldan mətn çıxarılmadı": "No text could be extracted from the file",
  "Terminlər ən çox {n} sətir ola bilər": "Terms can have at most {n} lines",
- "Sətir {n}: «termin = sinonim, sinonim» şəklində olmalıdır (ən çox {max} simvol)": "Line {n} must read “term = synonym, synonym” (at most {max} characters)"
+ "Sətir {n}: «termin = sinonim, sinonim» şəklində olmalıdır (ən çox {max} simvol)": "Line {n} must read “term = synonym, synonym” (at most {max} characters)",
+ "Bu mənbə yenilənib: material yeni nəşrlə əvəz olunub və bu bölmə artıq yoxdur.": "This source was updated: the material was replaced by a new edition and this section is no longer in it."
 }

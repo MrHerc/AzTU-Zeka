@@ -5,13 +5,17 @@ a material read page by page, and a hostile one is refused in time."""
 import base64
 import io
 import re
-import resource
 import zipfile
 
 import pytest
 
 from tests.fixtures import make_fixtures as mk
 from zeka.legacy import engine, store
+
+try:
+    import resource
+except ImportError:                                   # Windows: the child process has only its time limit there
+    resource = None  # type: ignore[assignment]
 
 
 def q(sql, args=()):
@@ -220,8 +224,9 @@ def test_a_pdf_material_is_read_page_by_page(app_db, course):
 
 @pytest.mark.parametrize("name", sorted(mk.hostile_pdfs()))
 def test_a_hostile_or_unreadable_pdf_is_a_translated_400_and_the_server_stays_well(app_db, course, name):
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss if resource else 0
     r = upload(app_db.client("teacher"), course, mk.hostile_pdfs()[name], f"{name}.pdf", lang="en")
     assert r.status == 400 and not re.search(r"[əğışçöü]", r.json["error"]), r.text
     assert app_db.client().get("/healthz").status == 200
-    assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - peak < 64 * 1024, "the server's own memory did not grow (KiB)"
+    if resource:
+        assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - peak < 64 * 1024, "the server's own memory did not grow (KiB)"

@@ -203,6 +203,11 @@ export async function chatView(el, cfg) {
       target = srcEl;
     }
     void panelHost;
+    if (c.gone) {                    // the material was replaced: the answer keeps the section's title, its text is gone (T-10)
+      mount(target, html`<div class="small muted">${ic("file", 13)} ${c.material}</div><h3 class="src-heading">${c.heading}</h3>
+        <div class="notice mt">${ic("info", 15)}<div>${t("Bu mənbə yenilənib: material yeni nəşrlə əvəz olunub və bu bölmə artıq yoxdur.")}</div></div>`);
+      return;
+    }
     try {
       const s = await api.get(c.kind === "kb" ? `/api/source/kb/${c.id}` : `/api/source/chunk/${c.id}`);
       const bodyHtml = md(s.text).__html;
