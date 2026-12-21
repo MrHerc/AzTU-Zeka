@@ -24,6 +24,21 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - sahibin domeni hələ verilməyib;
 >   - skript Windows-da hələ işlədilməyib, yalnız PowerShell 7 analizatoru ilə yoxlanıb və Linux-da sınanıb;
 >   - domen bəlli olanda onu `update_environment` ilə bu sessiyanın şəbəkə siyahısına əlavə et və saytı yoxla.
+>
+> **Yeni mərhələ (2026-12-21 axşam, sahibin tapşırığı: «Hamısını qur, AI tutordan başla, qalan kiçik qeydləri də tamamla»).**
+> - Model bölgüsü əvvəlki kimidir:
+>   - qərarlar və axın: Sonnet;
+>   - plan və təhlükəsizlik: Fable;
+>   - tikinti, rəy, təkzib, düzəliş və qəbul: Opus. Təhlükəsizlik rəyini Fable aparır.
+> - Skript: `/root/.claude/projects/-home-user-AzTU-Zeka/24f86abd-a307-5440-b233-35fa8609f137/workflows/scripts/program-build-v2-wf_ad43d0d5-00d.js`. Arqumentləri bu sessiyanın Workflow çağırışlarındadır. Baza `9aee4f5`-dir. Hər proqramın öz budağı və worktree-si var: `.claude/worktrees/<key>`.
+> - **1-ci dalğa (işləyir):**
+>   - `tutor`, Task 51: miqrasiyalar 0510–0519, portlar 5500–5509; run `wf_ad43d0d5-00d`, tapşırıq `w0ohkwskh`;
+>   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`;
+>   - `cleanup`: test sırası, universitet yük testindəki 503-lər, `--fail-on-errors`; portlar 5540–5549; run `wf_bdb4cdcb-a39`, tapşırıq `wm2si94wt`.
+> - **2-ci dalğa (tutor `main`-ə düşəndən sonra, onun AI qatı üzərində):**
+>   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539;
+>   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549.
+> - **Sonda:** hər proqramı `main`-ə birləşdir (birləşdirmədən sonra tam test dəsti), sonra ümumi brauzer qəbulu.
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları
