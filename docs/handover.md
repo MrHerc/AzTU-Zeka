@@ -7,7 +7,13 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > - Merge-dən sonra keçənlər: ruff, mypy (160 fayl), node, i18n 100%, matris, layers, privacy, import və program_merge testləri (85 keçdi).
 > - Düzəlişlərdən sonrakı tam dəst: 3418 keçdi. 5 xəta yalnız `test_import`-un TX guard-ındandır. Fayl tək işlədiləndə 21 test keçir.
 > - Bilinən test qüsuru, köhnədir: `test_a_new_batch_revokes_the_old_codes` təkbaşına işlədiləndə düşür. O, eyni moduldakı əvvəlki testin A-0-ı aktivləşdirməsinə bağlıdır; fayl `810d54e`-dən bəri dəyişməyib.
-> - Qalan iş: Render-in yoxlanması və sahibə hesabat. Aşağıdakı 4-cü və 5-ci bölmələr tarixçədir.
+> - Render 09:07 UTC-də yeni versiyanı yayımlayır.
+>   - `/healthz` 200 qaytarır.
+>   - `frontend/js`-in 40 modulunun hamısı və `sw.js` 200 qaytarır.
+>   - `index.html` `m-classes`, `m-work`, `m-integrity` və `m-push` stillərini yükləyir.
+>   - Giriş koduna görə daxil olub ekranları gəzmədim, yalnız fayllar və `/healthz` yoxlandı.
+> - Sahibə hesabat verildi. Ehtiyat yoxlama silindi. **Bu iş bitib.** Qalanlar sahibin qərarlarıdır (5-ci bölmənin sonu).
+> - Aşağıdakı 4-cü və 5-ci bölmələr tarixçədir.
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları
