@@ -786,3 +786,28 @@ def person(c, uid: int):
 def purge_flags(c, before: str) -> int:
     """The similarity hints of assignments due before ``before``, in batches (store.purge commits each)."""
     return purge(c, "submission_flags", "assignment_id IN (SELECT id FROM assignments WHERE due_at < ?)", (before,))
+
+
+# ---------------------------------------------------------------- who teaches whom, for messaging (Task 52, MSG-02)
+def enrolments_of(c, student_id: int, day: str) -> list[dict]:
+    """The student's enrolments in force on ``day`` (``audience`` of every course of theirs at once), with the course id."""
+    return rows(c, f"SELECT e.course_id, {STUDENT} FROM enrollments e JOIN users u ON u.id = e.user_id "  # nosec B608
+                   f"WHERE e.user_id = :sid AND {_audience('NULL')}", {"sid": student_id, "day": day})
+
+
+def course_units(c, course_ids: list[int]) -> list[dict]:
+    """The active units of these courses with the teacher who holds each (a unit without one is the course teacher's)."""
+    if not course_ids:
+        return []
+    marks, args = _named(course_ids, "c")
+    return rows(c, "SELECT u.id, u.course_id, COALESCE(u.teacher_id, co.teacher_id) AS teacher_id FROM teaching_units u "  # nosec B608
+                   f"JOIN courses co ON co.id = u.course_id WHERE u.course_id IN ({marks}) AND u.active = 1", args)
+
+
+def active_people(c, ids: list[int]) -> dict[int, dict]:
+    """{id: (id, full_name, role)} of the active, non-student accounts among ``ids``."""
+    if not ids:
+        return {}
+    marks, args = _named(sorted(set(ids)), "p")
+    return {r["id"]: r for r in rows(c, f"SELECT id, full_name, role FROM users WHERE id IN ({marks}) "  # nosec B608
+                                        "AND status = 'active' AND role <> 'student'", args)}

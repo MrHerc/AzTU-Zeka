@@ -243,3 +243,15 @@ B1 → B2 → B3 → B4 → B5. B3-ün faylları (`modules/qa`, `0522`) B1 və B
 - Akademik ofisin və rəhbərliyin gələn qutusu (§1.13).
 - Görüşə gəlib-gəlməmə qeydi və kurator rolu: modeldə yoxdur, sahibin qərarı lazımdır.
 - Forum, tutor sualları, tapşırıq şərhləri, klub mesajları dəyişmir (qərar 29).
+
+## 8. Qurma qeydləri (B1, 2026-12-21)
+
+- Mesaj cədvəli `conversation_messages` adlanır: `messages` adı AI söhbətlərinindir (`0001_baseline.sql:21`). Planın
+  `messages` dediyi hər yer bu cədvəldir.
+- `tenant.messaging` bölməsi (`core/tenant.py`, §1.16) B1-də oxunur: `enabled` (yazı 503), `student_dm`, `read_receipts`,
+  `edit_minutes`. Admin ekranı və audit qeydi MSG-16-da (B2).
+- `INVENTORY`-yə B1-in cədvəlləri dərhal yazıldı (`test_privacy.py` yeni sütunu tələb edir): öz mesajları ixracda
+  silinmiş mətnsiz və `first_text`-siz (`SELECTS`). Tam 1:1 ixracı, kanalda silmə və saxlama B2-dədir (MSG-15).
+- Kanalın «semestri bitib» şərti: fənnin termininin `exam_end` günü keçib (`academic_terms`).
+- Söhbətin `rev` sütunu: redaktə, silmə, vəziyyət dəyişəndə artır; sorğu (`?after=`) onu qaytarır, ekran səhifəni
+  yenidən oxuyur.

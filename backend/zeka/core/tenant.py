@@ -44,6 +44,9 @@ DEFAULTS: dict = {
     # the syllabus's checks (C3, C4): hours per credit (ECTS: 25-30 h; a difference is a warning), and the fewest learning
     # outcomes and sources a syllabus is saved with (a university raises them, the code does not change)
     "syllabus": {"hours_per_credit": 30, "min_outcomes": 1, "min_literature": 0},
+    # Task 52 (messaging, final plan §1.16): ``enabled`` is the incident switch (writes stop, reading goes on), whether a
+    # student may start a conversation with a teacher, read receipts in direct conversations, the author's edit window
+    "messaging": {"enabled": True, "student_dm": True, "read_receipts": True, "edit_minutes": 15},
 }
 # the defaults of the timetable section a person can confirm (readiness shows the others as "standart, təsdiqlənməyib")
 TT_CONFIRM = ("term_dates", "lesson_times", "pattern", "shifts", "rooms", "limits", "travel", "fixed_slots", "weights",
@@ -90,7 +93,7 @@ def problem(section: str, v) -> dict | None:
     if section in WHOLE and set(v) != set(DEFAULTS[section]):
         return E("Ayarın bütün sahələri göndərilməlidir: yarımçıq dəyər saxlanmır")
     return {"grading": _grading, "attendance": _attendance, "journal": _journal, "calendar": _calendar,
-            "registry": _registry, "timetable": _timetable, "syllabus": _syllabus}[section]({**DEFAULTS[section], **v})
+            "registry": _registry, "timetable": _timetable, "syllabus": _syllabus, "messaging": _messaging}[section]({**DEFAULTS[section], **v})
 
 
 def _grading(g: dict) -> dict | None:
@@ -163,6 +166,12 @@ def _registry(r: dict) -> dict | None:
 def _syllabus(sy: dict) -> dict | None:
     if not (_int(sy["hours_per_credit"], 1, 60) and _int(sy["min_outcomes"], 1, 20) and _int(sy["min_literature"], 0, 50)):
         return E("Bir kreditin saatı 1–60, nəticələrin ən az sayı 1–20, mənbələrin ən az sayı 0–50 tam ədəd olmalıdır")
+    return None
+
+
+def _messaging(m: dict) -> dict | None:
+    if not (all(type(m[k]) is bool for k in ("enabled", "student_dm", "read_receipts")) and _int(m["edit_minutes"], 0, 60)):
+        return E("Mesajlaşma: açarlar bəli/xeyr, redaktə müddəti 0–60 dəqiqə olmalıdır")
     return None
 
 

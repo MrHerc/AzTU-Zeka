@@ -34,7 +34,8 @@ Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` a
 from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies), ``classwork.remind``
 (every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it), ``classwork.digest`` (hourly, once a
 day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
-``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork. ``retention.purge`` also drops
+``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
+(hourly: message uploads never sent) from messaging. ``retention.purge`` also drops
 the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
@@ -54,6 +55,7 @@ from ..modules.comms import service as _comms  # noqa: F401  registers outbox.se
 from ..modules.identity import recovery as _recovery  # noqa: F401  registers password.links (Task 49, I-18)
 from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
 from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
+from ..modules.messaging import service as _messaging  # noqa: F401  registers messaging.files (Task 52)
 
 DAY = timedelta(days=1)
 

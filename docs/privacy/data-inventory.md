@@ -324,6 +324,14 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `tt_versions.created_by` | Cədvəl versiyasını yaradan | yox: icraçı | saxla | Q-müddət | İ |
 | `tt_versions.published_by` | Cədvəli dərc edən | yox: icraçı | saxla | Q-müddət | İ |
 | `webhooks.created_by` | Webhook-u yaradan admin | yox: icraçı | saxla | webhook qədər | İ |
+| `conversations.a_user_id` | Birbaşa söhbətin tərəfi (cütün açarı; Task 52) | yox: üzvün sətri ilə (`conversation_members`) | saxla (qarşı tərəfin qeydi) | `messaging_keep_days` | T |
+| `conversations.b_user_id` | Birbaşa söhbətin o biri tərəfi | yox: üzvün sətri ilə | saxla | `messaging_keep_days` | T |
+| `conversations.opened_by` | Söhbəti (sinif söhbətini) açan | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `conversation_members.user_id` | Birbaşa söhbətin üzvü: oxu nişanı, oxunmamış say, susdurma | bəli | sil | `messaging_keep_days` | T |
+| `channel_reads.user_id` | Sinif söhbətində oxu nişanı, susdurma, müəllimin məhdudiyyəti | bəli | sil | `messaging_keep_days` | T |
+| `channel_reads.silenced_by` | Tələbəni sinif söhbətində susduran müəllim | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `conversation_messages.author_id` | Öz mesajları (mətn, qeyd olunanlar, vaxtlar). Mesajlar bazada şifrələnmədən saxlanır. Silinmiş mesajın mətni və redaktədən əvvəlki mətn yalnız şikayət üçün 30 gün serverdə qalır, heç bir marşrut və ixrac onu vermir | bəli (silinmiş mesajın mətni və redaktədən əvvəlki mətn yox) | saxla (qarşı tərəfin qeydi; ad hesabla birlikdə anonimləşir) | `messaging_keep_days` | T |
+| `conversation_messages.hidden_by` | Mesajı gizlədən müəllim | yox: icraçı | saxla | `messaging_keep_days` | İ |
 
 Şəxsi sütunu olmayan cədvəllər: `exam_answers` (cavablar `exam_attempts` ilə şəxsə bağlıdır: ixrac yalnız açıqlamadan
 sonra, silmə: saxla), `request_events`, `request_messages`, `support_messages` (yuxarıda). `tt_availability` və

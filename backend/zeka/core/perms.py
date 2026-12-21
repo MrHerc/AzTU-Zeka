@@ -49,6 +49,8 @@ PERMS: dict[str, tuple[str, ...]] = {
     # Task 40: deciding a person's request to delete their data. The registry office keeps the academic records the law
     # requires, so it judges what may go; the administrator runs the system and does not decide (the owner confirms it).
     "privacy.decide": ("academic_office",),
+    # Task 52 (messaging, final plan §1.14): the queue of reported messages; never a general reading of conversations
+    "messaging.moderate": ("academic_office",),
 }
 
 SCOPE_TYPES = ("faculty", "department", "course")

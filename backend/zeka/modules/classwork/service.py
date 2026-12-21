@@ -1912,9 +1912,10 @@ def disk_ok() -> bool:
     return u.free >= DISK_FREE[0] and u.free >= DISK_FREE[1] * u.total
 
 
-def keep_upload(c, user, up: dict) -> dict:
+def keep_upload(c, user, up: dict, purpose: str | None = None) -> dict:
     """Move a checked upload into the content-addressed store and give it its row (SA-17: the blob is in place before the
-    row that names it, under the write lock the clean-up job also takes)."""
+    row that names it, under the write lock the clean-up job also takes). ``purpose``: another module's constant (Task 52:
+    'message'), never a request's value; by default a teacher's material or a student's work."""
     repo.lock(c)
     dest = store.UPLOADS / f"{up['sha256']}.bin"
     try:
@@ -1923,10 +1924,94 @@ def keep_upload(c, user, up: dict) -> dict:
         os.utime(dest)
     if os.name == "posix":
         os.chmod(dest, 0o600)
-    purpose = "material" if user["role"] in TEACHERS else "submission"
+    purpose = purpose or ("material" if user["role"] in TEACHERS else "submission")
     fid = repo.add_file(c, user["id"], up["name"], filecheck.MIME[up["kind"]], up["size"], up["sha256"], dest.name, purpose,
                         "basic", iso(now()))
     return {"id": fid, "filename": up["name"], "size": up["size"], "scan": "basic"}
+
+
+# ---------------------------------------------------------------- who teaches whom, for messaging (Task 52, MSG-02)
+FILE_MAX = filecheck.MAX_FILE
+
+
+def fold(text: str) -> str:
+    """A name case-folded as Azerbaijani (İ/i, I/ı) for a search by name."""
+    return domain.fold(text)
+
+
+def check_name(name: str) -> tuple[str, dict | None]:
+    """The classwork file checks for another module (Task 52): a name's type, or why it is refused."""
+    return filecheck.name_problem(name)
+
+
+def check_file(fp, name: str, size: int) -> tuple[str, dict | None]:
+    """The spooled file's content against its name (SA-14), for another module's upload stream."""
+    return filecheck.check(fp, name, size)
+
+
+def teachers_of(c, student: dict) -> list[dict]:
+    """The people who teach this student today, one row per teacher and course: the teacher of each active unit of the
+    student's courses in force today whose groups and subgroup the student attends (a unit without a teacher is the course
+    teacher's), and a course's teacher when the course has no unit. The same S1 rule as ``scope``, seen from the student;
+    an inactive account teaches nobody. [{id, full_name, role, course_id, course, code}]"""
+    if student.get("role") != "student":
+        return []
+    ens = {e["course_id"]: e for e in repo.enrolments_of(c, student["id"], _today())}
+    if not ens:
+        return []
+    units = repo.course_units(c, sorted(ens))
+    aud = timetable.audience(c, [u["id"] for u in units]) if units else {}
+    courses = {co["id"]: co for co in repo.courses(c, sorted(ens))}
+    pairs = {(u["teacher_id"], u["course_id"]) for u in units if u["teacher_id"] and covers([aud[u["id"]]], ens[u["course_id"]])}
+    held = {u["course_id"] for u in units}
+    pairs |= {(co["teacher_id"], cid) for cid, co in courses.items() if cid not in held and co["teacher_id"]}
+    people = repo.active_people(c, [t for t, _ in pairs])
+    return sorted(({**people[t], "course_id": cid, "course": courses[cid]["name"], "code": courses[cid]["code"]}
+                   for t, cid in pairs if t in people), key=lambda x: (x["full_name"], x["id"], x["course_id"]))
+
+
+def teaches(c, user, student_id: int) -> bool:
+    """Whether the user, in the session's role, teaches this student today (``scope`` of some course covers them)."""
+    sc_by = scopes(c, user)
+    return bool(sc_by) and any(e["course_id"] in sc_by and covers(sc_by[e["course_id"]], e)
+                               for e in repo.enrolments_of(c, student_id, _today()))
+
+
+def students_of_teacher(c, user, q: str = "", limit: int = 20) -> list[dict]:
+    """The students the user teaches today (``scope``), whose name holds ``q`` (case-folded), at most ``limit``, each once
+    with the courses they are taught: [{id, full_name, grp, courses: [{id, name, code}]}]."""
+    sc_by = scopes(c, user)
+    if not sc_by:
+        return []
+    courses = {co["id"]: co for co in repo.courses(c, sorted(sc_by))}
+    want, out = domain.fold(q), dict[int, dict]()
+    for s in repo.students_of(c, sorted(sc_by), _today()):
+        if covers(sc_by[s["course_id"]], s) and want in domain.fold(s["full_name"] or ""):
+            if s["id"] not in out and len(out) >= limit:
+                continue
+            co = courses[s["course_id"]]
+            out.setdefault(s["id"], {"id": s["id"], "full_name": s["full_name"], "grp": s["grp"], "courses": []})["courses"].append(
+                {"id": co["id"], "name": co["name"], "code": co["code"]})
+    return list(out.values())
+
+
+def course_students(c, course_id: int, student_id: int | None = None) -> list[dict]:
+    """The course's students today (one of them with ``student_id``): id, full_name, group_id (effective), subgroup, grp."""
+    return repo.audience(c, course_id, _today(), None, student_id)
+
+
+def unit_teachers(c, course_id: int) -> list[tuple[int, list[int], int | None]]:
+    """(teacher, groups, subgroup) of each active unit of the course with an active teacher; the course's teacher with every
+    group when it has no unit: who teaches which class of it (``scope`` of each teacher)."""
+    units = repo.course_units(c, [course_id])
+    aud = timetable.audience(c, [u["id"] for u in units]) if units else {}
+    if units:
+        out = [(u["teacher_id"], *aud[u["id"]]) for u in units if u["teacher_id"]]
+    else:
+        co = repo.course(c, course_id)
+        out = [(co["teacher_id"], [], None)] if co and co["teacher_id"] else []
+    people = repo.active_people(c, [t for t, _, _ in out])
+    return [x for x in out if x[0] in people]
 
 
 def clean_files(c) -> str:

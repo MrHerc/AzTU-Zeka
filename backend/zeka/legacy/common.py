@@ -369,8 +369,13 @@ def after(req, ok):
 # an audit row though its transaction rolled back: who tried, in which role and session, the request's id and the answer.
 # Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
 TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
-                 "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/assignments/", "/api/courses/", "/api/integration/")
+                 "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/assignments/", "/api/courses/", "/api/integration/",
+                 "/api/messaging/")
 UNTRACED_CODES = frozenset({"step_up_required"})
+# Task 52 (MSA-07): of a refused message write only a reach for what is not the caller's (404) or a role's refusal (a 403
+# without a reason) is traced; an everyday refusal with its reason (not taught, wait for a reply) or a bad body is not:
+# its path names a conversation, and the audit is read by the administrator and the leadership
+TRACED_ONLY = {"/api/messaging/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code)}
 # the audit is append-only: one person's refusals are traced up to LIMITS["refusal_trace"] a minute across the workers (a
 # loop of 403s does not grow it without end); the first ones name the attempt, the rest add nothing an auditor needs
 
@@ -379,7 +384,8 @@ def _trace_refusal(req) -> None:
     ex = sys.exc_info()[1]
     if not (isinstance(ex, HTTPError) and 400 <= ex.status < 500 and ex.status not in (401, 429) and ex.code not in UNTRACED_CODES
             and req.user and req.method in ("POST", "PUT", "DELETE") and req.path.startswith(TRACED_WRITES)
-            and getattr(req, "route_scope", None) != "exam") or not security.LIMITS["refusal_trace"].hit(req.user["id"]):
+            and getattr(req, "route_scope", None) != "exam" and all(ok(ex) for p, ok in TRACED_ONLY.items() if req.path.startswith(p))) \
+            or not security.LIMITS["refusal_trace"].hit(req.user["id"]):
         return
     try:
         store.audit(req.db, req.user["id"], "refused", req.path.split("/")[2],
