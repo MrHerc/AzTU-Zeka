@@ -220,7 +220,8 @@ def _ids(ix, q, course=1, extra=None):
 
 
 @pytest.mark.parametrize("q", ["Om qanunu nədir?", "What is Ohm's law?", "Что такое закон Ома?", "Что гласит закон Ома?",
-                               "Zəhmət olmasa, Om qanununu izah edə bilərsənmi?"])
+                               "Zəhmət olmasa, Om qanununu izah edə bilərsənmi?",
+                               "Om qanunu nədir? Mənim adım [AD], qrupum [AD], nömrəm 230145, poçtum ali@mail.az, tel. +994 50 123 45 67"])
 def test_a_question_in_three_languages_finds_the_azerbaijani_section(q):
     assert _ids(_course_index(), q)[0] == 1
 

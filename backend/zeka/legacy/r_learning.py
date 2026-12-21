@@ -450,7 +450,7 @@ def tutor_ask(req):
     if mode == "practice":
         result = practice_turn(c, course, masked, hist, req.lang)
     else:
-        hits = search_chunks(course["id"], masked)
+        hits = search_chunks(course["id"], ai.mask(masked, ai.tokens_of(c, u["id"])))     # the asker's own name is never searched
         result = None
         if hits:                                    # [] is the honest "no source": no model is asked (T-11, F14)
             # the operator's and the administrator's switches, the budget, a teacher's daily cap and the consent (Task 51)

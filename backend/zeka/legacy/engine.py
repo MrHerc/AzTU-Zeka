@@ -41,6 +41,7 @@ olaraq edilir olunur etmək olmaq izah et edin elə mənə sənə ona bunu onu b
 zəhmət xahiş salam edək edim bilərəm bilər bilərsən lazımdır lazım ver verin de deyin göstər
 haqqında barədə arasında arasındakı nədən nəyə nəyi nəyin olmasa bilərsənmi bilərsinizmi edə edərsən edərsiniz edirəm
 anlat başa düşmürəm hansılardır hansılar nələrdir nələr işləyir işləyirlər vaxt verir
+mənim adım soyadım qrupu qrupum qrupdan nömrəm poçtum telefonum tel email
 the a an is of to in and or what how why are was were be been do does did can could would should will on at for from
 by with about into which who when where this that these those it its me my you your we our they their please explain
 define describe tell give show between difference mean meaning
