@@ -41,11 +41,13 @@ def test_student_home(student):
     assert all(q["can_start"] for q in h["quizzes"]) and len(h["news"]) == 4
 
 
-def test_courses(student):
+def test_courses(student, teacher):
     cs = student.get("/api/courses").json
     assert [c["code"] for c in cs] == ["ELM-2105", "KOMP-1102", "RİY-1101", "FİZ-1103", "QRF-1104", "İNG-1105"]
     elm = cs[0]
-    assert elm["teacher"] == "Rauf Əliyev" and elm["materials"] == 4 and elm["students"] == 120
+    assert elm["teacher"] == "Rauf Əliyev" and elm["materials"] == 4
+    assert "students" not in elm, "a student's screens never show the class size, and counting it grew with the class (2026-12-21)"
+    assert next(c for c in teacher.get("/api/courses").json if c["id"] == elm["id"])["students"] == 120, "the teacher's screens do"
     assert 0 <= elm["progress"] <= 100 and 0 <= elm["attendance"]["rate"] <= 100
     assert "status" not in elm["attendance"], "the list shows the counts; the journal's standing is on the course's page (Checkpoint C, P1)"
     assert elm["next"]["weekday"] in ("Bazar ertəsi", "Çərşənbə axşamı", "Çərşənbə", "Cümə axşamı", "Cümə", "Şənbə", "Bazar"), elm["next"]  # L6

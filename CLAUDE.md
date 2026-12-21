@@ -92,7 +92,7 @@ once per process (`slow=True` routes, which wait on the network, have their own 
 `ZEKA_QUEUE_WAIT` gets 503 + `Retry-After`. With `--workers N` the supervisor runs `store.init()` (migrations, seed, one
 search-index build), freezes the heap (`gc.freeze()`) and forks; workers share the index pages and restarted ones only
 apply the change log. The supervisor also forks the periodic job runner (`backend/zeka/core/jobs.py`; the jobs
-register in `backend/zeka/legacy/periodic.py`) and restarts it like a worker; a single process runs it in a thread. One
+register in `backend/zeka/legacy/periodic.py`) and restarts it like a worker; a single process forks it once (`fork_runner`: as a thread it took the handlers' GIL; Windows keeps the thread). One
 runner works at a time (a lease row), each run is a `job_runs` row.
 
 **Routes** live in `backend/zeka/legacy/r_*.py`, one module per domain, registered by import order in `backend/zeka/legacy/routes.py`

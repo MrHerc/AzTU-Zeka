@@ -211,6 +211,50 @@ saxlayır, yəni növbəni. Nümunələr: növbədəki mətnlər, yoxlanılacaq 
 Qalan risk: kafedra müdirinin fənn səhifəsi 10 000 tələbəli fənndə proses daxilində 93 ms-dir. Belə fənn yalnız sintetik
 dəstdə olur: real axında 60–150 tələbə olur.
 
+## Universitet dəstində 503-lər, 2026-12-21
+
+Əmr: `python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset university --fail-on-errors`, bir proses.
+Maşın eynidir (4 vCPU, 15,7 GB). Ölçmədən əvvəl yük boş idi: load average 0,1–0,9, başqa quruluş işləmirdi.
+
+Səbəb tək prosesdə job runner idi. O, serverin içində thread kimi işləyirdi. Server hazır olandan 15 s sonra ilk dövrə
+başlayır, yəni yük testinin ortasında. Dövrə saf Python-dur: `faculty`-də təxminən 5 s, `university`-də 30 s
+(`radar.snapshot` 12 s, `radar.summary` 11 s, `integrity.check` 3,5 s). Bu vaxt GIL-i iki handler ilə bölür. 300 müştərinin
+növbəsi 10 s-ni (`ZEKA_QUEUE_WAIT`) keçir və cavab 503 olur. Maşın yüklü olanda bu daha tez olur.
+
+Sübut (`faculty`, boş maşın): runner thread ilə 147–152 sorğu/san, p95 5,4–5,6 s, 3 və 8 × 503. `ZEKA_JOBS=0` ilə 198
+sorğu/san, p95 1,8–1,9 s, 0 xəta. Eyni job-lar ayrı prosesdə (`manage.py jobs run`, testin 12-ci saniyəsində, 8,7 s) 192–198
+sorğu/san, p95 1,8 s, 0 xəta. Deməli, səbəb yazma kilidi deyil, GIL-dir.
+
+Düzəliş: tək proses runner-i `fork` ilə öz prosesinə verir (`backend/run.py`, `fork_runner`). Server dayananda və ya
+öləndə runner da dayanır. `--workers N` belə idi. Windows-da `fork` yoxdur, orada thread qalır.
+
+İkinci, kiçik səbəb: tələbənin fənn kartı fənnin tələbə sayını hesablayırdı. Bu `COUNT(*)` fənnin bütün yazılışlarını
+gəzir. Universitet dəstində demo fənlərində 10 120 tələbə var (faculty-də 2 120). Kart başına 0,19 ms, altı fənn üçün
+1,1 ms. Tələbənin ekranları bu sayı göstərmir. İndi yalnız heyətə hesablanır. Ardıcıl, 50 sorğunun medianı:
+
+| Marşrut | faculty əvvəl / sonra, ms | university əvvəl / sonra, ms |
+|---|---|---|
+| `/api/student/home` | 2,1 / 1,7 | 3,2 / 2,0 |
+| `/api/courses` | 1,5 / 1,1 | 2,6 / 1,2 |
+
+Yük testi, 300 müştəri, 30 s:
+
+| Dəst | Maşın | Əvvəl | Sonra |
+|---|---|---|---|
+| faculty | boş | 147 və 152 sorğu/san, p95 5,6 / 5,4 s, 3 və 8 × 503 | 198 və 198 sorğu/san, p95 1,8 s, 0 |
+| university | boş | 156 və 150 sorğu/san, p95 3,8 / 3,3 s, 0 | 221 və 185 sorğu/san, p95 2,8 / 3,0 s, 0 |
+| university | 2 CPU-nu tutan iki dövr (load 3,3–4,9) | 160 və 156 sorğu/san, p95 10,0 s, 348 və 381 × 503 | 328 və 322 sorğu/san, p95 2,1–2,2 s, 0 |
+
+Yüklü maşında «əvvəl» handover-dakı mənzərəni təkrarlayır: p95 10 s, `/api/student/home` və `/api/courses`-da çoxlu 503.
+Boş maşında universitet dəsti 503 vermədi, faculty isə verdi: hansının düşəcəyi runner-in dövrəsinin testlə nə qədər
+üst-üstə düşməsindən asılıdır. Yüklü maşında «sonra» boş maşından sürətlidir. Səbəbini bilmirik, ehtimal ki, VM-in
+boş vCPU-ları yatırır. Hədlər dəyişməyib (`ZEKA_HANDLERS` 2, `ZEKA_QUEUE_WAIT` 10 s).
+
+`--fail-on-errors`: əvvəl də 5xx-də 1 qaytarırdı (`ZEKA_QUEUE_WAIT=0.001` ilə yoxlandı). Handover-dakı 0, ehtimal ki,
+`| tail`-dən idi: borunun çıxış kodu `tail`-indir. İndi qayda bir funksiyadır (`loadtest.errors`, `tests/unit/test_loadtest_exit.py`).
+read/write/mixed-də hər qeyri-2xx cavab sayılır. İmtahanda proktor lövhəsinin xətaları da sayılır, əvvəl sayılmırdı.
+Çıxış 1 olanda səbəb stderr-ə yazılır.
+
 ## Riskin həddi (plan A6)
 
 İndeks prosesin yaddaşındadır və hissə başına təxminən 7,4 KB tutur. Ölçmə yalnız sintetik mətnlə aparılıb, real AzTU
