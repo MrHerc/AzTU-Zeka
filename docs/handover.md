@@ -1,0 +1,174 @@
+# Handover: Zəka, üç proqram və birləşmə
+
+Yenilənib: 2026-12-21, 07:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
+Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
+
+## 1. Sahibin qaydaları
+
+- Cavablar Azərbaycan dilində, qısa cümlələrlə yazılır. Hər cavab iki şeylə bitir: nə yoxlanmayıb və qalan risk nədir.
+- Sahibin icazəsi «sərbəstsən»dir: iş budağına, `main`-ə və ehtiyat budaqlara push etmək olar. Force-push, tag və PR birləşdirmək üçün yenə soruşmaq lazımdır.
+- **Qənaət rejimi aktivdir** (2026-12-21). Sahib token xərcini azaltmağı istədi. Qaydalar:
+  - proqram üzrə qəbul dövrləri yoxdur, iş ardıcıl gedir;
+  - hər addımda tam test dəsti bir dəfə işləyir;
+  - kosmetik qüsurlar bir paketdə düzəlir və əlavə yoxlama dövrü açılmır;
+  - qəbulu yalnız təhlükəsizlik və funksional qüsur dayandırır.
+- Model bölgüsü sahibin istəyidir:
+  - plan: Fable;
+  - təhlükəsizlik: Fable («Mythos» yoxdur, sahibə deyilib);
+  - qərarlar və axın, həmçinin qənaətdə brauzer yoxlaması: Sonnet;
+  - əsas iş: Opus.
+- Açıq qərarlarda real praktikada tətbiq olunanı seç. Hansı seçimi etdiyini sahibə de.
+- Heç vaxt yazma: Render giriş kodu (`ZEKA_ACCESS_CODE`), `infra/.env`, `infra/secrets/`, sahibin e-poçtu, Forma №3-ün real faylları. Commit və PR-da model adı olmasın.
+- Commit trailer-i:
+  ```
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Claude-Session: https://claude.ai/code/session_01B4Uw6xSbNQVAWJJdUbD22x
+  ```
+
+## 2. Budaqlar
+
+| Budaq | Vəziyyət |
+|---|---|
+| `main` | `dc8ec9f`. Render bunu deploy edir (zeka-aztu.onrender.com), canlıdadır. `810d54e`-nin əcdadıdır |
+| `claude/tender-meitner-avsvvh` (iş budağı, `/home/user/AzTU-Zeka`) | `810d54e` + bu fayl |
+| `claude/tender-meitner-avsvvh-syllabus` | `d4124fe` son. Daha işlənmir |
+| `claude/tender-meitner-avsvvh-integrity` | `fe6d9a9` son. Daha işlənmir |
+| `claude/tender-meitner-avsvvh-classroom` | `a9785e4` (WIP) son. Daha işlənmir |
+| `claude/tender-meitner-avsvvh-merge` (`.claude/worktrees/merge`) | **Bütün iş indi buradadır.** Üç proqram birləşib |
+
+Proqramların üçü də `810d54e`-dən başlayıb. Planlar `docs/plans/<key>/`-dadır:
+- `decisions.md`
+- `final-plan.md`
+- `security-amendments.md`
+- `acceptance.md`
+
+## 3. Nə tamdır
+
+### Sillabus (Task 25+, miqrasiyalar 0251–0255)
+
+- Axın: layihə → təqdim → kafedra təsdiqi (protokolla) → tədris hissəsinin dərci.
+- Çap və QR yoxlaması var: `/verify/syllabus/…`, digest, prod-da «Elektron imza ilə təsdiqlənməyib» möhürü.
+- Qeydlər, redaktor, Cədvəlim, icmal və növbə ekranları var.
+- Batch layihələri:
+  - cavab dürüstdür: məzmunu olmayan fənn «Məzmun gözlənilir» olur;
+  - batch-ı başladan nəticəni bildiriş kimi alır;
+  - dəyişməyən fənn yenidən növbəyə düşmür.
+- Generatorun nəticə cümlələri materialların başlığından qurulur.
+- Rəyin 17 tapıntısı düzəlib. Qəbulda Q-1..Q-5 bağlanıb. Q-6 `31e0811` və `d4124fe` ilə düzəlib, amma ayrıca yoxlanmayıb: yekun qəbul onu yoxlayır.
+- Son proqram dəsti: 2427 keçdi (`db03916`).
+
+### Bütövlük (Task 49, miqrasiyalar 0490–0499, hamısı tutulub)
+
+- `grade_events` HMAC zənciri: açar bazadan kənardadır, triggerlər yalnız əlavəyə icazə verir, gündəlik kök xaricə göndərilir.
+- `integrity.check` 03:00-da işləyir və `manage.py integrity-check` var.
+- Bəyanatlar, kilidlər, təkrar imtahan vərəqələri var. Düzəliş üçün iki nəfər və reyestrdə əmr lazımdır. Sxemin surəti saxlanır.
+- Admin ayrılığı: admin qiymət yaza bilmir, iki adminli sorğular işləyir.
+- Step-up TOTP, parolun özünə-xidmətlə bərpası, audit konteksti, ixrac və filtr, xəbərdarlıqlar var.
+- Xarici LLM prod-da bağlıdır, yalnız `ZEKA_EXTERNAL_LLM=1` ilə açılır.
+- Rəy düzəlişləri bitib. Q-1 (390 px-də jurnalın yana sürüşməsi) `7150f7b`, `818fecf` və `fe6d9a9` ilə düzəlib, yekun qəbul yoxlayır.
+- Son proqram dəsti: 2588 keçdi.
+
+### Classroom (Task 50, miqrasiyalar 0500–0508)
+
+- Web Push saf Python ilə işləyir: 6316 test vektoru, VAPID, service worker.
+- İşlərim (çox fayl, versiyalar), Siniflərim, rubrikalar, qaytarma və yenidən işləmə, elanlar var.
+- Xatırlatmalar 48 saat, 24 saat və 2 saat qalmış göndərilir; sakit saatlar və gündəlik xülasə var.
+- Bənzərlik ipucları, həftəyə bağlama, növbəti semestrə köçürmə, kafedra sayları var.
+- CR-ACC-1 bağlanıb: yazılmış mətn tərcümə olunmur.
+- CR-ACC-2 (404 mesajları en/ru-da tərcüməsizdir) birləşmə budağında bitirilib, yoxlanır (`1f0a08c`).
+- Son proqram dəsti: 2715 keçdi.
+
+### Birləşmə (`claude/tender-meitner-avsvvh-merge`)
+
+- `e96ae83`: sillabus.
+- `b189026`: bütövlük. 21 toqquşma həll olunub.
+- `7f2c5ef`: classroom.
+- `6ea3e0f`: tam dəst 3378 keçdi. Yeganə düşən test TX guard-dır, tək işlədiləndə keçir.
+- `399d622` və `118db03`: proqramlar arası təhlükəsizlik düzəlişləri. Qapılar keçib, tam dəst burada işləməyib:
+  - MRG-SEC-1: classwork balı zəncirdə və gecə yoxlamasındadır;
+  - MRG-SEC-2: vahidin qrupu dəyişəndə xəbərdarlıq gedir;
+  - MRG-SEC-3: dərc olunmuş balı classwork ilə dəyişmək üçün yazılmış səbəb tələb olunur;
+  - MRG-SEC-4: classwork-dakı imtinalar iz qoyur;
+  - MRG-SEC-5: balı olan fəndə sillabus dərci step-up istəyir;
+  - MRG-SEC-6: push-da ad yoxdur;
+  - MRG-SEC-7: `subject_id` INVENTORY-dədir;
+  - MRG-SEC-8: qiymət bildirişində yalnız minimum məlumat var.
+- Bunların ardınca birləşməyə gətirilənlər:
+  - `d663e18` və digərləri: proqramların son düzəlişləri;
+  - `1f0a08c`: CR-ACC-2.
+
+## 4. İndi nə işləyir
+
+**finish-portal-economy**
+- Workflow: tapşırıq `wzxpu1f9x`, run `wf_c4a8b7b5-e62`.
+- Skript: `/root/.claude/projects/-home-user-AzTU-Zeka/24f86abd-a307-5440-b233-35fa8609f137/workflows/scripts/finish-portal-economy-wf_c4a8b7b5-e62.js`. Arqument yoxdur.
+- Addımlar:
+  1. Proqramların son düzəlişləri gətirilir və CR-ACC-2 bitirilir (Opus). Tam dəst işləyir.
+  2. İki yoxlama paralel gedir:
+     - təhlükəsizlik (Fable, port 5910);
+     - brauzer qəbulu (Sonnet, port 5920, 5930-da prod smoke): az/en/ru × 1440/390, bütün rollar.
+  3. Bütün tapıntılar bir paketdə düzəlir (Opus). Tam dəst işləyir.
+  4. Yalnız düzəldilən yerlər yenidən yoxlanır və `docs/plans/acceptance-final.md` yazılır (Sonnet). Kosmetik qüsur qəbulu dayandırmır.
+
+Ehtiyat yoxlama: `trig_01Dv7ACoLap9qDSZTGVkvDvf`, 2026-12-21 08:40 UTC-də işləyir. Təxminən 2 saatdan bir yenidən qurulur.
+
+## 5. Nə boşdur (qalan iş)
+
+1. Workflow bitsin. `docs/plans/acceptance-final.md`-də qərarı oxu.
+2. PASS olsa, çıxış:
+   - iş budağına bu fayl əlavə olunduğu üçün fast-forward alınmır. Merge et:
+     ```bash
+     cd /home/user/AzTU-Zeka
+     git fetch origin
+     git merge --no-ff origin/claude/tender-meitner-avsvvh-merge
+     ```
+     Toqquşma olmamalıdır: `docs/handover.md` yalnız bu budaqdadır.
+   - `ruff`, `mypy` və `i18n stats` işlət, sonra `git push origin claude/tender-meitner-avsvvh`.
+   - `main`: `git push origin claude/tender-meitner-avsvvh:main`. Fast-forward olur, çünki `dc8ec9f` əcdaddır.
+3. Render-i yoxla. Pulsuz planda deploy bazanı sıfırlayır və demo yenidən seed olunur.
+   - `https://zeka-aztu.onrender.com/healthz` açılmalıdır.
+   - Yeni ekranlar açılmalıdır: Siniflərim, İşlərim, sillabus icmalı, bütövlük xəbərdarlıqları.
+   - Giriş kodu sirdir, heç yerə yazma.
+4. Sahibə Azərbaycan dilində qısa hesabat ver: nə hazırdır, nə yoxlanmayıb, risk nədir.
+5. FAIL olsa: təhlükəsizlik və ya funksional bəndlər üçün bir Opus düzəliş agenti işlət, yalnız onları yenidən yoxla, sonra 2-ci addım.
+
+### Sahibin qərarını gözləyənlər (kodla bağlanmır)
+
+- Hosting və HA qəbulu, server, T0.
+- Sənədlərin hüquqi statusu və ASAN İmza.
+- İlk gün inteqrasiyaları: SSO və köhnə sistemlərin ixracı.
+- Qeyd sahibi: variant A.
+- Pen test vaxtı.
+- Task 44 (release v1) sahibin girişlərini gözləyir: `docs/runbooks/release-v1.md`. Checkpoint F qapısı keçilməyib.
+- Render giriş kodunu dəyişmək tövsiyə olunub. Kod söhbətdə paylaşılıb.
+
+### Bilinən, düzəldilməyən müşahidələr
+
+- Sillabusun nəticə cümlələri qaydalı şablondur, məs. «… üzrə alınan nəticələri yoxlayır». Müəllim redaktə edir.
+- Demoda fənn adları bildirişdə yazıldığı kimi gəlir (`Lit`), səhifədə isə tərcümə olunur.
+- `manage.py jobs status` 30 saniyəlik job-ları «every 0 min» kimi göstərir. Bazadan qalıb.
+- Yük testi universitet datasında 300 klientlə 503-lər verdi, `--fail-on-errors` bunu tutmur. Araşdırılmayıb.
+- Rəyin «itmiş məqsəd» yoxlaması qənaətə görə ayrıca aparılmadı. Onu tam dəst və brauzer qəbulu əvəz edir.
+
+## 6. Bərpa qaydası
+
+- **İstifadə limiti dolsa:**
+  1. Worktree-də commit olunmamış işi WIP kimi commit et və push et.
+  2. Düşən agent çağırışının prompt-una WIP haqqında qeyd əlavə et.
+  3. Limit yenilənəndə `Workflow({scriptPath, resumeFromRunId})` ilə davam et.
+  - Həftəlik limit 2026-12-20 10:00 UTC-də dolmuşdu, 18:00 UTC-də yeniləndi.
+- **Konteyner dəyişsə:**
+  1. Worktree-ləri push olunmuş budaqlardan yenidən yarat: `git worktree add .claude/worktrees/merge claude/tender-meitner-avsvvh-merge`.
+  2. Skriptləri və arqumentləri sessiya transkriptindən bərpa et: `/root/.claude/projects/-home-user-AzTU-Zeka/24f86abd-a307-5440-b233-35fa8609f137.jsonl`.
+- **Fact-Forcing Gate hook:** ilk Bash-dan, dağıdıcı əmrdən və faylın ilk redaktəsindən əvvəl faktları yaz, sonra eyni əmri yenidən göndər.
+- **TX guard testləri** ortaq maşında yükə görə düşə bilər (200 ms CPU). Testi tək işlət, həddi heç vaxt dəyişmə.
+- **i18n toqquşmaları:** yaradılan faylları (`i18n/source`, `frontend/locales`, `backend/zeka/core/locales`) əllə birləşdirmə. `extract`, sonra `build`. `matrix.json`-u `python tests/security/test_authz_matrix.py` ilə yenidən yarat.
+- **Portlar:** birləşmə və qənaət işləri 5800–5999 istifadə edir.
+
+## 7. Artefaktlar
+
+- Təqdimat: https://claude.ai/artifact/MKsysiX9xa8AEdaKJWYCFF
+- Sillabus axını: https://claude.ai/artifact/M91YDdQESZWwmHtPA9vMkB
+- Prod hazırlıq siyahısı: `docs/review/prod-readiness-2026-12-06.md`
+- Sillabus planı: `docs/plans/syllabus-plan-2026-12-06.md`
+- Web Push spike-ı: `docs/plans/classroom-push-crypto-spike-2026-12-06.md`
