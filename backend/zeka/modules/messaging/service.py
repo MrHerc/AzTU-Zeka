@@ -275,11 +275,13 @@ def _show(c, user, msgs: list[dict], ctx: dict) -> list[dict]:
     its author only; never the text before an edit (MSA-10), never a client key."""
     visible = {m["id"] for m in msgs if not m["deleted_at"] and (not m["hidden_at"] or m["author_id"] == user["id"])}
     files = repo.files_of(c, sorted(visible))
+    minutes, at = settings(c)["edit_minutes"], now()
     out = []
     for m in msgs:
-        shown = m["id"] in visible
-        out.append({"id": m["id"], "author_id": m["author_id"], "author": m["author"], "mine": m["author_id"] == user["id"],
+        shown, mine = m["id"] in visible, m["author_id"] == user["id"]
+        out.append({"id": m["id"], "author_id": m["author_id"], "author": m["author"], "mine": mine,
                     "text": m["text"] if shown else None, "files": files.get(m["id"], []) if shown else [],
+                    "editable": mine and shown and not m["hidden_at"] and domain.edit_open(m["created_at"], at, minutes),   # the page's «Redaktə et» (UI-02)
                     "created_at": m["created_at"], "edited": bool(m["edited_at"]), "deleted": bool(m["deleted_at"]),
                     "hidden": bool(m["hidden_at"]), "mentions": json.loads(m["mentions"]) if m["mentions"] and not ctx["direct"] else []})
     return out

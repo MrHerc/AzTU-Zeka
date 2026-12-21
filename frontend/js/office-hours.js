@@ -87,9 +87,9 @@ async function studentPage(el, pick) {
       <tbody>${bookings.map(row)}</tbody></table>`) : empty("inbox", t("Görüş yoxdur"))}</div>`);
 }
 
-route("/office-hours", async (el) => {
+route("/office-hours", async (el, p, q) => {
   const teacher = ["teacher", "dept_head"].includes(S.user.role);
-  const pick = { id: null };
+  const pick = { id: q && /^\d+$/.test(q.teacher || "") ? +q.teacher : null };      // «Qəbula yazıl» from a conversation (Task 52)
   const load = async () => {
     try { await (teacher ? teacherPage(el) : studentPage(el, pick)); } catch (err) { mount(el, failed(err.message)); }
   };

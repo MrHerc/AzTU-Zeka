@@ -4,7 +4,8 @@
 //     "published": <course with a published syllabus>, "code": <its verification code>, "summer": <term>,
 //     "work": <an assignment the demo student handed a version in for>, "cw_course": <the demo teacher's ELM-2105>,
 //     "cw_group": <the demo student's group>, "rubric": <the demo's published assignment with a rubric>,
-//     "lesson": <a held lesson of the course>}'
+//     "lesson": <a held lesson of the course>, "dm": <the demo student's conversation with the demo teacher>, "channel": <a class chat of hers>,
+//     "report": <her report of the teacher's answer>, "teacher_name": "<the demo teacher's first name>"}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone, a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, the screen in the
@@ -111,6 +112,15 @@ const SCREENS = X ? [
   ["office-hours-teacher", "teacher", "/#/office-hours", null, async (p) => { await p.waitForSelector("[data-add]"); }],
   ["office-hours-student", "student", "/#/office-hours"],
   ["staff-office-hours", "office", "/#/staff/office-hours", null, async (p) => { await p.waitForSelector("table"); }],
+  // Task 52 (UI-07): the inbox, a conversation (full screen at 390 px), «Yeni mesaj» with the people found, a class chat as
+  // its teacher, the academic office's queue and a report with its frozen copy opened by a reason
+  ["inbox", "student", "/#/messages", null, async (p) => { await p.waitForSelector("#dm-direct"); }],
+  ["inbox-conversation", "student", `/#/messages/${X.dm}`, null, async (p) => { await p.waitForSelector("#dm-log .dm"); }],
+  ["inbox-new", "student", "/#/messages", null, async (p) => { await p.click("#dm-new"); await p.fill("#dm-who", X.teacher_name); await p.waitForSelector("[data-start]"); }],
+  ["class-channel", "teacher", `/#/messages/${X.channel}`, null, async (p) => { await p.waitForSelector("#dm-log .dm"); }],
+  ["message-reports", "academic_office", "/#/staff/messages/reports", null, async (p) => { await p.waitForSelector("#rep-table"); }],
+  ["message-report", "academic_office", `/#/staff/messages/reports/${X.report}`, null, async (p) => {
+    await p.fill("#rep-reason", "Şikayətin baxışı üçün açılır"); await p.click("#rep-open"); await p.waitForSelector("#rep-copy-h"); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

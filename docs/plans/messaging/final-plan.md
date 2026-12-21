@@ -297,3 +297,24 @@ B1 → B2 → B3 → B4 → B5. B3-ün faylları (`modules/qa`, `0522`) B1 və B
 - Tələbə ekranındakı «Mesaj yaz» `#/messages?to={müəllim}`-ə aparır: B4-ün gələn qutusu bu parametri qəbul etməlidir.
 - `GET /api/office-hours/closed`, `POST /api/office-hours/reopen` planda yox idi: səhvən bağlanan günü açmaq üçün (ləğv
   olunmuş rezervlər ləğvdə qalır).
+
+## 11. Qurma qeydləri (B4, 2026-12-21)
+
+- `mdLite` ayrıca saf modul `frontend/js/mdlite.js`-dədir (importsuz), `core.js` onu ixrac edir: Node testi
+  (`tests/unit/test_mdlite.py`) brauzersiz işlədir. Keçid `[mətn](ünvan)` sintaksisi yoxdur: yalnız çılpaq `https://`
+  ünvanı keçid olur, mətni ünvanın özüdür (MSA-31).
+- Ekranın sinif adları `dm-` ilə başlayır: `.msg` və `.msg-meta` artıq `app.css`-də AI söhbətinin və dəstək yazışmasınındır.
+- Mesajın cavabında `editable` var (`_show`): «Redaktə et» düyməsi universitetin redaktə pəncərəsini serverin saatı ilə
+  bilir (brauzerin saat qurşağı fərqli ola bilər); pəncərə ekranda açıq qalıbsa server 403 ilə səbəbi deyir.
+- Sorğu ritmi: açıq söhbət 5 s, 2 dəq hərəkətsizlikdən sonra 15 s, gizli tabda heç nə (görünəndə dərhal), siyahı 30 s;
+  nişan `shell.js`-in mövcud 30 s `badges` sorğusundadır. Köhnə səhifələr açılıbsa siyahı avtomatik yenilənmir.
+- «Siniflərim»in sinif səhifəsində «Sinif söhbəti» `#/messages/class?course=&group=&sub=`-ə aparır: söhbət varsa açılır,
+  yoxdursa həmin sinif işarələnmiş «Sinif söhbəti aç» pəncərəsi.
+- `#/messages?to={id}` söhbəti açır və ya tapır (qəbul saatlarının «Mesaj yaz»-ı); söhbətdəki «Qəbula yazıl»
+  `#/office-hours?teacher={id}`-ə aparır (`office-hours.js` bu parametri qəbul edir).
+- Telefonun alt panelində «Mesajlar» nişanla: tələbədə «Tutor»un, müəllimdə «Studiya»nın, kafedra müdirində
+  «Nəzarət»in, dekanlıqda «Xəbərlər»in yerini tutur (hamısı menyuda qalır). Akademik ofisə menyuda «Mesaj şikayətləri».
+- a11y `SCREENS`: planın 9 ekranından `office-hours-stats` B3-də `staff-office-hours` adı ilə əlavə olunmuşdu; qalan 6-sı
+  (`inbox`, `inbox-conversation`, `inbox-new`, `class-channel`, `message-reports`, `message-report`) B4-də.
+- e2e: `tests/e2e/messaging.js` (`tests/integration/test_messaging_page.py`); moderator kimi `academic_office` demo girişi
+  (ofis istifadəçisinin `msg_review` saatlıq həddini moderasiya testləri işlədir).

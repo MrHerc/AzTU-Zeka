@@ -32,7 +32,8 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "notification-settings", "student-work", "student-assignment", "teacher-classes", "teacher-class", "assignment-status",
            "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class", "rubric-grading", "rubric-assignment",
            "journal-grades", "journal-standing", "journal-debts", "journal-lesson",
-           "office-hours-teacher", "office-hours-student", "staff-office-hours")
+           "office-hours-teacher", "office-hours-student", "staff-office-hours",
+           "inbox", "inbox-conversation", "inbox-new", "class-channel", "message-reports", "message-report")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -215,6 +216,26 @@ def _rubric() -> int:
         c.close()
 
 
+def _messaging(app_db, course: int, group: int) -> dict:
+    """Task 52 (UI-07): the demo student's conversation with the demo teacher (Markdown, a list, a link and an answer), the
+    class chat of her group in ELM-2105 with a message of each, and her report of the answer for the academic office."""
+    api = "/api/messaging"
+    student, teacher = app_db.client("student"), app_db.client("teacher")
+    dm = student.post(f"{api}/conversations", {"user_id": teacher.user["id"]}).json["id"]
+    assert student.post(f"{api}/conversations/{dm}/messages",
+                        {"text": "Salam, müəllim! **Laboratoriya** işi haqqında iki sualım var:\n- vaxt\n- otaq\nhttps://aztu.edu.az"}).status == 201
+    answer = teacher.post(f"{api}/conversations/{dm}/messages", {"text": "Salam! Sabah saat 14:00-da, 304-cü otaqda."})
+    assert answer.status == 201, answer.text
+    report = student.post(f"{api}/messages/{answer.json['id']}/report", {"reason": "other", "note": "Yoxlama üçün"}).json["id"]
+    opts = [o for o in teacher.get(f"{api}/channels/options").json["items"] if o["course"]["id"] == course]
+    opt = next((o for o in opts if o["group_id"] == group and o["subgroup"] is None), opts[0])
+    ch = opt["conversation_id"] or teacher.post(f"{api}/channels", {"course_id": course, "targets": [{"group_id": opt["group_id"],
+                                                                                                    "subgroup": opt["subgroup"]}]}).json["id"]
+    assert teacher.post(f"{api}/conversations/{ch}/messages", {"text": "Sabahkı laboratoriyaya kalkulyator gətirin."}).status == 201
+    assert student.post(f"{api}/conversations/{ch}/messages", {"text": "Aydındır, təşəkkürlər!"}).status == 201
+    return {"dm": dm, "channel": ch, "report": report, "teacher_name": teacher.user["full_name"].split()[0]}
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -240,6 +261,7 @@ def seen(app_db):
     assert view["can_mark"] and view["students"], view
     more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "published": published, "code": code,
             "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric(), "lesson": lesson}
+    more.update(_messaging(app_db, more["cw_course"], more["cw_group"]))
     _admin_request(app_db)
     _integrity()
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
