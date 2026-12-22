@@ -74,9 +74,10 @@ def tex_all(cases: list[str]) -> list[dict]:
 import {{ tex, TAGS }} from {json.dumps((JS / "math.js").as_uri())};
 const out = [];
 for (const [src, block] of {json.dumps([[c, i % 2 == 1] for i, c in enumerate(cases)])}) {{
-  const t0 = performance.now();
-  const html = tex(src, block);
-  out.push({{ html, ms: performance.now() - t0 }});
+  // the best of three: a formula that is slow is slow each time, a busy machine's pause is not
+  let html, ms = Infinity;
+  for (let i = 0; i < 3; i++) {{ const t0 = performance.now(); html = tex(src, block); ms = Math.min(ms, performance.now() - t0); }}
+  out.push({{ html, ms }});
 }}
 console.log(JSON.stringify({{ out, tags: TAGS }}));
 """
