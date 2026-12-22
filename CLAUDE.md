@@ -39,7 +39,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 3419 tests, about 34 min; uses a temp database, never touches data/
+python -m pytest -q                               # 3757 tests, about 26 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -48,6 +48,7 @@ python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset facu
 python tools/loadtest.py --scenario exam --users 300 --seconds 300 --dataset faculty [--burst]      # Task 27: lost answers must be 0
 python tools/queryplan.py --dataset university    # full scans of tables > 1 000 rows on the read routes and the timetable builder's (must be none)
 python tools/eval_assistant.py tests/eval/assistant_az.jsonl   # campus assistant: 50 questions, at least 45 right (Task 32)
+python tools/eval_tutor.py tests/eval/tutor_az.jsonl [--json] # AI tutor on the offline engine: 92 cases, thresholds in the tool, exit 1 on a broken one (Task 51)
 python tools/ttbench.py --units 1250 [--groups 300 --teachers 90 --rooms 60 --iters 50000]   # timetable solver timings (Task 48, docs/perf/timetable.md)
 python backend/manage.py jobs run                  # also one chunk of the oldest queued timetable builder run (job timetable.work, every 30 s; pages /admin/timetable/build, /dept/timetable, /office/timetable, /teacher/availability) and, daily, timetable.health
 
@@ -77,7 +78,8 @@ periodic job runner off) and `ZEKA_JOBS_DELAY` (seconds before its first cycle, 
 `ZEKA_PROXY_HOPS`, `ZEKA_ACCESS_LOG`; `ZEKA_SECURITY_CONTACT` and `ZEKA_SECURITY_EXPIRES` (the `/.well-known/security.txt` contact and its review date, Task 41); in `backend/zeka/core/mail.py`, `ZEKA_SMTP_HOST/PORT/TLS/USER/PASSWORD/FROM`
 (Task 36: without a host nothing is e-mailed). `config.json` (git-ignored, copy from `config.example.json`) or the
 `AZTU_LLM_PROVIDER/BASE_URL/API_KEY/MODEL` env vars switch the AI from the offline engine to a real LLM; in prod only
-together with `ZEKA_EXTERNAL_LLM=1` (Task 49, SA-36: off at launch). Task 49: `ZEKA_INTEGRITY_KEY_FILE` (the grade ledger's
+together with `ZEKA_EXTERNAL_LLM=1` (Task 49, SA-36: off at launch), or `ZEKA_LLM_LOCAL=1` for a model on the university's
+own network (every address private; Task 51, `docs/runbooks/ai.md`); the administrator's switch and budget come on top. Task 49: `ZEKA_INTEGRITY_KEY_FILE` (the grade ledger's
 key, `kid:hex` lines, outside `ZEKA_DATA`; the demo makes `data/integrity.key`, prod refuses it), `ZEKA_INTEGRITY_SINK` and
 `ZEKA_AUDIT_SINK` (outside append-only folders of the daily roots and the audit export), `ZEKA_AUDIT_SYSLOG` (`host:port`).
 
@@ -107,8 +109,8 @@ read with `J()`), applied by `backend/zeka/core/migrate.py` with a backup first.
 `content/*.json|md`, deterministic, `random.Random(42)`). Uploads are content-addressed under `data/uploads/<sha256>.bin`.
 
 **AI.** `backend/zeka/legacy/engine.py` = Azerbaijani-aware tokeniser/stemmer, in-process BM25 indexes (`INDEX["chunks"|"campus"|"questions"]`,
-rebuilt at start), PII masking, rule-based question generation and grading, and the optional LLM client (`llm_chat`,
-OpenAI-compatible / Azure / Anthropic over `urllib`). Code that changes a chunk, KB entry or question calls `store.log_index()`;
+rebuilt at start), PII masking, rule-based question generation and grading, and the hybrid retrieval of Task 51 (`retrieve`);
+the LLM client is `modules/ai/provider.py` (OpenAI-compatible / Azure / Anthropic), `engine.llm_chat` its thin pass-through. Code that changes a chunk, KB entry or question calls `store.log_index()`;
 every request runs `store.sync_indexes()` (one indexed `MAX(seq)` when nothing changed), so all workers see the change. `backend/zeka/legacy/tutor.py` composes answers: every answer must cite a retrieved
 chunk; Socratic mode must not give final answers; the LLM path falls back to the offline engine on any failure.
 
@@ -356,6 +358,20 @@ rather than share it between, say, a load type and a tip label.
   `unit_scope_changed` (directory screen and imports). A syllabus publication with the override over scores asks the
   second factor in prod. A push's title is the notice's own only for `comms.domain.PUSH_TITLE`, any other kind's
   name; a classwork grade notice names the course's code only (SA-28 by SA-37).
+
+- **AI tutor (Task 51, `docs/plans/tutor/`, `docs/runbooks/ai.md`).** `modules/ai` owns the provider, limits, usage,
+  events and insights; `ai_events` is read and written only in `ai/repo.py` (students only, never a question's text).
+  The ask flow's order (`r_learning.tutor_ask`) is the security amendments': course (another's is 404 byte for byte, like a
+  missing one: `_tutor_course`), consent, rate, locks, the exam/test block (423 *returned*, its event once an hour),
+  the limits (reserved before answering in `ai.repo.own()`'s own transaction: «Yeni söhbət» never resets them), mode,
+  masking, open assignment (hints only, no model), search, engine, output check, then every write in one short
+  transaction: nothing is written while a model answers. A model is asked only when the operator, the administrator,
+  the budget, the consent and the question all allow it; the offline engine is the default and every fallback. A
+  Socratic follow-up («cavabı ver», «bilmirəm») with no section of its own is searched as the question before it
+  (`tutor.follow_up`). A graded test's question is never a practice or check question (`graded_questions`). The
+  question set `tests/eval/tutor_az.jsonl` and `tools/eval_tutor.py` run in CI: a retrieval or ladder change re-runs
+  it; a miss fixes the term list or the ranking, never a threshold. `ai.digest` tells a course's head weekly (counts
+  only). The named rate limiters and `ai.repo.own()` keep their connections (per process and database file).
 
 ## Branch state (2026-11-25)
 

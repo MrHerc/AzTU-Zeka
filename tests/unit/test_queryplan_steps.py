@@ -72,7 +72,9 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         "/api/assignments/N", "/api/assignments/N/comments")] + [
         ("classwork", "POST", "/api/auth/demo", ""), ("classwork", "GET", "/api/classes/department", "zeka_sid=leader"),   # the head
         ("classwork", "GET", "/api/classes/department/N", "zeka_sid=leader")] + [
-        ("tutor", "POST", "/api/auth/demo", "")] + [("tutor", "GET", x, "zeka_sid=leader") for x in (               # Task 51: the teacher
+        ("tutor", "POST", "/api/consent", "zeka_sid=other"), ("tutor", "POST", "/api/tutor/N/ask", "zeka_sid=other"),   # Task 51: a student
+        ("tutor", "GET", "/api/tutor/N/history", "zeka_sid=other"),
+        ("tutor", "POST", "/api/auth/demo", "")] + [("tutor", "GET", x, "zeka_sid=leader") for x in (               # the teacher
         "/api/courses/N/tutor/insights", "/api/courses/N/tutor/insights?weeks=N", "/api/teacher/home")] + [
         ("tutor", "POST", "/api/auth/demo", ""), ("tutor", "GET", "/api/admin/ai", "zeka_sid=leader")]                  # the administrator
     assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"

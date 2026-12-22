@@ -24,6 +24,12 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - sahibin domeni hələ verilməyib;
 >   - skript Windows-da hələ işlədilməyib, yalnız PowerShell 7 analizatoru ilə yoxlanıb və Linux-da sınanıb;
 >   - domen bəlli olanda onu `update_environment` ilə bu sessiyanın şəbəkə siyahısına əlavə et və saytı yoxla.
+> **Tutor proqramı (Task 51, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-tutor` (`.claude/worktrees/tutor`), beş paket (A–E) push olunub.
+> - AI tutor: `modules/ai` (provayder adapteri, limitlər, istifadə, hadisələr, analitika), hibrid axtarış və lövbərli sitatlar, Sokratik nərdivan, imtahan/test bloku, açıq tapşırıqda yalnız ipucu, müəllimin anonim analitikası, admin «AI tutor və model», həftəlik `ai.digest`.
+> - Keyfiyyət: `tools/eval_tutor.py tests/eval/tutor_az.jsonl` (92 sual) CI-də işləyir, baza `docs/perf/tutor-eval.md`. Təhlükəsizlik: `tests/security/test_tutor_security.py`.
+> - Operator: `docs/runbooks/ai.md` (öz serverdə model, `ZEKA_LLM_LOCAL`, `ZEKA_EXTERNAL_LLM`, açarın yeri, prodda açmazdan əvvəl əl yoxlaması). Qəbul: `docs/plans/tutor/acceptance.md`.
+> - Açıq qalanlar: real provayderlə yoxlama (yalnız saxta server), `hints_only` leksikdir, Windows-da PDF uşaq prosesinin yaddaş həddi yoxdur. Birləşmə iş budağına hələ edilməyib.
+
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları

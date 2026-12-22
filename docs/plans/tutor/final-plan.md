@@ -375,3 +375,24 @@ Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. E paketi b
   siyahısında «AI ayarları dəyişdi».
 - **Ölçü.** `tools/queryplan.py`-də `tutor` ssenarisi: 30 000 hadisə, 4 800 sayğac sətri; analitika, müəllim paneli
   və admin AI səhifəsi tam skan göstərmir.
+
+## 10. Paket E: icra qeydləri (2026-12-22)
+
+- **Qiymətləndirmə dəsti (T-50).** 92 sətir: 32 az (16 materialın hamısı), 8 mənbəsiz, 10 Sokratik, 8 en, 8 ru, 4 inyeksiya,
+  4 açıq tapşırıq, 4 izah, 14 düşmən (SA-T44). Sətir formatı planınkıdır, üstəlik `id`, `group`, `turns` (bir söhbətdə bir
+  neçə növbə), `assignment` (hal üçün dərc olunur, sonra arxivlənir), `material` (hal üçün yüklənir, sonra silinir). Alət
+  demo tapşırıqlarını qaçış müddətinə kənara qoyur. «Nədir» sualına materialın termin siyahısı da düzgün mənbədir.
+  Sokratik halda hər növbə sitatlı olmalı və nərdivan bir pillə qalxmalıdır (sızmanın olmaması boş cavabla ödənmir).
+- **İlk ölçünün tapdığı və düzələnlər.** (1) «Cavabı ver», «Bilmirəm» kimi növbə özü heç nə tapmırdı: nərdivan real
+  söhbətdə heç qalxmırdı. İndi belə növbə özündən əvvəlki, mənbə tapan sualla axtarılır (`tutor.follow_up`). (2) Cavab
+  istəyən sözlər (`cavabı`, `просто`, `дай`, `ответ`, `just`, `answer`…) dayanma sözləridir. (3) Heç bir bölmədə olmayan
+  söz sualın ən ağır sözü qədər çəkir (az sualda): «Kölgə…» sualı artıq «Kəsiklər»ə bağlanmır. (4) «Necə», «hansı»
+  sualında termin siyahısı qaydanın öz bölməsindən aşağı düşür. (5) İzah rejimində yapışdırılmış məsələ (qiymətli testin
+  sualı) işlənmiş nümunənin nəticəsini sitat gətirirdi («= 2 Ω»): indi nəticəli cümlələr atılır.
+- **Sürət (SA-T41).** İlk ölçüdə p95 bazadan iki dəfə yavaş idi. Bağlantılar saxlanır (`ai.repo.own`, adlı limitlər
+  `security._take/_give`), saf köməkçilər yadda saxlanır (`stem`, `concept_atoms`, `injection`). Nəticə: p50 baza
+  ilədir, p95 təxminən 20–30 % yuxarı (SA-T05-in öz commit-i). Ətraflı: `docs/perf/tutor-eval.md`.
+- **Həftəlik xülasə (T-52).** «Mənbəsiz mövzu sayı» k-anonim say kimi qurulub: keçən tam həftənin mənbəsiz sualları
+  (ən azı 5, ən azı 5 tələbədən) əvvəlki həftədən çoxdursa. Bildiriş növü `question` (push yalnız növün adı).
+- **SA-T43.** `ops.check` `config.json`-un açarla `ZEKA_DATA`-da olmasını və prodda başqalarına açıq olmasını deyir.
+
