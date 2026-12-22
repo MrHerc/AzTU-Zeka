@@ -31,6 +31,8 @@ def seen(app_db):
     execute("UPDATE courses SET teacher_id=? WHERE id=?", (uid("rauf"), given["docs"]))       # another teacher's course: the demo signs in one
     execute("INSERT INTO courses(code,name,term_id,credits,active) SELECT code, name, (SELECT id FROM academic_terms t WHERE t.id<>c.term_id ORDER BY id LIMIT 1), "
             "credits, 1 FROM courses c WHERE c.code='ELM-2105'")
+    execute("INSERT INTO audit(ts,action,entity,detail) VALUES(?,?,?,?)", ("2026-12-22T00:10:00", "integrity_root_undelivered", "integrity_roots",
+            "#1 genesis 2026-12-22: mail, sink; #3 daily 2026-12-21: sink"))
     run = subprocess.run([node, str(SCRIPT), app_db.url, json.dumps(given)], capture_output=True, text=True, timeout=900)
     assert run.stdout.strip(), run.stderr
     out = json.loads(run.stdout.strip().splitlines()[-1])
@@ -123,7 +125,14 @@ def test_cards_tiles_and_row_names_have_their_style(seen):
 
 
 def test_russian_labels_fit_the_radar_table_the_menu_and_a_phone(seen):
-    assert got(seen, "LANG-20") == {"out": 0, "menu": [], "cut": []}                      # LANG-9 too
+    assert got(seen, "LANG-20") == {"out": 0, "menu": [], "cut": [], "names": {}}         # LANG-9 too
+
+
+def test_the_audit_row_of_undelivered_roots_is_in_words(seen):
+    s = got(seen, "LANG-15")
+    assert s["az"] == ("Kök № 1 (Başlanğıc, 22.12.2026) çatdırılmayıb: E-poçt, Kənar fayl; "
+                       "Kök № 3 (Gündəlik, 21.12.2026) çatdırılmayıb: Kənar fayl"), s
+    assert not any(w in s[lang] for lang in ("en", "ru") for w in ("genesis", "daily", "sink", "2026-", "çatdırılmayıb")), s
 
 
 def test_a_new_lab_document_proposes_the_next_free_number(seen):

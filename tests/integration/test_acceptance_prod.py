@@ -198,5 +198,6 @@ def test_every_page_of_every_role_opens_and_says_nothing_of_a_demo(prod, app_db)
     assert set(seen) == set(prod["who"]) and all(len(v) >= 5 for v in seen.values()), {k: len(v) for k, v in seen.items()}
     for x in (x for pages in seen.values() for x in pages if x["path"] == "/admin/kb"):
         x["words"] = [w for w in x["words"] if "(demo)" not in w]      # the drafts' own source, which the office replaces before it publishes
-    bad = [(role, x["path"], x["failed"], x["words"], x["services"]) for role, pages in seen.items() for x in pages if x["failed"] or x["words"] or x["services"]]
+    bad = [(role, x["path"], x["failed"], x["words"], x["services"], x["errors"]) for role, pages in seen.items() for x in pages
+           if x["failed"] or x["words"] or x["services"] or x["errors"]]
     assert not bad, "\n".join(map(str, bad))

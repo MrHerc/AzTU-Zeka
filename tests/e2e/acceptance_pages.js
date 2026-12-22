@@ -255,7 +255,26 @@ const CHECKS = {
     await open(m.p, "/teacher/availability");
     const cut = await m.p.evaluate(() => [...document.querySelectorAll("#page .btn")].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth) && !b.closest(".table-wrap, [role=region]"); }).map((b) => b.textContent.trim()));
     await m.ctx.close();
-    return { out, menu, cut };
+    const names = {};                             // every role's menu names are read whole in the language with the longest ones
+    for (const role of ["student", "teacher", "dept_head", "office", "academic_office", "leader", "admin"]) {
+      const n = await page(role === "academic_office" ? "office" : role, { lang: "ru", act: role === "academic_office" ? role : "" });
+      await open(n.p, "/notifications");
+      const short = await n.p.evaluate(() => [...document.querySelectorAll("#nav .nav-l")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
+      if (short.length) names[role] = short;
+      await n.ctx.close();
+    }
+    return { out, menu, cut, names };
+  },
+  // the audit row of undelivered roots says what was not delivered where, in words
+  "LANG-15": async () => {
+    const got = {};
+    for (const lang of ["az", "en", "ru"]) {
+      const { ctx, p } = await page("admin", { lang });
+      await open(p, "/admin/audit?action=integrity_root_undelivered"); await p.waitForSelector("#audit-rows tbody tr");
+      got[lang] = await p.evaluate(() => document.querySelector("#audit-rows tbody tr").cells[4].innerText);
+      await ctx.close();
+    }
+    return got;
   },
   // a new lab document proposes the next free number
   "DAY-10": async () => {

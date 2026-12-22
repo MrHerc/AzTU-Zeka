@@ -114,15 +114,19 @@ async function runsTab(box) {
   on(box, "click", "[data-run]", (e, b) => runModal(b.dataset.run));
 }
 
+const ROOTS = { daily: t("Gündəlik"), genesis: t("Başlanğıc"), close: t("Cədvəl bağlandı"), correct: t("Düzəlişin tətbiqi"), term_close: t("Semestr bağlandı"),
+  restore: t("Ehtiyat nüsxədən bərpa") };
+// the audit row of undelivered roots in words: «#1 genesis 2026-12-22: mail, sink; …» (LANG-15)
+export const undelivered = (detail) => detail.split("; ").map((x) => { const [, id, kind, day, where] = x.match(/^#(\d+) (\w+) ([\d-]+): (.+)$/) || [];
+  return id ? t("Kök № {id} ({kind}, {day}) çatdırılmayıb: {where}", { id, kind: ROOTS[kind] || kind, day: fmtDate(day),
+    where: where.split(", ").map((w) => ({ mail: t("E-poçt"), sink: t("Kənar fayl") })[w] || w).join(", ") }) : x; }).join("; ");
 async function rootsTab(box) {
   let r;
   try { r = await api.get("/api/integrity/roots"); } catch (err) { mount(box, failed(err.message)); return; }
-  const KIND = { daily: t("Gündəlik"), genesis: t("Başlanğıc"), close: t("Cədvəl bağlandı"), correct: t("Düzəlişin tətbiqi"), term_close: t("Semestr bağlandı"),
-    restore: t("Ehtiyat nüsxədən bərpa") };
   mount(box, html`<p class="small muted">${t("Kök dəftərin son hadisəsinin imzasıdır. O, hər gün tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçtla göndərilir və kənar fayla yazılır: bazanı dəyişən şəxs onu geri ala bilmir.")}</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Köklər")}"><table class="table"><thead><tr><th>${t("Gün")}</th><th>${t("Növ")}</th><th class="center">${t("Hadisə №")}</th>
       <th>${t("Kök")}</th><th>${t("E-poçt")}</th><th>${t("Kənar fayl")}</th></tr></thead><tbody>
-      ${r.items.map((x) => html`<tr><td class="nowrap">${fmtDate(x.day)}</td><td>${KIND[x.kind] || x.kind}</td><td class="center">${x.seq}</td>
+      ${r.items.map((x) => html`<tr><td class="nowrap">${fmtDate(x.day)}</td><td>${ROOTS[x.kind] || x.kind}</td><td class="center">${x.seq}</td>
         <td><code class="int-mac" title="${x.mac}">${x.mac.slice(0, 16)}…</code></td>
         <td>${x.sent_at ? ok() : html`<span class="badge b-red">${t("Göndərilməyib")}</span>`}</td>
         <td>${x.sink_at ? ok() : html`<span class="badge b-red">${t("Yazılmayıb")}</span>`}</td></tr>`)}</tbody></table></div>`);

@@ -6,6 +6,7 @@ import { feedbackSummaryCard } from "./support.js";
 import { achievementsTeaser } from "./achievements.js";
 import { radarLeaderCard } from "./radar.js";
 import { ACTIONS } from "./audit-actions.js";
+import { undelivered } from "./integrity.js";
 
 const COL = { wau_student: "#2b5aa8", wau_teacher: "#1a2355", journal: "#0e9f6e", request_hours: "#0e8aa8", request_sla: "#0e8aa8", cited: "#5a9bd3",
   exams: "#c27803", academy: "#ee7c7e" };
@@ -201,7 +202,7 @@ route("/admin/audit", async (el, p, q) => {
         <th>${t("Əməliyyat")}</th><th>${t("Obyekt")}</th><th>${t("Təfərrüat")}</th><th>${t("Mənbə")}</th></tr></thead><tbody>
         ${r.items.map((x) => { const [label, cls] = actionLabel(x.action); return html`<tr><td class="small nowrap">${fmtDateTime(x.ts)}</td>
           <td>${x.full_name || t("Sistem")}${x.role ? html`<div class="tiny muted">${roleName(x.role)}</div>` : ""}</td>
-          <td><span class="badge ${cls}">${label}</span></td><td class="small">${x.entity || "—"}</td><td class="small muted">${x.detail || "—"}</td>
+          <td><span class="badge ${cls}">${label}</span></td><td class="small">${x.entity || "—"}</td><td class="small muted">${x.action === "integrity_root_undelivered" ? undelivered(x.detail) : x.detail || "—"}</td>
           <td class="tiny muted">${x.ip || ""}${x.request_id ? html`<div>${x.request_id.slice(0, 12)}</div>` : ""}</td></tr>`; })}</tbody></table></div>
         ${r.pages > 1 ? html`<div class="row wrap card-b">${r.page > 1 ? html`<button class="btn btn-sm" data-page="${r.page - 1}">${t("Əvvəlki")}</button>` : ""}
           <span class="small muted">${t("Səhifə {p} / {n}", { p: r.page, n: r.pages })}</span>

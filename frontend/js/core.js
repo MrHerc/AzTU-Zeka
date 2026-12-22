@@ -561,7 +561,7 @@ export function highlight(htmlStr, query) {
 // ---------------------------------------------------------------- charts (SVG, animated in CSS)
 const niceMax = (v) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; };
 function smooth(pts) {
-  if (pts.length < 2) return "";
+  if (!pts.length) return "";                          // one point is a path too: a new university's first week
   let d = `M${pts[0][0]},${pts[0][1]}`;
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
@@ -593,7 +593,7 @@ export function lineChart({ labels, series, height = 230, suffix = "", target = 
   series.forEach((se, si) => {
     const pts = se.values.map((v, i) => [x(i), y(v)]);
     const d = smooth(pts);
-    if (si === 0) s += `<path class="chart-area" d="${d} L${x(se.values.length - 1)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#${id})"/>`;
+    if (si === 0 && d) s += `<path class="chart-area" d="${d} L${x(se.values.length - 1)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#${id})"/>`;
     s += `<path class="chart-line" pathLength="1" d="${d}" fill="none" stroke="${se.color}" stroke-width="2.6" stroke-linecap="round"/>`;
     pts.forEach((p, i) => { s += `<circle class="chart-dot" style="--i:${i}" cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 4.5 : 3}" fill="var(--surface)" stroke="${se.color}" stroke-width="2"><title>${esc(se.name)} · ${esc(labels[i])}: ${num(se.values[i])}${suffix}</title></circle>`; });
   });
