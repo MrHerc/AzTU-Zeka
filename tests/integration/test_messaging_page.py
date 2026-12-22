@@ -169,3 +169,4 @@ def test_office_hours_seats_a_booking_and_a_closed_day_with_its_reason(seen):
     o = got(seen, "office")
     assert o["added"] == 200 and "3" in o["seats"] and o["booked"] and o["closed"], o
     assert o["reason"] == {"teacher": True, "reason": True}, o
+    assert o["cancelButtons"] == ["Ləğv et", "Görüşü ləğv et"], o      # acceptance walk: not «Ləğv et» twice

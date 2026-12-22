@@ -114,7 +114,7 @@ route("/office-hours", async (el, p, q) => {
     const done = () => { toast(t("Görüş ləğv olundu"), "ok"); load(); };
     if (teacher) return reasonModal(t("Görüşü ləğv et"), true, async (reason) => { await api.post(`/api/office-hours/bookings/${id}/cancel`, { reason }); done(); });
     const soon = new Date(b.dataset.at) - Date.now() < 2 * 3600 * 1000;
-    if (!(await confirmBox(t("Görüş ləğv olunsun?"), soon ? t("Görüşə iki saatdan az qalıb: müəllim bunu son anda ləğv kimi görəcək.") : t("Yer başqa tələbəyə açılacaq."), t("Ləğv et"), true))) return;
+    if (!(await confirmBox(t("Görüş ləğv olunsun?"), soon ? t("Görüşə iki saatdan az qalıb: müəllim bunu son anda ləğv kimi görəcək.") : t("Yer başqa tələbəyə açılacaq."), t("Görüşü ləğv et"), true))) return;
     try { await api.post(`/api/office-hours/bookings/${id}/cancel`); done(); } catch (err) { toast(err.message, "err"); }
   });
   on(el, "click", "[data-end]", (e, b) => reasonModal(t("Aralığı bitir"), false, async (reason) => {

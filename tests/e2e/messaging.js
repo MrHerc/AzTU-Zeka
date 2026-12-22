@@ -255,6 +255,12 @@ async function officeHours(out) {
     await s.p.fill(".modal [name=topic]", "Kurs işi");
     await s.p.click(".modal [data-act='1']");
     out.booked = await until(async () => (await s.p.textContent("#page")).includes("Gözlənilir"), 8000);
+    // the student's cancel dialog: its two buttons say different things; dismissed, the booking stays
+    await s.p.click("[data-cancel]");
+    await s.p.waitForSelector(".modal [data-act='1']");
+    out.cancelButtons = await s.p.$$eval(".modal [data-act]", (xs) => xs.map((b) => b.textContent.trim()));
+    await s.p.click(".modal [data-act='0']");
+    await s.p.waitForSelector(".modal", { state: "detached" });
     // the teacher closes the day with a reason; the student sees it
     await t.p.reload();
     await t.p.waitForSelector("[data-close]");

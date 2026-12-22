@@ -308,8 +308,11 @@ def test_a_retry_with_the_same_key_writes_one_message(k):
     s1, ta = k["s1"], k["t05"]
     cid = conv(s1, ta.user["id"])
     n = q("SELECT COUNT(*) n FROM conversation_messages WHERE conversation_id=?", (cid,))[0]["n"]
+    told = "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND kind='dm' AND link=?"
+    t0 = q(told, (ta.user["id"], f"/messages/{cid}"))[0]["n"]
     a = send(s1, cid, "Bir dəfə", key="k-1")
     b = send(s1, cid, "Bir dəfə", key="k-1")
     assert (a.status, b.status) == (201, 200) and a.json["id"] == b.json["id"]
     assert q("SELECT COUNT(*) n FROM conversation_messages WHERE conversation_id=?", (cid,))[0]["n"] == n + 1
+    assert q(told, (ta.user["id"], f"/messages/{cid}"))[0]["n"] == t0 + 1          # MSA-08: one notice too
     assert send(s1, cid, "x", key="bad key!").status == 400
