@@ -29,6 +29,10 @@ New-Item -ItemType Directory -Force $Work | Out-Null
 Git clone -q --bare . "$Work\origin.git" | Out-Null
 Git -C "$Work\origin.git" update-ref refs/heads/main HEAD | Out-Null
 Git clone -q --branch main "$Work\origin.git" $Clone | Out-Null
+# GitHub's image turns git's ownership check off for the whole machine; the owner's computer has it on
+$ErrorActionPreference = 'Continue'
+git config --system --unset-all safe.directory; git config --global --unset-all safe.directory
+$ErrorActionPreference = 'Stop'
 # a clone made in an administrator's window belongs to somebody else than the task's user: git refuses it by default
 icacls $Clone /setowner 'NT AUTHORITY\LOCAL SERVICE' /Q | Out-Null
 icacls "$Clone\.git" /setowner 'NT AUTHORITY\LOCAL SERVICE' /Q | Out-Null
