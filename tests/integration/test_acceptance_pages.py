@@ -33,6 +33,10 @@ def seen(app_db):
             "credits, 1 FROM courses c WHERE c.code='ELM-2105'")
     execute("INSERT INTO audit(ts,action,entity,detail) VALUES(?,?,?,?)", ("2026-12-22T00:10:00", "integrity_root_undelivered", "integrity_roots",
             "#1 genesis 2026-12-22: mail, sink; #3 daily 2026-12-21: sink"))
+    group = execute("INSERT INTO study_groups(name,year,faculty_id,specialty_id) SELECT 'FRM-9', 2025, faculty_id, id FROM specialties ORDER BY id LIMIT 1")
+    student = execute("INSERT INTO users(username,full_name,role,group_id,admission_year,status) VALUES('frm9','Formasız Tələbə','student',?,2025,'active')", (group,))
+    given["formless"] = execute("INSERT INTO requests(type_code,student_id,data,status,step,created_at,updated_at,due_at) VALUES('enrollment_certificate',?,?,'in_progress',1,?,?,?)",
+                                (student, '{"purpose": "Bank", "lang": "Azərbaycan dili"}', *["2026-11-19T09:00:00"] * 3))
     run = subprocess.run([node, str(SCRIPT), app_db.url, json.dumps(given)], capture_output=True, text=True, timeout=900)
     assert run.stdout.strip(), run.stderr
     out = json.loads(run.stdout.strip().splitlines()[-1])
@@ -143,3 +147,9 @@ def test_a_new_lab_document_proposes_the_next_free_number(seen):
 def test_the_administrator_s_journal_and_server_card_say_what_is_true(seen):
     s = got(seen, "STAFF-14")
     assert not s["lessons"] and not s["text"] and "Yoxdur" not in s["integrity"] and "Problem yoxdur" in s["integrity"], s
+
+
+def test_a_refused_preview_names_what_the_registry_lacks(seen):
+    s = got(seen, "FORM")
+    for lang, words in (("az", "qrupun təhsil forması"), ("en", "the group's mode of study"), ("ru", "форма обучения группы")):
+        assert words in s[lang], s

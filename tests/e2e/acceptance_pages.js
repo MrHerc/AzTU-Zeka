@@ -1,6 +1,6 @@
 // Browser checks of the joint acceptance's screen findings on the demo (2026-12-22), driven by
 // tests/integration/test_acceptance_pages.py:
-//   node tests/e2e/acceptance_pages.js <base url> '{"work": <assignment with a rubric scaled to 4>, "news": <a published important item>, "docs": <a course with lab documents>}'
+//   node tests/e2e/acceptance_pages.js <base url> '{"work": <assignment with a rubric scaled to 4>, "news": <a published important item>, "docs": <a course with lab documents>, "formless": <a certificate request of a student whose group states no form of study>}'
 // Prints one JSON line: { <finding id>: {...what was seen} } and, for a scenario that threw, { <id>: {error} }; or { fatal }.
 const { chromium } = require("playwright");
 
@@ -134,6 +134,18 @@ const CHECKS = {
     const plan = await focused(p);
     await ctx.close();
     return { search, plan };
+  },
+  // the preview of a document the registry cannot state says what is missing, not only that it failed
+  "FORM": async () => {
+    const got = {};
+    for (const lang of ["az", "en", "ru"]) {
+      const { ctx, p } = await page("office", { act: "academic_office", view: PHONE, lang });
+      await open(p, `/office/request/${X.formless}`);
+      await p.click("#a-issue"); await p.waitForSelector(".modal .viewer-stage:not(:has(iframe))");
+      got[lang] = await p.innerText(".modal .viewer-stage");
+      await ctx.close();
+    }
+    return got;
   },
   // Escape inside the shown document closes the dialog and the focus returns
   "LANG-11": async () => {

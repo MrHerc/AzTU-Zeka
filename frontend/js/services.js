@@ -1,5 +1,5 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, route, go, S, pageHead, badge, fmtDate, fmtDateTime, ago, loading, skelLines, spinner, empty, failed,
-  infoTip, avatar, fmtSize, fileToB64, openFile, openDoc, confirmBox, cnt, num, registerTour, t, $, $$, esc, isDemo } from "./core.js";
+  infoTip, avatar, fmtSize, fileToB64, openFile, openDoc, confirmBox, cnt, num, registerTour, t, $, $$, esc, isDemo, LANG } from "./core.js";
 import { stat } from "./student.js";
 import { DAYS, KIND } from "./timetable-prep.js";
 import { refreshBadges, ROLE_LABEL } from "./shell.js";
@@ -377,8 +377,8 @@ export async function requestDetailPage(el, id) {
           catch (err) { toast(err.message, "err"); return false; } } }] });
       const fr = m.el.querySelector("#pv");
       try {
-        const resp = await fetch(`/api/requests/${id}/preview`, { credentials: "same-origin" });
-        if (!resp.ok) throw new Error(t("Önizləmə yüklənmədi"));
+        const resp = await fetch(`/api/requests/${id}/preview`, { headers: { "X-Lang": LANG }, credentials: "same-origin" });
+        if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || t("Önizləmə yüklənmədi"));      // e.g. what the registry lacks
         fr.srcdoc = await resp.text();
         fr.addEventListener("load", () => { fr.hidden = false; m.el.querySelector(".viewer-load")?.remove(); }, { once: true });
       } catch (err) { m.el.querySelector(".viewer-stage").innerHTML = failed(err.message).__html; }
