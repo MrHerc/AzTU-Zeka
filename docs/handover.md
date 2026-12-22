@@ -31,6 +31,8 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > - Tapılan və düzələn (hər birinin testi köhnə kodda düşür, `course_tool` istisna): ikiqat klik 500 verirdi (`news_save`, `course_tool`), tədbirin sonuncu yerini iki nəfər tuturdu (`news_rsvp`), limitdən artıq yükləmədə cavab əvəzinə bağlantı kəsilirdi (`web.py`, `_linger`).
 > - Qayda: «oxu, sonra yaz» yerinə əvvəl yazan əmr (kilidi o götürür), sonra yoxlama.
 > - Windows işi üç hissədədir, Python 3.14 ilə.
+> - `c381b9f`: CI-nin 12 işi də yaşıldır.
+> - **Yarış auditi:** eyni anda iki sorğuda 27 yer səhv işləyirdi (cədvəldə otaq toqquşması, jurnal, administratorlar), üstəlik testdə cəhd limiti və iş saatlarının təsdiqi. Budaq `claude/tender-meitner-avsvvh-races` (worktree `.claude/worktrees/races`), run `wf_4508227b-80d`: qurma, rəy və təkzib bitib, düzəliş və müstəqil yoxlama gedir. PASS olsa, `main`-ə birləşdir.
 >
 > **Yeni mərhələ (2026-12-21 axşam, sahibin tapşırığı: «Hamısını qur, AI tutordan başla, qalan kiçik qeydləri də tamamla»).**
 > - Model bölgüsü əvvəlki kimidir:
@@ -43,7 +45,10 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`. **Bitdi: PASS, main-ə birləşdi (aşağıda).**
 >   - `cleanup`: test sırası, universitet yük testindəki 503-lər, `--fail-on-errors`; portlar 5540–5549; run `wf_bdb4cdcb-a39`, tapşırıq `wm2si94wt`. **Bitdi (2026-12-22 01:05 Bakı): ayrıca yoxlandı, working branch-ə və main-ə birləşdi (`839c705`).**
 > - **Tutor və mesajlaşma `main`-dədir: `386cdf0` (2026-12-22). Birləşmədən sonra tam dəst brauzerlə: 4035 keçdi, 0 düşdü.**
-> - **2-ci dalğa (işləyir, baza `386cdf0`, eyni skript):**
+> - **2-ci dalğa (DAYANDIRILIB, 2026-12-22 10:07 UTC, sahibin tapşırığı: «Hələlik azalt agentləri, deyəndə işə salarsan»; baza `386cdf0`, eyni skript):**
+>   - Sahib deməyincə yenidən başlatma. Hər ikisinin işi budağına push olunub, commit olunmamış heç nə yoxdur.
+>   - `content`: A, B, C partiyaları bitib (`eeace91`), D qalır. `student`: B1–B3 bitib (`87d72a6`), B4 qalır. Sonra hər birində rəy, təkzib, düzəliş, yekun qəbul.
+>   - Davam: `Workflow({scriptPath, resumeFromRunId, args})`. `args` `workflow-args.json`-dadır (scratchpad), itibsə sessiya jurnalından götür.
 >   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539, portlar 5560–5569; run `wf_ec6651f1-1f1`, tapşırıq `wh3h399nq`;
 >   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549, portlar 5580–5589; run `wf_d8bbdcd7-a95`, tapşırıq `wr971umze`.
 >   - Hər biri bitəndə: `acceptance.md` PASS → iş budağına birləşdir, tam dəst (brauzerlə), `main`-ə push; FAIL → Opus düzəliş + ayrıca yoxlama.
