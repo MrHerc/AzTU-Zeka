@@ -98,11 +98,11 @@ def test_a_course_and_a_room_are_named_as_on_the_page_around(k):
     course = q("SELECT id, name FROM courses WHERE code='ELM-2105'")[0]
     name = S(course["name"], "en")
     assert name != course["name"], "the demo's course has an English name"
-    lid = lesson_row(course["id"], "21:00", "21:45", "Fizika laboratoriyası")
+    lid = lesson_row(course["id"], "21:00", "21:45", "Əsas korpus, 220")
     try:
         en, ru = ([x["text"] for x in ask(k["s1"], "What should I do today?", lang).json["rows"] if x["text"].startswith("21:00")] for lang in ("en", "ru"))
-        assert len(en) == 1 and name in en[0] and course["name"] not in en[0] and S("Fizika laboratoriyası", "en") in en[0], en
-        assert S(course["name"], "ru") in ru[0], ru
+        assert len(en) == 1 and name in en[0] and course["name"] not in en[0] and "Main building, 220" in en[0], en
+        assert S(course["name"], "ru") in ru[0] and "Главный корпус, 220" in ru[0], ru
         assert "Bugünkü hesabat" in json.dumps(ask(k["s1"], "What should I do today?", "en").json, ensure_ascii=False)
     finally:
         run("DELETE FROM lessons WHERE id=?", (lid,))

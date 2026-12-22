@@ -101,6 +101,7 @@ def test_a_suggestion_is_accepted_moved_deleted_turned_off_and_back(seen, lang):
     assert w["nav"] == ["/student/week"] and w["days"] == 7 and w["columns"] == 7 and w["next"] == 0, w
     assert w["word"] == label("təklif", lang) and w["dashed"] == "dashed" and w["excluded"] >= 1
     assert w["split"] == [], "LA-11: a long word breaks with a hyphen or not at all"
+    assert w["hours"] and all("≈\u00a0" in x and "≈ " not in x for x in w["hours"]), "«≈» stays on the line of its number"
     assert w["suggested"] >= 1 and w["blocks0"] == 0 and w["accepted"] and w["acceptFocus"], w
     assert w["dayOptions"] == 15 and w["refused"] and w["stillOpen"] and w["moved"], "a refusal is told in the form, which stays open"
     assert lang != "az" or w["refused"] == "Blok son vaxtdan sonra ola bilməz"
@@ -173,6 +174,7 @@ def test_a_phone_never_scrolls_sideways_and_marks_the_week(seen, view):
     v = got(seen, view)
     assert [v[k] for k in ("home", "week", "deadlines", "warnings", "exportWide")] == [0] * 5 and v["columns"] == 1, v
     assert v["bar"] == [["/student/week", "Həftəm"]], v
+    assert v["clear"] and v["asked"], "the page tour's hint leaves the assistant's form reachable"
 
 
 @browser

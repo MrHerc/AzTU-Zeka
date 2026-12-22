@@ -25,7 +25,7 @@ import secrets
 from datetime import date, timedelta
 
 from ...core import tenant
-from ...core.i18n import LANGS, E, L, Lit, S, S_, date3
+from ...core.i18n import LANGS, E, L, Lit, S, S_, date3, localize
 from ...core.web import HTTPError
 from ..ai import service as ai
 from ..identity import privacy
@@ -87,6 +87,11 @@ def _typed(title):
     return title if isinstance(title, dict) else Lit(title or "")
 
 
+def _room(room: str) -> dict:
+    """«Əsas korpus, 220» in each language as the week names it: ``localize`` translates a room's parts, a parameter only a whole key."""
+    return {lang: localize(room, lang) for lang in LANGS}
+
+
 def _row(x: dict, day: str, asked: str | None) -> dict | None:
     """One of the week's items as a row: the server's text (in every language), a link, what a model may be given
     (STA-32: fixed fields, no teacher, room or place) and whether the server adds it when a model leaves it out. A course
@@ -98,7 +103,7 @@ def _row(x: dict, day: str, asked: str | None) -> dict | None:
              "time": f"{start}–{end}" if end else start, "status": ""}
     must = False
     if t == "lesson":
-        text = E("{when} · {course}: dərs, otaq {room}", when=when, course=course, room=x["room"]) if x.get("room") \
+        text = E("{when} · {course}: dərs, otaq {room}", when=when, course=course, room=_room(x["room"])) if x.get("room") \
             else E("{when} · {course}: dərs", when=when, course=course)
         model["title"], link = "", "/student/schedule"
     elif t == "meeting":

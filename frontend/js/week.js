@@ -82,7 +82,7 @@ const ROWS = {
   block: (x) => html`<div class="tiny muted">${t("Hazırlıq bloku")}</div>${x.link ? html`<a href="#${x.link}"><b>${soft(x.title)}</b></a>` : html`<b>${t("Bağlanmış iş")}</b>`}
     <div class="tiny muted">${soft(x.course)}</div>${x.done ? tag(t("tamam"), "b-green") : x.closed && x.link ? tag(t("Bağlanıb"), "b-gray") : ""}${x.clash ? tag(t("toqquşur"), "b-red") : ""}
     <div class="wk-acts">${x.done || x.closed ? "" : btn("move", x, "clock", t("Köçür"))}${btn("drop", x, "trash", t("Sil"), "btn-ghost")}</div>`,
-  suggestion: (x) => html`${tag(t("təklif"), "b-gray")}<div><b>${soft(x.title)}</b></div><div class="tiny muted">${soft(x.course)}</div><div class="tiny">${soft(x.reason)}</div>
+  suggestion: (x) => html`${tag(t("təklif"), "b-gray")}<div><b>${soft(x.title)}</b></div><div class="tiny muted">${soft(x.course)}</div><div class="tiny">${soft(x.reason).replace(/≈ (\d+) /g, "≈\u00a0$1\u00a0")}</div>
     <div class="wk-acts">${btn("take", x, "check", t("Qəbul et"), "btn-primary")}${btn("other", x, "clock", t("Başqa vaxt"))}${btn("skip", x, "x", t("Lazım deyil"), "btn-ghost")}</div>`,
 };
 

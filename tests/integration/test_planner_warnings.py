@@ -400,6 +400,27 @@ def test_the_cards_explain_the_rule_and_name_one_next_step(w):
     assert not keys(out.json) & FORBIDDEN
 
 
+def test_a_warning_shows_and_tells_the_teacher_nothing(w):
+    """STA-11: the jobs, a read of the cards and an accepted block write no message, meeting, request or plan, and the
+    teacher's Radar, class and menu answer byte for byte as before."""
+    s, sid, t = w["s"][2], w["students"][2], w["teacher"]
+    tables = ("conversation_messages", "office_bookings", "requests", "interventions")
+    pages = ("/api/radar", f"/api/radar?course={w['course']}", f"/api/radar/student/{sid}?course={w['course']}", "/api/badges",
+             f"/api/journal/courses/{w['course']}/standing")
+
+    def seen():
+        return [t.get(p).text for p in pages], [q(f"SELECT COUNT(*) n FROM {x}")[0]["n"] for x in tables], \
+            q("SELECT COUNT(*) n FROM notifications WHERE user_id=?", (t.user["id"],))[0]["n"]     # nosec B608 - constant names
+    before = seen()
+    assert all(t.get(p).status == 200 for p in pages)
+    job(warnings.run)
+    job(warnings.sweep)
+    assert any(x["kind"] == "attendance" for x in s.get(f"{API}/warnings").json["items"])
+    assert s.put(f"{API}/prefs", {"mute": ["score"]}).status == 200 and s.put(f"{API}/prefs", {"mute": []}).status == 200
+    assert s.post(f"{API}/ask", {"question": "Hansı xəbərdarlıqlarım var?"}).status == 200
+    assert seen() == before
+
+
 def test_a_watch_card_counts_the_absences_to_spare_and_follows_the_ladder(w):
     card = next(x for x in w["s"][2].get(f"{API}/warnings").json["items"] if x["kind"] == "attendance")
     assert card["level"] == "watch" and "Daha 3 üzrsüz qayıb olsa" in card["lines"][1]
@@ -609,6 +630,7 @@ def test_the_morning_digest_goes_once_with_numbers_only_to_who_asked(w, at):
 
 
 def test_the_digest_waits_for_a_student_sitting_an_exam(w, at, monkeypatch):
+    """STA-25: the morning letter is not sent into an exam."""
     s0, sid0 = w["s"][0], w["students"][0]
     assert s0.put(f"{API}/prefs", {"digest": True}).status == 200
     run("UPDATE planner_prefs SET digest_day='' WHERE student_id=?", (sid0,))

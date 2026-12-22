@@ -70,6 +70,7 @@ async function walk(lang, out) {
     out.days = await p.$$eval(".wk-day", (xs) => xs.length);
     out.columns = await p.$eval(".wk-grid", (x) => getComputedStyle(x).gridTemplateColumns.split(" ").length);
     out.word = await text(p, ".wk-item.suggestion .badge");
+    out.hours = await p.$$eval(".wk-item.suggestion", (xs) => xs.map((x) => x.textContent));
     out.split = await p.evaluate(SPLIT);
     out.dashed = await p.$eval(".wk-item.suggestion", (x) => getComputedStyle(x).borderTopStyle);
     out.excluded = await p.$$eval(".wk-item.exam .badge", (xs) => xs.length);
@@ -275,6 +276,14 @@ async function onPhone(dark, out) {
     out.columns = await p.$eval(".wk-grid", (x) => getComputedStyle(x).gridTemplateColumns.split(" ").length);
     out.bar = await p.$$eval(".bottom-nav a.active", (xs) => xs.map((x) => [x.dataset.path, x.textContent.trim().replace(/\d+$/, "")]));
     await shot(p, `week-390-${dark}`);
+    // the page tour's hint never covers the assistant's form: the page scrolls clear of it, a tap on the button is not lost to it
+    await p.waitForSelector(".tour-hint");
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    out.clear = await until(() => p.evaluate(() => document.querySelector("#wk-ask-f").getBoundingClientRect().bottom <= document.querySelector(".tour-hint").getBoundingClientRect().top), 3000);
+    await p.tap("#wk-q");
+    await p.fill("#wk-q", "bu gün nə etməliyəm");
+    await p.tap("#wk-ask-f button");
+    out.asked = !!(await p.waitForSelector("#wk-answer .wk-lines", { timeout: 5000 }).catch(() => null));
     for (const t of ["deadlines", "warnings"]) { await open(p, `?tab=${t}`); await p.waitForSelector(t === "warnings" ? ".wk-warn" : ".wk-dl"); out[t] = await wide(p); await shot(p, `${t}-390-${dark}`); }
     await p.click("#wk-exp");
     await p.waitForSelector("#wk-new");
