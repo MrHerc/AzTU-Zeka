@@ -380,3 +380,29 @@ def test_0262_drops_the_attempts_no_page_can_finish_any_more(tmp_path, mdir):
             [("2020-01-01T10:00:00", "2020-01-01T10:09:00"), ("2999-01-01T10:00:00", None)], "a result and an attempt in its time stay"
     finally:
         c.close()
+
+
+def test_0534_remembers_who_was_told_of_a_teaching_document_before_the_upgrade(tmp_path, mdir):
+    """RB-2: the once-a-day rule reads the step, so a publication of the day before must not look untold."""
+    for v, _, p in migrate.discover():
+        if v < 533:
+            put(mdir, p.name, p.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "t.db")
+    migrate.apply(c, mdir)
+    c.executemany("INSERT INTO users(id,username,role) VALUES(?,?,?)", [(1, "head", "teacher"), (2, "student", "student")])
+    c.executemany("INSERT INTO content_versions(id,doc_id,version,status,reason,data,meta,digest,created_at) VALUES(?,?,1,'published','x','{}','{}','x','x')",
+                  [(11, 5), (12, 6), (13, 7)])
+    at = "2026-11-19T10:00:00"
+    c.executemany("INSERT INTO content_steps(version_id,action,user_id,at) VALUES(?,?,1,?)", [(11, "approve", at), (11, "publish", at), (12, "publish", at), (13, "publish", at)])
+    c.executemany("INSERT INTO notifications(user_id,kind,title,link,created_at) VALUES(?,'content','x',?,?)",
+                  [(2, "/teaching-doc/5", "2026-11-19T10:00:01"), (1, "/teaching-doc/6", at), (2, "/teaching-doc/7", "2026-11-19T12:00:00")])
+    c.commit()
+    for v, _, p in migrate.discover():
+        if v in (533, 534):
+            put(mdir, p.name, p.read_text(encoding="utf-8"))
+    assert migrate.apply(c, mdir) == [533, 534]
+    assert c.execute("SELECT version_id, action, told FROM content_steps ORDER BY id").fetchall() == \
+        [(11, "approve", 0), (11, "publish", 1), (12, "publish", 0), (13, "publish", 0)]
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        c.execute("UPDATE content_steps SET told = 0")
+    c.close()
