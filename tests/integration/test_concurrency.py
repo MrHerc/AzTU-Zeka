@@ -123,7 +123,7 @@ def test_two_clicks_at_once_never_end_in_an_error(app_db, student, teacher):
     course, tool = tools["courses"][0]["id"], tools["tools"][0]["key"]
     for path, who, body in ((f"/api/news/{news}/save", student, {}), (f"/api/courses/{course}/tools", teacher, {"tool_key": tool})):
         for _ in range(40):
-            got = _at_once(*[lambda: who.post(path, body).status] * 2)
+            got = _at_once(*[lambda who=who, path=path, body=body: who.post(path, body).status] * 2)
             assert got == [200, 200], (path, got)
 
 
