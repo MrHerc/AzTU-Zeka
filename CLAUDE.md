@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Zəka — "AzTU Rəqəmsal Kampus": a digital campus portal demo (v0.3) for Azerbaijan Technical University. AI tutor grounded in
-lecture materials, campus assistant, Test studio, 13 e-services with QR-verified documents, attendance/grades, news, teacher
+lecture materials, campus assistant, messages and class conversations with office hours, Test studio, 13 e-services with QR-verified documents, attendance/grades, news, teacher
 AI Academy, support desk, leadership dashboard. Five roles: `student`, `teacher`, `office`, `leader`, `admin`.
 
 Zero runtime dependencies by design: Python 3.10+ standard library only, vanilla ES-module JS, no build step.
@@ -33,6 +33,7 @@ python backend/manage.py exam-verify ID [--root HEX]  # an exam's hash chain, fr
 python backend/manage.py integrity-check [--json] [--root HEX] [--backup SET]   # the grade ledger's 7 checks, read-only: 0 clean, 1 findings, 2 no database or key (Task 49)
 python backend/manage.py integrity-restore --by USER --reason "..."   # record a restore from backup in the ledger (docs/runbooks/integrity.md)
 python backend/manage.py import-routes --building EK --nodes N.csv --edges E.csv   # a building's route graph (Task 31)
+python backend/manage.py messaging-extract --report ID --by USER --reason "..." --out F.json   # an incident's messages (docs/runbooks/messaging-moderation.md)
 python backend/manage.py forma3-check FILE.xlsx [--json]   # a department's Forma №3 before upload: controls, counts, conflicts by cell (Task 47)
 python backend/manage.py import-framework --file content/frameworks/nice-components-2.2.0.json   # NICE as NIST published it; prints file/database counts per kind; a re-run changes nothing (Task 24)
 python backend/manage.py timetable-replay --version V   # a builder run's stored input and seed solved again: exit 0 same, 1 differs (each meeting), 2 no such version; audited (Task 48)
@@ -46,6 +47,7 @@ for f in frontend/js/*.js; do node --check "$f"; done
 npm ci --prefix tests/e2e                         # axe-core and Playwright for the browser checks (test_a11y.py and the e2e wrappers skip without them)
 python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset faculty [--workers 4]   # docs/perf/baseline.md
 python tools/loadtest.py --scenario exam --users 300 --seconds 300 --dataset faculty [--burst]      # Task 27: lost answers must be 0
+python tools/loadtest.py --scenario chat --users 300 --seconds 300 --dataset faculty      # Task 52: 5xx, 503, lost and doubled messages must be 0
 python tools/queryplan.py --dataset university    # full scans of tables > 1 000 rows on the read routes and the timetable builder's (must be none)
 python tools/eval_assistant.py tests/eval/assistant_az.jsonl   # campus assistant: 50 questions, at least 45 right (Task 32)
 python tools/ttbench.py --units 1250 [--groups 300 --teachers 90 --rooms 60 --iters 50000]   # timetable solver timings (Task 48, docs/perf/timetable.md)
@@ -356,6 +358,26 @@ rather than share it between, say, a load type and a tip label.
   `unit_scope_changed` (directory screen and imports). A syllabus publication with the override over scores asks the
   second factor in prod. A push's title is the notice's own only for `comms.domain.PUSH_TITLE`, any other kind's
   name; a classwork grade notice names the course's code only (SA-28 by SA-37).
+- **Messaging (Task 52, `modules/messaging`, migrations `0520`–`0523`; office hours in `modules/qa`, `0522`;
+  `docs/plans/messaging/`).** The message table is `conversation_messages` (`messages` is the AI chats'). A direct
+  conversation is a teacher and a student they teach (`classwork.service.teachers_of`/`teaches`, checked at every write
+  in the session's role) or two members of staff by `domain.staff_pair`; no student↔student. A class conversation's
+  members are computed at every request (enrolments, units), never stored; `channel_reads` holds only what a person did.
+  An id outside the caller's reach answers the 404 of a missing one; the administrator and the leadership reach no
+  messaging route, the academic office only the reports (`perm="messaging.moderate"`: a frozen copy opened with a
+  reason, audited; beyond it only `manage.py messaging-extract`). No GET writes (a read mark is `POST …/read`, conditional);
+  the poll, search and people limits are in memory (`security.MEMORY_ONLY`). A student taking an exam reaches nothing
+  (`check_exam`). A message carries a client key (`UNIQUE(author_id, client_key)`): a repeat is the same message. Text
+  never reaches a notice, an e-mail, a push, the AI index or an LLM; a class conversation's notices are one
+  `channel_notices` row per message, told by the job `messaging.notify`. Uploads go through classwork's checks
+  (`purpose='message'`, `/api/messaging/files/{id}` as an attachment). `tenant.messaging.enabled=false` stops writing
+  (503), reading goes on. Retention is `messaging_days` in `retention.purge`; every person column is in `INVENTORY`.
+  The demo seeds its conversations and two teachers' office hours from `content/messaging.json`
+  (`messaging.service.seed_demo`, `qa.office_hours.seed_demo`, from `store.seed_messaging` after the classwork):
+  a messaging or office-hours test that expects none calls `msgfix.without_demo()` or deletes `office_hours` first.
+  Scale: `tools/queryplan.py` builds 200 000 messages (scenario `messaging`), `tools/loadtest.py --scenario chat`
+  (`docs/perf/messaging.md`). A teacher's Radar badge reads the `radar.summary` job's per-course list
+  (`radar_course_high`), never the analysis in a request: every page polls the badges every 30 s.
 
 ## Branch state (2026-11-25)
 

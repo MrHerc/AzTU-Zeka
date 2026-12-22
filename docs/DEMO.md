@@ -188,6 +188,35 @@ dəyişmir.
 Bilinməli: fayllar yalnız növünə görə yoxlanır, antivirusla yoxlanmır, ona görə «yoxlanılmayıb» kimi göstərilir. Oxşarlıq
 işi iki dəqiqədən bir işləyir: yeni təhvilin işarəsi dərhal yaranmır.
 
+## 12. Əlavə demo: mesajlar, sinif söhbəti və qəbul saatları (≈ 4 dəq.)
+
+Demo yazışmanı `content/messaging.json`-dan yaradır. Səpən `messaging.service.seed_demo` və
+`qa.office_hours.seed_demo`-dur. Heç bir bildiriş, e-poçt və push yaranmır. Yaradılanlar:
+
+- Aysel ilə Rauf Əliyev arasında yazışma: Aysel son mesajı yazıb, müəllim onu hələ oxumayıb;
+- Aysel ilə Leyla Həsənova arasında yazışma: hamısı oxunub;
+- kafedra müdiri Vüsal Məmmədzadə ilə Rauf Əliyev arasında yazışma;
+- ELM-2105 · İT-25-1 sinif söhbəti: müəllimin elanları, tələbənin sualı, müəllimin qeydli cavabı;
+- qəbul saatları: Rauf Əliyev çərşənbə 14:00–16:00 (otaq, görüşə 2 nəfər), Leyla Həsənova cümə axşamı 11:00–12:00 (onlayn).
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Tələbə (Aysel) | Menyuda və telefonun alt panelində **Mesajlar** nişanla görünür: sinif söhbətində yeni mesaj var. Siyahıda iki şəxsi söhbət və «Sinif söhbətləri» var. Rauf müəllimlə söhbətdə son mesaj sizindir: «Oxundu» hələ yoxdur. |
+| 2 | Tələbə | Sinif söhbətini açın: müəllimin elanları, Murad Babayevin sualı, müəllimin qeydli cavabı. Yazın, `@` ilə üzvü qeyd edin. Mətndə **qalın**, *kursiv*, `kod` və `https://` keçidi işləyir; HTML mətn kimi qalır. |
+| 3 | Tələbə | Başqasının mesajında **Şikayət et** → səbəb seçin. Axtarış qutusuna «Kirxhof» yazın: öz yazışmalarınızdan nəticə gəlir. |
+| 4 | Müəllim (Rauf Əliyev) | **Mesajlar**-da nişan 1-dir: Ayselin sualını açın, cavab yazın. Tələbədə «Oxundu» görünür (5 saniyəlik sorğu). |
+| 5 | Müəllim | Sinif söhbətində tələbənin mesajında **Gizlət**: üzvlər «Müəllim gizlətdi» görür, müəllif öz mətnini görür. Üzvlər siyahısında **Susdur** tələbəni 7 gün susdurur. **Siniflərim** → sinif → «Sinif söhbəti» də bura aparır. |
+| 6 | Tələbə | **Qəbul saatları** → Rauf Əliyev → boş vaxt seçib **Qəbula yazıl**. Mövzunu yalnız müəllim görür. |
+| 7 | Müəllim | **Qəbul saatları**: yazılış görünür. **Bu günü bağla** (səbəblə): tələbənin görüşü ləğv olunur və o, səbəbi öz ekranında görür. Bildirişdə səbəb və mövzu yoxdur. |
+| 8 | Tədris hissəsi (Səadət Hacıyeva) | **Mesaj şikayətləri**: siyahıda mətn yoxdur. Şikayəti açın: **Surəti aç** səbəb istəyir (ən azı 10 simvol). Açılış audit jurnalına düşür. **Qərarı ver**: əsassız, xəbərdarlıq və ya yazma məhdudiyyəti. |
+| 9 | Dekanlıq, kafedra müdiri | **Qəbul statistikası**: müəllim üzrə saat, slot və doluluq var. Tələbə adı, mövzu və səbəb yoxdur. |
+| 10 | Administrator | **Universitet ayarları** → «Mesajlaşma»: yalnız cəmlər var; mesaj və ad yoxdur. «Mesajlaşma açıqdır» söndürüləndə yazmaq dayanır, oxumaq davam edir. |
+
+Bilinməli: tələbə tələbəyə yazmır və bu qəsdəndir (qərar 3). Moderasiyasız şəxsi kanal açılmamalıdır. Google Classroom-da
+tələbələr arası şəxsi yazışma yoxdur. Teams for Education-da məktəblər onu adətən siyasətlə bağlayır. Tələbələr klub və
+forumda danışır. Mesajlar şifrələnmədən saxlanır; bunu məxfilik bildirişi və hər
+yeni söhbətin altındakı sətir deyir.
+
 ---
 
 ## English quick start

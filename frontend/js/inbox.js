@@ -186,7 +186,8 @@ async function conversation(box, id, onListChange) {
     return direct && up != null && last && last.mine && last.id <= up ? html`<p class="dm-seen tiny" id="dm-seen">${ic("check", 13)} ${t("Oxundu")}</p>` : "";
   };
   const logHtml = () => html`${st.v.more ? html`<div class="center"><button class="btn btn-ghost btn-sm" id="dm-earlier">${t("Əvvəlki mesajlar")}</button></div>` : ""}
-    ${st.dms.length ? st.dms.map(dmHtml) : html`<p class="small muted center dm-none">${t("Hələ mesaj yoxdur")}</p>`}${seenHtml()}`;
+    ${st.dms.length ? st.dms.map(dmHtml) : html`<p class="small muted center dm-none">${t("Hələ mesaj yoxdur")}</p>
+      <p class="tiny muted center dm-none">${t("Yazışma universitetin qaydalarına tabedir; şikayət olunan mesajı tədris hissəsi oxuya bilər.")}</p>`}${seenHtml()}`;
   const composeHtml = () => (st.v.can_write ? html`<form class="dm-compose" id="dm-form" novalidate>
       <ul class="dm-up" id="dm-up" aria-label="${t("Əlavə olunan fayllar")}"></ul>
       <div class="dm-in"><label class="sr-only" for="dm-text">${t("Mesaj")}</label>
