@@ -188,6 +188,53 @@ def test_a_teacher_has_no_question_limit_but_a_daily_cap_on_model_calls(app_db, 
     assert q("SELECT SUM(questions) n FROM ai_usage WHERE day=? AND user_id=? AND provider<>''", (day, t.user["id"]))[0]["n"] == 100
 
 
+def test_withdrawing_and_giving_the_consent_again_resets_no_limit(app_db, fake):
+    """TUT-R1 / SEC-T-1: a withdrawal takes the person off the days before today only; today's counter stays with them
+    until the daily job, so the toggle neither gives a student a fresh day nor a teacher fresh model calls."""
+    s = fresh_student(app_db)
+    cid = course_ids(s)[0]
+    have = s.get(f"/api/tutor/{cid}/history").json["usage"]
+    for i in range(3):
+        assert s.post(f"/api/tutor/{cid}/ask", {"message": f"{QUESTION} {i}", "mode": "explain"}).status == 200
+    uid = s.user["id"]
+    run("INSERT INTO ai_usage(day,user_id,course_id,channel,provider,questions) VALUES('2020-01-03',?,?,'tutor','',4)", (uid, cid))
+    assert s.post("/api/consent", {"ai": False}).status == 200 and s.post("/api/consent", {"ai": True}).status == 200
+    u = s.get(f"/api/tutor/{cid}/history").json["usage"]
+    assert (u["used"], u["course"]["used"]) == (have["used"] + 3, have["course"]["used"] + 3)
+    assert q("SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND day='2020-01-03'", (uid,))[0]["n"] == 0, "older days lose the person"
+
+    open_ai(monthly_budget=1000.0)                                 # a teacher at the cap stays on the offline engine
+    t = app_db.client("teacher")
+    tcid = course_ids(t)[0]
+    run("INSERT INTO ai_usage(day,user_id,course_id,channel,provider,questions) VALUES(?,?,?,'tutor','fake',100)",
+        (store.now().date().isoformat(), t.user["id"], tcid))
+    assert t.post("/api/consent", {"ai": False}).status == 200 and t.post("/api/consent", {"ai": True}).status == 200
+    r = t.post(f"/api/tutor/{tcid}/ask", {"message": QUESTION, "mode": "explain"})
+    assert r.status == 200 and r.json["answer"]["meta"].get("engine") is None and fake.requests == []
+
+
+def test_the_usage_job_takes_today_s_counter_off_a_withdrawn_person_the_next_day(app_db, monkeypatch):
+    """TUT-R1: the day a withdrawal kept loses the person at the next day's job, unless they consented again."""
+    s = fresh_student(app_db)
+    cid = course_ids(s)[0]
+    assert s.post(f"/api/tutor/{cid}/ask", {"message": QUESTION, "mode": "explain"}).status == 200
+    assert s.post("/api/consent", {"ai": False}).status == 200
+    uid, day = s.user["id"], store.now().date().isoformat()
+    assert q("SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND day=?", (uid, day))[0]["n"] > 0
+    import datetime
+
+    from zeka.core import clock
+    real = clock.now
+    monkeypatch.setattr(clock, "now", lambda: real() + datetime.timedelta(days=1))
+    c = store.connect()
+    try:
+        periodic.ai_usage_roll(c)
+        c.commit()
+    finally:
+        c.close()
+    assert q("SELECT COUNT(*) n FROM ai_usage WHERE user_id=?", (uid,))[0]["n"] == 0
+
+
 def test_a_call_is_counted_although_the_answer_is_not_stored(app_db, fake, monkeypatch):
     """SA-T04 b: the cost is written in its own transaction as soon as the provider is done."""
     open_ai()

@@ -902,11 +902,13 @@ def _event(uid, at=None, course_id=1, kind="ask"):
 
 
 def test_a_withdrawal_deletes_the_tutor_events_and_keeps_the_counts_without_the_person(app_db):
-    """F19: the person's events go with the chats; their counts stay, summed into person 0."""
+    """F19: the person's events go with the chats; their counts stay, summed into person 0: the days before today at
+    once, today's counter at the next day's job (TUT-R1: the toggle must not reset the day's limits)."""
     victim = q("SELECT id, username FROM users WHERE synthetic=1 AND role='student' ORDER BY id LIMIT 1 OFFSET 21")[0]
     s = login_as(app_db, victim["username"])
     uid = victim["id"]
     assert _ask(s).status == 200
+    run("INSERT INTO ai_usage(day,user_id,course_id,channel,provider,questions) VALUES('2020-01-04',?,1,'tutor','',2)", (uid,))
     _event(uid)
     exported = s.get("/api/me/export").json["tables"]
     topics = [e["topic"] for e in exported["ai_events"]]
@@ -914,7 +916,7 @@ def test_a_withdrawal_deletes_the_tutor_events_and_keeps_the_counts_without_the_
     total = q("SELECT SUM(questions) n, SUM(tokens_in) t FROM ai_usage")[0]
     assert s.post("/api/consent", {"ai": False, "versions": {"ai": privacy.version("ai")}}).status == 200
     assert q("SELECT COUNT(*) n FROM ai_events WHERE user_id=?", (uid,))[0]["n"] == 0
-    assert q("SELECT COUNT(*) n FROM ai_usage WHERE user_id=?", (uid,))[0]["n"] == 0
+    assert {r["day"] for r in q("SELECT day FROM ai_usage WHERE user_id=?", (uid,))} == {store.now().date().isoformat()}
     assert q("SELECT SUM(questions) n, SUM(tokens_in) t FROM ai_usage")[0] == total, "the totals do not change"
     detail = json.loads(q("SELECT detail FROM audit WHERE action='consent' AND user_id=? ORDER BY id DESC LIMIT 1", (uid,))[0]["detail"])
     assert detail["ai_events"] == 2 and detail["ai_usage"] >= 1
@@ -983,6 +985,45 @@ def test_a_consent_withdrawn_while_the_model_answers_keeps_nothing(app_db, monke
     finally:
         fake.close()
         close_ai()
+
+
+def test_a_withdrawal_holding_the_write_lock_is_seen_by_the_ask_s_last_check(app_db, monkeypatch):
+    """TUT-R2: the last consent check and the chat's writes are one serialised transaction. A withdrawal that holds the
+    write lock while the answer is composed and commits after it: the ask sees it and stores nothing."""
+    import threading
+    import time
+    name = q("SELECT username FROM users WHERE synthetic=1 AND role='student' ORDER BY id LIMIT 1 OFFSET 24")[0]["username"]
+    s = login_as(app_db, name)
+    uid = q("SELECT id FROM users WHERE username=?", (name,))[0]["id"]
+    cid = s.get("/api/courses").json[0]["id"]
+    before = _chats(uid)
+    composed, locked = threading.Event(), threading.Event()
+    real = tutor.compose_tutor
+
+    def compose(*a, **k):
+        out = real(*a, **k)
+        composed.set()
+        assert locked.wait(5)
+        return out
+
+    monkeypatch.setattr(tutor, "compose_tutor", compose)
+    out = {}
+    th = threading.Thread(target=lambda: out.update(r=s.post(f"/api/tutor/{cid}/ask", {"message": _QUESTION, "mode": "explain"})))
+    th.start()
+    assert composed.wait(10)
+    c = store.connect()
+    try:
+        c.execute("BEGIN IMMEDIATE")                       # the withdrawal takes the lock first ...
+        locked.set()
+        time.sleep(0.5)                                    # ... the ask reaches its last check meanwhile
+        repo.add_consent(c, uid, "ai", privacy.version("ai"), False, "portal", "az", store.iso(store.now()), privacy.consent_text("ai"))
+        c.commit()
+    finally:
+        c.close()
+    th.join(10)
+    assert out["r"].status == 403, out["r"].text
+    assert _chats(uid) == before
+    run("DELETE FROM consents WHERE user_id=? AND purpose='ai' AND granted=0", (uid,))
 
 
 _QUESTION = "Paralel birləşmədə ekvivalent müqavimət necə tapılır?"

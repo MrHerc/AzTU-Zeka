@@ -263,8 +263,10 @@ def events_of(c, uid: int) -> list[dict]:
 
 
 def forget(c, uid: int) -> dict:
-    """Consent withdrawn: the person's events go, their counts stay without them (F19)."""
-    return {"ai_events": repo.delete_events(c, uid), "ai_usage": repo.anonymise(c, uid)}
+    """Consent withdrawn: the person's events go, their counts stay without them (F19). Today's counter stays with the
+    person until the daily job (``roll_job``): a withdrawal and a new consent must not reset the day's limits or a
+    teacher's model calls (TUT-R1, SA-T05, SA-T04 d); the counter holds no text."""
+    return {"ai_events": repo.delete_events(c, uid), "ai_usage": repo.anonymise(c, uid, before=_day())}
 
 
 def purge(c, before: str, batched: bool = True) -> int:
@@ -280,10 +282,13 @@ def roll_job(c) -> str:
     from ..identity import privacy                    # here: privacy reads this module's config
     before = (now() - timedelta(days=privacy.retention(c)["chats_days"])).date().isoformat()
     rolled = repo.roll(c, before)
+    today, keep = _day(), privacy.consenting(c, "ai")
+    # the days before today of anyone without a current AI consent: the counter a withdrawal left for the day (TUT-R1)
+    withdrawn = sum(repo.anonymise(c, uid, before=today) for uid in repo.counted_people(c, today) - keep)
     c.commit()
-    month, _, _ = _month_bounds(_day())
+    month, _, _ = _month_bounds(today)
     told = alerts(c, settings(c), month)
-    return f"anonymised {rolled} · alerts {told}"
+    return f"anonymised {rolled} · withdrawn {withdrawn} · alerts {told}"
 
 
 DIGEST_MIN = 5            # a course's head hears when the week had at least this many no-source questions, more than the week before

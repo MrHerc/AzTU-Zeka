@@ -40,6 +40,14 @@ def _ai_consent(c, u):
                              "ya «Profil» bölməsində verə bilərsiniz.")
 
 
+def _ai_consent_to_write(c, u):
+    """SA-T08 / TUT-R2: the consent read again under the write lock, so the check and the chat's writes are one
+    serialised transaction: a withdrawal that commits meanwhile is seen, never written over."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+    _ai_consent(c, u)
+
+
 def _masked_history(hist, enabled):
     if not enabled:
         return hist
@@ -678,7 +686,7 @@ def tutor_ask(req):
                 mode, masked, hits, hist, course, lang, hints_only=bool(hint), assignment_text=(hint or {}).get("text", ""),
                 example_for=lambda topic: _example_of(course["id"], topic),
                 practice=_check_for(c, course, searched, hits) if mode == "explain" else None, banned=graded)
-    _ai_consent(c, u)                  # SA-T08: a consent withdrawn while the model was answering keeps nothing
+    _ai_consent_to_write(c, u)         # SA-T08: a consent withdrawn while the model was answering keeps nothing
     meta = {k: v for k, v in result["meta"].items() if k not in ("_event", "_qid")}
     if hint:
         meta.update({"hints_only": True, "assignment": {"id": hint["id"], "title": hint["title"]}})
@@ -803,7 +811,7 @@ def campus_ask(req):
     masked, pii = engine.mask_pii(msg)
     from ..modules.assistant import service as assistant      # here: that module imports this one
     result = assistant.campus_answer(c, u, masked, req.lang)    # rooms and the next lesson (Task 31), then the knowledge base
-    _ai_consent(c, u)
+    _ai_consent_to_write(c, u)
     um = save_msg(c, u["id"], None, "campus", "user", msg, meta={"pii": pii})
     meta = {**result["meta"], "actions": result["actions"]}
     am = save_msg(c, u["id"], None, "campus", "assistant", result["text"], result["cites"], meta)

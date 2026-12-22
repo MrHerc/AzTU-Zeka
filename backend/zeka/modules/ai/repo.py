@@ -110,10 +110,17 @@ def roll(c, before: str) -> int:
     return c.execute("DELETE FROM ai_usage WHERE day<? AND user_id<>0", (before,)).rowcount
 
 
-def anonymise(c, uid: int) -> int:
-    """A person's counts summed into person 0 (consent withdrawn, erasure: the totals do not change)."""
-    c.execute(_MERGE.format(where="user_id=?"), (uid,))
-    return c.execute("DELETE FROM ai_usage WHERE user_id=?", (uid,)).rowcount
+def anonymise(c, uid: int, before: str | None = None) -> int:
+    """A person's counts summed into person 0 (consent withdrawn, erasure: the totals do not change); with ``before``
+    only the days before it (a withdrawal keeps today's counter: the day's limits hold, TUT-R1)."""
+    where, args = ("user_id=? AND day<?", (uid, before)) if before else ("user_id=?", (uid,))
+    c.execute(_MERGE.format(where=where), args)
+    return c.execute(f"DELETE FROM ai_usage WHERE {where}", args).rowcount
+
+
+def counted_people(c, before: str) -> set[int]:
+    """The people whose counts before ``before`` still name them (the daily job, never a request)."""
+    return {r["user_id"] for r in rows(c, "SELECT DISTINCT user_id FROM ai_usage WHERE day<? AND user_id<>0", (before,))}
 
 
 def backfill(c) -> int:
