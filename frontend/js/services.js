@@ -1,5 +1,5 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, route, go, S, pageHead, badge, fmtDate, fmtDateTime, ago, loading, skelLines, spinner, empty, failed,
-  infoTip, avatar, fmtSize, fileToB64, openFile, openDoc, confirmBox, cnt, num, registerTour, t, $, $$, esc } from "./core.js";
+  infoTip, avatar, fmtSize, fileToB64, openFile, openDoc, confirmBox, cnt, num, registerTour, t, $, $$, esc, isDemo } from "./core.js";
 import { stat } from "./student.js";
 import { DAYS, KIND } from "./timetable-prep.js";
 import { refreshBadges, ROLE_LABEL } from "./shell.js";
@@ -30,7 +30,8 @@ route("/student/services", async (el, p, q) => {
       ${s.categories.map((c) => { const ts = s.types.filter((x) => x.category === c.key && match(x)); return ts.length ? html`<section class="mb svc-sec">
         <div class="row mb-sm"><span class="stat-ic svc-cat-ic" style="--c:${c.color}">${ic(c.icon, 17)}</span><div><b>${c.name}</b><div class="tiny muted">${c.text}</div></div></div>
         <div class="grid g-3">${ts.map((x) => svcCard(x))}</div></section>` : ""; })}
-      ${s.types.some(match) ? "" : empty("search", t("Uyğun xidmət tapılmadı"), t("Axtarışı dəyişin və ya sərbəst ərizə ilə müraciət edin."), { label: t("Sərbəst ərizə"), go: "/student/apply/free_application", icon: "edit", cls: "btn" })}`;
+      ${!s.types.length ? empty("grid", t("Hələ heç bir e-xidmət açılmayıb"), t("Universitet xidmətləri açdıqca onlar burada görünəcək.")) : s.types.some(match) ? "" : empty("search", t("Uyğun xidmət tapılmadı"), ...(s.types.some((x) => x.code === "free_application")
+        ? [t("Axtarışı dəyişin və ya sərbəst ərizə ilə müraciət edin."), { label: t("Sərbəst ərizə"), go: "/student/apply/free_application", icon: "edit", cls: "btn" }] : [t("Axtarışı dəyişin.")]))}`;
   };
   mount(el, html`${pageHead(t("E-xidmətlər"), t("Bütün müraciətlər onlayn — kağız ərizə və növbə olmadan."),
       html`<button class="btn" data-go="/student/requests">${ic("inbox", 15)} ${t("Müraciətlərim")}</button>`, crumbsS([t("E-xidmətlər")]),
@@ -368,7 +369,7 @@ export async function requestDetailPage(el, id) {
           <input class="input input-sm" id="lo-no" placeholder="${t("Əmrin nömrəsi")}" aria-label="${t("Əmrin nömrəsi")}" style="max-width:160px">
           <label class="small">${t("Əmrin tarixi")} <input class="input input-sm" id="lo-date" type="date"></label>
           <label class="small">${t("Qüvvəyə minir")} <input class="input input-sm" id="lo-eff" type="date"></label></div>` : ""}
-        <div class="tiny muted mt-sm">${t("Pilot mərhələsində bu addımda ASAN İmza / SİMA ilə gücləndirilmiş elektron imza əlavə olunacaq.")}</div>`,
+        ${isDemo() ? html`<div class="tiny muted mt-sm">${t("Pilot mərhələsində bu addımda ASAN İmza / SİMA ilə gücləndirilmiş elektron imza əlavə olunacaq.")}</div>` : ""}`,
         actions: [{ label: t("Geri"), cls: "btn-ghost" }, { html: `${ic("shield", 15).__html} ${esc(t("Elektron təsdiqlə və ver"))}`, cls: "btn-success", onClick: async (w) => {
           const order = r.type_code === "academic_leave" ? { order_no: w.querySelector("#lo-no").value, order_date: w.querySelector("#lo-date").value,
             effective_date: w.querySelector("#lo-eff").value } : {};
@@ -426,6 +427,7 @@ route("/office", async (el, p, q) => {
   };
   mount(el, html`${pageHead(t("Müraciətlər"), t("Tələbə müraciətlərinin yoxlanması, təsdiqi və sənədlərin elektron verilməsi."), "", crumbsO([t("Müraciətlər")]),
       { info: t("Növbə prioritet və icra müddətinə görə sıralanır. Müraciəti açmaq üçün sətrə toxunun.") })}
+    ${sum.no_scope ? html`<div class="notice warn mb" role="status">${ic("alert", 18)}<div>${t("Fakültə əhatəniz təyin edilməyib: administratora müraciət edin.")}</div></div>` : ""}
     <div class="grid g-4" id="office-stats">${stat("inbox", "ic-blue", cnt(sum.new), t("Yeni müraciətlər"))}${stat("timer", "ic-violet", cnt(sum.in_progress), t("İcrada"))}
       ${stat("alert", sum.overdue ? "ic-red" : "ic-green", cnt(sum.overdue), t("Müddəti keçmiş"))}
       ${stat("check", "ic-green", cnt(sum.issued_week), sum.avg_hours != null ? t("Bu həftə tamamlanıb · orta {n} saat", { n: num(sum.avg_hours, 1) }) : t("Bu həftə tamamlanıb"))}</div>
@@ -486,7 +488,7 @@ registerTour("student.requests", { route: "/student/requests", roles: ["student"
   { sel: "[data-tour=req-tabs]", title: t("Süzgəc"), text: t("Aktiv, bağlanmış və bütün müraciətlər arasında keçin.") },
   { sel: "[data-tour=req-list]", title: t("Müraciətlər"), text: t("Hər kartda status və irəliləyiş göstərilir. Təfərrüat üçün karta toxunun.") },
 ] });
-registerTour("student.request", { route: "/student/requests/:id", roles: ["student"], title: t("Müraciətin təfərrüatı"), group: GX, icon: "inbox", go: "/student/requests/34", steps: [
+registerTour("student.request", { route: "/student/requests/:id", roles: ["student"], title: t("Müraciətin təfərrüatı"), group: GX, icon: "inbox", go: "/student/requests/1", steps: [
   { sel: "[data-tour=req-timeline]", title: t("Mərhələlər"), text: t("Müraciətin hansı mərhələdə olduğunu izləyin.") },
   { sel: ".req-thread", title: t("Yazışma"), text: t("Dekanlıqla birbaşa yazışın; sualınızı buradan verin.") },
   { sel: "[data-tour=req-doc]", title: t("Sənəd"), text: t("Hazır sənədi portal daxilində açın və ya doğrulayın.") },

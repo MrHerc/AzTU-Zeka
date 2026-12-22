@@ -1,0 +1,372 @@
+"""The joint acceptance's findings (2026-12-22), one test each on the demo data: the journal's publication and its notices
+(DAY-2, 3, 5, 11, 14, 17), what a role sees and may act on (STAFF-5, 7, 9, 15, 18), an edit form never gets a translation
+of what it sends back (LANG-1, 8, 14, 18), an exam closes the forum and the clubs (SEC-1), and an erased person's name
+leaves other people's notices (SEC-2). The prod side is test_acceptance_prod.py, the browser's test_acceptance_pages.py."""
+import json
+
+import pytest
+
+from tests.integration.classfix import assignment, build_class, q, run, student, teacher, uid
+from zeka.legacy import store
+from zeka.modules.identity import repo as identity_repo
+
+COMP = "Sərbəst iş 1"
+
+
+@pytest.fixture(scope="module")
+def k(app_db):
+    return build_class(app_db, "ACC-1")
+
+
+@pytest.fixture(scope="module")
+def registrar(app_db):
+    s = app_db.client("office")
+    assert s.post("/api/me/role", {"role": "academic_office"}).status == 200
+    return s
+
+
+def notices(user_id: int, kind: str | None = None) -> list[dict]:
+    return [n for n in q("SELECT * FROM notifications WHERE user_id=? ORDER BY id", (user_id,)) if kind in (None, n["kind"])]
+
+
+# ---------------------------------------------------------------- the journal
+def test_a_first_published_score_is_told_once_and_a_correction_says_changed(k):
+    """DAY-5: the planner leaves score warnings to the journal's notice, which a first publication never sent."""
+    lead, me, course = k["lead"], uid("aysel"), k["course"]
+    before = len(notices(me, "grade"))
+    put = lambda score, reason=None: lead.put(f"/api/journal/courses/{course}/grades", {  # noqa: E731
+        "cells": [{"student_id": me, "component": "Kollokvium 1", "score": score}], "reason": reason})
+    assert put(4).status == 200 and len(notices(me, "grade")) == before, "a draft tells nobody"
+    assert lead.post(f"/api/journal/courses/{course}/grades/publish").status == 200
+    told = notices(me, "grade")
+    assert len(told) == before + 1 and "ACC-1 fənnində balınız dərc olundu" in told[-1]["title"]
+    assert told[-1]["link"] == f"/student/grades?course={course}" and "4" not in told[-1]["body"]
+    assert lead.post(f"/api/journal/courses/{course}/grades/publish").status == 200 and len(notices(me, "grade")) == before + 1
+    assert put(5, "Hesablama səhvi").status == 200
+    assert len(notices(me, "grade")) == before + 1 and "dəyişdi" in notices(me, "grade_change")[-1]["title"]
+
+
+def test_the_student_reads_the_journal_s_own_semester_total(k):
+    """DAY-3: 35.25 was 35,2 for the student."""
+    lead, me, course = k["lead"], uid("aysel"), k["course"]
+    assert lead.put(f"/api/journal/courses/{course}/grades", {"cells": [{"student_id": me, "component": "Kollokvium 2", "score": 3.25}],
+                                                              "reason": "Yoxlama"}).status == 200
+    assert lead.post(f"/api/journal/courses/{course}/grades/publish").status == 200
+    table = lead.get(f"/api/journal/courses/{course}/grades").json
+    total = next(s for s in table["students"] if s["id"] == me)["result"]["semester"]
+    mine = next(x for x in k["s1"].get("/api/grades").json["courses"] if x["id"] == course)["semester"]
+    assert mine == total == round(total, 2) and (total * 100) % 10 == 5, (mine, total)
+
+
+def test_a_retracted_document_s_notices_leave_the_students(app_db):
+    """DAY-4: «Yeni tədris materialı» opened a bare 404 page; the course's teacher can still open it."""
+    doc = q("SELECT d.id, d.course_id, v.id vid, u.id tid, u.username FROM content_docs d JOIN content_versions v ON v.doc_id=d.id AND v.status='published' "
+            "JOIN courses co ON co.id=d.course_id JOIN users u ON u.id=co.teacher_id")[0]
+    link, me = f"/teaching-doc/{doc['id']}", app_db.client("student").user["id"]
+    c = store.connect()
+    try:
+        store.notify(c, [me, doc["tid"]], "content", "Yeni tədris materialı", "", link, email=False, push=False)
+        c.commit()
+    finally:
+        c.close()
+    r = teacher(app_db, doc["username"]).post(f"/api/teaching-docs/{doc['id']}/versions/{doc['vid']}/retract", {"note": "Mətndə səhv var"})
+    assert r.status == 200, r.text
+    assert not [n for n in notices(me, "content") if n["link"] == link] and [n for n in notices(doc["tid"], "content") if n["link"] == link]
+
+
+@pytest.mark.parametrize("asked", ("Qayıblarım neçədir?", "Davamiyyətim necədir?"))
+def test_a_question_about_absences_is_answered_about_absences(app_db, asked):
+    """DAY-14: it listed an overdue work and said nothing of absences."""
+    r = app_db.client("student").post("/api/planner/ask", {"question": asked})
+    assert r.status == 200, r.text
+    assert "/student/attendance" in r.text and "vaxtı keçib" not in r.text, r.text
+
+
+def test_the_seeded_notices_name_no_number_the_page_contradicts(app_db):
+    """STAFF-16: «7 göstərici hədəfə çatıb» over a page with one, «2 müraciət» over a tile of one."""
+    seeded = q("SELECT title, body FROM notifications WHERE kind IN ('sla', 'report') AND link IN ('/office', '/leader')")
+    assert len(seeded) >= 2 and not [n for n in seeded if any(ch.isdigit() for ch in n["title"] + n["body"])], seeded
+
+
+def test_a_past_term_s_final_names_its_course_in_the_ledger(registrar):
+    """DAY-11: a transcript row has no course row; «yekun qiymət — 95» named no subject."""
+    rows = registrar.get(f"/api/integrity/ledger?student={uid('aysel')}&kind=baseline").json["items"]
+    past = [x for x in rows if x["component"] == "final" and not x["course_code"]]
+    assert past and all(x["course_name"] for x in past), rows[:3]
+
+
+def test_a_student_is_offered_only_the_kinds_a_student_gets(app_db):
+    """DAY-17."""
+    mine = {x["kind"] for x in app_db.client("student").get("/api/me/notifications").json["kinds"]}
+    theirs = {x["kind"] for x in app_db.client("office").get("/api/me/notifications").json["kinds"]}
+    assert {"grade", "assignment"} <= mine and not mine & {"question", "radar", "academy"} and {"question", "radar"} <= theirs
+
+
+# ---------------------------------------------------------------- roles
+def test_a_page_of_another_role_of_the_person_says_which(app_db):
+    """STAFF-7, LANG-5: a notice goes to the person, a session acts in one role."""
+    s = app_db.client("office", lang="en")
+    r = s.get("/api/syllabi/queue")
+    assert (r.status, r.json["code"], r.json["role"]) == (403, "other_role", "academic_office") and "Academic office" in r.json["error"]
+    r = app_db.client("student").get("/api/syllabi/queue")
+    assert r.status == 403 and r.json.get("code") != "other_role", "a role not held is not named"
+
+
+def test_the_requests_badge_counts_what_waits_for_the_acting_role(app_db):
+    """STAFF-9: it counted for the leadership and the administrator, who act on no step, and never for the department
+    head and the academic office, who do."""
+    c = store.connect()
+    try:
+        kind = {json.loads(t["step_roles"])[0]: t["code"] for t in store.rows(c, "SELECT code, step_roles FROM request_types ORDER BY code DESC")}
+    finally:
+        c.close()
+    t, me = store.iso(store.now()), uid("aysel")
+    course = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    office, registrar, head = app_db.client("office"), app_db.client("office"), app_db.client("dept_head")
+    assert registrar.post("/api/me/role", {"role": "academic_office"}).status == 200
+    who = {"office": office, "academic_office": registrar, "dept_head": head}
+    for role, s in who.items():
+        before = s.get("/api/badges").json["office"]
+        if role not in kind:
+            continue
+        run("INSERT INTO requests(type_code,student_id,data,status,step,created_at,updated_at,due_at) VALUES(?,?,?,'submitted',0,?,?,?)",
+            (kind[role], me, json.dumps({"course": course}), t, t, t))
+        assert s.get("/api/badges").json["office"] == before + 1, role
+    assert len(kind) >= 2, kind
+    for role in ("leader", "admin", "student", "teacher"):
+        assert "office" not in app_db.client(role).get("/api/badges").json, role
+
+
+def test_who_approves_a_step_is_not_told_of_it_as_a_new_request(app_db):
+    """STAFF-15: both steps of this type are the dean's office's."""
+    c = store.connect()
+    try:
+        code = next(t["code"] for t in store.rows(c, "SELECT code, step_roles FROM request_types WHERE enabled=1")
+                    if json.loads(t["step_roles"])[:2] == ["office", "office"])
+    finally:
+        c.close()
+    office, t = app_db.client("office"), store.iso(store.now())
+    rid = run("INSERT INTO requests(type_code,student_id,data,status,step,created_at,updated_at,due_at) VALUES(?,?,'{}','submitted',0,?,?,?)",
+              (code, uid("aysel"), t, t, t))
+    before = len(notices(office.user["id"]))
+    r = office.post(f"/api/requests/{rid}/action", {"action": "approve"})
+    assert r.status == 200, r.text
+    assert len(notices(office.user["id"])) == before
+
+
+def test_a_scope_is_named_and_an_office_without_one_is_told_so(app_db):
+    """STAFF-5: the grant and the second administrator's request showed a database number."""
+    admin, u = app_db.client("admin"), uid("leyla")
+    f = q("SELECT id, name FROM faculties ORDER BY id")[0]
+    assert admin.post(f"/api/admin/users/{u}/roles", {"role": "office", "scope_type": "faculty", "scope_id": f["id"]}).status == 200
+    grant = next(x for x in admin.get(f"/api/admin/users/{u}/roles").json if x["role"] == "office")
+    try:
+        assert grant["scope_name"] == f["name"]
+        assert app_db.client("office").get("/api/office/summary").json["no_scope"] is False
+        run("UPDATE role_grants SET role='office', scope_type='course' WHERE user_id=? AND role='office'", (u,))
+        s = teacher(app_db, "leyla")
+        assert s.post("/api/me/role", {"role": "office"}).status == 200
+        assert s.get("/api/office/summary").json["no_scope"] is True
+    finally:
+        run("DELETE FROM role_grants WHERE id=?", (grant["id"],))
+
+
+def test_a_refused_field_of_the_registry_is_named_as_on_the_form(app_db):
+    """STAFF-18: «credits» on a page whose field is «Kredit»."""
+    r = app_db.client("admin").post("/api/directory/courses", {"code": "ACC-9", "name": "Sınaq", "credits": 999})
+    assert r.status == 400 and "«Kredit" in r.json["error"] and "credits" not in r.json["error"], r.text
+
+
+# ---------------------------------------------------------------- an edit form sends back what is stored
+def unchanged(sql: str, act) -> None:
+    before = q(sql)
+    assert before
+    act()
+    assert q(sql) == before
+
+
+@pytest.mark.parametrize("lang", ("en", "ru"))
+def test_saving_a_form_in_another_language_changes_no_stored_text(app_db, registrar, k, lang):
+    """LANG-1: the answers were translated, and Save wrote the translation over the university's Azerbaijani data."""
+    admin, office = app_db.client("admin", lang=lang), app_db.client("office", lang=lang)
+
+    def university():
+        v = admin.get("/api/admin/settings").json["university"]
+        r = admin.put("/api/admin/settings/university", {"value": {x: y for x, y in v.items() if x in PROFILE}})
+        assert r.status == 200 and r.json["university"] == v, r.text
+    from zeka.modules.tenant.service import PROFILE
+    c = store.connect()
+    try:
+        before = store.setting(c, "university")
+        university()
+        assert store.setting(c, "university") == before
+    finally:
+        c.close()
+    grading = admin.get("/api/admin/settings").json["grading"]
+    assert [x["name"] for x in grading["components"]] == [x["name"] for x in app_db.client("admin").get("/api/admin/settings").json["grading"]["components"]]
+
+    for entity, sql in (("faculties", "SELECT id, name FROM faculties"), ("courses", "SELECT id, name FROM courses"),
+                        ("terms", "SELECT id, name FROM academic_terms"), ("departments", "SELECT id, name FROM departments")):
+        for x in admin.get(f"/api/directory/{entity}").json["items"][:3]:
+            unchanged(sql, lambda e=entity, x=x: admin.put(f"/api/directory/{e}/{x['id']}", {"name": x["name"]}))
+            assert admin.put(f"/api/directory/{entity}/{x['id']}", {"name": x["name"]}).status == 200
+
+    reg = app_db.client("office", lang=lang)
+    assert reg.post("/api/me/role", {"role": "academic_office"}).status == 200
+    row_ = next(x for x in reg.get("/api/timetable").json["rows"] if x["unit_id"] and x["room_id"])
+
+    def timetable():
+        body = {f: row_[f] for f in ("weekday", "start", "end", "room", "weeks", "academic_hours")}
+        r = reg.put(f"/api/timetable/{row_['id']}", body)
+        assert r.status == 200 and r.json["room"] == row_["room"], r.text
+    unchanged("SELECT id, room, room_id FROM timetable", timetable)
+
+    x = next(n for n in office.get("/api/news/manage").json["items"] if not n["event_start"])
+    r = {}
+
+    def news():
+        r["r"] = office.put(f"/api/news/{x['id']}", {**{f: x[f] for f in ("kind", "title", "summary", "body", "audience", "pinned", "important")},
+                                                     "tags": ",".join(x["tags"]), **x["cover"], "draft": x["status"] == "draft"})
+    unchanged("SELECT id, title, summary, body, tags FROM news", news)
+    assert r["r"].status == 200, r["r"].text
+
+    kb = reg.get("/api/kb").json[0]
+    a = reg.get(f"/api/kb/{kb['id']}").json["article"]
+    stored = q("SELECT * FROM campus_kb WHERE id=?", (kb["id"],))[0]
+    assert {f: a[f] for f in stored if isinstance(stored[f], str) and f in a and f not in ("tags", "keywords")} == \
+        {f: stored[f] for f in stored if isinstance(stored[f], str) and f in a and f not in ("tags", "keywords")}
+
+    bank = app_db.client("teacher", lang=lang).get(f"/api/questions?course_id={q('SELECT id FROM courses WHERE code=?', ('ELM-2105',))[0]['id']}").json
+    texts = {x["id"]: x["text"] for x in q("SELECT id, text FROM questions")}
+    assert bank and all(x["text"] == texts[x["id"]] for x in bank)
+
+
+def test_a_question_s_level_and_difficulty_are_translated(app_db):
+    """LANG-8: «Anlama», «Asan» and «Çətin» had no translation, «Orta» was the average score."""
+    cid = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    for lang, words in (("az", {"Asan", "Orta çətinlik", "Çətin"}), ("en", {"Easy", "Medium", "Hard"}), ("ru", {"Лёгкий", "Средний", "Трудный"})):
+        bank = app_db.client("teacher", lang=lang).get(f"/api/questions?course_id={cid}").json
+        assert {x["difficulty"] for x in bank} <= words and len({x["difficulty"] for x in bank}) >= 2, lang
+        assert lang == "az" or not {x["bloom"] for x in bank} & {"Anlama", "Tətbiq", "Xatırlama", "Təhlil"}, lang
+
+
+def test_registry_names_follow_the_page_s_language(app_db):
+    """LANG-14: the syllabus overview and the course page kept Azerbaijani names, the statements page translated them."""
+    s = app_db.client("office", lang="en")
+    assert s.post("/api/me/role", {"role": "academic_office"}).status == 200
+    got = s.get("/api/syllabi/overview").json
+    assert "semester" in got["term"]["name"] and "Theory of electric circuits" in {x["name"] for x in got["items"]}, got["term"]
+    cid = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    assert s.get(f"/api/syllabi/{cid}").json["course"]["name"] == "Theory of electric circuits"
+    picker = {x["code"]: x["name"] for x in s.get("/api/directory/courses?active=1").json["items"]}
+    assert picker["ELM-2105"] == "Theory of electric circuits", "the journal's course picker"
+    fixes = s.get("/api/journal/corrections").json["items"]
+    assert fixes and "İmtahan" not in {x["component"] for x in fixes}
+
+
+def test_the_radar_trend_has_one_point_a_day(app_db):
+    """LANG-18: the snapshot of the day and the live week both carried today's date."""
+    run("INSERT OR REPLACE INTO risk_snapshots(course_id, week_start, high, watch, ok) VALUES(0, ?, 1, 1, 1)", (store.now().date().isoformat(),))
+    for who in ("teacher", "leader"):
+        weeks = [x["week_start"] for x in app_db.client(who).get("/api/radar").json["trend"]]
+        assert len(weeks) == len(set(weeks)) >= 2, (who, weeks)
+
+
+# ---------------------------------------------------------------- security
+def _club(a: int, b: int) -> int:
+    t = store.iso(store.now())
+    club = run("INSERT INTO clubs(name,description,leader_id,status,created_at) VALUES('Sınaq klubu','',?,'approved',?)", (a, t))
+    for u, role in ((a, "leader"), (b, "member")):
+        run("INSERT INTO club_members(club_id,user_id,role,status,conduct_at,created_at) VALUES(?,?,?,'member',?,?)", (club, u, role, t, t))
+    return run("INSERT INTO club_channels(club_id,name,kind,created_at) VALUES(?,'Ümumi','chat',?)", (club, t))
+
+
+def test_a_student_taking_an_exam_neither_reads_nor_writes_where_students_talk(app_db, k):
+    """SEC-1 (MSA-09): messaging, the tutor and the planner were closed, the course forum and the club chats were not."""
+    s, mate, course = k["s1"], k["s2"], k["course"]
+    tid = mate.post(f"/api/courses/{course}/qa", {"title": "Kirxhof qanunu", "text": "İkinci qanunu izah edin."}).json["id"]
+    ch = _club(s.user["id"], mate.user["id"])
+    calls = [("GET", f"/api/courses/{course}/qa", None), ("POST", f"/api/courses/{course}/qa", {"title": "Sual bir", "text": "Cavab nədir?"}),
+             ("GET", f"/api/qa/topics/{tid}", None), ("POST", f"/api/qa/topics/{tid}/replies", {"text": "Cavab B"}),
+             ("GET", f"/api/channels/{ch}/messages", None), ("POST", f"/api/channels/{ch}/messages", {"text": "Cavab B"})]
+    assert {s.request(*x).status for x in calls} == {200}
+    t = store.iso(store.now())
+    aid = run("INSERT INTO exam_attempts(exam_id, student_id, started_at, deadline_at, auto, status) VALUES(999999, ?, ?, ?, 0, 'in_progress')",
+              (s.user["id"], t, t))
+    try:
+        for x in calls:
+            r = s.request(*x)
+            assert (r.status, r.json.get("code")) == (403, "exam"), (x, r.text)
+        assert mate.get(f"/api/qa/topics/{tid}").status == k["lead"].get(f"/api/courses/{course}/qa").status == 200, "others are not held back"
+    finally:
+        run("DELETE FROM exam_attempts WHERE id=?", (aid,))
+    assert {s.request(*x).status for x in calls} == {200}
+
+
+def _leave_traces(s, name: str, mark: str, me: int, lead: int) -> None:
+    """A person's topic, ticket, conversation, booking, request and Radar notices in other people's lists and e-mails."""
+    assert s.post("/api/courses/1/qa", {"title": f"{mark} mövzu", "text": f"{mark} sualı izah edin"}).status == 200
+    assert s.post("/api/support/tickets", {"category": "other", "subject": f"{mark} dəstək", "body": f"{mark} kömək edin"}).status == 200
+    conv = run("INSERT INTO conversations(kind,a_user_id,b_user_id,opened_by,created_at) VALUES('direct',?,?,?,?)",
+               (min(me, lead), max(me, lead), me, store.iso(store.now())))
+    req = f"/office/request/{run('INSERT INTO requests(type_code,student_id,data,status,created_at) VALUES(?,?,?,?,?)', ('transcript', me, '{}', 'issued', ''))}"
+    c = store.connect()
+    try:
+        from zeka.core.i18n import T3, Lit
+        for title, body, link in ((T3("{name} sizə yazdı", name=Lit(name)), "", f"/messages/{conv}"),
+                                  (T3("{name} qəbul saatına yazıldı", name=Lit(name)), "", "/office-hours"),
+                                  (T3("Yeni müraciət: {type}", type="Arayış"), f"{name} · Arayış", req),
+                                  (T3("{student} dəstək planını tamamladı", student=name), "", f"/radar/student/{me}?course=1")):
+            store.notify(c, [lead], "support", title, body, link, email=False, push=False)
+        run_sql = "INSERT INTO outbox(user_id,address,kind,template,params,lang,next_at,created_at) VALUES(?,?,'support','notification',?,'az',?,?)"
+        c.execute(run_sql, (lead, "x@example.edu", json.dumps({"title": f"{name}: sorğu", "body": "", "link": req}, ensure_ascii=False), "", ""))
+        c.commit()
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("namesake", (False, True))
+def test_an_erased_person_s_name_and_words_leave_other_people_s_notices(app_db, namesake):
+    """SEC-2 (SA-F6): the erasure deleted the person's own notices only. A namesake keeps the notices of theirs."""
+    lead = uid("rauf")
+    who = q("SELECT id, username, full_name FROM users WHERE role='student' AND synthetic=1 AND status='active' ORDER BY id LIMIT 1 OFFSET ?",
+            (21 + namesake,))[0]
+    name, me, mark = who["full_name"], who["id"], f"ZZMARK{int(namesake)}"
+    s = student(app_db, who["username"])
+    if not q("SELECT 1 FROM enrollments WHERE user_id=? AND course_id=1", (me,)):
+        run("INSERT INTO enrollments(user_id, course_id) VALUES(?, 1)", (me,))
+    booking = "INSERT INTO office_bookings(hours_id,teacher_id,student_id,day,start,end,status,created_at) VALUES(1,?,?,'2026-12-01','10:00','10:20','done','')"
+    run(booking, (lead, me))
+    _leave_traces(s, name, mark, me, lead)
+    if namesake:
+        other = q("SELECT id FROM users WHERE role='student' AND id<>? ORDER BY id DESC", (me,))[0]["id"]
+        run("UPDATE users SET full_name=? WHERE id=?", (name, other))
+        run("INSERT INTO notifications(user_id,kind,title,body,link,created_at) VALUES(?,'radar',?,'',?,'')", (lead, f"{name} planı", f"/radar/student/{other}?course=1"))
+    left = lambda word: q("SELECT title, body, link FROM notifications WHERE user_id<>? AND (instr(title, ?) OR instr(body, ?))", (me, word, word))  # noqa: E731
+    assert len(left(name)) >= 5 and len(left(mark)) >= 2
+    c = store.connect()
+    try:
+        identity_repo.erase(c, me)
+        c.commit()
+    finally:
+        c.close()
+    assert left(mark) == []
+    if namesake:
+        assert [x["link"] for x in left(name)] == [f"/radar/student/{other}?course=1"], left(name)
+    else:
+        assert left(name) == []
+    assert not q("SELECT 1 FROM outbox WHERE instr(params, ?)", (name,))
+    assert left(f"#{me} sizə yazdı")
+
+
+def test_works_not_returned_are_counted_as_held(k):
+    """DAY-2: a publication left a graded, not returned work's cell empty and published."""
+    lead, course = k["lead"], k["course"]
+    a = assignment(lead, course, title="Tutulan iş", component=COMP)["id"]
+    sid = k["s2"].post(f"/api/assignments/{a}/submit", {"text": "Həll"}).json["id"]
+    assert lead.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2}).status == 200
+    r = lead.post(f"/api/journal/courses/{course}/grades/publish")
+    assert r.status == 200 and r.json["held"] == 1, r.text
+    me = uid("s002")
+    assert q("SELECT score, status FROM grades WHERE user_id=? AND course_id=? AND component=?", (me, course, COMP)) == [{"score": 2.0, "status": "draft"}]
+    assert not [n for n in notices(me, "grade") if "dərc olundu" in n["title"] and "ACC-1" in n["title"]]

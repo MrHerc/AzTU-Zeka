@@ -35,7 +35,7 @@ SPLIT = [
     ("admin-import.js", "Faylı yoxla", "Check file", "Проверить файл"),                   # L20
     ("timetable-prep.js", "Hazırlıq bəndi", "Item", "Пункт"),
     ("teacher.js", "Bağlıdır", "Disabled", "Отключён"),
-    ("staff.js", "Cədvəl otaqlarla əlaqələndirildi", "Timetable linked to rooms", "Расписание связано с аудиториями"),   # L17
+    ("audit-actions.js", "Cədvəl otaqlarla əlaqələndirildi", "Timetable linked to rooms", "Расписание связано с аудиториями"),   # L17
     ("syllabus.js", "Qiymətləndirmək", "Evaluate", "Оценивать"),           # SYL-W8: Bloom's level, not «Qiymətləndirmə» (Assessment)
     ("syllabus.js", "Təhlil etmək", "Analyse", "Анализировать"),
     ("syllabus.js", "Sonra", "After", "Стало"),                           # LA-4: a diff's pair of «Əvvəl», not the clock's «İndi»
@@ -48,7 +48,7 @@ def test_each_sense_has_its_own_key():
         assert (UI["en"].get(key), UI["ru"].get(key)) == (en, ru), key
     assert not uses("news.js", "Auditoriya") and not uses("admin-import.js", "Qeydiyyat") and not uses("admin-import.js", "Sahələr")
     assert not uses("syllabus.js", "İndi") and not uses("syllabus.js", "Təhlil") and not uses("syllabus.js", "Tətbiq")
-    assert "rooms_linked:" in (JS / "staff.js").read_text(encoding="utf-8")
+    assert "rooms_linked:" in (JS / "audit-actions.js").read_text(encoding="utf-8")
 
 
 def test_russian_statuses_are_neutral_and_the_news_button_is_a_verb():

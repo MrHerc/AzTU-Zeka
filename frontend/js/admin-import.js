@@ -8,7 +8,7 @@ import { HOME } from "./shell.js";
 
 // Scores and attendance balances are not imported here: the academic record comes in through manage.py import with --by
 // (Task 49, V7)
-const KINDS = () => [["users", t("İstifadəçilər")], ["orgs", t("Fakültə və kafedralar")], ["terms", t("Semestrlər")],
+const KINDS = () => [["users", t("İstifadəçilər")], ["orgs", t("Fakültə və kafedralar")], ["specialties", t("İxtisaslar")], ["groups", t("Qruplar")], ["terms", t("Semestrlər")],
   ["courses", t("Fənlər")], ["classes", t("Tədris vahidləri")], ["enrollments", t("Fənlərə yazılış")], ["timetable", t("Dərs cədvəli")],
   ["rooms", t("Otaqlar")], ["teaching-load", t("Forma №3: kafedranın akademik yükü")]];
 

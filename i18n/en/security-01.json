@@ -10,6 +10,6 @@
  "Transfer-Encoding dəstəklənmir": "Transfer-Encoding is not supported",
  "Yanlış Content-Length": "Invalid Content-Length",
  "Sillabus çox böyükdür": "The syllabus is too large",
- "Xarici AI xidmətinə razılıq verilmədiyi üçün demo mühərrik istifadə edildi.": "The demo engine was used because consent to the external AI service has not been given.",
+ "Xarici AI xidmətinə razılıq verilmədiyi üçün oflayn mühərrik istifadə edildi.": "The offline engine was used because consent to the external AI service has not been given.",
  "LLM ünvanı https:// ilə başlamalıdır (http:// yalnız lokal model serveri üçün)": "The LLM address must start with https:// (http:// only for a local model server)"
 }

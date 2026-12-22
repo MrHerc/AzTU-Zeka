@@ -17,7 +17,7 @@ from ..journal import service as journal
 from . import domain, repo
 
 # import kind -> the link kinds its rows are written under
-LINKS_OF = {"users": ("users",), "orgs": ("faculties", "departments"), "terms": ("terms",), "courses": ("courses",),
+LINKS_OF = {"users": ("users",), "orgs": ("faculties", "departments"), "terms": ("terms",), "specialties": ("specialties",), "groups": ("groups",), "courses": ("courses",),
             "classes": ("classes",), "enrollments": ("enrollments", "unit_teachers"), "timetable": ("timetable",), "rooms": ("rooms",),
             "attendance-opening": ("attendance_opening",), "grades": ("grades",), "attendance": ("attendance",), "results": ("results",),
             "status-events": ("status_events",), "teaching-load": ("teaching_load",)}

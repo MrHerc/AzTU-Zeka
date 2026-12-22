@@ -614,7 +614,7 @@ def test_the_morning_digest_goes_once_with_numbers_only_to_who_asked(w, at):
     before = q("SELECT COUNT(*) n FROM notifications WHERE kind='digest'")[0]["n"]
     assert job(warnings.digest).startswith("digests 1")
     got = q("SELECT * FROM notifications WHERE kind='digest' AND user_id=?", (sid0,))
-    assert len(got) == 1 and json.loads(got[0]["title"])["az"] == "Bu gün: 2 dərs, 0 son vaxt" and got[0]["link"] == "/student/week"
+    assert len(got) == 1 and json.loads(got[0]["title"])["az"] == "Bu gün: 2 dərs, 0 son tarix" and got[0]["link"] == "/student/week"
     assert "xəbərdarlıq" in json.loads(got[0]["body"])["az"]                 # the portal's copy only (STA-24)
     assert q("SELECT COUNT(*) n FROM notifications WHERE kind='digest'")[0]["n"] == before + 1   # nobody who did not ask
     at(morning(9))

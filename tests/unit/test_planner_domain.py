@@ -274,7 +274,7 @@ def test_the_next_step_ladder(kind, level, cap, action):
 
 # ---------------------------------------------------------------- the assistant's model answer (B3, A-03; STA-34)
 ROWS = [{"n": 1, "type": "dərs", "course": "Fizika I: Mexanika", "title": "", "day": "2026-11-19", "time": "09:00–10:20", "status": ""},
-        {"n": 3, "type": "işin son vaxtı", "course": "Elektrik dövrələri", "title": "Referat: Sinusoidal cərəyan", "day": "2026-11-19",
+        {"n": 3, "type": "işin son tarixi", "course": "Elektrik dövrələri", "title": "Referat: Sinusoidal cərəyan", "day": "2026-11-19",
          "time": "23:59", "status": "Başlanmayıb"}]
 KNOWN = "[1] dərs · Fizika I: Mexanika · 2026-11-19 09:00–10:20\n[3] işin son vaxtı · Elektrik dövrələri · Referat: Sinusoidal cərəyan · 2026-11-19 23:59"
 

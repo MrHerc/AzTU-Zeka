@@ -83,7 +83,6 @@
  "Bu əməliyyat geri qaytarılmır: autentifikator tətbiqindəki 6 rəqəmli kodu yazın.": "Это действие необратимо: введите 6-значный код из приложения-аутентификатора.",
  "Səbəb (ən azı 10 simvol)": "Причина (не короче 10 символов)",
  "Saxlanıldı: dəyişiklik imtahan və qiymət jurnallarındadır": "Сохранено: изменение записано в журналы экзамена и оценок",
- "Nəticəsi açıqlanmış imtahanlar: müəllimin təhvil verdiyi qrup cədvəlini bağlayın; bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir.": "Экзамены с объявленными результатами: закройте ведомость группы, сданную преподавателем; после этого балл меняется только через запрос на исправление.",
  "Cədvəl bağlanacaq və QR kodlu sənəd kimi veriləcək. Bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir. Davam edək?": "Ведомость будет закрыта и выдана как документ с QR-кодом. После этого балл меняется только через запрос на исправление. Продолжить?",
  "Təhvil verilib": "Сдана",
  "Cədvəl bağlanıb: bal yalnız düzəliş sorğusu ilə dəyişir": "Ведомость закрыта: балл меняется только через запрос на исправление",

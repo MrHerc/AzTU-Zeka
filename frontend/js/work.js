@@ -5,7 +5,7 @@
 import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, failed, fmtDateTime, fmtDate, fmtSize, progress, num, t, $, LANG, S,
   copyText } from "./core.js";
 
-const STATE = () => ({ assigned: [t("Gözləyir"), "b-blue"], missing: [t("Çatışmır"), "b-red"], submitted: [t("Göndərilib"), "b-green"],
+export const STATE = () => ({ assigned: [t("Gözləyir"), "b-blue"], missing: [t("Çatışmır"), "b-red"], submitted: [t("Göndərilib"), "b-green"],
   graded: [t("Qiymətləndirilib"), "b-violet"], returned: [t("Qaytarılıb"), "b-navy"], revision: [t("Yenidən işləməyə qaytarılıb"), "b-amber"] });
 const TABS = () => [["todo", t("Görüləcək")], ["missing", t("Çatışmır")], ["submitted", t("Göndərilib")], ["returned", t("Qaytarılıb")]];
 const EMPTY = () => ({ todo: [t("Görüləcək iş yoxdur"), t("Yeni tapşırıq verildikdə burada görünəcək.")],

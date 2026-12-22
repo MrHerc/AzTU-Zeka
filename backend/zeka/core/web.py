@@ -39,11 +39,12 @@ class HTTPError(Exception):
     """An error answered to the client; ``message`` is an Azerbaijani catalog key or an i18n dict (``E(...)``). ``code``: a
     stable machine word the page acts on (Task 49: ``step_up_required`` opens the confirmation dialog). ``kept``: what the
     refusal itself records, ``kept(connection)``, written by the request layer after the request's own writes rolled
-    back (MRG-SEC-4: a limit's alert or a step-up question raised inside another module's open write)."""
+    back (MRG-SEC-4: a limit's alert or a step-up question raised inside another module's open write). ``data``: more
+    fields of the answer (``other_role`` names the role)."""
 
-    def __init__(self, status: int, message: str | dict, code: str | None = None, headers: list | None = None, kept=None):
+    def __init__(self, status: int, message: str | dict, code: str | None = None, headers: list | None = None, kept=None, data: dict | None = None):
         super().__init__(message)
-        self.status, self.message, self.code, self.headers, self.kept = status, message, code, headers or [], kept
+        self.status, self.message, self.code, self.headers, self.kept, self.data = status, message, code, headers or [], kept, data or {}
 
 
 def _reject_constant(name):
@@ -426,7 +427,7 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                     finally:
                         sem.release()
             except HTTPError as e:
-                resp = self._error(path, e.status, e.message, req.lang, e.code)
+                resp = self._error(path, e.status, e.message, req.lang, e.code, e.data)
                 resp.headers.extend(e.headers)          # Task 49: Retry-After of a 429, the expired cookie of an ended session
                 if e.status == 503:
                     resp.headers.append(("Retry-After", "5"))
@@ -534,11 +535,13 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
             if up.inspect:
                 req.upload.update(up.inspect(path, req) or {})
 
-        def _error(self, path, status, message, lang, code=None):
+        def _error(self, path, status, message, lang, code=None, data=None):
             msg = L(message, lang) if isinstance(message, dict) else tr(message, lang)
             if path.startswith("/api/"):
-                return json_resp({"error": msg, **({"code": code} if code else {})}, status)
-            return html_resp(f"<h1>{status}</h1><p>{html.escape(str(msg))}</p>", status)
+                return json_resp({"error": msg, **({"code": code} if code else {}), **(data or {})}, status)
+            return html_resp(f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                             f"<title>{status}</title><h1>{status}</h1><p>{html.escape(str(msg))}</p>"
+                             f'<p><a href="/">{html.escape(tr("Portala qayıt", lang))}</a></p></html>', status)
 
         def _static(self, rel):
             target = (static_dir / rel).resolve()

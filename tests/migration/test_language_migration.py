@@ -77,6 +77,8 @@ def _snapshot(db):
 
 
 def test_0465_brings_an_older_databases_rows_to_the_fresh_seed_and_leaves_what_people_wrote(db):
+    # the seed wrote this notice until STAFF-16; an older database still holds it
+    db.execute("INSERT INTO notifications(user_id, kind, title, body) VALUES(1, 'report', '', ?)", (ROWS65[2][2],))
     fresh = _snapshot(db)
     for table, col, new, old in ROWS65:                  # the rows as a seed before the language change wrote them
         assert db.execute(f"UPDATE {table} SET {col}=replace({col}, ?, ?) WHERE instr({col}, ?)", (new, old, new)).rowcount, (table, new)  # nosec B608

@@ -13,6 +13,7 @@ from ...core import perms
 from ...core.i18n import S, T3
 from ...legacy.common import scope_sql, serves
 from ...legacy.store import audit, iso, log_index, notify, now
+from ..exam import service as exam
 from ..learning import service as learning
 from . import domain, repo
 
@@ -52,6 +53,7 @@ def _author(x: dict, user, show: bool) -> dict:
 
 
 def topics(c, user, cid: int) -> list[dict] | None:
+    exam.block_taking(c, user)
     if not may_read(c, user, cid):
         return None
     teacher = teaches(c, user, cid)
@@ -65,6 +67,7 @@ def topics(c, user, cid: int) -> list[dict] | None:
 
 
 def topic(c, user, tid: int) -> dict | None:
+    exam.block_taking(c, user)
     t = repo.topic(c, tid)
     if not t or not _visible(c, user, t):
         return None
@@ -84,6 +87,7 @@ def topic(c, user, tid: int) -> dict | None:
 
 
 def create(c, user, cid: int, body) -> tuple[str, object]:
+    exam.block_taking(c, user)
     if not may_read(c, user, cid):
         return "missing", None
     v, problem = domain.topic_input(body)
@@ -99,6 +103,7 @@ def create(c, user, cid: int, body) -> tuple[str, object]:
 
 
 def reply(c, user, tid: int, body) -> tuple[str, object]:
+    exam.block_taking(c, user)
     t = repo.topic(c, tid)
     if not t or not _visible(c, user, t):
         return "missing", None

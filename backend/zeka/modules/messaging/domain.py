@@ -45,7 +45,6 @@ WHY = {
     "not_author": S_("Yalnız öz mesajınızı dəyişə bilərsiniz"),
     "gone": S_("Mesaj silinib"),
     "restricted": S_("Mesaj yazmaq hüququnuz müvəqqəti məhdudlaşdırılıb"),
-    "exam": S_("İmtahan gedərkən mesajlaşma bağlıdır"),
 }
 
 

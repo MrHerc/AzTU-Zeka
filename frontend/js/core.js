@@ -28,6 +28,7 @@ export function on(root, ev, sel, fn) {
 // ---------------------------------------------------------------- api
 // Status of the most recent failed request: failed() shows "not found" with a way back instead of a pointless retry for a 404.
 let lastFailStatus = null;
+let otherRole = null;             // the last refusal that names another role this person holds (STAFF-7): {msg, role}
 async function req(method, url, body, retried = false) {
   lastFailStatus = null;
   const opt = { method, headers: { "X-Lang": LANG }, credentials: "same-origin" };
@@ -48,6 +49,7 @@ async function req(method, url, body, retried = false) {
     err.status = r.status;
     err.data = data;            // e.g. the clashes of a refused timetable row (Task 19)
     lastFailStatus = r.status;
+    if (data && data.code === "other_role") otherRole = { msg: err.message, role: data.role };
     // a wrong password is answered on the form itself: re-rendering the login page would wipe what was typed
     // the session has ended: with the user kept, the login page would lead back home, that page here again, without end
     if (r.status === 401 && !url.includes("/api/bootstrap") && !url.startsWith("/api/auth/")) { S.user = null; location.hash = "#/login"; }
@@ -101,6 +103,8 @@ export function tourFor(path, role) {
 // ---------------------------------------------------------------- formatting
 const pad = (n) => String(n).padStart(2, "0");
 const D = (s) => { const d = s instanceof Date ? s : new Date(s); return isNaN(d) ? null : d; };
+// a word about the demo (synthetic data, a planned connection) is shown in the demo only: a real deployment says what is true (STAFF-3)
+export const isDemo = () => !S.app || S.app.mode !== "prod";
 export const fmtDate = (s) => { const d = s && D(s); if (!d) return "—"; const p = L10N.dateSep; return `${pad(d.getDate())}${p}${pad(d.getMonth() + 1)}${p}${d.getFullYear()}`; };
 export const fmtTime = (s) => { const d = s && D(s); return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "—"; };
 export const fmtDateTime = (s) => (s && D(s) ? `${fmtDate(s)} ${fmtTime(s)}` : "—");
@@ -206,13 +210,24 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   const onKey = (e) => {
     if (e.key === "Escape" && dismissable && wrap === rootEl.lastElementChild) { e.stopPropagation(); close(); }
     if (e.key === "Tab") { // keep focus inside the dialog
-      const f = $$("button, [href], input, select, textarea, iframe, [tabindex]:not([tabindex='-1'])", wrap).filter((x) => !x.disabled && x.offsetParent !== null);
+      const f = $$("button, [href], input, select, textarea, iframe, [tabindex]:not([tabindex='-1'])", wrap).filter((x) => !x.disabled && x.offsetParent !== null && !x.dataset.guard);
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
       else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
     }
   };
   document.addEventListener("keydown", onKey);
+  // a document shown in a frame takes the keys: Escape comes from inside it, and Tab past its end meets a guard that goes to
+  // the dialog's first control, not to the page behind (LANG-11)
+  wrap.addEventListener("load", (e) => {
+    if (e.target.tagName !== "IFRAME") return;
+    try { e.target.contentDocument.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && dismissable) close(); }); } catch { /* another origin */ }
+    if (wrap.querySelector("[data-guard]")) return;
+    const guard = document.createElement("span");
+    guard.tabIndex = 0; guard.dataset.guard = "1";
+    guard.addEventListener("focus", () => $("button, [href]", wrap)?.focus());
+    wrap.firstElementChild.append(guard);
+  }, true);
   wrap.addEventListener("click", async (e) => {
     if (e.target === wrap && dismissable) return close();
     if (e.target.closest("[data-close]")) return close();
@@ -330,7 +345,9 @@ export const empty = (ic_, title, text = "", action = null) => html`<div class="
   ${action ? html`<div class="mt">${action.__html !== undefined ? action : html`<button class="btn ${action.cls || "btn-primary"} btn-sm" ${action.go ? raw(`data-go="${esc(action.go)}"`) : ""} ${action.id ? raw(`id="${esc(action.id)}"`) : ""}>${action.icon ? ic(action.icon, 15) : ""} ${action.label}</button>`}</div>` : ""}</div>`;
 // Error state with retry button (data-retry); the page re-renders on click. A 404 (deleted request, old notification link) cannot be
 // fixed by retrying, so it gets a "not found" state with a way back (#back-page, handled in main.js).
-export const failed = (msg) => (lastFailStatus === 404
+export const failed = (msg) => (otherRole && otherRole.msg === msg
+  ? empty("lock", t("Başqa rolunuzun səhifəsi"), msg, html`<button class="btn btn-primary btn-sm" data-act-as="${otherRole.role}">${ic("user", 15)} ${t("Rolu dəyiş və səhifəni aç")}</button>`)
+  : lastFailStatus === 404
   ? empty("compass", t("Tapılmadı"), msg || t("Keçid köhnəlmiş ola bilər."), { label: t("Geri qayıt"), icon: "back", cls: "btn", id: "back-page" })
   : empty("alert", t("Məlumat yüklənmədi"), msg || "", { label: t("Yenidən cəhd et"), icon: "refresh", cls: "btn", id: "retry-page" }));
 

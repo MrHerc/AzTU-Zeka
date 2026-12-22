@@ -142,10 +142,10 @@ def test_comments_and_posts_come_back_as_typed(w, lang):
 
 @pytest.mark.parametrize("lang", LANGS)
 def test_a_notification_keeps_the_typed_text_and_translates_its_title(w, lang):
-    """The post's text and the course's name (a bare Lit) as written; the title is the catalogue's, the course in it as written."""
+    """The post's text (a bare Lit) as written; the title is the catalogue's, the course in it in the reader's language (LANG-14)."""
     told = get(w["s"], "/api/notifications", lang)["items"]
     post = next(n for n in told if n["kind"] == "announcement" and n["link"] == f"/student/course/{w['course']}")
-    assert post["body"] == "Əla" and post["title"] == S("Yeni elan: {course}", lang, course=Lit(COURSE)) != S("Yeni elan: {course}", "az", course=Lit(COURSE))
+    assert post["body"] == "Əla" and post["title"] == S("Yeni elan: {course}", lang, course=COURSE) != S("Yeni elan: {course}", "az", course=COURSE)
     code = q("SELECT code FROM courses WHERE id=?", (w["course"],))[0]["code"]          # MRG-SEC-8: a grade notice names the code only
     back = [n for n in told if n["title"] == S("{code} fənnində işiniz qaytarıldı", lang, code=Lit(code)) and n["link"] == f"/student/work/{w['a']}"]
     assert [n["body"] for n in back] == [S("Sistemə daxil olub baxın.", lang)] and "Referat" not in back[0]["title"]
@@ -162,7 +162,7 @@ def test_the_e_mail_and_the_push_copies_keep_the_typed_text(w, monkeypatch):
     assert len(mail) == 1 and len(push) == 1
     for lang in LANGS:
         subject, text = comms.render("notification", json.loads(mail[0]["params"]), lang, "https://zeka.test")
-        assert subject == S("Yeni elan: {course}", lang, course=Lit(COURSE)) and text.split("\n")[2] == "Yaxşı"
+        assert subject == S("Yeni elan: {course}", lang, course=COURSE) and text.split("\n")[2] == "Yaxşı"
         msg = json.loads(comms._message(push[0], lang))
         assert msg["body"] == "Yaxşı" and msg["title"] == subject
 

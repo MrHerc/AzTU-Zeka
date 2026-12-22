@@ -68,12 +68,14 @@ const weekName = (w) => `${t("Həftə {n}", { n: w.week })}${w.topic ? `: ${w.to
 function createForm(r, kind) {
   const weeks = r.syllabus ? r.syllabus.weeks : [];
   if (!weeks.length) return toast(t("Fənnin sillabusu dərc olunmayıb: sənəd onun həftələri və təlim nəticələri üzrə qurulur."), "err");
-  const firstLab = (weeks.find((w) => w.lab) || weeks[0]).week;
+  const labs = r.docs.filter((d) => d.kind === "lab_work"), used = new Set(labs.flatMap((d) => d.weeks));
+  const nextNo = Math.min(99, Math.max(0, ...labs.map((d) => d.lab_no || 0)) + 1);
+  const firstLab = (weeks.find((w) => w.lab && !used.has(w.week)) || weeks.find((w) => w.lab) || weeks[0]).week;
   modal({ title: t("Yeni sənəd"), size: "lg", body: html`<form class="stack" id="tdn" novalidate>
       <fieldset class="field td-kinds"><legend class="label">${t("Sənədin növü")}</legend><div class="chips">${Object.entries(KIND()).map(([k, l]) => html`<label class="check"><input type="radio" name="tdn-kind" value="${k}" ${k === kind ? "checked" : ""}> ${l}</label>`)}</div></fieldset>
       <div class="form-grid" data-for="lab_work"><div class="field"><label class="label" for="tdn-week">${t("Həftə")}</label>
           <select class="select" id="tdn-week">${weeks.map((w) => html`<option value="${w.week}" ${w.week === firstLab ? "selected" : ""}>${weekName(w)}</option>`)}</select></div>
-        <div class="field"><label class="label" for="tdn-no">${t("Laboratoriya işinin nömrəsi")}</label><input class="input" id="tdn-no" type="number" min="1" max="99" value="1"></div></div>
+        <div class="field"><label class="label" for="tdn-no">${t("Laboratoriya işinin nömrəsi")}</label><input class="input" id="tdn-no" type="number" min="1" max="99" value="${nextNo}"></div></div>
       <fieldset class="field" data-for="lecture_notes guide"><legend class="label">${t("Həftələr")}</legend>
         <div class="row wrap"><button type="button" class="btn btn-sm" data-all="1">${t("Hamısını seç")}</button><button type="button" class="btn btn-sm" data-all="">${t("Seçimi təmizlə")}</button></div>
         <div class="td-weeks">${weeks.map((w) => html`<label class="check small"><input type="checkbox" name="tdn-w" value="${w.week}"> ${weekName(w)}</label>`)}</div></fieldset>

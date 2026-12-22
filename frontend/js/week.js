@@ -5,13 +5,12 @@
 import { api, html, mount, on, ic, toast, modal, route, go, pageHead, loading, empty, failed, fmtDateTime, fmtDayMonth, WEEKDAYS, isoDay,
   copyText, registerTour, t, $, $$ } from "./core.js";
 import { refreshBadges } from "./shell.js";
+import { STATE } from "./work.js";
 
 const HOME = "/student/week";
 const TABS = () => [["week", t("Həftə"), "calendar"], ["deadlines", t("Son tarixlər"), "clock"], ["warnings", t("Erkən xəbərdarlıqlar"), "alert"]];
 const WARN = () => ({ attendance: t("Davamiyyət"), score: t("Qiymətləndirmə"), work: t("Vaxtı keçmiş iş") });
 const LEVEL = () => ({ watch: [t("Diqqət"), "b-amber"], critical: [t("Kritik"), "b-red"], out: [t("Buraxılmır"), "b-red"] });
-const WORK = () => ({ assigned: [t("Başlanmayıb"), "b-blue"], revision: [t("Yenidən işləməyə"), "b-amber"], missing: [t("Vaxtı keçib"), "b-red"],
-  submitted: [t("Təqdim olunub"), "b-green"], returned: [t("Qaytarılıb"), "b-navy"] });
 const URGENT = () => ({ "48h": t("48 saatdan az"), "24h": t("24 saatdan az"), "2h": t("2 saatdan az") });
 const STEP_MIN = 30, BLOCK_MIN = 60, HORIZON = 14;
 
@@ -33,8 +32,8 @@ function status(x, now) {
       : x.state === "closed" || x.closes_at <= now ? [t("Bitib"), "b-gray"] : x.opens_at <= now ? [t("Davam edir"), "b-coral"] : [t("Keçiriləcək"), "b-blue"];
     return html`${tag(l, c)}${near}`;
   }
-  const [l, c] = x.state === "submitted" && x.late ? [t("Gec təqdim olunub"), "b-amber"] : WORK()[x.state] || [x.state, "b-gray"];
-  return html`${tag(l, c)}${x.overdue ? tag(x.accepts_late ? t("hələ qəbul olunur") : t("qəbul olunmur"), "b-gray") : ""}${near}`;
+  const [l, c] = STATE()[x.state] || [x.state, "b-gray"];     // the words of «İşlərim»: one state, one name (DAY-9)
+  return html`${tag(l, c)}${x.state === "submitted" && x.late ? tag(t("gecikib"), "b-amber") : ""}${x.overdue ? tag(x.accepts_late ? t("hələ qəbul olunur") : t("qəbul olunmur"), "b-gray") : ""}${near}`;
 }
 
 // ---------------------------------------------------------------- the home page's «Bu gün» card (U-04)
@@ -58,8 +57,8 @@ export function todayCard(d, warn) {
   const next = b ? [line(when(b.day, `${b.start}–${b.end}`), b.title || t("Hazırlıq bloku"), b.course || "", d.block ? "" : tag(t("təklif"), "b-gray"))] : [];
   const warns = ((warn && warn.items) || []).slice(0, 3);
   return html`${head}<div class="card-b">
-    ${lessons.length || dues.length || meetings.length ? "" : empty("check", t("Bu gün dərs və son vaxt yoxdur"))}
-    ${part(t("Dərslər"), lessons)}${part(t("48 saat ərzində son vaxtlar"), dues)}${part(t("Bugünkü görüş"), meetings)}${part(t("Növbəti hazırlıq bloku"), next)}
+    ${lessons.length || dues.length || meetings.length ? "" : empty("check", t("Bu gün dərs və son tarix yoxdur"))}
+    ${part(t("Dərslər"), lessons)}${part(t("48 saat ərzində son tarixlər"), dues)}${part(t("Bugünkü görüş"), meetings)}${part(t("Növbəti hazırlıq bloku"), next)}
     ${warns.length ? html`<h4 class="wk-h">${t("Erkən xəbərdarlıqlar")}</h4><ul class="wk-list">${warns.map((w) => html`<li class="wk-line">
       <div class="grow"><b class="small">${WARN()[w.kind]} · ${w.course}</b>${tag(...LEVEL()[w.level])}<div class="tiny muted">${w.lines[0]}</div></div>
       <button class="btn btn-sm" data-go="${w.step.link}" aria-label="${w.step.label}: ${w.course}">${w.step.label}</button></li>`)}</ul>` : ""}</div>`;
@@ -75,7 +74,7 @@ const btn = (act, x, icon, label, cls = "") => html`<button class="btn btn-sm ${
 const ROWS = {
   lesson: (x) => html`<b>${soft(x.course)}</b><div class="tiny muted">${soft([x.kind, x.room].filter(Boolean).join(" · "))}</div>`,
   meeting: (x) => html`<a href="#${x.link}"><b>${t("Qəbul görüşü")}</b></a><div class="tiny muted">${soft([x.teacher, x.place].filter(Boolean).join(" · "))}</div>`,
-  deadline: (x, now) => html`<div class="tiny muted">${t("Son vaxt")}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a><div class="tiny muted">${soft(x.course)}</div>${status(x, now)}`,
+  deadline: (x, now) => html`<div class="tiny muted">${t("Son tarix")}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a><div class="tiny muted">${soft(x.course)}</div>${status(x, now)}`,
   exam: (x) => html`<div class="tiny muted">${x.edge === "opens" ? t("İmtahan başlayır") : t("İmtahan bitir")}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a>
     <div class="tiny muted">${soft(x.course)}</div>${x.excluded ? tag(t("Buraxılmır"), "b-red") : ""}`,
   plan: (x) => html`<div class="tiny muted">${soft(t("Dəstək planının müddəti"))}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a><div class="tiny muted">${soft(x.course)}</div>`,
@@ -103,7 +102,7 @@ function weekView(w) {
         <ul class="wk-list">${w.unplaced.map((x) => html`<li class="wk-line"><div class="grow"><b class="small">${x.title}</b><div class="tiny muted">${x.course}${x.due ? ` · ${fmtDateTime(x.due)}` : ""}</div></div>
           <span class="small">${t("{n} saat", { n: x.hours })}</span></li>`)}</ul></section>` : ""}
       ${w.undated.length ? html`<section class="card pad" aria-labelledby="wk-nd"><h3 class="h3" id="wk-nd">${t("Müddətsiz")}</h3>
-        <p class="small muted">${t("Son vaxtı təyin olunmayan qiymətli testlər; onlara blok təklif olunmur.")}</p>
+        <p class="small muted">${t("Son tarixi təyin olunmayan qiymətli testlər; onlara blok təklif olunmur.")}</p>
         <ul class="wk-list">${w.undated.map((x) => html`<li class="wk-line"><div class="grow"><a class="small" href="#/student/quiz/${x.id}"><b>${x.title}</b></a><div class="tiny muted">${x.course}</div></div></li>`)}</ul></section>` : ""}
       ${w.steps.length ? html`<section class="card pad" aria-labelledby="wk-st"><h3 class="h3" id="wk-st">${t("Dəstək planının addımları")}</h3>
         <p class="small muted">${t("Addımların vəziyyəti plan səhifəsində yenilənir.")}</p>
@@ -224,9 +223,9 @@ async function exportForm() {
       <button class="btn btn-sm" id="wk-copy" style="align-self:flex-start">${ic("copy", 15)} ${t("Kopyala")}</button>` : ""}
     <div class="row wrap"><button class="btn btn-sm" id="wk-new">${active ? t("Yeni ünvan (köhnəsi işləməz)") : t("Ünvan yarat")}</button>
       ${active ? html`<button class="btn btn-sm btn-ghost" id="wk-off">${t("Lenti söndür")}</button>` : ""}</div>
-    <label class="check"><input type="checkbox" id="wk-extra" ${extra ? "checked" : ""}> ${t("Son vaxtları, imtahan vaxtlarını və hazırlıq bloklarını da göndər")}</label>
+    <label class="check"><input type="checkbox" id="wk-extra" ${extra ? "checked" : ""}> ${t("Son tarixləri, imtahan vaxtlarını və hazırlıq bloklarını da göndər")}</label>
     <p class="tiny muted" style="margin:0">${t("Seçdiyiniz təqvim xidməti bu məlumatları görür. Ballar və xəbərdarlıqlar lentə heç vaxt daxil edilmir.")}</p>`);
-    mount($("#wk-cal-note", el), extra && active ? html`<div class="notice warn">${ic("alert", 17)}<div class="grow">${t("Bu ünvanı bilən hər kəs son vaxtları da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.")}</div>
+    mount($("#wk-cal-note", el), extra && active ? html`<div class="notice warn">${ic("alert", 17)}<div class="grow">${t("Bu ünvanı bilən hər kəs son tarixləri da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.")}</div>
         <button class="btn btn-sm" id="wk-renew">${t("Yenilə")}</button></div>`
       : stopped ? html`<div class="notice info">${ic("info", 17)}<div class="grow">${t("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.")}</div></div>` : "");
   };
@@ -250,7 +249,7 @@ route(HOME, async (el, p, q) => {
   const tab = TABS().some(([k]) => k === (q && q.tab)) ? q.tab : "week";
   const offset = /^(-1|[0-4])$/.test((q && q.offset) || "") ? Number(q.offset) : 0;
   const filter = { course: "", open: true };
-  mount(el, html`${pageHead(t("Mənim həftəm"), t("Dərslər, son vaxtlar və hazırlıq blokları bir yerdə"),
+  mount(el, html`${pageHead(t("Mənim həftəm"), t("Dərslər, son tarixlər və hazırlıq blokları bir yerdə"),
       html`<button class="btn btn-sm" id="wk-set">${ic("sliders", 15)} ${t("Ayarlar")}</button><button class="btn btn-sm" id="wk-exp">${ic("calendar", 15)} ${t("Təqvimə ixrac")}</button>
         <a class="btn btn-sm" href="#/student/schedule">${t("Dərs cədvəli")}</a>`, [[t("Əsas"), "/student"], [t("Mənim həftəm")]])}
     <nav class="tabs" aria-label="${t("Həftənin bölmələri")}" data-tour="week-tabs">${TABS().map(([k, l, i]) => html`<a class="tab ${k === tab ? "active" : ""}" href="#${HOME}${k === "week" ? "" : `?tab=${k}`}" aria-current="${k === tab ? "page" : false}">${ic(i, 15)} ${l}</a>`)}</nav>

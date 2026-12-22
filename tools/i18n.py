@@ -426,8 +426,6 @@ def gather():
             if item[0] == "key" and item[1].strip():
                 ui.setdefault(item[1], f"{f.name}:{item[2]}")
     for f in sorted(PY_DIR.rglob("*.py")):
-        if f.name in ("i18n.py",):
-            continue
         keys, _ = py_scan(f)
         for v, line in keys:
             if v.strip():

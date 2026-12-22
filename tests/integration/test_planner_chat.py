@@ -72,7 +72,7 @@ def test_the_rows_are_the_student_s(k):
     text = json.dumps(today, ensure_ascii=False)
     assert "Bugünkü hesabat" in text and f"/student/work/{k['today']}" in text
     work = next(x for x in today["rows"] if x["link"] == f"/student/work/{k['today']}")
-    assert "Başlanmayıb" in work["text"]
+    assert "Gözləyir" in work["text"]                    # the word of «Tapşırıqlarım» (DAY-9)
     warn = ask(k["s1"], QUESTIONS["warnings"]).json
     assert [x for x in warn["rows"] if x["type"] == "warning" and "PL-CHAT" in x["text"] and "Kritik" in x["text"]]
     other = ask(k["s3"], QUESTIONS["today"]).json                       # KM-25-1: the work is everyone's, the warning aysel's

@@ -463,17 +463,42 @@ def canonical(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+LEVELS = {"bachelor": ("Bakalavriat", "Bachelor's degree"), "master": ("Magistratura", "Master's degree"),
+          "phd": ("Doktorantura", "Doctoral degree")}
+
+
+def holder(c, uid: int) -> dict:
+    """A person as the registry and an official document name them (STAFF-1): the group's own faculty and specialty (None
+    when the registry has none: never a default), the year of study counted from the group's admission year (the demo's
+    groups hold the year of study itself) and the admission year, the group's when the account has none."""
+    h = row(c, "SELECT u.*, g.name grp, g.year gyear, f.name f_name, f.name_en f_en, f.code f_code, sp.name sp_name, sp.name_en sp_en, "
+               "sp.degree sp_degree, sp.years sp_years FROM users u LEFT JOIN study_groups g ON g.id=u.group_id "
+               "LEFT JOIN specialties sp ON sp.id=g.specialty_id LEFT JOIN departments d ON d.id=u.department_id "
+               "LEFT JOIN faculties f ON f.id=COALESCE(sp.faculty_id, g.faculty_id, d.faculty_id) WHERE u.id=?", (uid,))
+    if not h:
+        return {}
+    h["group"], admitted, today = h["grp"], h["gyear"], now()
+    if admitted and admitted >= 1990:
+        h["admission_year"] = h["admission_year"] or admitted
+        h["year"] = max(1, today.year - (today.month < 9) - admitted + 1)
+    else:
+        h["year"] = admitted
+    h["faculty"] = {"name": h["f_name"], "name_en": h["f_en"], "short": h["f_code"]} if h["f_name"] else None
+    level = LEVELS.get(h["sp_degree"] or "", (None, None))
+    h["specialty"] = {"name": h["sp_name"], "name_en": h["sp_en"], "level": level[0], "level_en": level[1], "years": h["sp_years"]} if h["sp_name"] else None
+    return h
+
+
 def _snapshot(c, holder_id, issued_by, data) -> dict:
     """Everything a document is shown with, gathered once at issue (Task 45): /doc and /verify read only this."""
-    h = row(c, "SELECT u.*, g.name grp, g.year FROM users u LEFT JOIN study_groups g ON g.id=u.group_id WHERE u.id=?", (holder_id,)) or {}
-    h["group"] = h.get("grp")
+    h = holder(c, holder_id)
     issuer = row(c, "SELECT full_name FROM users WHERE id=?", (issued_by,)) if issued_by else None
     transcript = None
     if (data or {}).get("type") == "transcript":
         from ..modules.journal import service as journal        # here: the journal imports this module
         transcript = journal.transcript(c, holder_id)
     return {"holder": {k: h.get(k) for k in HOLDER_FIELDS}, "issuer": {"full_name": issuer["full_name"] if issuer else "—"},
-            "ctx": {"university": setting(c, "university"), "faculty": setting(c, "faculty"), "specialty": setting(c, "specialty"),
+            "ctx": {"university": setting(c, "university"), "faculty": h.get("faculty"), "specialty": h.get("specialty"),
                     "grading": tenant.load(c)["grading"]}, "transcript": transcript}
 
 
@@ -572,13 +597,14 @@ def seed_catalog(c, s: dict | None = None):
     """Product content every installation needs, in prod and demo alike: university profile and limits, the campus
     knowledge base, the e-service catalogue, AI Academy, the tool catalogue and news kinds. No people, no activity."""
     s = s or _load("seed.json")
-    for k in ("university", "faculty", "specialty"):
-        set_setting(c, k, s[k])
+    set_setting(c, "university", s["university"])
     set_setting(c, "limits", {"daily_messages": 50, "pii_masking": True, "retention_days": 180, "socratic_default": True})
     if s.get("tenant"):
         set_setting(c, "tenant", s["tenant"])
     for heading, text, req, label, source in _parse_kb((CONTENT / "campus_kb.md").read_text(encoding="utf-8")):
-        c.execute("INSERT INTO campus_kb(heading,text,request,action_label,source) VALUES(?,?,?,?,?)", (heading, text, req, label, source))
+        # the demo's rules are a sample: a real university's assistant answers from an article once its office published it (STAFF-4)
+        c.execute("INSERT INTO campus_kb(heading,text,request,action_label,source,status) VALUES(?,?,?,?,?,?)",
+                  (heading, text, req, label, source, "draft" if config.prod() else "published"))
 
     for i, cat in enumerate(s["service_categories"]):
         c.execute("INSERT INTO service_categories(key,seq,name,icon,color,text) VALUES(?,?,?,?,?,?)",
@@ -818,10 +844,12 @@ def seed(c):
 
     # the structure (Task 15): one faculty and its specialty; the groups belong to them
     stamp = iso(t0)
-    fid = c.execute("INSERT INTO faculties(code,name,active,created_at,updated_at) VALUES(?,?,1,?,?)",
-                    (s["faculty"]["short"], s["faculty"]["name"], stamp, stamp)).lastrowid
-    spid = c.execute("INSERT INTO specialties(faculty_id,code,name,degree,active,created_at,updated_at) VALUES(?,?,?,'bachelor',1,?,?)",
-                     (fid, "KM-050616", s["specialty"]["name"], stamp, stamp)).lastrowid
+    for k in ("faculty", "specialty"):              # the demo's one faculty names its dashboard; a real one has a registry only
+        set_setting(c, k, s[k])
+    fid = c.execute("INSERT INTO faculties(code,name,name_en,active,created_at,updated_at) VALUES(?,?,?,1,?,?)",
+                    (s["faculty"]["short"], s["faculty"]["name"], s["faculty"]["name_en"], stamp, stamp)).lastrowid
+    spid = c.execute("INSERT INTO specialties(faculty_id,code,name,name_en,years,degree,active,created_at,updated_at) VALUES(?,?,?,?,?,'bachelor',1,?,?)",
+                     (fid, "KM-050616", s["specialty"]["name"], s["specialty"]["name_en"], s["specialty"]["years"], stamp, stamp)).lastrowid
     gids = {g["name"]: c.execute("INSERT INTO study_groups(name,year,faculty_id,specialty_id) VALUES(?,?,?,?)",
                                  (g["name"], g["year"], fid, spid)).lastrowid for g in s["groups"]}
     # the current term (Task 17: semester dates are a term, not a setting): 15 teaching weeks, then the exam session
@@ -1173,8 +1201,8 @@ def seed(c):
     notify(c, uid["rauf"], "question", T3("{n} yeni tələbə sualı", n=3), T3("AI tutordan müəllimə yönləndirilmiş suallar"), "/teacher/questions", t0 - timedelta(hours=5))
     notify(c, uid["rauf"], "academy", T3("AI Akademiya: sertifikata 1 modul qalıb"), T3("«Təhsildə süni intellekt» istiqaməti"), "/teacher/academy", t0 - timedelta(days=1))
     notify(c, nigar, "request", T3("Yeni müraciətlər"), T3("Bu gün {n} yeni müraciət daxil olub", n=4), "/office", t0 - timedelta(hours=2))
-    notify(c, nigar, "sla", T3("{n} müraciətin icra müddəti keçib", n=2), T3("Növbədə qırmızı rənglə işarələnib"), "/office", t0 - timedelta(hours=1))
-    notify(c, uid["rektorluq"], "report", T3("Həftəlik pilot hesabatı hazırdır"), T3("{n} göstərici hədəfə çatıb", n=7), "/leader", t0 - timedelta(hours=8))
+    notify(c, nigar, "sla", T3("İcra müddəti keçmiş müraciət var"), T3("Növbədə qırmızı rənglə işarələnib"), "/office", t0 - timedelta(hours=1))
+    notify(c, uid["rektorluq"], "report", T3("Həftəlik hesabat hazırdır"), T3("Göstəricilərə baxın"), "/leader", t0 - timedelta(hours=8))
     # Task 40: the demo's people have consented to the AI study aids (the profile withdraws it); prod seeds nobody.
     # Before the Radar seed: Radar reads tutor activity only on this consent (review F1)
     from ..modules.identity import privacy      # here: it imports this module

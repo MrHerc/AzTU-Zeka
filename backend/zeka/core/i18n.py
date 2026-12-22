@@ -66,6 +66,13 @@ class Lit(str):
     («Fizika» in a Forma №3 cell is that cell's text, not the catalogue's course name; Checkpoint F, L2)."""
 
 
+def lit(v):
+    """A stored value an edit form sends back, as stored: strings (in a list or a dict too) become ``Lit`` (LANG-1)."""
+    if isinstance(v, dict):
+        return {k: lit(x) for k, x in v.items()}
+    return [lit(x) for x in v] if isinstance(v, list) else Lit(v) if isinstance(v, str) else v
+
+
 def lit3(text):
     """A text shown as written in every language: what a person typed, carried as an i18n dict, so neither localize()
     nor the reader of a stored notification looks it up in the catalogue (CR-ACC-1). Anything but a str is unchanged."""

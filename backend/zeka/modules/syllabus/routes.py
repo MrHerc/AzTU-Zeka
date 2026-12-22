@@ -16,6 +16,8 @@ def _checks(out: dict | None, lang: str) -> dict | None:
         out["checks"]["items"] = [x | {"text": localize(x["text"], lang)} for x in out["checks"]["items"]]
     for v in (out, (out or {}).get("latest"), (out or {}).get("published")):
         _names(v, lang)
+    if out and isinstance(out.get("course"), dict):
+        out["course"] = out["course"] | {"name": localize(out["course"]["name"], lang)}
     return out
 
 
@@ -124,7 +126,8 @@ def give_back(req):
 def queue(req):
     """``?page=``: a page of the waiting versions (AR-11); ``&course=``: one course's waiting version only."""
     req.raw_i18n = True
-    return service.queue(req.db, req.user, req.qint("page", 1, lo=1, hi=100000), req.qint("course", 0, lo=0) or None)
+    out = service.queue(req.db, req.user, req.qint("page", 1, lo=1, hi=100000), req.qint("course", 0, lo=0) or None)
+    return out | {"items": [x | {"name": localize(x["name"], req.lang)} for x in out["items"]]}
 
 
 @R("POST", "/api/syllabi/drafts", roles=service.DRAFT_ROLES)
@@ -141,7 +144,6 @@ def prepare_drafts(req):
 def overview(req):
     """A term's courses by the state of their syllabus: ``?term=&state=&department=&q=&page=``; ``&format=csv`` for every
     filtered course as a spreadsheet. An unknown term is 404."""
-    req.raw_i18n = True                                 # course names and people are as written
     args = (req.qint("term", 0, lo=0) or None, req.query.get("state") or None, req.qint("department", 0, lo=0) or None,
             (req.query.get("q") or "")[:100] or None)
     if req.query.get("format") == "csv":

@@ -95,13 +95,20 @@ async function run(id, fn, out) {
       const view = { viewport: { width, height }, ...(width < 600 ? { isMobile: true, hasTouch: true } : {}) };
       let { ctx, p } = await page("admin", { lang, view });
       await p.goto(`${base}/#/journal?view=grades&course=${X.summer_course}`);
-      for (const v of ["grades", "standing", "lessons", "debts"]) {
+      for (const v of ["grades", "standing", "debts"]) {
         if (v !== "grades") await p.click(`[data-view="${v}"]`);
         await p.waitForSelector(`[data-view="${v}"][aria-selected="true"]`);
         await settled(p);
         await sleep(300);
         seen.push({ lang, width, page: `journal/${v}`, ...(await boxes(p, ["j-course"])) });
       }
+      await ctx.close();
+      ({ ctx, p } = await page("teacher", { lang, view }));          // only who teaches has lessons of their own (STAFF-14)
+      await p.goto(`${base}/#/journal`);
+      await p.waitForSelector('[data-view="lessons"][aria-selected="true"]');
+      await settled(p);
+      await sleep(300);
+      seen.push({ lang, width, page: "journal/lessons", ...(await boxes(p, ["j-course"])) });
       await ctx.close();
       ({ ctx, p } = await page("office", { lang, view }));
       await p.goto(`${base}/#/office/statements?term=${X.summer}`);

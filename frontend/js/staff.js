@@ -1,10 +1,11 @@
 import { api, html, raw, mount, on, ic, toast, modal, route, go, S, pageHead, fmtDate, fmtDateTime, ring, progress, loading, failed, empty,
-  infoTip, confirmBox, sparkline, lineChart, barChart, cnt, num, t, LANG, $, $$, registerTour, currentPath } from "./core.js";
+  infoTip, confirmBox, sparkline, lineChart, barChart, cnt, num, t, LANG, $, $$, registerTour, currentPath, isDemo } from "./core.js";
 import { stat } from "./student.js";
 import { HOME, roleName } from "./shell.js";
 import { feedbackSummaryCard } from "./support.js";
 import { achievementsTeaser } from "./achievements.js";
 import { radarLeaderCard } from "./radar.js";
+import { ACTIONS } from "./audit-actions.js";
 
 const COL = { wau_student: "#2b5aa8", wau_teacher: "#1a2355", journal: "#0e9f6e", request_hours: "#0e8aa8", request_sla: "#0e8aa8", cited: "#5a9bd3",
   exams: "#c27803", academy: "#ee7c7e" };
@@ -24,10 +25,10 @@ route("/leader", async (el) => {
   try { a = await api.get("/api/analytics"); } catch (err) { mount(el, failed(err.message)); return; }
   const kpi = Object.fromEntries(a.kpis.map((k) => [k.key, k]));
   mount(el, html`
-    ${pageHead(t("Pilot idarə paneli"), t("{faculty} · {courses} fənn · {students} tələbə · {teachers} müəllim",
-        { faculty: S.app.faculty.name, courses: a.courses.length, students: a.totals.students, teachers: a.totals.teachers }),
-      html`<span class="demo-banner">${t("Pilot ssenarisi")}</span><button class="btn" id="print">${ic("printer", 15)} ${t("Hesabatı çap et")}</button>`,
-      [[t("Rəhbərlik"), "/leader"], [t("Pilot idarə paneli")]],
+    ${pageHead(t("İdarə paneli"), t("{x} · {courses} fənn · {students} tələbə · {teachers} müəllim",
+        { x: isDemo() ? S.app.faculty.name : S.app.university.name, courses: a.courses.length, students: a.totals.students, teachers: a.totals.teachers }),
+      html`${isDemo() ? html`<span class="demo-banner">${t("Pilot ssenarisi")}</span>` : ""}<button class="btn" id="print">${ic("printer", 15)} ${t("Hesabatı çap et")}</button>`,
+      [[t("Rəhbərlik"), "/leader"], [t("İdarə paneli")]],
       { info: t("Hər göstərici verilənlər bazasındakı qeydlər əsasında hesablanır: tərifi kartdakı ⓘ işarəsində, zaman aralığı isə kartın aşağı hissəsində göstərilir. Hədəflər universitetin rəqəmsallaşma proqramına uyğundur.") })}
     <div class="grid g-4" id="kpis">${a.kpis.map((k) => html`<div class="card kpi"><div class="kpi-top"><span class="kpi-l">${k.label} ${infoTip(k.definition)}</span>
       ${k.ok == null ? "" : html`<span class="badge ${k.ok ? "b-green" : "b-amber"}">${k.ok ? t("Hədəfə çatılıb") : t("İcrada")}</span>`}</div>
@@ -109,7 +110,7 @@ const OPS = {
   runner: [t("Dövri işlərin icraçısı"), (x) => x.ok === null ? t("Söndürülüb") : x.ok ? t("İşləyir") : x.expired_min == null ? t("Heç işləməyib") : t("{n} dəqiqədir işləmir", { n: x.expired_min })],
   // SYL-R5: a published syllabus whose seal failed in the last day (course code · version)
   seal: [t("Dərc olunmuş sillabusların bütövlüyü"), (x) => x.versions.length ? t("Son sutkada yoxlamadan keçməyən: {list}", { list: x.versions.join(", ") }) : t("Pozuntu yoxdur")],
-  integrity: [t("Qiymət dəftərinin qorunması"), (x) => x.problems.length ? x.problems.map((k) => (LEDGER_GUARDS()[k] || k)).join(", ") : t("Yoxdur")],
+  integrity: [t("Qiymət dəftərinin qorunması"), (x) => x.problems.length ? x.problems.map((k) => (LEDGER_GUARDS()[k] || k)).join(", ") : t("Problem yoxdur")],
   push: [t("Push bildirişləri"), (x) => x.key_ok === false ? t("Açar oxunmur") : x.rejected ? t("Son sutkada rədd olunan: {n}", { n: x.rejected }) : x.ok === null ? "—" : t("İşləyir")],
 };
 // Task 49 (I-27, SA-13, SA-34): what the ops check says of the grade ledger's guards (core/ops.py _integrity)
@@ -130,13 +131,13 @@ route("/admin", async (el) => {
   try { s = await api.get("/api/admin/status"); } catch (err) { mount(el, failed(err.message)); return; }
   const NAMES = { users: t("istifadəçi"), courses: t("fənn"), materials: t("material"), chunks: t("mətn bölməsi"), questions: t("sual"), messages: t("mesaj"),
     requests: t("müraciət"), files: t("fayl"), documents: t("sənəd"), news: t("xəbər"), notifications: t("bildiriş"), lessons: t("dərs") };
-  mount(el, html`${pageHead(t("Platforma idarəetməsi"), t("AI provayderi, limitlər, məxfilik və demo məlumatları."), "", [[t("Platforma"), "/admin"], [t("İdarəetmə")]],
-      { info: t("Bu parametrlər bütün istifadəçilərə təsir edir. Dəyişiklik etməzdən əvvəl pilot komandası ilə razılaşdırın.") })}
+  mount(el, html`${pageHead(t("Platforma idarəetməsi"), t("AI provayderi, limitlər, məxfilik və serverin vəziyyəti."), "", [[t("Platforma"), "/admin"], [t("İdarəetmə")]],
+      { info: t("Bu parametrlər bütün istifadəçilərə təsir edir.") })}
     <div class="grid g-2">
-      <div class="card"><div class="card-h"><h3>${ic("cpu", 17)} ${t("AI provayderi")}</h3><div class="row">${s.llm.configured ? html`<span class="badge b-green">${t("LLM qoşulub")}</span>` : html`<span class="badge b-navy">${t("Demo rejimi")}</span>`}
+      <div class="card"><div class="card-h"><h3>${ic("cpu", 17)} ${t("AI provayderi")}</h3><div class="row">${s.llm.configured ? html`<span class="badge b-green">${t("LLM qoşulub")}</span>` : html`<span class="badge b-navy">${t("Oflayn mühərrik")}</span>`}
         <a class="small" href="#/admin/ai">${t("Limit və büdcə")} ${ic("arrow", 13)}</a></div></div><div class="card-b">
         <div class="review-grid">${[[t("Rejim"), s.engine.label], [t("Provayder"), s.llm.provider], [t("Model"), s.llm.model], [t("Ünvan (endpoint)"), s.llm.host]].map(([k, v]) => html`<div>${k}</div><div class="small">${v}</div>`)}</div>
-        <div class="notice info mt">${ic("info", 16)}<div>${t("Real modeli qoşmaq üçün layihə qovluğunda config.example.json faylını config.json adı ilə kopyalayın, API açarını yazın və serveri yenidən başladın. Model əlçatan olmadıqda sistem avtomatik olaraq demo rejiminə keçir.")}</div></div>
+        <div class="notice info mt">${ic("info", 16)}<div>${t("Real modeli qoşmaq üçün layihə qovluğunda config.example.json faylını config.json adı ilə kopyalayın, API açarını yazın və serveri yenidən başladın. Model əlçatan olmadıqda sistem avtomatik olaraq oflayn mühərrikə keçir.")}</div></div>
         <button class="btn mt" id="test">${ic("bolt", 15)} ${t("Bağlantını yoxla")}</button></div></div>
       <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("Limitlər və məxfilik")}</h3></div><form class="card-b stack" id="settings-form" novalidate>
         <label class="field"><span>${t("Tələbə üçün gündəlik sual limiti")} ${infoTip(t("Bir tələbənin AI tutora və kampus köməkçisinə gün ərzində verə biləcəyi sualların sayı. 5 ilə 500 arasında."))}</span><input class="input" id="dl" type="number" min="5" max="500" value="${s.limits.daily_messages}"></label>
@@ -147,7 +148,7 @@ route("/admin", async (el) => {
     <div class="grid g-2 mt">
       <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Məlumatlar")}</h3></div><div class="card-b"><div class="grid g-4">${Object.entries(s.counts).map(([k, v]) => html`<div><div class="stat-v" style="font-size:20px">${cnt(v)}</div><div class="stat-l">${NAMES[k] || k}</div></div>`)}</div>
         <div class="tiny muted mt">${t("Verilənlər bazası")}: <code>${s.db_path}</code> · ${t("fayllar")}: <code>${s.uploads}</code></div></div></div>
-      ${S.app.mode === "prod" ? "" : html`<div class="card"><div class="card-h"><h3>${ic("refresh", 17)} ${t("Demo məlumatları")}</h3></div><div class="card-b stack"><p class="small muted" style="margin:0">${t("Bütün dəyişikliklər (müraciətlər, fayllar, xəbərlər, testlər, söhbətlər) silinəcək və ilkin demo məlumatları yenidən yaradılacaq. Bu əməliyyat geri qaytarılmır.")}</p>
+      ${!isDemo() ? "" : html`<div class="card"><div class="card-h"><h3>${ic("refresh", 17)} ${t("Demo məlumatları")}</h3></div><div class="card-b stack"><p class="small muted" style="margin:0">${t("Bütün dəyişikliklər (müraciətlər, fayllar, xəbərlər, testlər, söhbətlər) silinəcək və ilkin demo məlumatları yenidən yaradılacaq. Bu əməliyyat geri qaytarılmır.")}</p>
         <button class="btn btn-danger" id="reset" style="align-self:flex-start">${ic("refresh", 15)} ${t("Demo məlumatlarını sıfırla")}</button></div></div>`}</div>
     ${opsCard(s.ops)}`);
   $("#test", el).addEventListener("click", async (e) => {
@@ -160,7 +161,7 @@ route("/admin", async (el) => {
     try { await api.put("/api/admin/settings", { daily_messages: +$("#dl", el).value, pii_masking: $("#pii", el).checked, retention_days: +$("#rd", el).value });
       toast(t("Tənzimləmələr yadda saxlanıldı"), "ok"); } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
   });
-  $("#reset", el).addEventListener("click", async () => {
+  $("#reset", el)?.addEventListener("click", async () => {
     if (!(await confirmBox(t("Demo məlumatları sıfırlansın?"), t("Bütün demo dəyişiklikləri silinəcək və ilkin vəziyyət bərpa olunacaq. Bu əməliyyat geri qaytarılmır."), t("Sıfırla"), true))) return;
     try { await api.post("/api/admin/reset"); toast(t("Demo məlumatları sıfırlandı"), "ok"); setTimeout(() => location.reload(), 700); }
     catch (err) { toast(err.message, "err"); }
@@ -169,20 +170,6 @@ route("/admin", async (el) => {
 
 // ---------------------------------------------------------------- audit log (admin + leader)
 // Server returns raw rows {ts, full_name, action, entity, detail}; UI chrome is translated and action codes mapped to readable labels.
-const ACTIONS = {
-  login: [t("Giriş"), "b-gray"], consent: [t("Razılıq verildi"), "b-gray"], request_create: [t("Müraciət yaradıldı"), "b-blue"],
-  document_issue: [t("Sənəd verildi"), "b-green"], request_complete: [t("Müraciət tamamlandı"), "b-green"], document_revoke: [t("Sənəd ləğv edildi"), "b-red"],
-  file_view: [t("Fayla baxış"), "b-amber"], file_preview: [t("Fayl önizləməsi"), "b-amber"],
-  read_file: [t("Başqasının faylına baxış"), "b-amber"], read_document: [t("Başqasının sənədinə baxış"), "b-amber"],
-  read_request: [t("Başqasının müraciətinə baxış"), "b-amber"], read_risk_profile: [t("Risk profilinə baxış"), "b-amber"], news_publish: [t("Xəbər dərc edildi"), "b-green"],
-  news_update: [t("Xəbər yeniləndi"), "b-blue"], news_delete: [t("Xəbər silindi"), "b-red"], quiz_submit: [t("Test göndərildi"), "b-blue"],
-  quiz_publish: [t("Test dərc edildi"), "b-green"], ai_generate: [t("AI sual generasiyası"), "b-violet"], material_upload: [t("Material yükləndi"), "b-blue"],
-  material_delete: [t("Material silindi"), "b-red"], tutor_settings: [t("Tutor tənzimləmələri"), "b-navy"], ai_settings: [t("AI ayarları dəyişdi"), "b-violet"], settings_update: [t("Tənzimləmələr dəyişdirildi"), "b-navy"],
-  certificate_issue: [t("Sertifikat verildi"), "b-green"], syllabus_generate: [t("Sillabus hazırlandı"), "b-violet"], forward_question: [t("Sual müəllimə göndərildi"), "b-blue"],
-  support_create: [t("Dəstək sorğusu yaradıldı"), "b-blue"], support_update: [t("Dəstək sorğusu yeniləndi"), "b-navy"], feedback: [t("Rəy bildirildi"), "b-gray"],
-  seed: [t("Demo məlumatları yaradıldı"), "b-gray"], rooms_linked: [t("Cədvəl otaqlarla əlaqələndirildi"), "b-navy"],
-  refused: [t("Rədd edilmiş yazı cəhdi"), "b-red"],             // Task 49 (I-28): a refused write, with the answer in the detail
-};
 const actionLabel = (code) => (ACTIONS[code] || [code, "b-gray"]);
 
 // Task 49 (I-26, SA-30): the filters run on the server, on their own indexes, a page of 100 rows at a time; the CSV holds every
@@ -190,7 +177,7 @@ const actionLabel = (code) => (ACTIONS[code] || [code, "b-gray"]);
 // bound parameter; the rows' text is shown through the escaping html template.
 route("/admin/audit", async (el, p, q) => {
   let f = { user: q.user || "", action: q.action || "", object: "", from: "", to: "", ip: "", request: "", page: 1 };
-  const back = S.user.role === "admin" ? ["/admin", t("İdarəetmə")] : ["/leader", t("Pilot idarə paneli")];
+  const back = S.user.role === "admin" ? ["/admin", t("İdarəetmə")] : ["/leader", t("İdarə paneli")];
   const qs = (extra = {}) => Object.entries({ ...f, ...extra }).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   const draw = async () => {
     mount(el, loading());
@@ -203,14 +190,14 @@ route("/admin/audit", async (el, p, q) => {
       <div class="card"><div class="card-b"><form class="row wrap int-filters" id="af">
         ${field("user", t("İstifadəçi (ID)"), "text", "numeric")}
         <label class="field"><span class="label">${t("Əməliyyat")}</span><select class="input input-sm" name="action"><option value="">${t("Bütün əməliyyatlar")}</option>
-          ${Object.keys(ACTIONS).sort((x, y) => actionLabel(x)[0].localeCompare(actionLabel(y)[0], "az")).map((k) => html`<option value="${k}" ${k === f.action ? "selected" : ""}>${actionLabel(k)[0]}</option>`)}
+          ${Object.keys(ACTIONS).sort((x, y) => actionLabel(x)[0].localeCompare(actionLabel(y)[0], LANG)).map((k) => html`<option value="${k}" ${k === f.action ? "selected" : ""}>${actionLabel(k)[0]}</option>`)}
           ${f.action && !ACTIONS[f.action] ? html`<option value="${f.action}" selected>${f.action}</option>` : ""}</select></label>
         ${field("object", t("Obyekt"))}${field("from", t("Başlanğıc"), "date")}${field("to", t("Son"), "date")}${field("ip", t("IP ünvanı"))}${field("request", t("Sorğu ID-si"))}
         <button class="btn btn-sm" type="submit">${ic("search", 14)} ${t("Süz")}</button>
         <button class="btn btn-ghost btn-sm" type="button" id="f-clear">${ic("x", 14)} ${t("Filtrləri sıfırla")}</button>
         <a class="btn btn-ghost btn-sm" href="/api/admin/audit?${qs({ page: "", format: "csv" })}" download>${ic("download", 14)} CSV</a></form>
         <p class="small muted" id="f-count">${t("{n} qeyd", { n: r.total })}</p></div>
-      ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Audit jurnalı")}"><table class="table"><thead><tr><th>${t("Vaxt")}</th><th>${t("İstifadəçi")}</th>
+      ${r.items.length ? html`<div class="table-wrap" id="audit-rows" tabindex="0" role="region" aria-label="${t("Audit jurnalı")}"><table class="table"><thead><tr><th>${t("Vaxt")}</th><th>${t("İstifadəçi")}</th>
         <th>${t("Əməliyyat")}</th><th>${t("Obyekt")}</th><th>${t("Təfərrüat")}</th><th>${t("Mənbə")}</th></tr></thead><tbody>
         ${r.items.map((x) => { const [label, cls] = actionLabel(x.action); return html`<tr><td class="small nowrap">${fmtDateTime(x.ts)}</td>
           <td>${x.full_name || t("Sistem")}${x.role ? html`<div class="tiny muted">${roleName(x.role)}</div>` : ""}</td>
@@ -230,7 +217,7 @@ route("/admin/audit", async (el, p, q) => {
 });
 
 // ---------------------------------------------------------------- page guides
-registerTour("leader", { route: "/leader", roles: ["leader"], title: t("Pilot idarə paneli"), group: t("Rəhbərlik"), icon: "chart", steps: [
+registerTour("leader", { route: "/leader", roles: ["leader"], title: t("İdarə paneli"), group: t("Rəhbərlik"), icon: "chart", steps: [
   { sel: "#kpis", title: t("Əsas göstəricilər"), text: t("Ölçülən göstəricilər: aktivlik, jurnal, müraciətlər, AI keyfiyyəti və imtahanlar. Hər kartda dəyər, hədəf, tərif və zaman aralığı var.") },
   { sel: ".grid.g-12 .card", title: t("Dinamika"), text: t("Həftəlik aktivlik və AI keyfiyyəti — tendensiyaları izləyin.") },
   { sel: "#insights", title: t("Diqqət tələb edənlər"), text: t("Sistem avtomatik olaraq diqqət tələb edən məsələləri qeyd edir — məsələn, materialı çatışmayan fənlər.") },
@@ -242,6 +229,6 @@ registerTour("admin", { route: "/admin", roles: ["admin"], title: t("Platforma i
   { sel: "#reset", title: t("Demo sıfırlama"), text: t("Pilot nümayişindən əvvəl məlumatları ilkin vəziyyətə qaytarın.") },
 ] });
 registerTour("admin.audit", { route: "/admin/audit", roles: ["admin", "leader"], title: t("Audit jurnalı"), group: t("Nəzarət"), icon: "list", steps: [
-  { sel: ".card-h", title: t("Filtrlər"), text: t("Əməliyyat, istifadəçi və tarix üzrə qeydləri süzün.") },
-  { sel: "#audit-body", title: t("Qeydlər"), text: t("Hər sətir bir əməliyyatdır: vaxt, kim, nə etdi və hansı obyekt üzərində.") },
+  { sel: "#af", title: t("Filtrlər"), text: t("Əməliyyat, istifadəçi və tarix üzrə qeydləri süzün.") },
+  { sel: "#audit-rows", title: t("Qeydlər"), text: t("Hər sətir bir əməliyyatdır: vaxt, kim, nə etdi və hansı obyekt üzərində.") },
 ] });

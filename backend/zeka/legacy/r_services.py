@@ -6,10 +6,10 @@ import math
 from datetime import date, datetime, timedelta
 
 from . import docs, store
-from .common import ACTORS, BASE_URL, R, STAFF, covers, ctx, holder, make_key, may_read_request, scope_sql, serves, step_actors
-from ..core.i18n import E, S_, T3, Lit, canon
+from .common import ACTORS, BASE_URL, R, STAFF, covers, ctx, make_key, may_read_request, scope_sql, serves, step_actors
+from ..core.i18n import E, S_, T3, Lit, canon, join3
 from ..core.security import LIMITS
-from .store import J, audit, iso, notify, now, row, rows
+from .store import J, audit, holder, iso, notify, now, row, rows
 from ..core.web import HTTPError, html_resp
 from ..modules.journal import service as journal
 from ..modules.directory import domain as directory_rules, service as directory
@@ -22,6 +22,7 @@ UNITS = {"office": S_("Dekanlıq"), "academic_office": S_("Tədris hissəsi"), "
 # answer is the dean's office's written decision.
 MONITOR_ONLY = ("schedule_change",)
 DECISION_WRITTEN = ("schedule_change",)
+REGISTRY_DOCS = ("enrollment_certificate", "transcript", "academic_leave")     # they name the student's faculty, specialty or year
 
 
 def _monitor_only(c, u, rt):
@@ -55,8 +56,20 @@ def services(req):
 
 
 # ---------------------------------------------------------------- effects of the last step (Task 46)
+def _registered_holder(c, uid: int, code: str, data: dict) -> dict:
+    """The student a document of this type names, or 409 naming what the registry lacks (STAFF-1)."""
+    h = holder(c, uid)
+    lacks = docs.missing(code, h, data, h["faculty"], h["specialty"])
+    if lacks:
+        raise HTTPError(409, E("Sənəd hazırlana bilmir. Reyestrdə yoxdur: {x}. Tədris hissəsi «Struktur və reyestr» bölməsində tamamlamalıdır.",
+                               x=join3([T3(x) for x in lacks])), code="registry_incomplete")
+    return h
+
+
 def _issue_doc(c, actor, r, rt, data, body):
     """``document.issue``: the type's document through Task 45's issue path (a stored payload and its hash)."""
+    if rt["code"] in REGISTRY_DOCS:
+        _registered_holder(c, r["student_id"], rt["code"], data)
     st = row(c, "SELECT * FROM users WHERE id=?", (r["student_id"],))
     return store.issue_document(c, "request", st["id"], rt["document"], {"type": rt["code"], **data, "student": st["full_name"]},
                                 actor["id"], rt["prefix"], r["id"])
@@ -559,7 +572,7 @@ def request_action(req):
         _event(c, r["id"], u, "approved", steps[r["step"]])
         notify(c, r["student_id"], "request", "Müraciətiniz növbəti mərhələyə keçdi", T3("{type}: {step}", type=rt["name"], step=steps[r["step"] + 1]), link)
         student = row(c, "SELECT full_name FROM users WHERE id=?", (r["student_id"],))      # only the next step's role, in its scope
-        notify(c, nxt, "request", T3("Yeni müraciət: {type}", type=rt["name"]),
+        notify(c, [x for x in nxt if x != u["id"]], "request", T3("Yeni müraciət: {type}", type=rt["name"]),
                T3("{name} · {service}", name=f"{student['full_name']} · № {r['id']}", service=steps[r["step"] + 1]), f"/office/request/{r['id']}")
     elif action == "issue":
         if r["status"] == "returned":
@@ -601,7 +614,8 @@ def request_preview(req):
     fake = {"kind": "request", "title": rt["document"], "reg_no": f"AzTU-{rt['prefix']}-{now().year}-••••••", "verify_code": "••••-••••",
             "data": json.dumps(data, ensure_ascii=False), "hash": "0" * 64, "issued_at": iso(now()), "status": "valid"}
     tr = journal.transcript(c, r["student_id"]) if rt["code"] == "transcript" else None
-    page = docs.render_document(fake, holder(c, r["student_id"]), req.user, ctx(c), tr, req.lang)
+    h = _registered_holder(c, r["student_id"], rt["code"], data) if rt["code"] in REGISTRY_DOCS else holder(c, r["student_id"])
+    page = docs.render_document(fake, h, req.user, {**ctx(c), "faculty": h["faculty"], "specialty": h["specialty"]}, tr, req.lang)
     return html_resp(page.replace('<div class="toolbar no-print">', '<div class="toolbar no-print" hidden>'))
 
 
@@ -617,7 +631,10 @@ def office_summary(req):
     for r in allr:
         if r["status"] in OPEN:
             by_cat[r["category"]] = by_cat.get(r["category"], 0) + 1
-    return {"new": sum(r["status"] == "submitted" for r in allr), "in_progress": sum(r["status"] == "in_progress" for r in allr),
+    # a dean's office without a faculty sees nobody: its page says why instead of an empty queue (STAFF-5)
+    no_scope = req.user["role"] == "office" and not row(c, "SELECT 1 FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty'",
+                                                        (req.user["id"],))
+    return {"no_scope": no_scope, "new": sum(r["status"] == "submitted" for r in allr), "in_progress": sum(r["status"] == "in_progress" for r in allr),
             "returned": sum(r["status"] == "returned" for r in allr), "overdue": sum(bool(r["overdue"]) for r in allr),
             "issued_week": sum(1 for r in done if datetime.fromisoformat(r["updated_at"]) >= week_ago),
             "avg_hours": round(sum(hours) / len(hours), 1) if hours else None, "by_category": by_cat,

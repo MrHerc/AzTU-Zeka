@@ -157,7 +157,7 @@ def place_problem(day: str, start: str, end: str, now: str, due: str | None, lat
     if day > (date.fromisoformat(now[:10]) + timedelta(days=HORIZON_DAYS)).isoformat():
         return E("Blok ən çox {n} gün irəliyə qoyula bilər", n=HORIZON_DAYS)
     if not late and due and f"{day}T{end}" > due[:16]:
-        return E("Blok son vaxtdan sonra ola bilməz")
+        return E("Blok son tarixdən sonra ola bilməz")
     return None
 
 
@@ -367,15 +367,16 @@ def next_step(kind: str, level: str, cap: dict) -> dict:
 
 # ---------------------------------------------------------------- the assistant's chat (B3, A-01, A-03; STA-31, STA-34)
 ASK_MAX = 500                                    # STA-31: the longest question, in characters
-INTENTS = ("today", "tomorrow", "week", "next_week", "deadlines", "late", "warnings")
+INTENTS = ("today", "tomorrow", "week", "next_week", "deadlines", "late", "attendance", "warnings")
 _FOLD = str.maketrans({"ə": "e", "ı": "i", "ö": "o", "ü": "u", "ş": "s", "ç": "c", "ğ": "g", "ё": "е", "İ": "i", "I": "i"})
 # a question asking to make something (solve, calculate, write) is not a planning question, whatever else it names
 _NOT_PLANNING = re.compile(r"\bhell\s+(?:et|edin|ele)\w*|\bhesabla\w*|\byaz(?:in)?\b|\bsolve\w*|\bcalculate\w*|\bwrite\b|\bреши\w*|"
                            r"\bнапиши\w*|\bвычисли\w*|\d\s*[+*/^=]\s*\d|\d\s+-\s+\d")   # a sum, not a date or a group code
 # the first that matches decides: what a question is about before when it is about
 _INTENT_RX = (
-    ("warnings", r"xeberdarliq\w*|\brisk\w*|davamiyyet\w*|\bqayib\w*|imtahana\s+buraxil\w*|\bwarning\w*|\balert\w*|\battendance\b|"
-                 r"\babsen\w*|\badmitted\b|предупрежд\w*|риск\w*|посещаем\w*|пропуск\w*|допуск\w*|недопуск\w*"),
+    ("attendance", r"davamiyyet\w*|\bqayib\w*|\battendance\b|\babsen\w*|посещаем\w*|\bпропуск\w*"),
+    ("warnings", r"xeberdarliq\w*|\brisk\w*|imtahana\s+buraxil\w*|\bwarning\w*|\balert\w*|\badmitted\b|предупрежд\w*|риск\w*|"
+                 r"допуск\w*|недопуск\w*"),
     ("late", r"gecik\w*|vaxti\s+kec\w*|catismayan\w*|teqdim\s+(?:etmemis|olunmamis)\w*|\boverdue\b|\blate\b|\bbehind\b|past\s+due|"
              r"not\s+(?:yet\s+)?submitted|haven'?t\s+submitted|просроч\w*|опозд\w*|не\s+сдал\w*|задолж\w*"),
     ("deadlines", r"son\s+(?:vaxt|tarix|muddet)\w*|\bdeadline\w*|\bdue\b|ne\s+vaxta\s+(?:qeder|kimi)|tehvil\w*|teslim\w*|tapsiriq\w*|"

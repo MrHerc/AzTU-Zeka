@@ -1,7 +1,7 @@
 // The university's structure and register (Task 15): faculties, departments, specialties, groups, terms; people,
 // courses, teaching units, enrolments and students' status orders. Lists are paged and searched on the server;
 // rows are deactivated, never deleted; an enrolment is ended, a status order is only added.
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, $, $$, t, S, secondAdmin } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, $, $$, t, S, secondAdmin, fmtDate } from "./core.js";
 import { HOME, ROLE_LABEL, scopeName } from "./shell.js";
 
 const DEGREES = () => [["bachelor", t("Bakalavriat")], ["master", t("Magistratura")], ["phd", t("Doktorantura")]];
@@ -17,12 +17,12 @@ const FLAG = () => [["0", t("Xeyr")], ["1", t("Bəli")]];
 const MANAGERS = ["admin", "academic_office"];
 const ENT = () => ({
   faculties: { title: t("Fakültələr"), cols: [["code", t("Kod")], ["name", t("Ad")]],
-    fields: [["code", t("Kod"), "text"], ["name", t("Ad"), "text"]] },
+    fields: [["code", t("Kod"), "text"], ["name", t("Ad"), "text"], ["name_en", t("İngiliscə adı"), "text?"]] },
   departments: { title: t("Kafedralar"), cols: [["code", t("Kod")], ["name", t("Ad")], ["faculty_id", t("Fakültə"), "faculties"]],
     fields: [["faculty_id", t("Fakültə"), "ref:faculties"], ["code", t("Kod"), "text"], ["name", t("Ad"), "text"]] },
   specialties: { title: t("İxtisaslar"), cols: [["code", t("Kod")], ["name", t("Ad")], ["faculty_id", t("Fakültə"), "faculties"], ["degree", t("Dərəcə"), "degree"]],
     fields: [["faculty_id", t("Fakültə"), "ref:faculties"], ["department_id", t("Kafedra"), "ref?:departments"], ["code", t("Kod"), "text"],
-      ["name", t("Ad"), "text"], ["degree", t("Dərəcə"), "degree"]] },
+      ["name", t("Ad"), "text"], ["name_en", t("İngiliscə adı"), "text?"], ["degree", t("Dərəcə"), "degree"], ["years", t("Təhsil müddəti (il)"), "number"]] },
   groups: { title: t("Qruplar"), cols: [["name", t("Qrup")], ["year", t("Qəbul ili")], ["faculty_id", t("Fakültə"), "faculties"], ["specialty_id", t("İxtisas"), "specialties"]],
     fields: [["name", t("Qrup"), "text"], ["year", t("Qəbul ili"), "number"], ["faculty_id", t("Fakültə"), "ref:faculties"], ["specialty_id", t("İxtisas"), "ref?:specialties"]] },
   terms: { title: t("Semestrlər"), cols: [["code", t("Kod")], ["name", t("Ad")], ["teaching_start", t("Tədris"), "period:teaching"], ["exam_start", t("İmtahan sessiyası"), "period:exam"]],
@@ -73,8 +73,8 @@ route("/admin/directory", async (el, p, q) => {
     if (kind === "unit_kind") return (UNIT_KINDS().find(([v]) => v === x[k]) || [, x[k]])[1];
     if (kind === "room_kind") return (ROOM_KINDS().find(([v]) => v === x[k]) || [, x[k]])[1];
     if (kind === "role") return ROLE_LABEL[x[k]] || x[k];
-    if (kind === "period:teaching") return `${x.teaching_start} — ${x.teaching_end}`;
-    if (kind === "period:exam") return `${x.exam_start} — ${x.exam_end}`;
+    if (kind === "period:teaching") return `${fmtDate(x.teaching_start)} — ${fmtDate(x.teaching_end)}`;
+    if (kind === "period:exam") return `${fmtDate(x.exam_start)} — ${fmtDate(x.exam_end)}`;
     if (kind && refs[kind]) return x[k] ? (refs[kind][x[k]] ? label(refs[kind][x[k]]) : `#${x[k]}`) : "—";
     return x[k] ?? "—";
   };
@@ -268,12 +268,12 @@ route("/admin/directory", async (el, p, q) => {
         <b>${t("Rollar")}</b>
         <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Rollar")}"><table class="table"><thead><tr><th>${t("Rol")}</th><th>${t("Əhatə dairəsi")}</th><th></th></tr></thead><tbody>
           ${list.map((g) => html`<tr><td>${ROLE_LABEL[g.role] || g.role}${g.primary ? html` <span class="badge b-gray">${t("Əsas")}</span>` : ""}</td>
-            <td>${scopeName(g.scope_type, g.scope_id)}</td>
+            <td>${scopeName(g.scope_type, g.scope_id, g.scope_name)}</td>
             <td>${g.primary ? "" : html`<button class="btn btn-ghost btn-sm" data-revoke="${g.id}">${t("Geri al")}</button>`}</td></tr>`)}</tbody></table></div>
         <div class="row wrap"><select class="input input-sm" id="acc-role" aria-label="${t("Rol")}">${optionsOf(roleOptions, "proctor")}</select>
-          <select class="input input-sm" id="acc-scope" aria-label="${t("Əhatənin növü")}"><option value="">${t("Əhatəsiz")}</option>
+          <select class="input input-sm" id="acc-scope-type" aria-label="${t("Əhatənin növü")}"><option value="">${t("Əhatəsiz")}</option>
             <option value="faculty">${t("Fakültə")}</option><option value="department">${t("Kafedra")}</option><option value="course">${t("Fənn")}</option></select>
-          <input class="input input-sm" id="acc-scope-id" type="number" min="1" placeholder="ID" aria-label="${t("Əhatənin identifikatoru")}" style="width:100px">
+          <select class="input input-sm" id="acc-scope-id" aria-label="${t("Əhatə dairəsi")}" style="max-width:260px" hidden></select>
           <button class="btn btn-sm" data-acc="grant">${t("Rol ver")}</button></div>
         ${S.app.sso && S.app.sso.enabled ? html`<b>${t("Universitet hesabı (SSO)")}</b><div class="row wrap">
           <input class="input input-sm" id="acc-sub" maxlength="255" placeholder="sub" aria-label="${t("Provayderdəki istifadəçi identifikatoru (sub)")}">
@@ -297,7 +297,7 @@ route("/admin/directory", async (el, p, q) => {
         await api.post(`/api/admin/users/${u.id}/${kind === "mfa" ? "mfa-reset" : "unlock"}`, { reason });
         toast(t("Saxlanıldı"), "ok");
       } else if (kind === "grant") {
-        const scope = $("#acc-scope", m.el).value;
+        const scope = $("#acc-scope-type", m.el).value;
         await api.post(`/api/admin/users/${u.id}/roles`, { role: $("#acc-role", m.el).value, scope_type: scope || null,
           scope_id: scope ? Number($("#acc-scope-id", m.el).value) || null : null });
         toast(t("Saxlanıldı"), "ok"); show();
@@ -306,6 +306,16 @@ route("/admin/directory", async (el, p, q) => {
         toast(t("Saxlanıldı"), "ok");
       }
     }));
+    on(m.el, "change", "#acc-scope-type", async (ev, s) => {        // the unit is chosen by its name: no screen shows its number (STAFF-5)
+      const pick = $("#acc-scope-id", m.el), type = s.value;
+      pick.hidden = !type;
+      if (!type) return;
+      mount(pick, html`<option value="">${t("Yüklənir…")}</option>`);
+      try {
+        const list = await api.all(`/api/directory/${{ faculty: "faculties", department: "departments", course: "courses" }[type]}?active=1`);
+        if (s.value === type) mount(pick, html`<option value="">${t("Seçin")}</option>${list.map((x) => html`<option value="${x.id}">${x.code ? `${x.code} · ` : ""}${x.name}</option>`)}`);
+      } catch (err) { toast(err.message, "err"); }
+    });
     on(m.el, "click", "[data-revoke]", (ev, b) => act(async () => { await api.del(`/api/admin/users/${u.id}/roles/${b.dataset.revoke}`); show(); }));
     show();
   };

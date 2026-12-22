@@ -199,15 +199,17 @@ def put_grade(c, uid: int, course_id: int, component: str, score: float | None, 
               "status=excluded.status, entered_by=excluded.entered_by", (uid, course_id, component, score, maximum, at, status, by))
 
 
-def publish(c, course_id: int, user_ids: list[int], at: str) -> list[dict]:
-    """Publish the drafts of these students; the cells published (user_id, component, score, exam_id, attempt_no)."""
+def publish(c, course_id: int, user_ids: list[int], at: str, waiting: list[tuple[int, str]] | None = None) -> list[dict]:
+    """Publish the drafts of these students but the cells ``waiting``; the cells published (user_id, component, score,
+    exam_id, attempt_no)."""
+    skip = json.dumps([f"{u} {k}" for u, k in waiting or []], ensure_ascii=False)
     out: list[dict] = []
     for i in range(0, len(user_ids), 500):
         part = user_ids[i:i + 500]
         marks = ",".join("?" * len(part))
         out += [dict(r) for r in c.execute(f"UPDATE grades SET status='published', updated_at=? WHERE course_id=? AND status='draft' "  # nosec B608
-                                           f"AND user_id IN ({marks}) RETURNING user_id, component, score, exam_id, attempt_no",
-                                           (at, course_id, *part)).fetchall()]
+                                           f"AND user_id IN ({marks}) AND user_id || ' ' || component NOT IN (SELECT value FROM json_each(?)) "
+                                           "RETURNING user_id, component, score, exam_id, attempt_no", (at, course_id, *part, skip)).fetchall()]
     return out
 
 

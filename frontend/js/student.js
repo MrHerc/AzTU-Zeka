@@ -1,5 +1,5 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, route, go, S, pageHead, badge, fmtDate, fmtDateTime, fmtDayLong, ago, ring, progress, loading, empty,
-  failed, infoTip, greeting, QTYPE, cover, datebox, cnt, num, registerTour, openFile, refCard, refList, t, $, $$, esc, isoDay, avatarBg } from "./core.js";
+  failed, infoTip, greeting, QTYPE, cover, datebox, cnt, num, registerTour, openFile, refCard, refList, t, $, $$, esc, isoDay, avatarBg, isDemo } from "./core.js";
 import { chatView, openMaterial } from "./chat.js";
 import { achievementsTeaser } from "./achievements.js";
 import { studentPlanCard } from "./radar.js";
@@ -8,6 +8,7 @@ import { studentStream } from "./classes.js";
 import { studentExams } from "./exams.js";
 import { scheduleDeadlines } from "./work.js";
 import { todayCard } from "./week.js";
+import { serviceOpen } from "./shell.js";
 
 const LET = "ABCD";
 // Lesson kind codes map to a tone; labels come localized from the server.
@@ -53,7 +54,7 @@ route("/student", async (el) => {
       ${[["file", t("Arayış sifariş et"), t("Təyinata uyğun, QR kodlu"), "/student/services?new=enrollment_certificate", "ic-blue"],
          ["heart", t("Qayıbı üzrlü et"), t("Təsdiqedici sənədi yükləyin"), "/student/services?new=absence_excuse", "ic-coral"],
          ["calcheck", t("Dərslərdən icazə"), t("Olimpiada, yarış, konfrans"), "/student/services?new=leave_permission", "ic-green"],
-         ["grid", t("Bütün e-xidmətlər"), t("Onlayn xidmətlərin tam siyahısı"), "/student/services", "ic-navy"]].map(([i, tt, s, g, c]) =>
+         ["grid", t("Bütün e-xidmətlər"), t("Onlayn xidmətlərin tam siyahısı"), "/student/services", "ic-navy"]].filter((x) => serviceOpen(x[3])).map(([i, tt, s, g, c]) =>
         html`<button class="tile" data-go="${g}"><span class="stat-ic ${c}" style="width:38px;height:38px">${ic(i, 18)}</span><div><b>${tt}</b><br><span>${s}</span></div></button>`)}
     </div>
     <div class="grid g-12 mt">
@@ -206,7 +207,7 @@ route("/student/tutor/:cid?", async (el, p, q) => {
 
 route("/student/campus", async (el) => {
   mount(el, html`${pageHead(t("Kampus köməkçisi"), t("Universitet qaydaları, arayışlar və prosedurlar barədə suallara 7/24 cavab."),
-      html`<span class="demo-banner">${t("Bilik bazası: nümunə qaydalar (pilot)")}</span>`, crumbsS([t("Kampus köməkçisi")]),
+      isDemo() ? html`<span class="demo-banner">${t("Bilik bazası: nümunə qaydalar (pilot)")}</span>` : "", crumbsS([t("Kampus köməkçisi")]),
       { info: t("Köməkçi ümumi qaydalar üzrə məlumat verir. Lazım gəldikdə müraciəti elə bu söhbətdən yarada bilərsiniz.") })}<div id="chat" data-tour="campus-chat"></div>`);
   await chatView($("#chat", el), {
     kind: "campus", suggestions: [t("Xəstə olmuşam, qayıbı necə üzrlü hesab etdirim?"), t("Arayışı necə ala bilərəm?"), t("Qiymətləndirmə sistemi necədir?"), t("Yataqxanaya necə müraciət edim?"), t("İmtahanı başqa vaxta keçirmək olarmı?")],
@@ -397,22 +398,22 @@ route("/student/attendance", async (el) => {
   let a;
   try { a = await api.get("/api/attendance"); } catch (e) { return mount(el, failed(e.message)); }
   const abs = a.records.filter((r) => r.status === "absent");
-  const days = [...new Set(abs.map((r) => r.day))].sort();
+  const days = [...new Set(abs.map((r) => r.day))].sort(), excuses = serviceOpen("/student/services?new=absence_excuse");
   mount(el, html`${pageHead(t("Davamiyyət"), t("Cari semestr üzrə iştirakınız. Üzrlü səbəb varsa, təsdiqedici sənədi yükləyin."),
-      abs.length ? html`<button class="btn btn-accent" id="excuse-all">${ic("heart", 16)} ${t("Qayıbları üzrlü et ({n})", { n: abs.length })}</button>` : "", crumbsS([t("Davamiyyət")]),
+      abs.length && excuses ? html`<button class="btn btn-accent" id="excuse-all">${ic("heart", 16)} ${t("Qayıbları üzrlü et ({n})", { n: abs.length })}</button>` : "", crumbsS([t("Davamiyyət")]),
       { info: t("Tibbi sənədləri yalnız dekanlıq görür; müəllim yalnız qayıbın «üzrlü» olduğunu görür. Buraxılmış dərslər ümumi saatların {p}%-ni keçərsə, imtahana buraxılmaya bilərsiniz.", { p: a.limit_percent }) })}
     <div class="grid g-3" data-tour="att-courses">${a.courses.map((c) => html`<div class="card pad slide-up"><div class="row"><span class="course-ic sm2" style="background:${avatarBg(c.color)}">${c.code.split("-")[0]}</span>
       <b class="small grow">${c.name}</b><b style="color:${c.rate < 80 ? "var(--red)" : "var(--green)"}">${num(c.rate)}%</b></div>
       <div class="row wrap mt small"><span class="badge b-green">${t("{n} iştirak", { n: c.present })}</span><span class="badge b-red">${t("{n} qayıb", { n: c.absent })}</span><span class="badge b-blue">${t("{n} üzrlü", { n: c.excused })}</span><span class="badge b-amber">${t("{n} gecikmə", { n: c.late })}</span></div>
       <div class="row between tiny muted mt">${t("Buraxılmış: {a} / {b} saat ({p}%)", { a: num(c.missed_hours), b: c.planned_hours ? num(c.planned_hours) : "—", p: num(c.percent) })}${standing(c)}</div>
       ${progress(c.allowed_hours ? Math.min(100, (100 * c.missed_hours) / c.allowed_hours) : 0, "coral")}
-      <div class="tiny muted mt">${t("Hədd: {p}% ({n} saat)", { p: c.limit_percent, n: c.allowed_hours })}${c.as_of ? " · " + t("{d} tarixinədək köhnə sistemdən", { d: c.as_of }) : ""}</div></div>`)}</div>
+      <div class="tiny muted mt">${t("Hədd: {p}% ({n} saat)", { p: num(c.limit_percent), n: num(c.allowed_hours) })}${c.as_of ? " · " + t("{d} tarixinədək köhnə sistemdən", { d: fmtDate(c.as_of) }) : ""}</div></div>`)}</div>
     <div class="card mt" data-tour="att-log"><div class="card-h"><h3>${ic("list", 17)} ${t("Qayıblar və gecikmələr")}</h3></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Fənn")}</th><th>${t("Dərs")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
       ${a.records.length ? a.records.map((r) => html`<tr><td class="nowrap"><b>${fmtDate(r.day)}</b> <span class="tiny muted">${r.start}</span></td>
-        <td><span class="dot" style="background:${r.color};box-shadow:none"></span> ${r.course}</td><td class="small">${r.kind} · <span class="muted">${r.topic}</span></td><td>${badge(r.status)}</td>
+        <td><span class="dot" style="background:${r.color};box-shadow:none"></span> ${r.course}</td><td class="small">${r.kind}${r.topic ? html` · <span class="muted">${r.topic}</span>` : ""}</td><td>${badge(r.status)}</td>
         <td class="right">${r.status === "absent" ? (r.pending_request ? html`<button class="btn btn-sm" data-go="/student/requests/${r.pending_request}">${ic("clock", 13)} ${t("Baxılır")}</button>`
-          : html`<button class="btn btn-sm" data-excuse="${r.day}">${ic("heart", 13)} ${t("Üzrlü et")}</button>`) : r.status === "excused" ? html`<span class="tiny muted">${t("Dekanlıq təsdiqləyib")}</span>` : ""}</td></tr>`)
+          : excuses ? html`<button class="btn btn-sm" data-excuse="${r.day}">${ic("heart", 13)} ${t("Üzrlü et")}</button>` : "") : r.status === "excused" ? html`<span class="tiny muted">${t("Dekanlıq təsdiqləyib")}</span>` : ""}</td></tr>`)
         : html`<tr><td colspan="5">${empty("check", t("Qayıb yoxdur"), t("Davamiyyətiniz qüsursuzdur."))}</td></tr>`}</tbody></table></div></div>`);
   const openWizard = (from, to) => go(`/student/services?new=absence_excuse&from=${from}&to=${to}`);
   on(el, "click", "#excuse-all", () => openWizard(days[0], days[days.length - 1]));
@@ -420,19 +421,21 @@ route("/student/attendance", async (el) => {
 });
 
 // ---------------------------------------------------------------- grades
-route("/student/grades", async (el) => {
+route("/student/grades", async (el, p, q) => {
   mount(el, loading());
   let g;
   try { g = await api.get("/api/grades"); } catch (e) { return mount(el, failed(e.message)); }
   const hasCur = g.courses.length && g.courses[0].items;
+  const told = String(q.course || "");                       // the course a grade notice is about (DAY-5)
   mount(el, html`${pageHead(t("Qiymətlərim"), t("Cari semestrin balları və keçmiş semestrlər."),
-      html`<button class="btn" data-go="/student/services?new=transcript">${ic("file", 15)} ${t("Transkript sifariş et")}</button>`, crumbsS([t("Qiymətlərim")]),
-      { info: t("100 ballıq sistem: 50 bal semestr, 50 bal imtahan. Balların hesablanması qaydası ilə «Qiymətləndirmə» sənədində tanış ola bilərsiniz. Ballar demo üçün sintetikdir.") })}
+      html`<button class="btn" data-go="/ledger">${ic("list", 15)} ${t("Qiymət dəftəri")}</button>${serviceOpen("/student/services?new=transcript")
+        ? html` <button class="btn" data-go="/student/services?new=transcript">${ic("file", 15)} ${t("Transkript sifariş et")}</button>` : ""}`, crumbsS([t("Qiymətlərim")]),
+      { info: t("100 ballıq sistem: 50 bal semestr, 50 bal imtahan. Balların hesablanması qaydası ilə «Qiymətləndirmə» sənədində tanış ola bilərsiniz.") + (isDemo() ? " " + t("Ballar demo üçün sintetikdir.") : "") })}
     <div class="grid g-3 mb" data-tour="grades-summary">${stat("target", "ic-navy", g.average != null ? num(g.average) : "—", t("Orta çəkili bal (keçmiş semestrlər)"))}
       ${stat("award", "ic-green", cnt(g.credits), t("Toplanmış kredit (AKTS)"))}${stat("book", "ic-blue", cnt(g.courses.length), t("Cari semestrdə fənn"))}</div>
-    ${hasCur ? html`<div class="card" data-tour="grades-table"><div class="card-h"><h3>${ic("list", 17)} ${S.app.semester}</h3><span class="small muted">${t("«—» — hələ keçirilməyib")}</span></div>
+    ${hasCur ? html`<div class="card" data-tour="grades-table"><div class="card-h"><h3>${ic("list", 17)} ${S.app.semester}</h3><span class="small muted">${t("«—» — hələ dərc olunmayıb")}</span></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>${t("Fənn")}</th>${g.courses[0].items.map((i) => html`<th class="center">${i.name}<br><span class="tiny">${t("maks. {n}", { n: i.max })}</span></th>`)}<th class="center">${t("Semestr (50)")}</th></tr></thead>
-      <tbody>${g.courses.map((c) => html`<tr><td><div class="row"><span class="dot" style="background:${c.color};box-shadow:none"></span><b class="small">${c.name}</b></div></td>
+      <tbody>${g.courses.map((c) => html`<tr class="${String(c.id) === told ? "told" : ""}"><td><div class="row"><span class="dot" style="background:${c.color};box-shadow:none"></span><b class="small">${c.name}</b></div></td>
         ${c.items.map((i) => html`<td class="center">${i.score != null ? html`<b>${num(i.score)}</b>` : html`<span class="faint">—</span>`}</td>`)}
         <td class="center"><b>${num(c.semester)}</b></td></tr>`)}</tbody></table></div></div>`
       : empty("target", t("Cari semestr üçün qiymət yoxdur"), t("Qiymətlər daxil olduqca burada görünəcək."))}
@@ -447,7 +450,7 @@ export { isoDay };
 registerTour("student.home", { route: "/student", roles: ["student"], title: t("Əsas səhifə"), group: t("Əsas"), icon: "home", go: "/student", steps: [
   { sel: "[data-tour=hero]", title: t("Sürətli sual"), text: t("Fənni seçin, sualınızı yazın və birbaşa AI tutora keçin.") },
   { sel: "[data-tour=quick-tiles]", title: t("Sürətli xidmətlər"), text: t("Ən çox istifadə olunan e-xidmətlər: arayış, qayıbın üzrlü hesab edilməsi, icazə.") },
-  { sel: "#today-card", title: t("Bu gün"), text: t("Bugünkü dərslər, 48 saat ərzindəki son vaxtlar, növbəti hazırlıq bloku və xəbərdarlıqlar.") },
+  { sel: "#today-card", title: t("Bu gün"), text: t("Bugünkü dərslər, 48 saat ərzindəki son tarixlər, növbəti hazırlıq bloku və xəbərdarlıqlar.") },
   { sel: "[data-tour=ai-tip]", title: t("AI tövsiyəsi"), text: t("Test nəticələrinizə əsasən təkrarlamalı olduğunuz mövzular burada görünür.") },
 ] });
 registerTour("student.courses", { route: "/student/courses", roles: ["student"], title: t("Fənlərim"), group: t("Təhsil"), icon: "book", go: "/student/courses", steps: [

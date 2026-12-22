@@ -4,7 +4,8 @@
 // handed in, extensions, «Hamısını qaytar») and quick grading (J/K, Ctrl+Enter). The student's side of the feed is on the
 // course page. User text is always text: never markup, never Markdown (SA-42).
 import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, failed, fmtDateTime, fmtSize, num, t, $, modal, confirmBox, go,
-  progress } from "./core.js";
+  progress, S } from "./core.js";
+import { HOME } from "./shell.js";
 import { stateBadge, sendFile, fileLink, rubricTable, labLink } from "./work.js";
 
 const KIND = () => ({ lecture: t("Mühazirə"), seminar: t("Məşğələ"), lab: t("Laboratoriya") });
@@ -15,7 +16,7 @@ const COLUMNS = () => [["submitted", t("Göndərilib")], ["missing", t("Çatış
   ["assigned", t("Gözləyir")], ["revision", t("Yenidən işləmədə")]];
 const groupName = (g) => (g.subgroup ? t("{group}, yarımqrup {n}", { group: g.group || "—", n: g.subgroup }) : g.group || "—");
 const classLink = (cid, g, sub) => `/teacher/class/${cid}/${g}${sub ? `?sub=${sub}` : ""}`;
-const crumbs = (...more) => [[t("Əsas"), "/teacher"], [t("Siniflərim"), "/teacher/classes"], ...more];
+const crumbs = (...more) => [[t("Əsas"), HOME[S.user.role]], [t("Siniflərim"), "/teacher/classes"], ...more];
 const region = (label, inner) => html`<div class="table-wrap cls-wrap" tabindex="0" role="region" aria-label="${label}">${inner}</div>`;
 // a component by the name the grade journal gives it in the reader's language; its key is what a form sends back
 const compName = (list, key) => ((list || []).find((x) => x.key === key) || {}).name || key;
@@ -619,12 +620,12 @@ route("/teacher/grade/:id", async (el, p, q) => {
           ${v.score != null ? html` · ${t("bal {n}", { n: num(v.score, 2) })}` : ""}<p class="pre-wrap">${v.note}</p></div>`)}</div></details>` : ""}
       ${r.state === "revision" ? html`<div class="notice warn" role="status">${ic("alert", 18)}<div class="small">${t("Yenidən işləməyə qaytarılıb: tələbənin yeni versiyasını gözləyin.")}</div></div>` : ""}
       ${sub_ && sub_.flags && sub_.flags.length ? flagsBox(sub_.flags) : ""}
-      <form id="gr-form" class="stack" ${can ? "" : "hidden"}>
+      <form id="gr-form" class="stack" novalidate ${can ? "" : "hidden"}>
         ${s.rubric ? html`<div class="stack-sm" id="gr-rub">${s.rubric.criteria.map((c, i) => html`<fieldset class="field rub-pick"><legend class="label">${c.title}</legend>
           <div class="chips">${c.levels.map((l, j) => html`<label class="check"><input type="radio" name="gr-rub-${i}" value="${j}" ${marks && marks[i] === j ? "checked" : ""}>
             ${l.title} <b class="tiny">${num(l.points, 2)}</b></label>`)}</div></fieldset>`)}</div>` : ""}
         <div class="row wrap"><div class="field"><label class="label" for="gr-score">${t("Bal (maks. {n})", { n: num(s.max_score, 2) })}</label>
-          <input class="input" id="gr-score" type="number" min="0" max="${s.max_score}" step="0.25" value="${r.score ?? ""}" style="width:120px"></div></div>
+          <input class="input" id="gr-score" type="number" min="0" max="${s.max_score}" step="0.01" value="${r.score ?? ""}" style="width:120px"></div></div>
         ${s.rubric ? html`<div class="field" id="gr-why-f" ${sub_ && sub_.score_reason ? "" : "hidden"}><label class="label" for="gr-why">${t("Balın rubrikadan fərqlənmə səbəbi")}</label>
           <input class="input" id="gr-why" maxlength="1000" value="${(sub_ && sub_.score_reason) || ""}"></div>` : ""}
         ${r.state === "returned" ? html`<div class="field"><label class="label" for="gr-chg">${t("Səbəb (ən azı 10 simvol)")}</label>

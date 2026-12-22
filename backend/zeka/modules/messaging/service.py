@@ -55,10 +55,8 @@ def check_open(c):
 def check_exam(c, user):
     """MSA-09: a student taking an exam reaches nothing of messaging (reading too) until it ends, whatever session they
     use: the exam page's own session reaches no route here, a second device's ordinary one is refused here."""
-    if user["role"] == "student":
-        from ..exam import service as exam                     # here: the exam module imports the legacy layer
-        if exam.taking(c, [user["id"]]):
-            _refuse("exam")
+    from ..exam import service as exam                         # here: the exam module imports the legacy layer
+    exam.block_taking(c, user)
 
 
 def _limit(c, name: str, uid: int):

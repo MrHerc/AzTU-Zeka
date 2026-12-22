@@ -133,7 +133,7 @@ Test dəsti real provayderə qoşulmur, yalnız saxta serverlə yoxlanır. Model
   hədd endirilmir.
 - **Müəllimin həftəlik xülasəsi:** `ai.digest` (həftədə bir). Fənnin baş müəllimi bir bildiriş alır, əgər keçən həftə
   materiallarda cavabı olmayan suallar ən azı 5-dirsə, ən azı 5 tələbədən gəlibsə və əvvəlki həftədən çoxdursa. Mətndə
-  yalnız fənnin adı və iki say olur. Mövzular «Tutor müşahidələri»ndədir.
+  yalnız fənnin adı və iki say olur. Mövzular fənn səhifəsinin «Analitika» bölməsindədir.
 - **Saxlama:** söhbətlər və `ai_events` `chats_days`-dən sonra silinir. `ai_usage`-da şəxs sıfırlanır, cəm qalır
   (`ai.usage_roll`). Razılıq geri götürüləndə də belədir. Müəllim və admin fərdi söhbəti oxumur. Analitika anonimdir:
   5 tələbədən az olanda yalnız «5-dən az» göstərilir.

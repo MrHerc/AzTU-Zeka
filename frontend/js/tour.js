@@ -30,8 +30,8 @@ const ROLE_STEPS = {
     { sel: "#help-btn", title: t("Bələdçi"), text: t("Hər prosesin addım-addım izahı bələdçidədir.") },
   ],
   leader: [
-    { sel: ".brand", title: t("Rəhbərlik paneli"), text: t("Pilotun gedişatı: göstəricilər, AI keyfiyyəti, e-xidmətlər və tövsiyələr.") },
-    { sel: "#kpis", title: t("Pilot göstəriciləri"), text: t("Əsas göstəricilər və hədəflər. Yaşıl nişan hədəfə çatıldığını bildirir.") },
+    { sel: ".brand", title: t("Rəhbərlik paneli"), text: t("Göstəricilər, AI keyfiyyəti, e-xidmətlər və tövsiyələr.") },
+    { sel: "#kpis", title: t("Əsas göstəricilər və hədəflər"), text: t("Əsas göstəricilər və hədəflər. Yaşıl nişan hədəfə çatıldığını bildirir.") },
     { sel: "#insights", title: t("Diqqət tələb edənlər"), text: t("Platforma avtomatik tövsiyələr verir: materiallardakı boşluqlar, gecikən müraciətlər və s.") },
     { sel: "[data-path='/staff/feedback']", title: t("Rəylər və məmnuniyyət"), text: t("İstifadəçi rəyləri, məmnuniyyət indeksi və NPS bir paneldə.") },
     { sel: "#help-btn", title: t("Bələdçi"), text: t("Panelin necə oxunması barədə izahat bələdçidədir.") },
@@ -56,11 +56,14 @@ async function markDone(key) {
 }
 const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
 
+const onPage = (steps) => (steps || []).filter((s) => !s.sel || visible(document.querySelector(s.sel)));
+
 export function runTour({ key, title, steps }, { onDone } = {}) {
   if (active) active.finish(false);
-  const list = (steps || []).filter((s) => !s.sel || visible(document.querySelector(s.sel)));
+  const list = onPage(steps);
   if (!list.length) return false;
   let i = 0;
+  const opener = document.activeElement;
   const shades = [0, 1, 2, 3].map(() => { const d = document.createElement("div"); d.className = "tour-mask"; return d; });
   const spot = document.createElement("div"); spot.className = "tour-spot";
   const card = document.createElement("div"); card.className = "tour-card"; card.setAttribute("role", "dialog"); card.setAttribute("aria-modal", "true");
@@ -70,7 +73,9 @@ export function runTour({ key, title, steps }, { onDone } = {}) {
   const finish = (completed) => {
     shades.forEach((s) => s.remove()); spot.remove(); card.remove(); active = null;
     document.body.classList.remove("touring");
-    window.removeEventListener("resize", place); document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("resize", place); document.removeEventListener("keydown", onKey, true); window.removeEventListener("hashchange", onLeave);
+    const back = opener && opener !== document.body && opener.isConnected ? opener : document.getElementById("help-btn");
+    if (back) back.focus({ preventScroll: true });
     if (completed !== false && key) markDone(key);
     onDone && onDone(completed);
   };
@@ -118,6 +123,7 @@ export function runTour({ key, title, steps }, { onDone } = {}) {
   }
   function next() { if (i < list.length - 1) { i += 1; place(); } else finish(true); }
   function prev() { if (i > 0) { i -= 1; place(); } }
+  function onLeave() { finish(false); }                     // another page: its screen is not what the guide explains (LANG-12)
   function onKey(e) {
     if (e.key === "Escape") { e.preventDefault(); finish(false); }
     else if (e.key === "ArrowRight") { e.preventDefault(); next(); }
@@ -126,6 +132,7 @@ export function runTour({ key, title, steps }, { onDone } = {}) {
   card.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; ({ next, prev, skip: () => finish(false) })[b.dataset.t](); });
   shades.forEach((s) => s.addEventListener("click", () => finish(false)));
   window.addEventListener("resize", place);
+  window.addEventListener("hashchange", onLeave);
   document.addEventListener("keydown", onKey, true);
   setTimeout(place, 60);
   return true;
@@ -152,6 +159,8 @@ export function maybeHint() {
   if (!S.user || active || !tourDone(S.user.role) || new URLSearchParams(location.search).get("audit") === "1") return;
   const tr = tourFor(currentPath().path, S.user.role);
   if (!tr || isDone("p:" + tr.key) || localStorage.getItem(`zeka-hint-${tr.key}`)) return;
+  const steps = onPage(typeof tr.steps === "function" ? tr.steps() : tr.steps);
+  if (!steps.length) return;                                 // an empty page has nothing to explain yet: «Başla» would do nothing (STAFF-11)
   hintEl = document.createElement("div");
   hintEl.className = "tour-hint";
   hintEl.setAttribute("role", "status");

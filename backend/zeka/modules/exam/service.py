@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from ...core import clock, jobs
 from ...core.i18n import E, T3
+from ...core.web import HTTPError
 from ...legacy.store import J, audit
 from . import domain, repo, seb
 
@@ -59,6 +60,13 @@ def ended_since(c, student_id: int, minutes: int) -> bool:
 def taking(c, uids) -> set[int]:
     """For other modules (Task 50, the push channel): the students with an exam attempt in progress."""
     return repo.taking(c, sorted(set(uids)))
+
+
+def block_taking(c, user):
+    """MSA-09 for every place where students write to each other (messaging, the course forum, club channels): a student
+    taking an exam neither reads nor writes there until it ends, whatever session they use (SEC-1)."""
+    if user["role"] == "student" and taking(c, [user["id"]]):
+        raise HTTPError(403, "İmtahan gedərkən mesajlaşma bağlıdır", code="exam")
 
 
 def question_locked(c, q: dict) -> bool:

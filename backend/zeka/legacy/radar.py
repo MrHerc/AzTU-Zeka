@@ -688,14 +688,15 @@ def snapshot_week(c) -> str:
 
 def trend(c, an: Analysis, course_ids=None) -> list[dict]:
     """Weekly high/watch counts: stored snapshots for past weeks plus the live current week."""
+    today = now().date().isoformat()            # a snapshot taken today is the live week's own row (LANG-18)
     if course_ids and len(course_ids) == 1:
         cid = course_ids[0]
-        past = rows(c, "SELECT week_start, high, watch, ok FROM risk_snapshots WHERE course_id=? ORDER BY week_start", (cid,))
+        past = rows(c, "SELECT week_start, high, watch, ok FROM risk_snapshots WHERE course_id=? AND week_start<? ORDER BY week_start", (cid, today))
         cur = next(x for x in an.course_counts() if x["id"] == cid)
     else:
-        past = rows(c, "SELECT week_start, high, watch, ok FROM risk_snapshots WHERE course_id=0 ORDER BY week_start")
+        past = rows(c, "SELECT week_start, high, watch, ok FROM risk_snapshots WHERE course_id=0 AND week_start<? ORDER BY week_start", (today,))
         cur = an.counts()
-    return past + [{"week_start": now().date().isoformat(), "high": cur["high"], "watch": cur["watch"], "ok": cur["ok"]}]
+    return past + [{"week_start": today, "high": cur["high"], "watch": cur["watch"], "ok": cur["ok"]}]
 
 
 def dump(plan: dict) -> str:

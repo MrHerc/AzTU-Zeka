@@ -191,8 +191,8 @@ route("/office/exams", async (el) => {
   mount(el, loading());
   let list;
   try { list = await api.get("/api/exam-statements"); } catch (err) { return mount(el, failed(err.message)); }
-  const crumbs = [[t("Əsas"), HOME[S.user.role] || "/"], [t("İmtahan-qiymət cədvəlləri")]];
-  mount(el, html`${pageHead(t("İmtahan-qiymət cədvəlləri"), t("Nəticəsi açıqlanmış imtahanlar: müəllimin təhvil verdiyi qrup cədvəlini bağlayın; bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir."), "", crumbs)}
+  const crumbs = [[t("Əsas"), HOME[S.user.role] || "/"], [t("Nəticəsi açıqlanmış imtahanlar")]];
+  mount(el, html`${pageHead(t("Nəticəsi açıqlanmış imtahanlar"), t("Müəllimin təhvil verdiyi qrup cədvəlini bağlayın; bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir."), "", crumbs)}
     <div class="card">${list.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("İmtahan")}</th><th>${t("Fənn")}</th>
       <th>${t("Bağlanmış cədvəl")}</th><th></th></tr></thead><tbody>${list.map((e) => html`<tr><td><b class="small">${e.title}</b></td>
       <td class="small">${e.course_code} · ${e.course_name}</td><td>${e.closed} / ${e.groups}</td>

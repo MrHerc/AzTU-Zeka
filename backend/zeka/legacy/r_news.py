@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from .common import R, STAFF
-from ..core.i18n import T3
+from ..core.i18n import T3, lit
 from .store import J, audit, iso, notify, now, row, rows, setting
 from ..core.web import HTTPError, Response
 
@@ -127,7 +127,9 @@ def news_ics(req):
 @R("GET", "/api/news/manage", roles=STAFF)
 def news_manage(req):
     c, u = req.db, req.user
-    items = [news_out(c, n, u["id"], full=True) for n in rows(c, "SELECT * FROM news ORDER BY published_at DESC")]
+    # the editor's own text, as stored: the form sends it back (LANG-1); the kinds' names are translated
+    items = [{**n, **{k: lit(n[k]) for k in ("title", "summary", "body", "location", "tags")}} for n in
+             (news_out(c, n, u["id"], full=True) for n in rows(c, "SELECT * FROM news ORDER BY published_at DESC"))]
     return {"items": items, "kinds": setting(c, "news_kinds", {})}
 
 

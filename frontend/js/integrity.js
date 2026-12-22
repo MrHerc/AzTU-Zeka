@@ -3,8 +3,8 @@
 // the caller's scope. /ledger is the same ledger for a teacher, a department head, a dean's office (one course) and a
 // student (their own published values). Every text a person typed (a reason, a note, a detail) goes through the escaping
 // html template, never raw().
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, t, S, fmtDateTime } from "./core.js";
-import { HOME, roleName } from "./shell.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, t, S, fmtDate, fmtDateTime, num } from "./core.js";
+import { HOME, ROLE_LABEL, roleName } from "./shell.js";
 
 const crumbs = (title) => [[t("Əsas"), HOME[S.user.role] || "/"], [title]];
 const SEV = () => ({ critical: [t("Kritik"), "b-red"], high: [t("Yüksək"), "b-amber"], info: [t("Məlumat üçün"), "b-gray"] });
@@ -31,12 +31,31 @@ const ok = () => html`${ic("check", 14)}<span class="sr-only">${t("Qaydasındad�
 function value(v) {
   if (v == null) return "—";
   if (typeof v !== "object") return String(v);
-  if ("letter" in v) return `${v.score} · ${v.letter}`;
-  if ("score" in v) return `${v.score ?? "—"}${v.status === "draft" ? " · " + t("qaralama") : ""}${v.exam_id ? " · " + t("imtahan #{id}", { id: v.exam_id }) : ""}`;
-  if ("held_hours" in v) return t("{held} saat, {missed} buraxılıb", { held: v.held_hours, missed: v.unexcused_hours + v.excused_hours });
+  if ("letter" in v) return `${num(v.score)} · ${v.letter}`;
+  if ("sha256" in v) return t("sxem {code}", { code: String(v.sha256).slice(0, 8) });
+  if ("score" in v) return `${num(v.score)}${v.status === "draft" ? " · " + t("qaralama") : ""}${v.exam_id ? " · " + t("imtahan #{id}", { id: v.exam_id }) : ""}`;
+  if ("held_hours" in v) return t("{held} saat, {missed} buraxılıb", { held: num(v.held_hours), missed: num(v.unexcused_hours + v.excused_hours) });
   const keys = Object.keys(v);
   if (keys.length && keys.every((k) => /^\d+$/.test(k))) return t("{n} tələbənin qeydi", { n: keys.length });
   return JSON.stringify(v).slice(0, 120);
+}
+
+// the ledger's own components in words; a course's component by the name its syllabus gives it is shown as it is
+const COMPONENTS = () => ({ attendance: t("Davamiyyət"), final: t("Yekun qiymət"), snapshot: t("Qiymətləndirmə sxemi"), opening: t("Açılış saatları"), exam: t("İmtahan") });
+
+// an alert's stored detail names a code and an id: the ones about grades and accounts are read as words, the rest as written
+function detailText(s) {
+  const k = String(s).match(/^correction#(\d+) (requested|office_ok|applied|rejected)( · ×\d+)?$/);
+  if (k) {
+    return { requested: t("Düzəliş № {n}: sorğu açıldı", { n: k[1] }), office_ok: t("Düzəliş № {n}: dekanlıq təsdiqlədi", { n: k[1] }),
+      applied: t("Düzəliş № {n}: tətbiq olundu", { n: k[1] }), rejected: t("Düzəliş № {n}: rədd edildi", { n: k[1] }) }[k[2]] + (k[3] || "");
+  }
+  const o = String(s).match(/^order#(\d+)$/);
+  if (o) return t("Əmr № {n}", { n: o[1] });
+  const WORDS = { create: t("hesab yaradıldı"), update: t("hesab dəyişdirildi"), import: t("idxal"), publish: t("dərc"), final: t("yekun qiymət"), link: t("e-poçtla link"),
+    role_grant: t("rol verildi"), temp_password_shown: t("müvəqqəti parol göstərildi"), staff_account: t("işçi hesabı"), temp_password: t("müvəqqəti parol"),
+    mfa_reset: t("ikinci addım sıfırlandı"), sso_link: t("universitet hesabı bağlandı"), ...ROLE_LABEL };
+  return String(s).split(" · ").map((x) => WORDS[x] || x).join(" · ");
 }
 
 // ---------------------------------------------------------------- the alerts
@@ -60,7 +79,7 @@ async function alertsTab(box, state, page, redraw) {
     ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Xəbərdarlıqlar")}"><table class="table"><thead><tr>
       <th>${t("Ciddilik")}</th><th>${t("Qayda")}</th><th>${t("Fənn")}</th><th>${t("Kim")}</th><th class="center">${t("Say")}</th><th>${t("Vaxt")}</th><th></th></tr></thead><tbody>
       ${r.items.map((a) => html`<tr><td>${sevBadge(a.severity)}${a.escalated_at ? html` <span class="badge b-navy">${t("Rəhbərliyə çatdırılıb")}</span>` : ""}</td>
-        <td>${a.text}${a.detail ? html`<div class="tiny muted">${a.detail}</div>` : ""}</td><td>${a.course_code || "—"}</td><td>${a.actor || (a.actor_id ? `#${a.actor_id}` : t("Sistem"))}</td>
+        <td>${a.text}${a.detail ? html`<div class="tiny muted">${detailText(a.detail)}</div>` : ""}</td><td>${a.course_code || "—"}</td><td>${a.actor || (a.actor_id ? `#${a.actor_id}` : t("Sistem"))}</td>
         <td class="center">${a.count}</td><td class="small nowrap">${fmtDateTime(a.first_at)}${a.count > 1 ? html`<div class="tiny muted">${fmtDateTime(a.last_at)}</div>` : ""}</td>
         <td>${mayAck && a.actor_id !== S.user.id ? html`<button class="btn btn-sm" data-ack="${a.id}">${t("Qəbul et")}</button>` : ""}
           ${a.ack_at ? html`<div class="small">${a.ack_name || ""} · ${fmtDateTime(a.ack_at)}</div><div class="tiny muted">${a.ack_note || ""}</div>` : ""}</td></tr>`)}
@@ -103,7 +122,7 @@ async function rootsTab(box) {
   mount(box, html`<p class="small muted">${t("Kök dəftərin son hadisəsinin imzasıdır. O, hər gün tədris hissəsinə və təhlükəsizlik əlaqəsinə e-poçtla göndərilir və kənar fayla yazılır: bazanı dəyişən şəxs onu geri ala bilmir.")}</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Köklər")}"><table class="table"><thead><tr><th>${t("Gün")}</th><th>${t("Növ")}</th><th class="center">${t("Hadisə №")}</th>
       <th>${t("Kök")}</th><th>${t("E-poçt")}</th><th>${t("Kənar fayl")}</th></tr></thead><tbody>
-      ${r.items.map((x) => html`<tr><td class="nowrap">${x.day}</td><td>${KIND[x.kind] || x.kind}</td><td class="center">${x.seq}</td>
+      ${r.items.map((x) => html`<tr><td class="nowrap">${fmtDate(x.day)}</td><td>${KIND[x.kind] || x.kind}</td><td class="center">${x.seq}</td>
         <td><code class="int-mac" title="${x.mac}">${x.mac.slice(0, 16)}…</code></td>
         <td>${x.sent_at ? ok() : html`<span class="badge b-red">${t("Göndərilməyib")}</span>`}</td>
         <td>${x.sink_at ? ok() : html`<span class="badge b-red">${t("Yazılmayıb")}</span>`}</td></tr>`)}</tbody></table></div>`);
@@ -130,7 +149,7 @@ async function ledgerView(box, f, redraw) {
       <th class="center">№</th><th>${t("Vaxt")}</th><th>${t("Növ")}</th><th>${t("Fənn")}</th>${student ? "" : html`<th>${t("Tələbə")}</th>`}<th>${t("Komponent")}</th>
       <th>${t("Əvvəl")}</th><th>${t("Sonra")}</th><th>${t("Kim")}</th><th>${t("Səbəb")}</th>${ctx ? html`<th>${t("Mənbə")}</th>` : ""}</tr></thead><tbody>
       ${r.items.map((x) => html`<tr><td class="center tiny">${x.seq}</td><td class="small nowrap">${fmtDateTime(x.at)}</td><td>${KINDS()[x.kind] || x.kind}</td>
-        <td>${x.course_code || "—"}</td>${student ? "" : html`<td>${x.student || (x.user_id ? `#${x.user_id}` : "—")}</td>`}<td class="small">${x.component || "—"}</td>
+        <td>${x.course_code || x.course_name || "—"}</td>${student ? "" : html`<td>${x.student || (x.user_id ? `#${x.user_id}` : "—")}</td>`}<td class="small">${COMPONENTS()[x.component] || x.component || "—"}</td>
         <td class="small">${value(x.old)}</td><td class="small">${value(x.new)}</td><td class="small">${x.actor || (x.actor_id ? `#${x.actor_id}` : t("Sistem"))}</td>
         <td class="small">${x.reason || ""}</td>${ctx ? html`<td class="tiny muted">${roleName(x.actor_role)} ${x.ip || ""} ${x.session || ""}</td>` : ""}</tr>`)}
       </tbody></table></div>${pager(r, "data-lpage")}` : empty("search", t("Bu filtrlərə uyğun hadisə yoxdur"))}`);

@@ -38,7 +38,7 @@
  "Saylar adsızdır: şəxs üzrə istifadə və söhbətlərin mətni burada göstərilmir.": "The counts are anonymous: no one's own use and no chat text is shown here.",
  "Limitlər və büdcə": "Limits and budget",
  "AI modelindən istifadə": "Use of the AI model",
- "Tələbənin gündəlik ümumi limiti «İdarəetmə» səhifəsindədir.": "A student's overall daily limit is on the «Management» page.",
+ "Tələbənin gündəlik ümumi limiti «İdarəetmə» səhifəsindədir.": "A student's overall daily limit is on the “Management” page.",
  "Xarici xidmət yalnız qiymət və büdcə (və ya token həddi) ilə açılır: büdcə dolmayan model açılmır.": "An external service opens only with prices and a budget (or a token cap): a model whose budget cannot fill is not opened.",
  "AI tutor və model": "AI tutor and model",
  "Modelin istifadəsi, limitlər, büdcə və bu ayın istifadəsi. Tələbə söhbətləri burada görünmür.": "Use of the model, limits, the budget and this month's use. Students' chats are not shown here.",
@@ -68,7 +68,7 @@
  "5-dən az": "fewer than 5",
  "Terminlər": "Terms",
  "Məsələn: tutum = kondensatorun tutumu, C": "For example: tutum = kondensatorun tutumu, C",
- "Hər sətirdə «termin = sinonim, sinonim». Tutor sualı bu sözlərlə də axtarır (ən çox 200 sətir).": "One line each: «term = synonym, synonym». The tutor also searches with these words (200 lines at most).",
+ "Hər sətirdə «termin = sinonim, sinonim». Tutor sualı bu sözlərlə də axtarır (ən çox 200 sətir).": "One line each: “term = synonym, synonym”. The tutor also searches with these words (200 lines at most).",
  "{from} – {to}": "{from} – {to}",
  "Müəllimə yönləndirilmiş suallar": "Questions forwarded to the teacher",
  "Hamısına bax": "See all",
@@ -89,10 +89,16 @@
  "Məşq suallarında səhv payı yüksək olan sual yoxdur.": "No practice question has a high share of wrong answers.",
  "Yalnız ipucu verilən tapşırıqlar": "Assignments answered with hints only",
  "Açıq tapşırığa aid suallara tutor yalnız istiqamət verdi. Bu say pozuntu sübutu deyil.": "For questions about an open assignment the tutor gave directions only. This count is not evidence of misconduct.",
- "Digər tapşırıqlar (5-dən az tələbə): {n} sual": {"one": "Other assignments (fewer than 5 students): {n} question", "other": "Other assignments (fewer than 5 students): {n} questions"},
+ "Digər tapşırıqlar (5-dən az tələbə): {n} sual": {
+  "one": "Other assignments (fewer than 5 students): {n} question",
+  "other": "Other assignments (fewer than 5 students): {n} questions"
+ },
  "Belə sual olmayıb": "No such questions",
  "Tələbələr açıq tapşırıqlarla bağlı sual verməyib.": "Students have not asked about open assignments.",
- "Cəmi: {n} sual": {"one": "Total: {n} question", "other": "Total: {n} questions"},
+ "Cəmi: {n} sual": {
+  "one": "Total: {n} question",
+  "other": "Total: {n} questions"
+ },
  "Bloklanan cəhdlər": "Refused attempts",
  "İmtahan vaxtı": "During an exam",
  "Test vaxtı": "During a test",

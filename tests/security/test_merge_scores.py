@@ -26,21 +26,21 @@ def shown(client, course: int) -> list:
 
 
 def test_publishing_the_journal_never_shows_a_work_not_returned(k):
-    """SEC-MRG-A: the seminar teacher grades without returning; the lead teacher's «Dərc et» publishes the returned works'
-    total (none yet), never the draft's; the return then shows the score with the fixed reason, no typed one."""
+    """SEC-MRG-A: the seminar teacher grades without returning; the lead teacher's «Dərc et» leaves that cell a draft and
+    says so (DAY-2: it once published an empty one); after the return the next publication shows the score."""
     lead, ta, me, course = k["lead"], k["ta"], uid("aysel"), k["course"]
     a = assignment(lead, course, title="Sərbəst iş", component=COMP)["id"]
     sid = k["s1"].post(f"/api/assignments/{a}/submit", {"text": "Həll"}).json["id"]
     assert ta.post(f"/api/submissions/{sid}/grade", {"version_no": 1, "score": 2.5}).status == 200
     assert cell(me, course) == {"score": 2.5, "status": "draft"}, "the teacher's own view holds it"
     r = lead.post(f"/api/journal/courses/{course}/grades/publish")
-    assert r.status == 200, r.text
-    assert cell(me, course) == {"score": None, "status": "published"}
+    assert r.status == 200 and r.json["held"] == 1, r.text
+    assert cell(me, course) == {"score": 2.5, "status": "draft"}
     assert 2.5 not in shown(k["s1"], course)
     assert ta.post(f"/api/submissions/{sid}/return").status == 200
+    r = lead.post(f"/api/journal/courses/{course}/grades/publish")
+    assert r.status == 200 and r.json["held"] == 0, r.text
     assert cell(me, course) == {"score": 2.5, "status": "published"} and 2.5 in shown(k["s1"], course)
-    assert q("SELECT old_score, new_score, reason FROM grade_changes WHERE user_id=? AND course_id=? ORDER BY id DESC LIMIT 1",
-             (me, course)) == [{"old_score": None, "new_score": 2.5, "reason": "Tapşırıq: Sərbəst iş"}]
 
 
 def test_a_return_over_a_score_typed_in_the_journal_needs_the_teacher_s_reason(k):

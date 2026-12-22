@@ -19,6 +19,9 @@ def _entity(req, manage: bool = False) -> str:
     need = (MANAGE_PERM if manage else READ_PERM).get(entity)
     if need and not perms.has(req.user["role"], need):
         raise HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
+    # who edits the registry gets it as stored: the form sends the values back, and a translation would overwrite them
+    # (LANG-1); a picker of another page (active=1) only shows the names, in the page's language (LANG-14)
+    req.raw_i18n = not req.query.get("active") and perms.has(req.user["role"], MANAGE_PERM.get(entity, "directory.manage"))
     return entity
 
 

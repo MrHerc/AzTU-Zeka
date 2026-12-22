@@ -64,9 +64,9 @@ Bu sənəd `decisions.md`-ni əvəz etmir. §1-dəki düzəlişlər istisnadır:
    `tutor`. İstinad `plan:{plan_id}:{indeks}` (addımın id-si yoxdur; indeks sabitdir, `r_radar.py:223`). Oxu yeni
    `radar.open_plans(c, sid)` ilə: `idx_iv_student`, `refresh` çağırılmır. Avtomatik işarələr tələbə plan səhifəsini
    açanadək köhnə qala bilər; həftə səhifəsi bunu yazır («plan səhifəsində yenilənir»).
-10. **Status adları classwork-un adlarıdır.** Yeni lüğət yaranmır: `assigned` «Başlanmayıb», `revision` «Yenidən
-    işləməyə», `missing` «Vaxtı keçib» (`late_rule`-a görə «hələ qəbul olunur» və ya «qəbul olunmur»), `submitted`
-    «Təqdim olunub» (`late=1`: «Gec təqdim olunub»), `returned` «Qaytarılıb». Planner cavabı açıq açar siyahısı ilə
+10. **Status adları classwork-un adlarıdır** («İşlərim», `frontend/js/work.js` `STATE`). Yeni lüğət yaranmır: `assigned`
+    «Gözləyir», `revision` «Yenidən işləməyə qaytarılıb», `missing` «Çatışmır» (`late_rule`-a görə «hələ qəbul olunur» və ya
+    «qəbul olunmur»), `submitted` «Göndərilib» (`late=1`: «Gec göndərilib»), `returned` «Qaytarılıb». Planner cavabı açıq açar siyahısı ilə
     qurulur: `score`, `feedback`, `rubric_marks`, `score_reason`, `graded_by` heç vaxt köçürülmür.
 11. **Təcililik classwork pillələri ilə.** Son vaxt sətrində nişan: «48 saatdan az», «24 saatdan az», «2 saatdan az».
     Hədlər `classwork.service.reminder_tiers()` ötürücüsündən gəlir, planner-də təkrar yazılmır.

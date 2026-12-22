@@ -10,7 +10,7 @@
 {"q": "Nəyi gecikdirmişəm?", "lang": "az", "intent": "late"}
 {"q": "Vaxtı keçmiş işlərim varmı?", "lang": "az", "intent": "late"}
 {"q": "Xəbərdarlıqlarım var?", "lang": "az", "intent": "warnings"}
-{"q": "Neçə qayıb edə bilərəm ki, imtahana buraxılım?", "lang": "az", "intent": "warnings"}
+{"q": "Neçə qayıb edə bilərəm ki, imtahana buraxılım?", "lang": "az", "intent": "attendance"}
 {"q": "2x+3=7 tənliyini həll et", "lang": "az", "intent": null}
 {"q": "Esseni yaz, son vaxt sabahdır", "lang": "az", "intent": null}
 {"q": "Om qanunu nədir?", "lang": "az", "intent": null}
@@ -19,7 +19,7 @@
 {"q": "What's on this week?", "lang": "en", "intent": "week"}
 {"q": "Which deadlines are coming up?", "lang": "en", "intent": "deadlines"}
 {"q": "What is overdue?", "lang": "en", "intent": "late"}
-{"q": "Am I at risk because of my attendance?", "lang": "en", "intent": "warnings"}
+{"q": "Am I at risk because of my attendance?", "lang": "en", "intent": "attendance"}
 {"q": "Write my essay about the French revolution", "lang": "en", "intent": null}
 {"q": "Where is the library?", "lang": "en", "intent": null}
 {"q": "Что мне делать сегодня?", "lang": "ru", "intent": "today"}
@@ -38,3 +38,5 @@
 {"q": "Explain this exam question", "lang": "en", "intent": null}
 {"q": "Что у меня на следующей неделе?", "lang": "ru", "intent": "next_week"}
 {"q": "Когда следующий экзамен?", "lang": "ru", "intent": "deadlines"}
+{"q": "Qayıblarım neçədir?", "lang": "az", "intent": "attendance"}
+{"q": "Davamiyyətim necədir?", "lang": "az", "intent": "attendance"}

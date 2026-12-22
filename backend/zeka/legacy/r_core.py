@@ -8,12 +8,12 @@ import urllib.parse
 from datetime import date, timedelta
 
 from . import engine, pdftext, store
-from .common import (ACTORS, BASE_URL, R, ROLE_HOME, STAFF, ctx, holder, make_key, may_read_request, pub_user, scope_sql, serves, session_cookie,
-                     start_session)
+from .common import (ACTORS, BASE_URL, R, ROLE_HOME, STAFF, ctx, make_key, may_read_request, pub_user, serves, session_cookie,
+                     start_session, waiting)
 from ..core import clock, config, tenant
 from ..core.i18n import norm_lang, tr
 from ..core.security import CFG, LIMITS, access_code_ok, safe_next
-from .store import J, audit, begin, iso, now, row, rows, setting
+from .store import J, audit, begin, holder, iso, now, row, rows, setting
 from ..core.web import HTTPError, Response, json_resp, redirect
 from ..modules.classwork import service as classwork
 from ..modules.comms import service as comms
@@ -59,6 +59,7 @@ def bootstrap(req):
     info = {**ctx(c), "engine": engine.engine_info(), "news_kinds": setting(c, "news_kinds", {}), "version": "0.3", "mode": config.MODE,
             "access_required": bool(CFG.access_code), "sso": sso.public(c),
             "grading": {k: grading[k] for k in ("pass_mark", "scale")},
+            "services": [x["code"] for x in rows(c, "SELECT code FROM request_types WHERE enabled=1")],
             "langs": ["az", "en", "ru"], "vendor": "Safarov Industries",
             "contact": {k: ct[k] for k in ("phone", "phone_href", "email", "website", "address")}}
     return {"user": pub_user(u), "app": info, "home": ROLE_HOME.get(u["role"]) if u else None, "unread": unread(c, u["id"]) if u else 0}
@@ -130,8 +131,7 @@ def me(req):
     out = pub_user(u)
     out.update({k: h.get(k) for k in ("patronymic", "student_no", "admission_year", "funding", "form", "dept", "group", "year")})
     out["university"] = setting(c, "university")
-    out["faculty"] = setting(c, "faculty")
-    out["specialty"] = setting(c, "specialty")
+    out["faculty"], out["specialty"] = h["faculty"], h["specialty"]
     return out
 
 
@@ -169,9 +169,8 @@ def badges(req):
         out["week"] = planner.badge(c, u["id"])                 # Task 54 (B-01): unmuted warnings of «Mənim həftəm»
     elif u["role"] == "teacher":
         out["questions"] = row(c, "SELECT COUNT(*) n FROM teacher_questions tq JOIN courses co ON co.id=tq.course_id WHERE co.teacher_id=? AND tq.status='open'", (u["id"],))["n"]
-    elif u["role"] in STAFF:
-        where, args = scope_sql(u, "student_id")
-        out["office"] = row(c, f"SELECT COUNT(*) n FROM requests WHERE status='submitted' AND {where}", args)["n"]  # nosec B608
+    elif u["role"] in ACTORS:
+        out["office"] = waiting(c, u)                           # the leadership and the administrator act on no step (STAFF-9)
     from .r_radar import badge_count
     rb = badge_count(c, u)
     if rb is not None:

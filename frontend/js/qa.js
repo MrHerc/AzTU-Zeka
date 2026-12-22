@@ -1,8 +1,8 @@
 // The course forum (Task 33): topics of a course for its students and teachers, replies, the teacher's accepted
 // answer, the AI draft the teacher alone sees, the course FAQ, reports; and the moderators' queue. Office hours: office-hours.js.
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, md, go, t } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, md, go, t, fmtDateTime } from "./core.js";
 
-const byline = (x) => html`<span class="small muted">${x.author}${x.by_teacher ? html` · <b>${t("müəllim")}</b>` : ""} · ${(x.created_at || "").slice(0, 16).replace("T", " ")}</span>`;
+const byline = (x) => html`<span class="small muted">${x.author}${x.by_teacher ? html` · <b>${t("müəllim")}</b>` : ""} · ${fmtDateTime(x.created_at)}</span>`;
 
 const report = (topicId, replyId = null) => modal({ title: t("Şikayət et"),
   body: html`<label class="field"><span>${t("Səbəb")}</span><textarea class="input" name="reason" rows="3" maxlength="300"></textarea></label>`,
@@ -49,7 +49,7 @@ route("/qa/:cid", async (el, p) => {
 
 route("/qa/:cid/:tid", async (el, p) => {
   const draw = (x) => mount(el, html`${pageHead(x.title, "", "", [[t("Fənn forumu"), `/qa/${p.cid}`]])}
-    <div class="card stack">${byline(x)} ${x.tag ? html`<span class="badge b-gray">${x.tag}</span>` : ""} ${x.private ? html`<span class="badge b-gray" title="${t("Yalnız müəllif və fənnin müəllimləri görür")}">${t("Şəxsi")}</span>` : ""}<div class="md">${md(x.text)}</div>
+    <div class="card pad stack">${byline(x)} ${x.tag ? html`<span class="badge b-gray">${x.tag}</span>` : ""} ${x.private ? html`<span class="badge b-gray" title="${t("Yalnız müəllif və fənnin müəllimləri görür")}">${t("Şəxsi")}</span>` : ""}<div class="md">${md(x.text)}</div>
       <div class="row" style="gap:8px">${!x.mine ? html`<button class="btn btn-ghost btn-sm" data-report>${ic("alert", 14)} ${t("Şikayət et")}</button>` : ""}
         ${x.can_moderate_course ? html`<button class="btn btn-ghost btn-sm" data-faq="${x.faq ? "0" : "1"}">${ic("bookmark", 14)} ${x.faq ? t("FAQ-dan çıxar") : t("FAQ-a əlavə et")}</button>
           <button class="btn btn-ai btn-sm" data-draft>${ic("sparkles", 14)} ${t("AI qaralaması")}</button>` : ""}</div></div>
@@ -60,7 +60,7 @@ route("/qa/:cid/:tid", async (el, p) => {
       ${r.hidden ? html` <span class="badge b-amber">${t("Gizlədilib")}</span>` : ""}<div class="md">${md(r.text)}</div>
       <div class="row" style="gap:8px">${x.can_moderate_course && !r.accepted && !r.hidden ? html`<button class="btn btn-sm" data-accept="${r.id}">${t("Cavabı təsdiqlə")}</button>` : ""}
         ${!r.mine ? html`<button class="btn btn-ghost btn-sm" data-report-reply="${r.id}">${t("Şikayət et")}</button>` : ""}</div></div>`)}
-    <div class="card stack"><label class="field"><span>${t("Cavab yaz")}</span><textarea class="input" id="qa-reply" rows="4" maxlength="4000"></textarea></label>
+    <div class="card pad stack"><label class="field"><span>${t("Cavab yaz")}</span><textarea class="input" id="qa-reply" rows="4" maxlength="4000"></textarea></label>
       <button class="btn btn-primary" data-reply>${t("Göndər")}</button></div>`);
   let x;
   const load = async () => { try { x = await api.get(`/api/qa/topics/${p.tid}`); draw(x); } catch (err) { mount(el, failed(err.message)); } };
@@ -81,7 +81,7 @@ route("/staff/qa", async (el) => {
     let list;
     try { list = await api.get("/api/qa/reports"); } catch (err) { return mount(el, failed(err.message)); }
     mount(el, html`${pageHead(t("Forum şikayətləri"), t("Fənn forumlarından gələn şikayətlər: gizlət və ya saxla; hər addım audit jurnalına yazılır"))}
-      ${list.length ? list.map((r) => html`<div class="card stack"><div class="small muted">${r.course} · ${r.created_at.slice(0, 16).replace("T", " ")} · ${t("şikayət edən")}: ${r.reporter}</div>
+      ${list.length ? list.map((r) => html`<div class="card pad stack"><div class="small muted">${r.course} · ${fmtDateTime(r.created_at)} · ${t("şikayət edən")}: ${r.reporter}</div>
         <b>${r.title}</b><div class="small">${t("Müəllif")}: ${r.reply_id ? r.reply_author : r.topic_author}${!r.reply_id && r.anonymous ? html` (${t("anonim")})` : ""}</div>
         <blockquote>${r.reply_id ? r.reply_text : r.question}</blockquote><div><b>${t("Səbəb")}:</b> ${r.reason}</div>
         <div class="row" style="gap:8px"><button class="btn btn-danger btn-sm" data-resolve="${r.id}" data-action="hide">${t("Gizlət")}</button>

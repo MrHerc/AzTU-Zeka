@@ -104,7 +104,7 @@ def test_a_suggestion_is_accepted_moved_deleted_turned_off_and_back(seen, lang):
     assert w["hours"] and all("≈\u00a0" in x and "≈ " not in x for x in w["hours"]), "«≈» stays on the line of its number"
     assert w["suggested"] >= 1 and w["blocks0"] == 0 and w["accepted"] and w["acceptFocus"], w
     assert w["dayOptions"] == 15 and w["refused"] and w["stillOpen"] and w["moved"], "a refusal is told in the form, which stays open"
-    assert lang != "az" or w["refused"] == "Blok son vaxtdan sonra ola bilməz"
+    assert lang != "az" or w["refused"] == "Blok son tarixdən sonra ola bilməz"
     assert w["deleted"] and w["skipped"] and w["skipFocus"] and w["restored"] and w["other"], w
 
 
@@ -113,7 +113,7 @@ def test_a_suggestion_is_accepted_moved_deleted_turned_off_and_back(seen, lang):
 def test_the_deadlines_are_one_list_with_a_status_in_words(seen, lang):
     w = got(seen, lang)
     assert w["listed"] == [True, True] and w["all"] and w["filtered"] and w["filterFocus"] == "wk-open" and w["rowLeads"], w
-    assert label("Vaxtı keçib", lang) in w["lateState"] and label("hələ qəbul olunur", lang) in w["lateState"] and w["noScore"]
+    assert label("Çatışmır", lang) in w["lateState"] and label("hələ qəbul olunur", lang) in w["lateState"] and w["noScore"]
 
 
 @browser
@@ -143,7 +143,7 @@ def test_the_feed_is_shown_once_and_its_extras_are_explained(seen, lang):
     """STA-21: turning the extras on names who sees them, with «Yenilə» beside; off again, the feed is what it was;
     STA-44: the address is gone after a reload."""
     w = got(seen, lang)
-    assert label("Bu ünvanı bilən hər kəs son vaxtları da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.", lang) in w["shared"]
+    assert label("Bu ünvanı bilən hər kəs son tarixləri da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.", lang) in w["shared"]
     assert label("Yenilə", lang) in w["shared"] and w["fullHolds"] and w["same"], w
     assert w["stopped"] == label("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.", lang)
     assert w["region"] == ["polite", "", False] and w["regionStays"], "LA-10: the region is there first, its text changes"

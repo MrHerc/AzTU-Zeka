@@ -26,6 +26,12 @@ COLUMNS: dict[str, dict[str, tuple[str, ...]]] = {
               "department": ("department", "kafedra")},
     "orgs": {"sourcedId": ("sourcedid", "mənbə id"), "name": ("name", "ad"), "type": ("type", "növ"),
              "identifier": ("identifier", "kod"), "parentSourcedId": ("parentsourcedid", "üst təşkilat")},
+    # not OneRoster kinds: the specialties and the groups a student import names (STAFF-6)
+    "specialties": {"sourcedId": ("sourcedid", "mənbə id"), "identifier": ("identifier", "kod"), "name": ("name", "ad"),
+                    "nameEn": ("nameen", "ad (en)", "ingiliscə adı"), "degree": ("degree", "dərəcə", "təhsil pilləsi"),
+                    "years": ("years", "təhsil müddəti"), "faculty": ("faculty", "fakültə"), "department": ("department", "kafedra")},
+    "groups": {"sourcedId": ("sourcedid", "mənbə id"), "name": ("name", "qrup", "ad"), "year": ("year", "qəbul ili"),
+               "specialty": ("specialty", "ixtisas"), "faculty": ("faculty", "fakültə")},
     "terms": {"sourcedId": ("sourcedid", "mənbə id"), "title": ("title", "ad"), "identifier": ("identifier", "kod"),
               "startDate": ("startdate", "tədrisin başlanğıcı"), "endDate": ("enddate", "tədrisin sonu"),
               "examStartDate": ("examstartdate", "sessiyanın başlanğıcı"), "examEndDate": ("examenddate", "sessiyanın sonu")},
@@ -71,6 +77,8 @@ COLUMNS: dict[str, dict[str, tuple[str, ...]]] = {
 REQUIRED = {
     "users": ("sourcedId", "username", "givenName", "familyName", "role"),
     "orgs": ("sourcedId", "name", "type", "identifier"),
+    "specialties": ("sourcedId", "identifier", "name", "faculty"),
+    "groups": ("sourcedId", "name", "year", "specialty"),
     "terms": ("sourcedId", "title", "identifier", "startDate", "endDate", "examStartDate", "examEndDate"),
     "courses": ("sourcedId", "title", "courseCode"),
     "classes": ("sourcedId", "courseSourcedId"),
@@ -181,7 +189,7 @@ def draft(kind: str, cells: dict[str, str]) -> tuple[dict, dict | None]:
     sid = cells.get("sourcedId", "")
     if not SOURCE.fullmatch(sid):
         return {}, E("sourcedId hərf, rəqəm və ._:@/- simvollarından ibarət olmalıdır (1–64 simvol)")
-    return {"users": _user, "orgs": _org, "terms": _term, "courses": _course, "classes": _class,
+    return {"users": _user, "orgs": _org, "specialties": _specialty, "groups": _group, "terms": _term, "courses": _course, "classes": _class,
             "enrollments": _enrollment, "timetable": _lesson, "rooms": _room}[kind](cells)
 
 
@@ -205,6 +213,33 @@ def _user(x: dict) -> tuple[dict, dict | None]:
     if role != "student" and (out["student_no"] or x.get("group")):
         return {}, E("Qrup və tələbə bileti nömrəsi yalnız tələbəyə verilir")
     out["_group"], out["_department"] = x.get("group") or None, x.get("department") or None
+    return out, None
+
+
+DEGREE = {"bachelor": "bachelor", "bakalavriat": "bachelor", "bakalavr": "bachelor", "master": "master", "magistratura": "master", "magistr": "master",
+          "phd": "phd", "doktorantura": "phd"}
+
+
+def _specialty(x: dict) -> tuple[dict, dict | None]:
+    out: dict = {"degree": _lookup(DEGREE, x.get("degree") or "bachelor"), "_faculty": x.get("faculty") or None,
+                 "_department": x.get("department") or None}
+    for name, kind, v in (("code", "code", x.get("identifier")), ("name", "text", x.get("name")), ("name_en", "text?", x.get("nameEn") or None),
+                          ("degree", "degree", out["degree"] or x.get("degree"))):
+        out[name], problem = _field(kind, name, v)
+        if problem:
+            return {}, problem
+    out["years"] = an_int(x["years"], 1, 8) if x.get("years") else None
+    if x.get("years") and out["years"] is None:
+        return {}, E("«{field}» sahəsində {lo} ilə {hi} arasında tam ədəd olmalıdır", field="years", lo=1, hi=8)
+    return out, None
+
+
+def _group(x: dict) -> tuple[dict, dict | None]:
+    out: dict = {"_specialty": x.get("specialty") or None, "_faculty": x.get("faculty") or None}
+    for name, kind, v in (("name", "code", x.get("name")), ("year", "year", an_int(x.get("year") or "", 0, 9999))):
+        out[name], problem = _field(kind, name, v)
+        if problem:
+            return {}, problem
     return out, None
 
 

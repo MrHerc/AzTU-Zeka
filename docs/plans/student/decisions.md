@@ -18,7 +18,7 @@ Baza `386cdf0`. Modul `backend/zeka/modules/planner/`, miqrasiya `0540_planner.s
 | D3 | Davamiyyət həddi | Jurnalın `standing` qaydası: `not_admitted`; ≤2 dərs ehtiyat qalıb və ya status `warning` | İmtahana buraxılışla eyni hesab, iki fərqli cavab olmur |
 | D4 | «Zəif nəticə» | Dərc olunmuş komponent balı keçid payından aşağı (100-dən 51), və ya son qaytarılmış iş əvvəlki ≥2 işin ortasından 20 faiz bəndi aşağı | 51 ümumi keçid balıdır; iki nöqtədən trend çıxmır |
 | D5 | Nə vaxt hesablanır | `planner.warnings` işi, 30 dəqiqədə bir, fənn-fənn, hər fəndən sonra commit | GPS Advising paket hesablayır; səhifə sabit sorğu ilə qalır; bildiriş bir dəfə gedir |
-| D6 | Bildiriş | Yalnız `attendance` (yeni və ya ağırlaşan səviyyə). `work` və `score` yalnız səhifədə | İşin vaxtını `classwork.remind`, qiyməti jurnal artıq bildirir |
+| D6 | Bildiriş | Yalnız `attendance` (yeni və ya ağırlaşan səviyyə). `work` və `score` yalnız səhifədə | İşin vaxtını `classwork.remind` bildirir. Dərc olunan balı jurnal bildirir (`grade`, hər dərcdə fənn üzrə bir dəfə; 2026-12-22-dən, DAY-5) |
 | D7 | Susdurma | Hər növ ayrıca; kart və bildiriş gizlənir, «N növ susdurulub» sətri qalır | Sahibin tələbi; tələbə nəyi gizlətdiyini bilməlidir |
 | D8 | İşin zəhmət həcmi | Tapşırıq: `ceil(max_bal/5)` saat, 1–6. İmtahan: fənnin krediti, 3–8 saat. Plan addımı (`read`, `practice`): 1 saat | Bazada saat təxmini yoxdur; qayda sadədir və səhifədə yazılır |
 | D9 | Kreditin rolu | Eyni son vaxtda çox kreditli fənn əvvəl; imtahan saatı kreditdən | ECTS: kredit iş yükünün ölçüsüdür |

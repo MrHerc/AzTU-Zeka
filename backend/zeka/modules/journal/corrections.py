@@ -361,6 +361,7 @@ def _public(c, user, k: dict) -> dict:
                                  "course_id", "course_code", "course_name", "group_id", "attempt_no", "order_id", "order_no", "order_date",
                                  "appeal_id", "requested_by", "requested_by_name", "requested_at", "office_by", "office_by_name", "office_at",
                                  "applied_by_name", "applied_at", "rejected_at", "note", "expires_at", "document_id")},
+            "component": T3(k["component"]),
             "can_approve": (role == "office" and k["status"] == "requested") or (role == "academic_office" and k["status"] == "office_ok"),
             "can_cancel": mine and k["status"] in ("requested", "office_ok")}
 

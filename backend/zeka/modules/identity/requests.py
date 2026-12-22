@@ -166,6 +166,8 @@ def view(c, r: dict, t: datetime | None = None) -> dict:
     payload.pop("_state", None)
     if r["kind"] == "sso_settings":
         payload = {"value": {k: v for k, v in (payload.get("value") or {}).items() if k in ("enabled", "issuer", "client_id", "label")}}
+    if r["kind"] == "role_grant":
+        payload["scope_name"] = repo.scope_name(c, payload.get("scope_type"), payload.get("scope_id"))
     target = {"id": r["user_id"], "name": r.get("target_name"), "username": r.get("target_username"), "role": r.get("target_role")} \
         if r["user_id"] else None
     recent = r.get("email_changed_at") and not domain.settled(datetime.fromisoformat(r["email_changed_at"]), t, domain.EMAIL_SETTLE)
