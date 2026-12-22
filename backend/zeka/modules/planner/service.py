@@ -65,40 +65,48 @@ def _sources(c, user, first: date, last: date) -> dict:
             "exams": exam.dates_for_student(c, sid, sorted(courses)), "plans": radar.open_plans(c, sid),
             "lessons": timetable.my_lessons(c, user, first, last),
             "meetings": office_hours.booked_of(c, user, first.isoformat(), last.isoformat()),
-            "blocks": repo.blocks(c, sid, first.isoformat(), last.isoformat()), "skips": repo.skips(c, sid), "prefs": prefs(c, sid)}
+            "blocks": repo.blocks(c, sid, "", last.isoformat()), "skips": repo.skips(c, sid), "prefs": prefs(c, sid)}
 
 
 def _items(src: dict, now_s: str) -> dict[tuple[str, str], dict]:
     """The student's current items by (kind, ref): their work, exams and plan steps, each with whether it takes a study
-    block now (``open``) and why not (``closed``: handed in, past, done; ``fixed``: never takes one)."""
+    block now (``open``) and why not (``closed``: handed in, past, done; ``fixed``: never takes one), and whether the
+    student finished it (``done``: a work handed in, a step ticked). Work that is still accepted after its due time (a
+    revision's too) and an unfinished step of an open plan past its own are ``late``: a block may come after it."""
     out: dict[tuple[str, str], dict] = {}
     late_from = (datetime.fromisoformat(now_s) - timedelta(days=domain.LATE_DAYS)).strftime("%Y-%m-%dT%H:%M")
     for w in src["work"]:
         co = src["courses"].get(w["course_id"]) or {}
-        late = w["state"] == "missing" and w["late_rule"] == "mark" and w["due_at"][:16] >= late_from
+        overdue = w["state"] == "missing" or (w["state"] == "revision" and w["due_at"][:16] < now_s)
+        late = overdue and w["late_rule"] == "mark" and w["due_at"][:16] >= late_from
         out[("work", str(w["id"]))] = {
             "kind": "work", "ref": str(w["id"]), "course_id": w["course_id"], "course": w["course"], "title": w["title"],
-            "due": w["due_at"][:16], "state": w["state"], "late": late, "handed_late": bool(w["late"]), "late_rule": w["late_rule"],
+            "due": w["due_at"][:16], "state": w["state"], "late": late, "overdue": overdue,
+            "done": w["state"] in ("submitted", "returned"), "handed_late": bool(w["late"]), "late_rule": w["late_rule"],
             "max_score": _num(w["max_score"]), "credits": co.get("credits"), "link": f"/student/work/{w['id']}",
-            "hours": domain.effort({"kind": "work", "max_score": w["max_score"]}), "open": w["state"] in TODO or late, "why": "closed"}
+            "hours": domain.effort({"kind": "work", "max_score": w["max_score"]}),
+            "open": late or (w["state"] in TODO and not overdue), "why": "closed"}
     for e in src["exams"]:
         co = src["courses"].get(e["course_id"]) or {}
         opens, closes = _local(e["opens_at"]), _local(e["closes_at"])
         out[("exam", str(e["id"]))] = {
             "kind": "exam", "ref": str(e["id"]), "course_id": e["course_id"], "course": e["course"], "title": e["title"],
             "due": opens, "opens_at": opens, "closes_at": closes, "status": e["status"], "excluded": e["excluded"],
-            "late": False, "credits": co.get("credits"), "link": f"/student/course/{e['course_id']}",
+            "late": False, "done": False, "over": e["status"] != "open" or (closes or "") <= now_s,
+            "at": closes if closes and (opens or "") <= now_s and not e["excluded"] else opens,      # an open window's deadline is its closing
+            "credits": co.get("credits"), "link": f"/student/course/{e['course_id']}",
             "hours": domain.effort({"kind": "exam", "credits": co.get("credits")}),
             "open": not e["excluded"] and (opens or "") > now_s, "why": "fixed" if e["excluded"] else "closed"}
     for p in src["plans"]:
         co = src["courses"].get(p["course_id"]) or {}
         for s in p["steps"]:
             ref = f"plan:{p['id']}:{s['index']}"
-            takes = s["kind"] in domain.STEP_BLOCKS
+            takes, due = s["kind"] in domain.STEP_BLOCKS, (p["due_at"] or "")[:16] or None
             out[("step", ref)] = {
                 "kind": "step", "ref": ref, "plan_id": p["id"], "step": s["kind"], "course_id": p["course_id"], "course": co.get("name"),
-                "title": s["title"], "text": s["text"], "plan_title": p["title"], "due": (p["due_at"] or "")[:16] or None,
-                "done": s["done"], "late": False, "credits": co.get("credits"), "link": s["link"] or f"/student/plan/{p['id']}",
+                "title": s["title"], "text": s["text"], "plan_title": p["title"], "due": due,
+                "done": s["done"], "late": takes and not s["done"] and bool(due and due < now_s), "credits": co.get("credits"),
+                "link": s["link"] or f"/student/plan/{p['id']}",
                 "hours": 1, "open": takes and not s["done"], "why": "closed" if takes else "fixed"}
     return out
 
@@ -124,24 +132,27 @@ def _reason(it: dict, n: int) -> dict:
     if it["kind"] == "exam":
         return E("İmtahan {due}; {credits} kreditlik fənn ≈ {hours} saat; blok {n}/{hours}",
                  due=_when(it["due"]), credits=it["credits"] or 0, hours=it["hours"], n=n)
+    if it["late"]:
+        return E("Dəstək planının müddəti {due} bitib, addım hələ açıqdır; ≈ 1 saat", due=_when(it["due"]))
     return E("Dəstək planının addımı, müddət {due}; ≈ 1 saat", due=_when(it["due"])) if it["due"] else E("Dəstək planının addımı; ≈ 1 saat")
 
 
-RULE = E("Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), "
-         "dəstək planının oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son vaxtı "
-         "yaxın olan, sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş yerə düşür: dərs və "
+RULE = E("Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), dəstək "
+         "planının oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son vaxtı yaxın "
+         "olan, sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş vaxta qoyulur: dərs və "
          "görüşdən 15 dəqiqə aralı, son vaxtdan əvvəl, gündə ayarlardakı qədər blok, bir işə gündə bir blok (son iki gündə iki).")
 
 
 def _plan(src: dict, now_s: str) -> tuple[dict, list[dict], list[dict]]:
-    """(the items, the suggestions, the hours that did not fit) for today and the next 14 days."""
+    """(the items, the suggestions, the hours that did not fit) for today and the next 14 days. An accepted block is taken
+    off its item's hours whatever its day: an hour already studied is not suggested again."""
     items = _items(src, now_s)
     today = date.fromisoformat(now_s[:10])
     end = (today + timedelta(days=domain.HORIZON_DAYS)).isoformat()
     wanted = [it for key, it in items.items() if it["open"] and key not in src["skips"] and (it["late"] or (it["due"] and it["due"][:10] <= end))]
     busy = [(x["day"], x["start"], x["end"]) for x in src["lessons"] if today.isoformat() <= x["day"] <= end] + \
            [(m["day"], m["start"], m["end"]) for m in src["meetings"] if today.isoformat() <= m["day"] <= end]
-    blocks = [b for b in src["blocks"] if today.isoformat() <= b["day"] <= end]
+    blocks = [b for b in src["blocks"] if b["day"] <= end]
     sug, unfit = domain.suggest(wanted, busy, blocks, src["prefs"], now_s)
     for s in sug:
         it = items[(s["kind"], s["ref"])]
@@ -156,13 +167,14 @@ def _deadline(it: dict, now_s: str, tiers) -> dict:
     """A deadline row: when, what, the status in classwork's words (final-plan §1.10), the urgency tier; never a score."""
     out = {k: it.get(k) for k in ("kind", "ref", "course_id", "course", "title", "link")}
     if it["kind"] == "work":
-        out.update({"at": it["due"], "state": it["state"], "late": it["handed_late"],
-                    "accepts_late": it["late_rule"] == "mark" if it["state"] == "missing" else None,
-                    "urgency": domain.urgency(it["due"], now_s, tiers) if it["state"] in TODO else None, "open": it["state"] in TODO or it["late"]})
+        out.update({"at": it["due"], "state": it["state"], "late": it["handed_late"], "overdue": it["overdue"],
+                    "accepts_late": it["late_rule"] == "mark" if it["overdue"] else None,
+                    "urgency": domain.urgency(it["due"], now_s, tiers) if it["state"] in TODO else None, "open": it["open"]})
     elif it["kind"] == "exam":
-        out.update({"at": it["opens_at"], "closes_at": it["closes_at"], "state": "excluded" if it["excluded"] else it["status"],
-                    "urgency": domain.urgency(it["opens_at"], now_s, tiers) if not it["excluded"] else None,
-                    "open": not it["excluded"] and (it["closes_at"] or "") > now_s})
+        out.update({"at": it["at"], "opens_at": it["opens_at"], "closes_at": it["closes_at"],
+                    "state": "excluded" if it["excluded"] else it["status"],
+                    "urgency": domain.urgency(it["at"] or "", now_s, tiers) if not it["excluded"] and not it["over"] else None,
+                    "open": not it["excluded"] and not it["over"]})
     else:
         out.update({"at": it["due"], "state": "plan", "urgency": domain.urgency(it["due"] or "", now_s, tiers), "open": True})
     return out
@@ -213,8 +225,8 @@ def week(c, user, offset: int, length: int = 7) -> dict:
         if it["kind"] == "exam":
             for edge, at in (("opens", it["opens_at"]), ("closes", it["closes_at"])):
                 if at and first <= at[:10] <= last and (edge == "opens" or at[:10] != (it["opens_at"] or "")[:10]):
-                    days[at[:10]].append({"type": "exam", "edge": edge, "start": at[11:16], "excluded": it["excluded"],
-                                          **{k: it[k] for k in ("ref", "course_id", "course", "title", "opens_at", "closes_at", "link")}})
+                    days[at[:10]].append({"type": "exam", "edge": edge, "at": at, "start": at[11:16], **{k: it[k] for k in (
+                        "ref", "course_id", "course", "title", "opens_at", "closes_at", "link", "excluded", "over")}})
     for p in _plan_dues(src, items):
         if first <= p["due"][:10] <= last:
             days[p["due"][:10]].append({"type": "plan", "start": p["due"][11:16], "at": p["due"],
@@ -224,7 +236,8 @@ def week(c, user, offset: int, length: int = 7) -> dict:
             it = items.get((b["kind"], b["ref"])) or {}
             span = (domain.mins(b["start"]), domain.mins(b["start"]) + domain.BLOCK_MIN)
             days[b["day"]].append({"type": "block", **b, "course_id": it.get("course_id"), "course": it.get("course"),
-                                   "title": it.get("title"), "link": it.get("link"), "done": bool(it) and not it["open"],
+                                   "title": it.get("title"), "link": it.get("link"), "done": bool(it.get("done")),
+                                   "closed": not it.get("open") and not it.get("done"),
                                    "clash": any(domain.overlaps(span, t) for t in taken.get(b["day"], ()))})
     for s in sug:
         if first <= s["day"] <= last:
@@ -241,22 +254,45 @@ def week(c, user, offset: int, length: int = 7) -> dict:
             "prefs": src["prefs"], "rule": RULE}
 
 
+def exam_ahead(x: dict, now_s: str) -> dict | None:
+    """What an exam's event of the week still asks of the student: its opening while it is ahead, its closing once it has
+    opened (both events of a long window then say the closing: a reader keeps one); None for the closing of an exam not
+    opened yet (its opening tells it), of one that is over and of one the student is not admitted to."""
+    if (x["opens_at"] or "") > now_s:
+        return x if x["edge"] == "opens" else None
+    if x["excluded"] or x["over"]:
+        return None
+    return {**x, "edge": "closes", "at": x["closes_at"], "start": x["closes_at"][11:16]}
+
+
+def next_hours(w: dict, hours: int = 48) -> list[dict]:
+    """The deadlines, exam openings and closings of the next ``hours`` in ``week``'s days (of ``AHEAD`` days), in time order."""
+    now_s = w["now"]
+    until = (datetime.fromisoformat(now_s) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M")
+    out: dict[tuple, dict] = {}
+    for d in w["days"]:
+        for x in d["items"]:
+            y = x if x["type"] == "deadline" else exam_ahead(x, now_s) if x["type"] == "exam" else None
+            if y and now_s < y["at"] <= until:
+                out[(y["type"], y["ref"])] = y
+    return sorted(out.values(), key=lambda y: y["at"])
+
+
 def today(c, user) -> dict:
     """GET /api/planner/today: the home page's card, ``week``'s projection on today: today's classes and meetings, the
-    deadlines of the next 48 hours, the next accepted block (or the first suggestion)."""
+    deadlines of the next 48 hours (an open exam's closing too), the next accepted block whose item still takes one (or
+    the first suggestion)."""
     w = week(c, user, 0, AHEAD)
     now_s, day = w["now"], w["today"]
-    soon = (datetime.fromisoformat(now_s) + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M")
-    every = [x for d in w["days"] for x in d["items"]]
     nxt = [d for d in w["days"] if d["date"] >= day]
-    block = next((x for d in nxt for x in d["items"] if x["type"] == "block" and f"{d['date']}T{x['end']}" > now_s), None)
+    block = next((x for d in nxt for x in d["items"] if x["type"] == "block" and not x["done"] and not x["closed"]
+                  and f"{d['date']}T{x['end']}" > now_s), None)
     sug = next((x for d in nxt for x in d["items"] if x["type"] == "suggestion"), None)
     today_items: list[dict] = next((d["items"] for d in w["days"] if d["date"] == day), [])
     return {"today": day, "now": now_s,
             "lessons": [x for x in today_items if x["type"] == "lesson"], "meetings": [x for x in today_items if x["type"] == "meeting"],
-            "deadlines": [x for x in every if x["type"] in ("deadline", "exam") and now_s < (x.get("at") or x.get("opens_at") or "") <= soon
-                          and (x["type"] == "deadline" or x["edge"] == "opens")],
-            "block": block, "suggestion": None if block else sug, "unplaced": sum(u["hours"] for u in w["unplaced"])}
+            "deadlines": next_hours(w), "block": block, "suggestion": None if block else sug,
+            "unplaced": sum(u["hours"] for u in w["unplaced"])}
 
 
 def deadlines(c, user, course_id: int | None, only_open: bool) -> dict:
@@ -461,9 +497,10 @@ def _late_from(now_s: str) -> str:
 
 
 def _missing(work: list[dict], now_s: str) -> list[dict]:
-    """The live ``work`` warnings: work not handed in whose due time passed in the last 14 days (final-plan §1.2)."""
+    """The live ``work`` warnings: work not handed in, or sent back for revision and not handed in again, whose due time
+    passed in the last 14 days (final-plan §1.2)."""
     since = _late_from(now_s)
-    return [w for w in work if w["state"] == "missing" and since <= w["due_at"][:16] <= now_s]
+    return [w for w in work if w["state"] in ("missing", "revision") and since <= w["due_at"][:16] < now_s]
 
 
 def _att_lines(f: dict, level: str, exception: bool) -> list[dict]:
@@ -480,29 +517,29 @@ def _att_lines(f: dict, level: str, exception: bool) -> list[dict]:
 
 
 def _score_lines(f: dict, work_titles: dict[int, str]) -> list[dict]:
-    out = [E("{name}: {score} / {max} bal; keçid payı {pass_mark}%.", name=Lit(x["name"]), score=_num(x["score"]), max=_num(x["max"]),
+    out = [E("{name}: {score} / {max} bal; keçid həddi {pass_mark}%.", name=x["name"], score=_num(x["score"]), max=_num(x["max"]),
              pass_mark=_num(f["pass_mark"])) for x in f.get("low", [])]
     if f.get("drop"):
         d = f["drop"]
         title = work_titles.get(d["work_id"])
-        out.append(E("Son qaytarılmış iş («{title}»): {last}%; əvvəlki işlərin ortası: {mean}%.", title=Lit(title), last=_num(d["last"]),
-                     mean=_num(d["mean"])) if title else E("Son qaytarılmış iş: {last}%; əvvəlki işlərin ortası: {mean}%.",
+        out.append(E("Son qaytarılmış iş («{title}»): {last}%; əvvəlki işlərin orta nəticəsi: {mean}%.", title=Lit(title), last=_num(d["last"]),
+                     mean=_num(d["mean"])) if title else E("Son qaytarılmış iş: {last}%; əvvəlki işlərin orta nəticəsi: {mean}%.",
                                                           last=_num(d["last"]), mean=_num(d["mean"])))
     if f.get("exam"):
         x = f["exam"]
         out.append(E("Keçmək üçün imtahandan ən azı {need} bal lazımdır ({max} baldan).", need=_num(x["need"]), max=_num(x["max"]))
                    if x["reachable"] else
-                   E("Qalan komponentlər tam bal alsa belə, keçmək üçün imtahandan {need} bal lazımdır; imtahanın maksimumu {max} baldır.",
+                   E("Qalan komponentlərdən tam bal alsanız belə, keçmək üçün imtahandan {need} bal lazımdır; imtahanın maksimumu {max} baldır.",
                      need=_num(x["need"]), max=_num(x["max"])))
     return out
 
 
-RULES = {"attendance": E("Hədd: fənnin planlaşdırılmış saatlarının sillabusdakı və ya universitetin faizi. «Diqqət»: həddə "
-                         "çatmağa iki dərs və ya daha az qalıb; «Kritik»: növbəti üzrsüz qayıb həddi keçir; «Buraxılmır»: hədd keçilib. "
+RULES = {"attendance": E("Hədd fənnin planlaşdırılmış saatlarının sillabusda və ya universitet qaydalarında göstərilən faizidir. «Diqqət»: "
+                         "həddə çatmağa iki dərs və ya daha az qalıb; «Kritik»: növbəti üzrsüz qayıb həddi keçir; «Buraxılmır»: hədd keçilib. "
                          "Rəqəmlər jurnaldandır, imtahana buraxılışı yalnız jurnal həll edir."),
-         "score": E("Dərc olunmuş komponent balı keçid payından aşağıdırsa; son qaytarılmış iş əvvəlki ən azı iki işin "
-                    "ortasından 20 bənd aşağıdırsa; qalan komponentlər tam bal alsa belə keçid üçün imtahandan maksimumun dörddə "
-                    "üçündən çox bal lazımdırsa. Yalnız dərc olunmuş ballar sayılır."),
+         "score": E("Xəbərdarlıq bu hallarda göstərilir: dərc olunmuş komponent balı keçid həddindən aşağı olduqda; son qaytarılmış iş əvvəlki ən "
+                    "azı iki işin orta nəticəsindən 20 faiz bəndi aşağı olduqda; qalan komponentlərdən tam bal alsanız belə, keçid üçün imtahandan maksimumun "
+                    "dörddə üçündən çox bal lazım olduqda. Yalnız dərc olunmuş ballar sayılır."),
          "work": E("Son 14 gündə vaxtı keçmiş və təqdim olunmamış iş.")}
 
 
@@ -577,14 +614,14 @@ def badge(c, sid: int) -> int:
 
 
 def day_counts(c, user, day: date) -> dict:
-    """A day's numbers for the morning digest (N-03): classes, deadlines (work due that day still to do, exams opening),
-    accepted blocks, and the unmuted warnings (stored ones and live ``work``)."""
+    """A day's numbers for the morning digest (N-03): classes, deadlines (work due that day still to do, exams opening or
+    closing), accepted blocks, and the unmuted warnings (stored ones and live ``work``)."""
     sid, ds, now_s = user["id"], day.isoformat(), _now_s()
     cw = classwork.planner_work(c, user)
     p = prefs(c, sid)
     exams = exam.dates_for_student(c, sid, sorted(co["id"] for co in cw["courses"]))
     deadlines = sum(1 for w in cw["items"] if w["due_at"][:10] == ds and w["state"] in TODO) + \
-        sum(1 for e in exams if not e["excluded"] and (_local(e["opens_at"]) or "")[:10] == ds)
+        sum(1 for e in exams if not e["excluded"] and ds in [(_local(e[k]) or "")[:10] for k in ("opens_at", "closes_at")])
     work = 0 if "work" in p["mute"] else len(_missing(cw["items"], now_s))
     return {"lessons": len(timetable.my_lessons(c, user, day, day)), "deadlines": deadlines,
             "blocks": len(repo.day_blocks(c, sid, ds)), "warnings": repo.badge(c, sid, ds) + work}

@@ -377,6 +377,12 @@ def events_after(c, after: int, limit: int) -> list[dict]:
     return rows(c, "SELECT seq, course_id FROM grade_events WHERE seq > ? ORDER BY seq LIMIT ?", (after, limit))
 
 
+def courses_with_events_after(c, seq: int, cids: list[int]) -> set[int]:
+    """Which of these courses have a ledger event after a seq: one step of ``idx_grade_events_course`` a course."""
+    return {r["cid"] for r in rows(c, "SELECT j.value AS cid FROM json_each(?) j WHERE EXISTS "
+                                      "(SELECT 1 FROM grade_events g WHERE g.course_id = j.value AND g.seq > ?)", (json.dumps(cids), seq))}
+
+
 def event_head(c):
     return row(c, "SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1")
 

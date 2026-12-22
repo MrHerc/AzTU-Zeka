@@ -1,7 +1,7 @@
 # Tələbə köməkçisi (Task 54): B5-in qəbul qeydi
 
 Tarix: 2026-12-22. Budaq `claude/tender-meitner-avsvvh-student`, müqayisə bazası `origin/main` = `33e2de4`. Bu qeydi proqramı
-quran tərəf yazıb. Müstəqil rəy (`docs/plans/student/final-plan.md` §5-in təhlükəsizlik yoxlaması) hələ aparılmayıb.
+quran tərəf yazıb. Müstəqil rəy 2026-12-22-də aparılıb, təsdiqlənən tapıntılar düzəldilib (§7).
 
 ## Hökm: B1–B5 qurulub, bilinən açıq qüsur yoxdur
 
@@ -12,7 +12,7 @@ quran tərəf yazıb. Müstəqil rəy (`docs/plans/student/final-plan.md` §5-in
 | `ruff check .` | All checks passed! |
 | `mypy` | Success: no issues found in 179 source files |
 | `node --check frontend/js/*.js` | 0 xəta |
-| `python tools/i18n.py extract`, `build`, `stats` | en və ru: ui 3937/3937, server 2021/2021, content 1520/1520 (100 %), problem 0 |
+| `python tools/i18n.py extract`, `build`, `stats` | en və ru: ui 3938/3938, server 2026/2026, content 1520/1520 (100 %), problem 0 |
 | `python tools/i18n.py lint` | 63 tapıntı (hədd 72) |
 | `python tests/security/test_authz_matrix.py` | 462 marşrut, `matrix.json` dəyişmədi |
 | `python tools/queryplan.py --dataset university` | 1 000 sətirdən böyük cədvəldə tam skan yoxdur (`docs/perf/planner.md` §1) |
@@ -89,18 +89,29 @@ kilidinin altında oxuyur (`tests/security/test_planner_security.py`, `at_once`)
 
 ## 5. Bilinən məhdudiyyətlər
 
-- Köməkçinin cavabında fənnin adı yazıldığı kimidir, tərcümə olunmur (yazılmış mətnin ümumi qaydası, `Lit`). Demo-nun en və
-  ru görünüşündə həftə səhifəsi seed olunmuş fənn adını tərcümə edir, köməkçi etmir. Universitetin öz fənn adlarında fərq yoxdur.
 - Davamiyyət və bal xəbərdarlığı jurnaldan 10 dəqiqəyədək gecikir. Qayıb və qiymət səhifələri canlıdır.
 - Semestrin ilk həftələrində keçirilən dərslər azdır: demo tələbəsi `s109` həddi hələ keçmir.
 - `planner.sweep` 10 000 tələbəli fəndə yazı kilidini 334 ms saxlayır. Belə fənn yalnız sınaq datasetindədir.
 
 ## 6. Yoxlanmayanlar və qalan risk
 
-- Müstəqil rəy və təkzib yoxlaması.
 - `main` və `content` proqramı ilə birləşmə: ortaq fayllar var (`docs/handover.md`).
 - Yerli model: qoşulmayıb. Model yolu yalnız saxta modellə test olunub.
 - Real push xidməti və real SMTP.
 - Safari, Firefox və real telefon.
 - «Keçid üçün imtahandan N bal lazımdır» mətni (S3) sahibin təsdiqini gözləyir.
 - Zəhmət saatı qaydası (hər 5 bal üçün 1 saat) təxminidir. Pilotda qəbul edilən blokların payı ilə yoxlanmalıdır.
+
+## 7. Müstəqil rəyin düzəlişləri (2026-12-22)
+
+Hər düzəlişin testi köhnə kodda düşür, yeni kodda keçir (yalnız tərcümə dəyişiklikləri istisnadır).
+
+| Tapıntı | Düzəliş | Test |
+|---|---|---|
+| COR-1, COR-8, SEC-ST-1 | bağlanmış semestrin fənni, fəndən çıxmış tələbə və düzəlişi hələ oxunmamış qayıb üçün bildiriş getmir | `test_planner_warnings.py` |
+| COR-2, COR-3, COR-7, WALK-STU-2 | keçmiş blok saat sayılır; `done` və `closed` ayrıdır; vaxtı keçmiş düzəliş və plan addımı blok ala bilir | `test_planner_week.py` |
+| COR-4 | köçürülmüş dərs köhnə vaxtında qalmır | `test_planner_timetable.py` |
+| COR-5 | açıq imtahanın bağlanma vaxtı 48 saatlıq siyahıdadır | `test_planner_week.py` |
+| WALK-STU-1, 3, 5, 8, LA-4 | plan addımının başlığı, fənnin və otağın adı oxucunun dilindədir; bitmiş dərs sonda yazılır; «Gələn həftə» və «Növbəti imtahan nə vaxtdır?» sualları tanınır | `test_planner_chat.py`, `test_planner_eval.py` |
+| WALK-STU-6, 7, LA-2, 9, 10, 11, 14 | ixrac pəncərəsi, «Geri», etiketlər, söz bölünməsi, `[n]` adları | `test_week_page.py` |
+| LA-1, 3, 5, 6, 8, 12, 13, 15 | mətnlər və tərcümələr | `test_planner_warnings.py` (səviyyə sözləri, komponent adı) |

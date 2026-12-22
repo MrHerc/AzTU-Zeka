@@ -144,18 +144,29 @@ def purge(c, block_day: str, skipped: str, ok: str) -> tuple[int, int, int]:
             store_purge(c, "planner_warnings", "level='ok' AND updated_at<?", (ok,)))
 
 
-def due_notices(c, at: str, limit: int) -> list[dict]:
-    """The attendance warnings whose notice is due (STA-12), of active student accounts only (STA-07)."""
-    return rows(c, "SELECT w.student_id, w.course_id, w.kind, w.level, w.notified_level, co.name AS course FROM planner_warnings w "
+_ENROLLED = ("EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id = w.student_id AND e.course_id = w.course_id "
+             "AND (e.begin_date IS NULL OR e.begin_date <= ?) AND (e.end_date IS NULL OR e.end_date > ?))")
+
+
+def due_courses(c, at: str) -> list[int]:
+    """The courses with a notice due."""
+    return [r["course_id"] for r in rows(c, "SELECT DISTINCT course_id FROM planner_warnings WHERE notify_at IS NOT NULL AND notify_at <= ?", (at,))]
+
+
+def due_notices(c, at: str, day: str, but: list[int], limit: int) -> list[dict]:
+    """The attendance warnings whose notice is due (STA-12), of active student accounts enrolled that day (STA-07); none of
+    the courses ``but``."""
+    return rows(c, "SELECT w.student_id, w.course_id, w.kind, w.level, w.notified_level, co.name AS course FROM planner_warnings w "  # nosec B608
                    "JOIN users u ON u.id = w.student_id LEFT JOIN courses co ON co.id = w.course_id WHERE w.notify_at IS NOT NULL AND w.notify_at <= ? "
-                   "AND u.status = 'active' AND +u.role = 'student' ORDER BY w.notify_at LIMIT ?", (at, limit))
+                   f"AND u.status = 'active' AND +u.role = 'student' AND {_ENROLLED} AND w.course_id NOT IN (SELECT value FROM json_each(?)) "
+                   "ORDER BY w.notify_at LIMIT ?", (at, day, day, json.dumps(but), limit))
 
 
-def stale_notices(c, at: str, limit: int) -> list[dict]:
-    """Due notices of accounts no longer active students: their wait is ended without a notice."""
-    return rows(c, "SELECT w.student_id, w.course_id, w.kind FROM planner_warnings w LEFT JOIN users u ON u.id = w.student_id "
-                   "WHERE w.notify_at IS NOT NULL AND w.notify_at <= ? AND (u.id IS NULL OR u.status <> 'active' OR u.role <> 'student') LIMIT ?",
-                (at, limit))
+def stale_notices(c, at: str, day: str, limit: int) -> list[dict]:
+    """Due notices of accounts no longer active students or no longer on the course: their wait is ended without a notice."""
+    return rows(c, "SELECT w.student_id, w.course_id, w.kind FROM planner_warnings w LEFT JOIN users u ON u.id = w.student_id "  # nosec B608
+                   "WHERE w.notify_at IS NOT NULL AND w.notify_at <= ? AND (u.id IS NULL OR u.status <> 'active' OR u.role <> 'student' "
+                   f"OR NOT {_ENROLLED}) LIMIT ?", (at, day, day, limit))
 
 
 def told(c, sid: int, cid: int, kind: str, level: str | None):

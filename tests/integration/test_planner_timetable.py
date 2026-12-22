@@ -12,7 +12,7 @@ from zeka.legacy import store
 from zeka.legacy.r_learning import week_timetable
 from zeka.modules.timetable import service as timetable
 
-from .classfix import enrol, q, run, student, uid, unit
+from .classfix import assignment, due, enrol, q, run, student, uid, unit
 
 MONDAY = date(2026, 11, 16)            # the suite's today is Thursday 2026-11-19
 
@@ -118,3 +118,36 @@ def test_the_teacher_s_schedule_is_unchanged(app_db):
     finally:
         c.close()
     assert sorted((i + 1, x["start"], x["course_id"]) for i, d in enumerate(s["days"]) for x in d["items"]) == want
+
+
+# ---------------------------------------------------------------- COR-4: a lesson moved to another day
+@pytest.mark.parametrize("moved", ["2026-11-19", "2026-11-26", "2026-11-13"])      # the same week, the next one, the last one
+def test_a_lesson_moved_away_leaves_no_class_at_its_old_time(k, moved):
+    """The class is where it was moved, whatever span is asked: the day alone (a block's check, the digest), the week, a month."""
+    r1 = k["rows"][0]
+    run("UPDATE lessons SET day=? WHERE timetable_id=?", (moved, r1))
+    user, friday = {"id": uid("aysel"), "role": "student"}, date(2026, 11, 20)
+    c = store.connect()
+    try:
+        for first, last in ((friday, friday), (MONDAY, date(2026, 11, 22)), (date(2026, 11, 9), date(2026, 11, 29))):
+            days = {x["day"] for x in timetable.my_lessons(c, user, first, last) if x["id"] == r1}
+            assert "2026-11-20" not in days, (first, last)
+            assert (moved in days) == (first.isoformat() <= moved <= last.isoformat()), (first, last, days)
+    finally:
+        c.close()
+        run("UPDATE lessons SET day='2026-11-20' WHERE timetable_id=?", (r1,))
+
+
+def test_a_block_may_take_the_time_a_moved_class_left(app_db, k):
+    course = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
+    a = assignment(app_db.client("teacher"), course, title="Blok üçün iş", due_at=due(6))["id"]
+    r1, body = k["rows"][0], {"kind": "work", "ref": str(a), "day": "2026-11-20", "start": "15:00"}
+    assert k["s1"].post("/api/planner/blocks", body).status == 409
+    run("UPDATE lessons SET day='2026-11-26' WHERE timetable_id=?", (r1,))
+    try:
+        r = k["s1"].post("/api/planner/blocks", body)
+        assert r.status == 201, r.text
+        assert k["s1"].delete(f"/api/planner/blocks/{r.json['id']}").status == 200
+    finally:
+        run("UPDATE lessons SET day='2026-11-20' WHERE timetable_id=?", (r1,))
+        run("UPDATE assignments SET active=0 WHERE id=?", (a,))

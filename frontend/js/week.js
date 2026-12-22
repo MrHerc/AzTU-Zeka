@@ -7,7 +7,7 @@ import { api, html, mount, on, ic, toast, modal, route, go, pageHead, loading, e
 import { refreshBadges } from "./shell.js";
 
 const HOME = "/student/week";
-const TABS = () => [["week", t("Həftə"), "calendar"], ["deadlines", t("Son tarixlər"), "clock"], ["warnings", t("Xəbərdarlıqlar"), "alert"]];
+const TABS = () => [["week", t("Həftə"), "calendar"], ["deadlines", t("Son tarixlər"), "clock"], ["warnings", t("Erkən xəbərdarlıqlar"), "alert"]];
 const WARN = () => ({ attendance: t("Davamiyyət"), score: t("Qiymətləndirmə"), work: t("Vaxtı keçmiş iş") });
 const LEVEL = () => ({ watch: [t("Diqqət"), "b-amber"], critical: [t("Kritik"), "b-red"], out: [t("Buraxılmır"), "b-red"] });
 const WORK = () => ({ assigned: [t("Başlanmayıb"), "b-blue"], revision: [t("Yenidən işləməyə"), "b-amber"], missing: [t("Vaxtı keçib"), "b-red"],
@@ -30,11 +30,11 @@ function status(x, now) {
   if (x.state === "plan") return near;
   if (x.kind === "exam") {
     const [l, c] = x.state === "excluded" ? [t("Buraxılmır"), "b-red"] : x.state === "released" ? [t("Nəticəsi açıqlanıb"), "b-navy"]
-      : x.state === "closed" || x.closes_at <= now ? [t("Bitib"), "b-gray"] : x.at <= now ? [t("Davam edir"), "b-coral"] : [t("Keçiriləcək"), "b-blue"];
+      : x.state === "closed" || x.closes_at <= now ? [t("Bitib"), "b-gray"] : x.opens_at <= now ? [t("Davam edir"), "b-coral"] : [t("Keçiriləcək"), "b-blue"];
     return html`${tag(l, c)}${near}`;
   }
   const [l, c] = x.state === "submitted" && x.late ? [t("Gec təqdim olunub"), "b-amber"] : WORK()[x.state] || [x.state, "b-gray"];
-  return html`${tag(l, c)}${x.state === "missing" ? tag(x.accepts_late ? t("hələ qəbul olunur") : t("qəbul olunmur"), "b-gray") : ""}${near}`;
+  return html`${tag(l, c)}${x.overdue ? tag(x.accepts_late ? t("hələ qəbul olunur") : t("qəbul olunmur"), "b-gray") : ""}${near}`;
 }
 
 // ---------------------------------------------------------------- the home page's «Bu gün» card (U-04)
@@ -51,7 +51,7 @@ export function todayCard(d, warn) {
   const lessons = d.lessons.map((x) => line(`${x.start}–${x.end}`, x.course, html`${x.kind}${x.room ? html` · ${ic("pin", 12)} ${x.room}` : ""}`,
     x.start <= clock && clock <= x.end ? tag(t("indi"), "b-coral") : "", x.end < clock ? "past" : ""));
   const dues = d.deadlines.map((x) => (x.type === "exam"
-    ? line(when(x.opens_at.slice(0, 10), x.start), html`<a href="#${x.link}">${x.title}</a>`, `${x.course} · ${t("İmtahan başlayır")}`, x.excluded ? tag(t("Buraxılmır"), "b-red") : "")
+    ? line(when(x.at.slice(0, 10), x.start), html`<a href="#${x.link}">${x.title}</a>`, `${x.course} · ${x.edge === "opens" ? t("İmtahan başlayır") : t("İmtahan bitir")}`, x.excluded ? tag(t("Buraxılmır"), "b-red") : "")
     : line(when(x.at.slice(0, 10), x.start), html`<a href="#${x.link}">${x.title}</a>`, x.course, status(x, d.now))));
   const meetings = d.meetings.map((x) => line(`${x.start}–${x.end}`, html`<a href="#${x.link}">${t("Qəbul görüşü")}</a>`, [x.teacher, x.place].filter(Boolean).join(" · ")));
   const b = d.block || d.suggestion;
@@ -60,24 +60,29 @@ export function todayCard(d, warn) {
   return html`${head}<div class="card-b">
     ${lessons.length || dues.length || meetings.length ? "" : empty("check", t("Bu gün dərs və son vaxt yoxdur"))}
     ${part(t("Dərslər"), lessons)}${part(t("48 saat ərzində son vaxtlar"), dues)}${part(t("Bugünkü görüş"), meetings)}${part(t("Növbəti hazırlıq bloku"), next)}
-    ${warns.length ? html`<h4 class="wk-h">${t("Xəbərdarlıqlar")}</h4><ul class="wk-list">${warns.map((w) => html`<li class="wk-line">
+    ${warns.length ? html`<h4 class="wk-h">${t("Erkən xəbərdarlıqlar")}</h4><ul class="wk-list">${warns.map((w) => html`<li class="wk-line">
       <div class="grow"><b class="small">${WARN()[w.kind]} · ${w.course}</b>${tag(...LEVEL()[w.level])}<div class="tiny muted">${w.lines[0]}</div></div>
       <button class="btn btn-sm" data-go="${w.step.link}" aria-label="${w.step.label}: ${w.course}">${w.step.label}</button></li>`)}</ul>` : ""}</div>`;
 }
 
 // ---------------------------------------------------------------- «Həftə»
+// A long word may break, with a hyphen, before a consonant and its vowel: a day's column at 1280 px is narrower than
+// «Proqramlaşdırmanın», and no browser hyphenates Azerbaijani by itself.
+const VOWEL = /[aeıioöuüəаеёиоуыэюя]/i, STARTS = /[^aeıioöuüəаеёиоуыэюяьъ]/i;
+const soft = (s) => String(s ?? "").replace(/\p{L}{10,}/gu, (w) => [...w].map((x, i, a) =>
+  (i > 2 && i < a.length - 2 && STARTS.test(x) && VOWEL.test(a[i + 1]) ? `\u00AD${x}` : x)).join(""));
 const btn = (act, x, icon, label, cls = "") => html`<button class="btn btn-sm ${cls}" data-act-${act} data-ref="${x.key}" aria-label="${label}: ${x.title || t("Hazırlıq bloku")}, ${x.start}">${ic(icon, 13)} ${label}</button>`;
 const ROWS = {
-  lesson: (x) => html`<b>${x.course}</b><div class="tiny muted">${[x.kind, x.room].filter(Boolean).join(" · ")}</div>`,
-  meeting: (x) => html`<a href="#${x.link}"><b>${t("Qəbul görüşü")}</b></a><div class="tiny muted">${[x.teacher, x.place].filter(Boolean).join(" · ")}</div>`,
-  deadline: (x, now) => html`<div class="tiny muted">${t("Son vaxt")}</div><a href="#${x.link}"><b>${x.title}</b></a><div class="tiny muted">${x.course}</div>${status(x, now)}`,
-  exam: (x) => html`<div class="tiny muted">${x.edge === "opens" ? t("İmtahan başlayır") : t("İmtahan bitir")}</div><a href="#${x.link}"><b>${x.title}</b></a>
-    <div class="tiny muted">${x.course}</div>${x.excluded ? tag(t("Buraxılmır"), "b-red") : ""}`,
-  plan: (x) => html`<div class="tiny muted">${t("Dəstək planının müddəti")}</div><a href="#${x.link}"><b>${x.title}</b></a><div class="tiny muted">${x.course}</div>`,
-  block: (x) => html`<div class="tiny muted">${t("Hazırlıq bloku")}</div>${x.link ? html`<a href="#${x.link}"><b>${x.title}</b></a>` : html`<b>${t("Bağlanmış iş")}</b>`}
-    <div class="tiny muted">${x.course}</div>${x.done ? tag(t("tamam"), "b-green") : ""}${x.clash ? tag(t("toqquşur"), "b-red") : ""}
-    <div class="wk-acts">${x.done || !x.link ? "" : btn("move", x, "clock", t("Köçür"))}${btn("drop", x, "trash", t("Sil"), "btn-ghost")}</div>`,
-  suggestion: (x) => html`${tag(t("təklif"), "b-gray")}<div><b>${x.title}</b></div><div class="tiny muted">${x.course}</div><div class="tiny">${x.reason}</div>
+  lesson: (x) => html`<b>${soft(x.course)}</b><div class="tiny muted">${soft([x.kind, x.room].filter(Boolean).join(" · "))}</div>`,
+  meeting: (x) => html`<a href="#${x.link}"><b>${t("Qəbul görüşü")}</b></a><div class="tiny muted">${soft([x.teacher, x.place].filter(Boolean).join(" · "))}</div>`,
+  deadline: (x, now) => html`<div class="tiny muted">${t("Son vaxt")}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a><div class="tiny muted">${soft(x.course)}</div>${status(x, now)}`,
+  exam: (x) => html`<div class="tiny muted">${x.edge === "opens" ? t("İmtahan başlayır") : t("İmtahan bitir")}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a>
+    <div class="tiny muted">${soft(x.course)}</div>${x.excluded ? tag(t("Buraxılmır"), "b-red") : ""}`,
+  plan: (x) => html`<div class="tiny muted">${soft(t("Dəstək planının müddəti"))}</div><a href="#${x.link}"><b>${soft(x.title)}</b></a><div class="tiny muted">${soft(x.course)}</div>`,
+  block: (x) => html`<div class="tiny muted">${t("Hazırlıq bloku")}</div>${x.link ? html`<a href="#${x.link}"><b>${soft(x.title)}</b></a>` : html`<b>${t("Bağlanmış iş")}</b>`}
+    <div class="tiny muted">${soft(x.course)}</div>${x.done ? tag(t("tamam"), "b-green") : x.closed && x.link ? tag(t("Bağlanıb"), "b-gray") : ""}${x.clash ? tag(t("toqquşur"), "b-red") : ""}
+    <div class="wk-acts">${x.done || x.closed ? "" : btn("move", x, "clock", t("Köçür"))}${btn("drop", x, "trash", t("Sil"), "btn-ghost")}</div>`,
+  suggestion: (x) => html`${tag(t("təklif"), "b-gray")}<div><b>${soft(x.title)}</b></div><div class="tiny muted">${soft(x.course)}</div><div class="tiny">${soft(x.reason)}</div>
     <div class="wk-acts">${btn("take", x, "check", t("Qəbul et"), "btn-primary")}${btn("other", x, "clock", t("Başqa vaxt"))}${btn("skip", x, "x", t("Lazım deyil"), "btn-ghost")}</div>`,
 };
 
@@ -169,7 +174,8 @@ const askPanel = () => html`<section class="card mt" id="wk-ask" aria-labelledby
 
 function answerView(a) {
   const row = Object.fromEntries(a.rows.map((r) => [r.n, r]));
-  const ref = (n) => (row[n] ? html` <a class="wk-ref" href="#${row[n].link}" data-to="${row[n].link}" aria-label="${row[n].text}">[${n}]</a>` : "");
+  // the name starts with the visible [n] (WCAG 2.5.3); an offline line is its row's text already, so it is not read twice
+  const ref = (n) => (row[n] ? html` <a class="wk-ref" href="#${row[n].link}" data-to="${row[n].link}" aria-label="[${n}] ${a.engine.mode === "llm" ? row[n].text : t("Aç")}">[${n}]</a>` : "");
   return html`<p class="small"><b>${a.head}</b></p>${a.lines.length ? html`<ul class="wk-lines">${a.lines.map((x) => html`<li>${x.text}${x.refs.map(ref)}</li>`)}</ul>` : ""}
     ${a.engine.mode === "llm" ? html`<h3 class="wk-h">${t("İstinad olunan sətirlər")}</h3><ul class="wk-lines">${a.rows.map((r) => html`<li>[${r.n}] <a class="in-text" href="#${r.link}" data-to="${r.link}">${r.text}</a></li>`)}</ul>` : ""}
     ${a.lines.length ? "" : html`<div class="row wrap">${a.links.map((x) => html`<a class="btn btn-sm" href="#${x.link}" data-to="${x.link}">${x.label}</a>`)}</div>`}
@@ -186,7 +192,7 @@ async function settingsForm(done) {
       <fieldset class="field"><legend>${t("Hazırlıq günləri")}</legend><div class="wk-checks">${[1, 2, 3, 4, 5, 6, 7].map((n) => box("day", n, WEEKDAYS[n % 7], p.days.includes(n)))}</div></fieldset>
       <div class="row wrap"><div class="field"><label class="label" for="wk-from">${t("Boş vaxtın başlanğıcı")}</label><select class="select" id="wk-from">${options(slots, p.from)}</select></div>
         <div class="field"><label class="label" for="wk-to">${t("Boş vaxtın sonu")}</label><select class="select" id="wk-to">${options(slots, p.to)}</select></div></div>
-      <div class="field"><label class="label" for="wk-max">${t("Gündə ən çox təklif olunan blok")}</label><select class="select" id="wk-max">
+      <div class="field"><label class="label" for="wk-max">${t("Gündə təklif olunan blokların ən çox sayı")}</label><select class="select" id="wk-max">
         ${options([0, 1, 2, 3, 4, 5, 6].map((n) => [String(n), n ? String(n) : t("0 (təklif olunmasın)")]), String(p.daily_max))}</select></div>
       <fieldset class="field"><legend>${t("Susdurulan xəbərdarlıqlar")}</legend><div class="wk-checks">${Object.entries(WARN()).map(([k, l]) => box("mute", k, l, p.mute.includes(k)))}</div></fieldset>
       <div>${box("digest", "1", t("Səhər xülasəsi"), p.digest)}<p class="tiny muted" style="margin:4px 0 0 26px">${t("08:00-dan sonra, gündə bir dəfə, yalnız saylar.")}</p></div>
@@ -207,9 +213,11 @@ async function exportForm() {
   let extra, active, stopped = false;
   try { [extra, active] = await Promise.all([api.get("/api/planner/prefs").then((p) => p.feed_extra), api.get("/api/me/calendar").then((f) => f.active)]); }
   catch (err) { return toast(err.message, "err"); }
-  const { el } = modal({ title: t("Təqvimə ixrac"), body: html`<div class="stack" id="wk-cal"></div>` });
+  // the live region stays in the window while its text changes: a region put in with its text is not announced
+  const { el } = modal({ title: t("Təqvimə ixrac"), body: html`<div class="stack"><div class="stack" id="wk-cal"></div><div id="wk-cal-note" aria-live="polite"></div></div>` });
   // the address is in the page only from its creation to the window's closing (STA-44)
-  const draw = (url) => mount($("#wk-cal", el), html`<p class="small muted" style="margin:0">${t("Dərslərinizi Google Calendar, Outlook və ya telefonun təqviminə əlavə edin. Ləğv və köçürmələr orada da görünür.")}</p>
+  const draw = (url) => {
+    mount($("#wk-cal", el), html`<p class="small muted" style="margin:0">${t("Dərslərinizi Google Calendar, Outlook və ya telefonun təqviminə əlavə edin. Ləğv və köçürmələr orada da görünür.")}</p>
     <p class="small" style="margin:0">${active ? t("Təqvim lenti aktivdir.") : t("Təqvim lenti yaradılmayıb.")}</p>
     ${url ? html`<input class="input" id="wk-url" readonly value="${url}" aria-label="${t("Təqvim ünvanı")}">
       <p class="small muted" style="margin:0">${t("Ünvanı indi kopyalayın: o bir dəfə göstərilir və şəxsidir, heç kimə verməyin.")}</p>
@@ -217,10 +225,11 @@ async function exportForm() {
     <div class="row wrap"><button class="btn btn-sm" id="wk-new">${active ? t("Yeni ünvan (köhnəsi işləməz)") : t("Ünvan yarat")}</button>
       ${active ? html`<button class="btn btn-sm btn-ghost" id="wk-off">${t("Lenti söndür")}</button>` : ""}</div>
     <label class="check"><input type="checkbox" id="wk-extra" ${extra ? "checked" : ""}> ${t("Son vaxtları, imtahan vaxtlarını və hazırlıq bloklarını da göndər")}</label>
-    <p class="tiny muted" style="margin:0">${t("Seçdiyiniz təqvim xidməti bu məlumatları görür. Ballar və xəbərdarlıqlar lentə heç vaxt daxil edilmir.")}</p>
-    <div aria-live="polite">${extra ? html`<div class="notice warn">${ic("alert", 17)}<div class="grow">${t("Bu ünvanı bilən hər kəs son vaxtları da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.")}</div>
+    <p class="tiny muted" style="margin:0">${t("Seçdiyiniz təqvim xidməti bu məlumatları görür. Ballar və xəbərdarlıqlar lentə heç vaxt daxil edilmir.")}</p>`);
+    mount($("#wk-cal-note", el), extra && active ? html`<div class="notice warn">${ic("alert", 17)}<div class="grow">${t("Bu ünvanı bilən hər kəs son vaxtları da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.")}</div>
         <button class="btn btn-sm" id="wk-renew">${t("Yenilə")}</button></div>`
-      : stopped ? html`<div class="notice info">${ic("info", 17)}<div class="grow">${t("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.")}</div></div>` : ""}</div>`);
+      : stopped ? html`<div class="notice info">${ic("info", 17)}<div class="grow">${t("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.")}</div></div>` : "");
+  };
   draw();
   const act = async (fn, back) => { try { draw(await fn()); $(back, el)?.focus(); } catch (err) { toast(err.message, "err"); } };
   on(el, "click", "#wk-new, #wk-renew", () => act(async () => { const r = await api.post("/api/me/calendar"); active = true; return r.url; }, "#wk-copy"));
@@ -306,6 +315,6 @@ route(HOME, async (el, p, q) => {
 
 registerTour("student.week", { route: HOME, roles: ["student"], title: t("Mənim həftəm"), group: t("Əsas"), icon: "list", go: HOME, steps: [
   { sel: "[data-tour=week-tabs]", title: t("Üç bölmə"), text: t("Həftənin günləri, bütün son tarixlər və erkən xəbərdarlıqlar.") },
-  { sel: "#wk-body", title: t("Hazırlıq blokları"), text: t("Təklifi qəbul edin, başqa vaxta qoyun və ya söndürün; qəbul etdiyiniz bloku köçürmək və silmək olar.") },
+  { sel: "#wk-body", title: t("Hazırlıq blokları"), text: t("Təklif üçün «Qəbul et», «Başqa vaxt» və ya «Lazım deyil» düyməsini seçin; qəbul etdiyiniz bloku köçürmək və silmək olar.") },
   { sel: "[data-tour=week-ask]", title: t("Köməkçi"), text: t("Həftəniz haqqında soruşun: cavab yalnız sizin cədvəl və işlərinizdən qurulur.") },
 ] });

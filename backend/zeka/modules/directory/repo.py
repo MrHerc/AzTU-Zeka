@@ -1,6 +1,8 @@
 """SQL of the directory module. Table and column names come from domain.ENTITIES (constants), values are bound."""
 from __future__ import annotations
 
+import json
+
 from ...legacy.store import iso, now, row, rows
 from . import domain
 
@@ -139,6 +141,10 @@ def current_term(c, day: str):
 
 def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:
     return [r["id"] for r in rows(c, "SELECT id FROM courses WHERE term_id=? AND id>? ORDER BY id LIMIT ?", (term_id, after, limit))]
+
+
+def courses_of_term(c, term_id: int, cids: list[int]) -> set[int]:
+    return {r["id"] for r in rows(c, "SELECT id FROM courses WHERE id IN (SELECT value FROM json_each(?)) AND term_id=?", (json.dumps(cids), term_id))}
 
 
 # ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)

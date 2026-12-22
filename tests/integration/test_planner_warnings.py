@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from zeka.core import clock
+from zeka.core.i18n import S
 from zeka.legacy import common, store
 from zeka.modules.classwork import service as classwork
 from zeka.modules.directory import service as directory
@@ -304,7 +305,85 @@ def test_a_student_off_the_course_loses_the_rows_and_the_card(w):
     job(lambda c: warnings.refresh(c, w["course"]))
 
 
+# ---------------------------------------------------------------- review 2026-12-22 (COR-1, COR-8, SEC-ST-1)
+def test_a_change_in_a_closed_term_s_course_warns_of_nothing(w, at):
+    """COR-1: a correction or an import in an ended term's course passes the pointer and leaves no row, card or notice."""
+    now = store.iso(store.now())
+    term = run("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,updated_at) "
+               "VALUES('PW-OLD','Bitmiş semestr','2025-09-15','2025-12-26','2026-01-05','2026-01-24',0,?,?)", (now, now))
+    run("UPDATE courses SET term_id=? WHERE id=?", (term, w["course"]))
+    before = {s: len(risks(s)) for s in w["students"]}
+    was = q("SELECT value FROM settings WHERE key='planner_seq'")[0]["value"]
+    try:
+        run("UPDATE settings SET value='0' WHERE key='planner_seq'")            # every event of the course is unread again
+        for _ in range(20):
+            job(warnings.run)
+        assert json.loads(q("SELECT value FROM settings WHERE key='planner_seq'")[0]["value"]) >= json.loads(was), "the pointer still passes"
+        at(later(31))
+        job(warnings.tell)
+        assert not q("SELECT 1 FROM planner_warnings WHERE course_id=?", (w["course"],))
+        assert {s: len(risks(s)) for s in w["students"]} == before
+    finally:
+        run("UPDATE courses SET term_id=? WHERE id=?", (w["term"]["id"], w["course"]))
+        run("DELETE FROM academic_terms WHERE id=?", (term,))
+        at(REAL())
+        job(lambda c: warnings.refresh(c, w["course"]))
+        run("UPDATE planner_warnings SET notified_level=level, notify_at=NULL WHERE course_id=?", (w["course"],))
+
+
+def test_a_student_who_left_the_course_is_told_nothing(w):
+    """COR-8: the enrolment ends after the level changed and before the notice is due."""
+    sid = w["students"][0]
+    run("UPDATE planner_warnings SET notified_level=NULL, notify_at=? WHERE student_id=? AND course_id=? AND kind='attendance'",
+        (store.iso(store.now()), sid, w["course"]))
+    run("UPDATE enrollments SET end_date=? WHERE user_id=? AND course_id=?", (store.now().date().isoformat(), sid, w["course"]))
+    try:
+        n = len(risks(sid))
+        job(warnings.tell)
+        assert len(risks(sid)) == n and row(sid, w["course"])["notify_at"] is None
+    finally:
+        run("UPDATE enrollments SET end_date=NULL WHERE user_id=? AND course_id=?", (sid, w["course"]))
+        run("UPDATE planner_warnings SET notified_level=level WHERE student_id=? AND course_id=?", (sid, w["course"]))
+
+
+def test_a_correction_still_in_the_backlog_holds_the_notice(w, at, monkeypatch):
+    """SEC-ST-1: the mark is corrected within 30 minutes, but the job is behind and reads another course first: the notice
+    waits for the correction instead of telling a level the journal no longer has."""
+    sid = w["students"][1]
+    run("UPDATE planner_warnings SET notified_level='ok' WHERE student_id=? AND course_id=?", (sid, w["course"]))
+    hours = 2 * w["marked"][sid]
+    mark(w, 1, hours - 2, "present")
+    job(warnings.run)
+    mark(w, 1, hours)
+    job(warnings.run)
+    assert row(sid, w["course"])["notify_at"]
+    n = len(risks(sid))
+    mark(w, 1, 2, "present")                                                    # corrected: nearly nothing is missed
+    real = warnings.journal.changed_courses
+    monkeypatch.setattr(warnings.journal, "changed_courses", lambda c, after, limit: ([], after))      # the run reaches none of it
+    at(later(31))
+    job(warnings.run)
+    job(warnings.tell)
+    assert len(risks(sid)) == n and row(sid, w["course"])["notify_at"], "neither told nor lost"
+    monkeypatch.setattr(warnings.journal, "changed_courses", real)
+    job(warnings.run)
+    assert row(sid, w["course"])["level"] == "ok"
+    at(later(65))
+    job(warnings.tell)
+    assert len(risks(sid)) == n
+
+
 # ---------------------------------------------------------------- W-04
+def test_the_rule_names_the_levels_as_the_badges_do(w):
+    """LA-1, LA-3: the rule's words are the levels' words in each language, and a component is named in the reader's."""
+    for lang in ("az", "en", "ru"):
+        rules = w["s"][0].get(f"{API}/warnings", lang=lang).json["rules"]
+        for word in ("Diqqət", "Kritik", "Buraxılmır"):
+            assert S(word, lang) in rules["attendance"], (lang, word)
+        assert "%" not in rules["score"]
+    assert "20 faiz bəndi" in w["s"][0].get(f"{API}/warnings").json["rules"]["score"]
+
+
 def test_the_cards_explain_the_rule_and_name_one_next_step(w):
     out = w["s"][0].get(f"{API}/warnings")
     assert out.status == 200
@@ -410,6 +489,9 @@ def test_a_low_published_score_is_a_score_card_never_a_notice(w):
     card = next(x for x in w["s"][2].get(f"{API}/warnings").json["items"] if x["kind"] == "score")
     assert f"{col['name']}: 1 / {col['max']:g} bal" in card["lines"][0] and card["source"] == "/student/grades"
     assert card["step"]["action"] in ("office_hours", "tutor", "message", "course")
+    for lang in ("en", "ru"):                                                 # LA-3: the component in the reader's language, as on the grades page
+        said = next(x for x in w["s"][2].get(f"{API}/warnings", lang=lang).json["items"] if x["kind"] == "score")["lines"][0]
+        assert said.startswith(S(col["name"], lang) + ":") and S(col["name"], lang) != col["name"], said
     job(warnings.tell)
     assert len(risks(sid)) == told                                           # D6: a score is never a notice
 

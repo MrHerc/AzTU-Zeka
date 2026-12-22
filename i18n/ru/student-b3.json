@@ -7,7 +7,7 @@
  "Yenidən işləməyə": "На доработку",
  "Gec təqdim olunub": "Подано с опозданием",
  "Buraxılmır": "Недопуск",
- "qəbul görüşü": "встреча в приёмные часы",
+ "qəbul görüşü": "встреча в часы приёма",
  "hazırlıq bloku": "блок подготовки",
  "təklif olunan hazırlıq bloku": "предлагаемый блок подготовки",
  "işin son vaxtı": "срок сдачи работы",
@@ -34,8 +34,8 @@
  "{course}: davamiyyət xəbərdarlığı, səviyyə «{level}». Növbəti addım: «{step}».": "{course}: предупреждение о посещаемости, уровень «{level}». Следующий шаг: «{step}».",
  "{course}: qiymətləndirmə xəbərdarlığı, səviyyə «{level}». Növbəti addım: «{step}».": "{course}: предупреждение об оценивании, уровень «{level}». Следующий шаг: «{step}».",
  "Modelin cavabı yoxlamadan keçmədi: cavabı oflayn qaydalar verdi.": "Ответ модели не прошёл проверку: ответили офлайн-правила.",
- "{when} · qəbul görüşü: {teacher}": "{when} · встреча в приёмные часы: {teacher}",
- "{when} · qəbul görüşü": "{when} · встреча в приёмные часы",
+ "{when} · qəbul görüşü: {teacher}": "{when} · встреча в часы приёма: {teacher}",
+ "{when} · qəbul görüşü": "{when} · встреча в часы приёма",
  "Bu günün AI sual limiti dolub: cavabı oflayn qaydalar verdi.": "Дневной лимит вопросов к ИИ исчерпан: ответили офлайн-правила.",
  "Model əlçatan olmadı ({err}); cavabı oflayn qaydalar verdi.": "Модель была недоступна ({err}); ответили офлайн-правила.",
  "{when} · təklif olunan hazırlıq bloku: {course}, «{title}»": "{when} · предлагаемый блок подготовки: {course}, «{title}»",
@@ -46,5 +46,10 @@
  "{when} · {course}: «{title}» imtahanı bitir": "{when} · {course}: заканчивается экзамен «{title}»",
  "{when} · dəstək planının müddəti: «{title}»": "{when} · срок плана поддержки: «{title}»",
  "İmtahan davam edərkən köməkçi bağlıdır.": "Во время экзамена помощник закрыт.",
- "Sual ən çox {n} simvol ola bilər": "Вопрос может содержать не более {n} символов"
+ "Sual ən çox {n} simvol ola bilər": "Вопрос может содержать не более {n} символов",
+ "{row} · bitib": "{row} · завершилось",
+ "bitib": "завершилось",
+ "Növbəti həftə ({day} – {last}): son vaxtlar, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir.": "Следующая неделя ({day} – {last}): сроки, экзамены, встречи и блоки подготовки. Занятия — в расписании.",
+ "Növbəti həftə üçün son vaxt, imtahan, görüş və hazırlıq bloku yoxdur.": "На следующей неделе нет сроков, экзаменов, встреч и блоков подготовки.",
+ "Dəstək planının müddəti {due} bitib, addım hələ açıqdır; ≈ 1 saat": "Срок плана поддержки истёк {due}, шаг ещё открыт; ≈ 1 час"
 }

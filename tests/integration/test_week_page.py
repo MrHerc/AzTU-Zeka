@@ -100,6 +100,7 @@ def test_a_suggestion_is_accepted_moved_deleted_turned_off_and_back(seen, lang):
     w = got(seen, lang)
     assert w["nav"] == ["/student/week"] and w["days"] == 7 and w["columns"] == 7 and w["next"] == 0, w
     assert w["word"] == label("təklif", lang) and w["dashed"] == "dashed" and w["excluded"] >= 1
+    assert w["split"] == [], "LA-11: a long word breaks with a hyphen or not at all"
     assert w["suggested"] >= 1 and w["blocks0"] == 0 and w["accepted"] and w["acceptFocus"], w
     assert w["dayOptions"] == 15 and w["refused"] and w["stillOpen"] and w["moved"], "a refusal is told in the form, which stays open"
     assert lang != "az" or w["refused"] == "Blok son vaxtdan sonra ola bilməz"
@@ -120,7 +121,8 @@ def test_a_warning_says_its_numbers_and_one_step_and_is_muted(seen, lang):
     w = got(seen, lang)
     assert w["level"] == label("Kritik", lang) and w["source"] == "#/student/attendance" and set(w["steps"]) == {1}, w
     assert "60" in w["warning"] and "25%" in w["warning"] and label("Necə hesablanıb", lang) in w["warning"]
-    assert w["step"].startswith("/messages?to=") and w["stepLeads"], w
+    assert w["step"].startswith("/messages?to=") and w["stepLeads"] and w["stepBack"], w
+    assert w["heading"] == label("Erkən xəbərdarlıqlar", lang)
     assert w["badge"] == "1" and w["muted"] and w["muteFocus"] and w["badgeGone"] and w["unmuted"], w
     assert label("Davamiyyət", lang) in w["mutedLine"] and label("Aç", lang) in w["mutedLine"]
 
@@ -130,6 +132,7 @@ def test_a_warning_says_its_numbers_and_one_step_and_is_muted(seen, lang):
 def test_a_ready_question_is_answered_and_its_number_leads_to_the_row(seen, lang):
     w = got(seen, lang)
     assert w["live"] == "polite" and LATE in w["answer"] and "[1]" in w["answer"] and w["refLeads"], w
+    assert w["refNames"] and all(name == f"{shown} {label('Aç', lang)}" for shown, name in w["refNames"]), w["refNames"]     # WCAG 2.5.3
     assert w["kept"] == "" and w["unknown"] == ["#/student/tutor", "#/student/campus"] and w["today"], w
 
 
@@ -142,6 +145,8 @@ def test_the_feed_is_shown_once_and_its_extras_are_explained(seen, lang):
     assert label("Bu ünvanı bilən hər kəs son vaxtları da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.", lang) in w["shared"]
     assert label("Yenilə", lang) in w["shared"] and w["fullHolds"] and w["same"], w
     assert w["stopped"] == label("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.", lang)
+    assert w["region"] == ["polite", "", False] and w["regionStays"], "LA-10: the region is there first, its text changes"
+    assert w["offNote"] == [False, ""], "WALK-STU-6: without an address there is nothing to renew"
     assert w["renewed"] == [404, "string"], "«Yenilə» ends the old address"
     assert w["kept2"] == {"page": False, "local": False, "session": False} and w["hiddenAfter"] and w["off"], w
 
@@ -150,6 +155,7 @@ def test_the_feed_is_shown_once_and_its_extras_are_explained(seen, lang):
 @pytest.mark.parametrize("lang", LANGS)
 def test_the_settings_refuse_no_day_and_zero_blocks_ends_the_suggestions(seen, lang):
     w = got(seen, lang)
+    assert label("Gündə təklif olunan blokların ən çox sayı", lang) in w["maxLabel"]
     assert w["noDay"] and w["none"] and w["back"], w
     assert w["hostileText"] and w["safe"] == {"ran": False, "csp": []}, w
 
@@ -173,4 +179,5 @@ def test_a_phone_never_scrolls_sideways_and_marks_the_week(seen, view):
 def test_a_model_s_answer_stays_text_with_its_rows_under_it(seen):
     m = got(seen, "model")
     assert m["text"] and m["nodes"] == 0 and m["rows"] == ["Serverin sətri"] and m["engine"] and not m["ran"], m
+    assert m["refName"] == "[1] Serverin sətri", "a model's number names the server's row, after the visible number"
     assert m["refusal"] == "Çox sayda sorğu <b>x</b>"

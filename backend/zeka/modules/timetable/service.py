@@ -217,15 +217,17 @@ def my_lessons(c, user, first: date, last: date) -> list[dict]:
     attend (their group and subgroup, an enrolment in force on the day; a cancelled lesson is not a class), and for a row
     with no lesson that day the active row itself, when the day is in its weeks, its term's teaching days and on or after
     its version's effective date (a row without a unit: every week, as ``week_of``). Two queries for any span: the 2nd
-    subgroup's lab is not the 1st subgroup's busy time, as it is in ``week_of`` (a course's every row)."""
+    subgroup's lab is not the 1st subgroup's busy time, as it is in ``week_of`` (a course's every row). The lessons are
+    read for whole weeks, the ones moved out of them too: a moved lesson leaves its old hour free, whatever the span."""
     if user.get("role") != "student":
         return []
     a, b = first.isoformat(), last.isoformat()
-    les = repo.student_lessons(c, user["id"], a, b)
-    held = {(x["timetable_id"], _week(x["day"])) for x in les if x["timetable_id"]}     # a moved lesson holds its row's week
+    les = repo.student_lessons(c, user["id"], (first - timedelta(days=first.weekday())).isoformat(),
+                               (last + timedelta(days=6 - last.weekday())).isoformat(), slots=True)
+    held = {(x["timetable_id"], _week(x["slot_day"] or x["day"])) for x in les if x["timetable_id"]}     # a moved lesson holds its slot's week
     out = [{**{k: x[k] for k in ("course_id", "course", "day", "start", "end", "kind", "room", "room_id")},
             "id": x["timetable_id"] or -x["id"], "lesson_id": x["id"], "weekday": date.fromisoformat(x["day"]).isoweekday()}
-           for x in les if x["status"] != "cancelled"]
+           for x in les if x["status"] != "cancelled" and a <= x["day"] <= b]
     rs = repo.student_rows(c, user["id"])
     d = first
     while d <= last:

@@ -369,6 +369,11 @@ def changed_courses(c, after: int, limit: int, rows_at_most: int = 5000) -> tupl
     return list(out.items()), last
 
 
+def courses_changed_after(c, seq: int, cids: list[int]) -> set[int]:
+    """Which of these courses the academic record changed in after a ledger seq (the planner's notices wait for them)."""
+    return repo.courses_with_events_after(c, seq, cids)
+
+
 def ledger_head(c) -> int:
     head = repo.event_head(c)
     return head["seq"] if head else 0

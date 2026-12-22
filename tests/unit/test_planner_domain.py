@@ -315,3 +315,21 @@ def test_a_model_answer_that_breaks_a_rule_is_refused(text):
 def test_a_count_of_the_rows_is_a_number_of_its_own_that_passes():
     assert check("Bu gün 2 işiniz var: Fizika dərsi [1] və «Referat» [3].") == [
         {"text": "Bu gün 2 işiniz var: Fizika dərsi və «Referat».", "refs": [1, 3]}]
+
+
+# ---------------------------------------------------------------- review 2026-12-22
+def test_a_past_block_is_one_of_the_item_s_hours():
+    """COR-2: what was studied counts, on whatever day; a past block takes no day of its own."""
+    it = {"kind": "work", "ref": "1", "hours": 2, "due": "2026-11-23T10:00", "late": False, "credits": 4}
+    past = {"kind": "work", "ref": "1", "day": "2026-11-10", "start": "18:00", "end": "19:00"}
+    assert [len(domain.suggest([it], [], b, PREFS, NOW)[0]) for b in ([], [past], [past, {**past, "day": "2026-11-11"}])] == [2, 1, 0]
+
+
+@pytest.mark.parametrize("question,intent", [
+    ("Bu həftə nə var?", "week"), ("Novbeti hefte ne var", "next_week"), ("Следующая неделя", "next_week"), ("Ən yaxın imtahanım", "deadlines"),
+    ("Nə vaxt imtahanım var?", "deadlines"), ("When are my exams?", "deadlines"), ("Когда у меня экзамен?", "deadlines"),
+    ("Növbəti imtahan sualını həll et", None), ("Solve the next exam question", None), ("Реши экзаменационный вопрос", None),
+    ("Реши следующий экзаменационный вопрос", None), ("İmtahan nədir?", None)])
+def test_an_exam_s_time_is_a_question_of_the_planner_and_its_content_is_not(question, intent):
+    """WALK-STU-8 within STA-31: only a word of time beside the exam's makes it a planning question."""
+    assert domain.intent(question) == intent

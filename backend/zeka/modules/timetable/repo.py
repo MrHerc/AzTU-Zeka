@@ -184,17 +184,19 @@ def teacher_lessons(c, uid: int, first: str, last: str) -> list[dict]:
                 (uid, first, last))
 
 
-def student_lessons(c, uid: int, first: str, last: str) -> list[dict]:
-    """The lessons of the units a student attends: an enrolment in force on the day, the unit's group and subgroup."""
-    return rows(c, "SELECT l.id, l.course_id, l.timetable_id, l.day, l.start, l.end, l.kind, l.room, l.room_id, l.status, l.note, "
-                   "co.name course FROM enrollments e "
+def student_lessons(c, uid: int, first: str, last: str, slots: bool = False) -> list[dict]:
+    """The lessons of the units a student attends: an enrolment in force on the day, the unit's group and subgroup. With
+    ``slots``, also a lesson moved out of these days: the one whose slot (the day it was made for) is in them."""
+    moved = " OR l.slot_day BETWEEN ? AND ?" if slots else ""
+    return rows(c, "SELECT l.id, l.course_id, l.timetable_id, l.day, l.start, l.end, l.kind, l.room, l.room_id, l.status, l.note, "  # nosec B608
+                   "l.slot_day, co.name course FROM enrollments e "
                    "JOIN users s ON s.id=e.user_id JOIN lessons l ON l.course_id=e.course_id JOIN courses co ON co.id=l.course_id "
-                   "LEFT JOIN teaching_units u ON u.id=l.unit_id WHERE e.user_id=? AND l.day BETWEEN ? AND ? "
+                   f"LEFT JOIN teaching_units u ON u.id=l.unit_id WHERE e.user_id=? AND (l.day BETWEEN ? AND ?{moved}) "
                    "AND (e.begin_date IS NULL OR e.begin_date<=l.day) AND (e.end_date IS NULL OR e.end_date>l.day) "
                    "AND (u.subgroup IS NULL OR u.subgroup=e.subgroup) AND (l.unit_id IS NULL OR NOT EXISTS "
                    "(SELECT 1 FROM teaching_unit_groups g WHERE g.unit_id=l.unit_id) OR EXISTS (SELECT 1 FROM teaching_unit_groups g "
                    "WHERE g.unit_id=l.unit_id AND g.group_id=COALESCE(e.group_id, s.group_id))) ORDER BY l.day, l.start",
-                (uid, first, last))
+                (uid, first, last) + ((first, last) if slots else ()))
 
 
 def student_rows(c, uid: int) -> list[dict]:

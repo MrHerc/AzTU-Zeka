@@ -1,6 +1,6 @@
 """The student assistant's chat, «Köməkçi» (Task 54, B3: A-01 to A-03; security amendments STA-30 to STA-35).
 
-``ask(c, user, question)`` answers «what should I do today, tomorrow, this week; what is due; what is late; what
+``ask(c, user, question)`` answers «what should I do today, tomorrow, this week, next week; what is due; what is late; what
 warnings do I have» from the student's own rows (``service.week``, ``deadlines``, ``warnings``). Each line of the answer
 cites the rows it speaks of as ``refs`` ([n]); the rows are listed with the server's own text and a link. Nothing is
 kept: no history, the question in no audit row, event or log (STA-35).
@@ -22,10 +22,10 @@ kept: no history, the question in no audit row, event or log (STA-35).
 from __future__ import annotations
 
 import secrets
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from ...core import tenant
-from ...core.i18n import LANGS, E, Lit, S, S_, date3
+from ...core.i18n import LANGS, E, L, Lit, S, S_, date3
 from ...core.web import HTTPError
 from ..ai import service as ai
 from ..identity import privacy
@@ -41,11 +41,14 @@ STATES = {"assigned": S_("Başlanmayıb"), "revision": S_("Yenidən işləməyə
 LEVELS = {"watch": S_("Diqqət"), "critical": S_("Kritik"), "out": S_("Buraxılmır")}
 TYPES = {"lesson": S_("dərs"), "meeting": S_("qəbul görüşü"), "block": S_("hazırlıq bloku"), "suggestion": S_("təklif olunan hazırlıq bloku"),
          "deadline": S_("işin son vaxtı"), "opens": S_("imtahanın başlanması"), "closes": S_("imtahanın bitməsi"), "late": S_("vaxtı keçmiş iş")}
+ENDED = S_("{row} · bitib")
 HEADS = {
     "today": (S_("Bu gün, {day}:"), S_("Bu gün dərs, son vaxt, görüş və hazırlıq bloku yoxdur.")),
     "tomorrow": (S_("Sabah, {day}:"), S_("Sabah dərs, son vaxt, görüş və hazırlıq bloku yoxdur.")),
     "week": (S_("Bu həftənin qalan günləri ({day} – {last}): son vaxtlar, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir."),
              S_("Bu həftənin qalan günlərində son vaxt, imtahan, görüş və hazırlıq bloku yoxdur.")),
+    "next_week": (S_("Növbəti həftə ({day} – {last}): son vaxtlar, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir."),
+                  S_("Növbəti həftə üçün son vaxt, imtahan, görüş və hazırlıq bloku yoxdur.")),
     "deadlines": (S_("Yaxın son vaxtlar:"), S_("Açıq son vaxt yoxdur.")),
     "late": (S_("Son 14 gündə vaxtı keçmiş və təqdim olunmamış işlər:"), S_("Vaxtı keçmiş iş yoxdur.")),
     "warnings": (S_("Xəbərdarlıqlar və növbəti addım:"), S_("Xəbərdarlıq yoxdur.")),
@@ -79,17 +82,23 @@ def _when(day: str, start: str, end: str | None, asked: str | None):
     return Lit(f"{start}–{end}" if end else start) if day == asked else _at(day, start, end)
 
 
+def _typed(title):
+    """A title as it was typed; a support plan's own is a text in every language (``radar.open_plans``)."""
+    return title if isinstance(title, dict) else Lit(title or "")
+
+
 def _row(x: dict, day: str, asked: str | None) -> dict | None:
     """One of the week's items as a row: the server's text (in every language), a link, what a model may be given
-    (STA-32: fixed fields, no teacher, room or place) and whether the server adds it when a model leaves it out."""
+    (STA-32: fixed fields, no teacher, room or place) and whether the server adds it when a model leaves it out. A course
+    and a room are named as the pages around name them (the catalogue's name, else as written); a title is as typed."""
     t, start, end = x["type"], x.get("start") or "", x.get("end")
     when = _when(day, start, end, asked)
-    course, title = Lit(x.get("course") or ""), Lit(x.get("title") or "")
+    course, title = x.get("course") or "", _typed(x.get("title"))
     model = {"type": TYPES.get(t, ""), "course": x.get("course") or "", "title": x.get("title") or "", "day": day,
              "time": f"{start}–{end}" if end else start, "status": ""}
     must = False
     if t == "lesson":
-        text = E("{when} · {course}: dərs, otaq {room}", when=when, course=course, room=Lit(x["room"])) if x.get("room") \
+        text = E("{when} · {course}: dərs, otaq {room}", when=when, course=course, room=x["room"]) if x.get("room") \
             else E("{when} · {course}: dərs", when=when, course=course)
         model["title"], link = "", "/student/schedule"
     elif t == "meeting":
@@ -129,10 +138,10 @@ def _row(x: dict, day: str, asked: str | None) -> dict | None:
 def _late_row(x: dict) -> dict:
     """A work whose due time passed, not handed in (``service.deadlines``' row): the server adds it if a model leaves it out."""
     day, start = x["at"][:10], x["at"][11:16]
-    text = (E("{when} · {course}: «{title}» işinin vaxtı keçib; iş hələ qəbul olunur", when=_at(day, start), course=Lit(x["course"] or ""),
-              title=Lit(x["title"] or "")) if x.get("accepts_late") else
-            E("{when} · {course}: «{title}» işinin vaxtı keçib; gec təqdim qəbul olunmur", when=_at(day, start), course=Lit(x["course"] or ""),
-              title=Lit(x["title"] or "")))
+    course, title = x["course"] or "", _typed(x["title"])
+    text = (E("{when} · {course}: «{title}» işinin vaxtı keçib; iş hələ qəbul olunur", when=_at(day, start), course=course, title=title)
+            if x.get("accepts_late") else
+            E("{when} · {course}: «{title}» işinin vaxtı keçib; gec təqdim qəbul olunmur", when=_at(day, start), course=course, title=title))
     model = {"type": TYPES["late"], "course": x["course"] or "", "title": x["title"] or "", "day": day, "time": start,
              "status": STATES["missing"]}
     return {"type": "late", "text": text, "link": f"/student/work/{int(x['ref'])}", "model": model, "must": True}
@@ -140,48 +149,79 @@ def _late_row(x: dict) -> dict:
 
 def _warning_row(w: dict) -> dict:
     """A warning: its kind, course and level in words and its one next step; never its numbers (A-02), never to a model."""
-    step = w["step"]
+    step, course = w["step"], w["course"] or ""
     if w["kind"] == "work":
-        text = E("{course}: «{title}» işinin vaxtı keçib. Növbəti addım: «{step}».", course=Lit(w["course"] or ""), title=Lit(w.get("title") or ""),
+        text = E("{course}: «{title}» işinin vaxtı keçib. Növbəti addım: «{step}».", course=course, title=_typed(w.get("title")),
                  step=step["label"])
     else:
-        text = E("{course}: davamiyyət xəbərdarlığı, səviyyə «{level}». Növbəti addım: «{step}».", course=Lit(w["course"] or ""),
+        text = E("{course}: davamiyyət xəbərdarlığı, səviyyə «{level}». Növbəti addım: «{step}».", course=course,
                  level=LEVELS[w["level"]], step=step["label"]) if w["kind"] == "attendance" else \
-            E("{course}: qiymətləndirmə xəbərdarlığı, səviyyə «{level}». Növbəti addım: «{step}».", course=Lit(w["course"] or ""),
+            E("{course}: qiymətləndirmə xəbərdarlığı, səviyyə «{level}». Növbəti addım: «{step}».", course=course,
               level=LEVELS[w["level"]], step=step["label"])
     return {"type": "warning", "text": text, "link": "/student/week?tab=warnings", "step": {"label": step["label"], "link": step["link"]},
             "model": None, "must": False}
 
 
+def _ended(r: dict) -> dict:
+    """A class, a meeting, a block or an exam of today that is over: said so, after what is left to do."""
+    r["text"] = E(ENDED, row=r["text"])
+    if r["model"]:
+        r["model"]["status"] = S_("bitib")
+    return r
+
+
+def _todo(items: list[dict]) -> list[dict]:
+    """The items without the blocks whose work is handed in or closed: nothing is left to prepare there."""
+    return [x for x in items if not (x["type"] == "block" and (x["done"] or x["closed"]))]
+
+
+def _exam_on(x: dict, day: str, now_s: str) -> dict | None:
+    """An exam's event as the day's row: an opened window's closing on the day it closes, nothing on its opening day."""
+    if (x["opens_at"] or "") > now_s:
+        return x
+    y = service.exam_ahead(x, now_s)
+    return y if y and y["at"][:10] == day else None
+
+
 def _days(c, user, intent: str) -> tuple[list[dict], dict]:
-    """The rows of a day's or the week's question and the head's parameters."""
-    w = service.week(c, user, 0, service.AHEAD if intent == "today" else 7)
+    """The rows of a day's or a week's question and the head's parameters."""
+    w = service.week(c, user, 1 if intent == "next_week" else 0, service.AHEAD if intent == "today" else 7)
     today, now_s = w["today"], w["now"]
     if intent == "tomorrow":
         day = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
         if day not in {d["date"] for d in w["days"]}:
             w = service.week(c, user, 1)
         wanted = [d for d in w["days"] if d["date"] == day]
-        rows = [r for d in wanted for x in d["items"] if (r := _row(x, d["date"], day))]
+        rows = [r for d in wanted for x in _todo(d["items"]) if (r := _row(x, d["date"], day))]
         return rows, {"day": date3(date.fromisoformat(day))}
     if intent == "today":
-        soon = (datetime.fromisoformat(now_s) + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M")
-        found: list[dict | None] = []
-        for d in w["days"]:
-            for x in d["items"]:
-                if d["date"] == today:
-                    found.append(_row({**x, "due_today": True}, today, today))
-                elif d["date"] > today and x["type"] in ("deadline", "exam") and (x.get("at") or x.get("opens_at") or "") <= soon \
-                        and (x["type"] == "deadline" or x["edge"] == "opens"):
-                    found.append(_row(x, d["date"], today))
-        return [r for r in found if r], {"day": date3(date.fromisoformat(today))}
-    rows = [r for d in w["days"] if d["date"] >= today for x in d["items"] if x["type"] not in ("lesson", "suggestion")
-            if (r := _row({**x, "due_today": d["date"] == today}, d["date"], None))]
-    return rows, {"day": date3(date.fromisoformat(today)), "last": date3(date.fromisoformat(w["days"][-1]["date"]))}
+        soon = {(x["type"], x["ref"]): x for x in service.next_hours(w)}
+        here: list[dict] = []
+        over: list[dict] = []
+        for x in _todo(next(d["items"] for d in w["days"] if d["date"] == today)):
+            if x["type"] == "exam":
+                y = _exam_on(x, today, now_s)
+                if y:
+                    here.append(y)
+                elif x["over"] and x["closes_at"][:10] == today:
+                    over.append({**x, "edge": "closes", "start": x["closes_at"][11:16]})
+            else:
+                (over if x.get("end") and f"{today}T{x['end']}" <= now_s else here).append(x)
+        for x in here:
+            soon.pop((x["type"], x.get("ref")), None)
+        found = [_row({**x, "due_today": True}, today, today) for x in sorted(here, key=lambda x: x["start"])] + \
+                [_row(x, x["at"][:10], today) for x in soon.values()]
+        return [r for r in found if r] + [_ended(r) for x in over if (r := _row(x, today, today))], {"day": date3(date.fromisoformat(today))}
+    rows = [r for d in w["days"] if d["date"] >= today for x in _todo(d["items"])
+            if x["type"] not in ("lesson", "suggestion") and not (x.get("end") and f"{d['date']}T{x['end']}" <= now_s)
+            and (y := _exam_on(x, d["date"], now_s) if x["type"] == "exam" else x)
+            and (r := _row({**y, "due_today": d["date"] == today}, d["date"], None))]
+    first = w["days"][0]["date"] if intent == "next_week" else today
+    return rows, {"day": date3(date.fromisoformat(first)), "last": date3(date.fromisoformat(w["days"][-1]["date"]))}
 
 
 def _rows(c, user, intent: str) -> tuple[list[dict], dict]:
-    if intent in ("today", "tomorrow", "week"):
+    if intent in ("today", "tomorrow", "week", "next_week"):
         rows, params = _days(c, user, intent)
         rows = rows[:MAX_ROWS] + [_warning_row(x) for x in service.warnings(c, user)["items"][:WARN_ROWS]]
         return rows, params
@@ -190,7 +230,8 @@ def _rows(c, user, intent: str) -> tuple[list[dict], dict]:
     items = service.deadlines(c, user, None, intent == "deadlines")["items"]
     now_s = service._now_s()
     if intent == "late":
-        return [_late_row(x) for x in items if x["kind"] == "work" and x["state"] == "missing"][:MAX_ROWS], {}
+        since = service._late_from(now_s)
+        return [_late_row(x) for x in items if x["kind"] == "work" and x["overdue"] and x["at"] >= since][:MAX_ROWS], {}
     found: list[dict | None] = []
     for x in items:
         if (x["at"] or "") <= now_s or x.get("state") == "excluded":
@@ -199,7 +240,7 @@ def _rows(c, user, intent: str) -> tuple[list[dict], dict]:
         if x["kind"] == "work":
             found.append(_row({**x, "type": "deadline", "start": start, "due_today": day == now_s[:10]}, day, None))
         elif x["kind"] == "exam":
-            found.append(_row({**x, "type": "exam", "edge": "opens", "start": start}, day, None))
+            found.append(_row({**x, "type": "exam", "edge": "opens" if x["at"] == x["opens_at"] else "closes", "start": start}, day, None))
         else:
             found.append(_row({**x, "type": "plan", "start": start}, day, None))
     return [r for r in found if r][:MAX_ROWS], {}
@@ -225,7 +266,7 @@ def _model_text(rows: list[dict], lang: str) -> tuple[list[dict], str]:
     given, lines = [], []
     for r in rows:
         m = r["model"]
-        f = {"n": r["n"], "type": S(m["type"], lang), "course": _field(m["course"], lang), "title": _field(m["title"], lang),
+        f = {"n": r["n"], "type": S(m["type"], lang), "course": _field(m["course"], lang), "title": _field(L(m["title"], lang), lang),
              "day": m["day"], "time": m["time"], "status": S(m["status"], lang) if m["status"] else ""}
         given.append(f)
         lines.append(f"[{f['n']}] " + " · ".join(v for v in (f["type"], f["course"], f["title"], f"{f['day']} {f['time']}".strip(), f["status"]) if v))

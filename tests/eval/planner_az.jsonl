@@ -28,3 +28,13 @@
 {"q": "Какие у меня дедлайны?", "lang": "ru", "intent": "deadlines"}
 {"q": "Что я просрочил?", "lang": "ru", "intent": "late"}
 {"q": "Есть ли у меня предупреждения?", "lang": "ru", "intent": "warnings"}
+{"q": "Gələn həftə nə var?", "lang": "az", "intent": "next_week"}
+{"q": "Növbəti həftənin işləri hansılardır?", "lang": "az", "intent": "next_week"}
+{"q": "Növbəti imtahan nə vaxtdır?", "lang": "az", "intent": "deadlines"}
+{"q": "İmtahanım nə vaxtdır?", "lang": "az", "intent": "deadlines"}
+{"q": "İmtahan sualını izah et", "lang": "az", "intent": null}
+{"q": "What do I have next week?", "lang": "en", "intent": "next_week"}
+{"q": "When is my next exam?", "lang": "en", "intent": "deadlines"}
+{"q": "Explain this exam question", "lang": "en", "intent": null}
+{"q": "Что у меня на следующей неделе?", "lang": "ru", "intent": "next_week"}
+{"q": "Когда следующий экзамен?", "lang": "ru", "intent": "deadlines"}

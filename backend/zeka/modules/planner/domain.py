@@ -4,11 +4,11 @@ The rule of a suggested study block is written down where the student reads it (
 
 - an item's work in hours (``effort``): an assignment ``ceil(max score / 5)`` hours, 1 to 6; an exam the course's
   credits, 3 to 8; a support plan's ``read``, ``practice`` or ``quiz`` step 1 hour;
-- what is still to place: those hours minus the blocks the student accepted for the item; an item the student said
+- what is still to place: those hours minus the blocks the student accepted for the item, past ones too; an item the student said
   «Lazım deyil» for gets no more suggestions;
-- the order: a late work first, then the earlier due time, then the course with more credits, then kind and reference;
+- the order: a late item first (work still accepted, a revision's too, for 14 days; an open plan's step), then the earlier due time, then the course with more credits, then kind and reference;
 - every hour goes to the earliest free hour: after now (rounded up to the half hour), on a chosen day, between the
-  chosen hours, ending by the due time (a late work: the nearest free hour), 15 minutes clear of a class or a meeting,
+  chosen hours, ending by the due time (a late item: the nearest free hour), 15 minutes clear of a class or a meeting,
   never over an accepted block; at most ``daily_max`` blocks a day, one block of an item a day (two on the last two
   days before its due time);
 - an hour that finds no place is counted as «did not fit».
@@ -367,7 +367,7 @@ def next_step(kind: str, level: str, cap: dict) -> dict:
 
 # ---------------------------------------------------------------- the assistant's chat (B3, A-01, A-03; STA-31, STA-34)
 ASK_MAX = 500                                    # STA-31: the longest question, in characters
-INTENTS = ("today", "tomorrow", "week", "deadlines", "late", "warnings")
+INTENTS = ("today", "tomorrow", "week", "next_week", "deadlines", "late", "warnings")
 _FOLD = str.maketrans({"ə": "e", "ı": "i", "ö": "o", "ü": "u", "ş": "s", "ç": "c", "ğ": "g", "ё": "е", "İ": "i", "I": "i"})
 # a question asking to make something (solve, calculate, write) is not a planning question, whatever else it names
 _NOT_PLANNING = re.compile(r"\bhell\s+(?:et|edin|ele)\w*|\bhesabla\w*|\byaz(?:in)?\b|\bsolve\w*|\bcalculate\w*|\bwrite\b|\bреши\w*|"
@@ -379,8 +379,14 @@ _INTENT_RX = (
     ("late", r"gecik\w*|vaxti\s+kec\w*|catismayan\w*|teqdim\s+(?:etmemis|olunmamis)\w*|\boverdue\b|\blate\b|\bbehind\b|past\s+due|"
              r"not\s+(?:yet\s+)?submitted|haven'?t\s+submitted|просроч\w*|опозд\w*|не\s+сдал\w*|задолж\w*"),
     ("deadlines", r"son\s+(?:vaxt|tarix|muddet)\w*|\bdeadline\w*|\bdue\b|ne\s+vaxta\s+(?:qeder|kimi)|tehvil\w*|teslim\w*|tapsiriq\w*|"
-                  r"\bassignment\w*|\bhomework\b|\bsubmit\w*|дедлайн\w*|\bсрок\w*|\bсдат\w*|\bсдач\w*|задани\w*|домашн\w*"),
+                  r"\bassignment\w*|\bhomework\b|\bsubmit\w*|дедлайн\w*|\bсрок\w*|\bсдат\w*|\bсдач\w*|задани\w*|домашн\w*|"
+                  # when an exam is, never what is in one: the exam's word beside a word of time, no question of it
+                  r"\b(?:novbeti|yaxin\w*|gelen|en\s+yaxin)\s+imtahan\w*\b(?!\s+sual)|\bimtahan\w*\s+(?:ne\s+vaxt|ne\s+zaman|hansi\s+gun|saat\s+nece)|"
+                  r"\bne\s+(?:vaxt|zaman)\s+(?:\w+\s+){0,2}imtahan\w*\b(?!\s+sual)|\b(?:next|upcoming)\s+exams?\b(?!\s+question)|"
+                  r"\bwhen\s+(?:is|are|do|does)\s+(?:\w+\s+){0,3}exams?\b(?!\s+question)|"
+                  r"(?:следующ|ближайш)\w*\s+экзамен(?:а|у|ы|ов|е|ом|ам|ах)?\b|\bкогда\s+(?:\w+\s+){0,3}экзамен(?:а|у|ы|ов|е|ом|ам|ах)?\b"),
     ("tomorrow", r"\bsabah\w*|\btomorrow\b|завтра\w*"),
+    ("next_week", r"\b(?:novbeti|gelen)\s+hefte\w*|\bnext\s+week\w*|следующ\w*\s+недел\w*"),
     ("week", r"\bhefte\w*|\bweek\w*|недел\w*"),
     ("today", r"\bbu\s*gun\w*|\bindi\b|\bbu\s+axsam\w*|\bne\s+(?:etmeliyem|edim|etmeli)\b|\btoday\b|\btonight\b|\bnow\b|"
               r"what\s+(?:should|do|must)\s+i\s+do|what'?s\s+next|сегодня|сейчас|что\s+(?:мне\s+)?(?:делать|сделать)"),

@@ -322,6 +322,11 @@ def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:
     return repo.term_course_ids(c, term_id, after, limit)
 
 
+def courses_of_term(c, term_id: int, cids: list[int]) -> set[int]:
+    """Which of these courses are the term's (the planner warns only of a term in progress)."""
+    return repo.courses_of_term(c, term_id, cids)
+
+
 # ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)
 def group_monitor(c, user, group_id: int) -> dict | None:
     """A group of the dean's office's faculty: its active students and its monitor; None outside the office's scope."""

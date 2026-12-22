@@ -406,7 +406,13 @@ rather than share it between, say, a load type and a tip label.
   `repo.lock` (`put_prefs`). Retention is `planner.service.purge` in `retention.purge`. The demo seeds two blocks for
   `aysel` and every warning, told to nobody (`seed_demo`, from `store.seed_planner` after the integrity flows);
   `radar_seed._limits` keeps the attendance stories of `s030` and `s109`: a planner test that expects no block deletes
-  `planner_blocks` first. Scale: `tools/queryplan.py` scenario `planner` (`docs/perf/planner.md`).
+  `planner_blocks` first. Review fixes (2026-12-22): a past block still counts as an hour done, so `_sources` reads
+  every block up to the horizon; a block is `done` (handed in, ticked) or `closed` (nothing more to do there), and the
+  day's card and the assistant pass over both; an exam's `at` is its opening, then its closing while the window is open
+  (`exam_ahead`); `overdue` is a missing work or a revision past its own time. `timetable.my_lessons` reads whole weeks,
+  or a moved lesson leaves a class at its old time. The job skips a closed term's course, and `tell` holds a course's
+  notices while the ledger has an event of it the job has not read. Names from the catalogue (a course, a room, a
+  component) are plain parameters, a typed title is `Lit`, a support plan's title is an all-languages dict. Scale: `tools/queryplan.py` scenario `planner` (`docs/perf/planner.md`).
 - **AI tutor (Task 51, `docs/plans/tutor/`, `docs/runbooks/ai.md`).** `modules/ai` owns the provider, limits, usage,
   events and insights; `ai_events` is read and written only in `ai/repo.py` (students only, never a question's text).
   The ask flow's order (`r_learning.tutor_ask`) is the security amendments': course (another's is 404 byte for byte, like a

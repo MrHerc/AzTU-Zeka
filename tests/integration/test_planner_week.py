@@ -356,3 +356,122 @@ def test_the_pass_throughs_read_and_never_write(k):
         assert {e["id"] for e in exam.dates_for_student(c, uid("s003"), [k["course"]])} == set()     # on no roster drawn
     finally:
         c.close()
+
+
+# ---------------------------------------------------------------- review 2026-12-22: past blocks, closed items, open exams, overdue work
+def block_row(ref: str, day: str, start: str = "09:00", kind: str = "work") -> int:
+    t = store.iso(store.now())
+    return run("INSERT INTO planner_blocks(student_id,kind,ref,day,start,end,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+               (uid("aysel"), kind, ref, day, start, f"{int(start[:2]) + 1:02d}{start[2:]}", t, t))
+
+
+@pytest.fixture
+def work(k):
+    """A new assignment for aysel, its due time set behind the application (a due time in the past); archived after."""
+    clean(k["s1"].user["id"])
+    made: list[int] = []
+
+    def make(title: str, days: float, **kw) -> int:
+        a = assignment(k["lead"], k["course"], title=title, due_at=due(5), **kw)["id"]
+        run("UPDATE assignments SET due_at=? WHERE id=?", (due(days), a))
+        made.append(a)
+        return a
+    yield make
+    clean(k["s1"].user["id"])
+    for a in made:
+        run("UPDATE assignments SET active=0 WHERE id=?", (a,))
+
+
+def send_back(k, a: int, days: float) -> None:
+    """aysel hands the work in and it is sent back; the revision's due time is then ``days`` from now."""
+    sid = k["s1"].post(f"/api/assignments/{a}/submit", {"text": "Birinci"}).json["id"]
+    assert k["lead"].post(f"/api/submissions/{sid}/revision", {"version_no": 1, "note": "Düzəlt", "due_at": due(6)}).status == 200
+    run("UPDATE submissions SET revision_due=? WHERE id=?", (due(days), sid))
+    run("UPDATE assignments SET due_at=? WHERE id=?", (due(days - 5), a))           # the first due time: a revision's never comes earlier
+
+
+@pytest.mark.parametrize("day", ["2026-11-17", "2026-11-11"])               # earlier this week, last week
+def test_an_hour_already_studied_is_not_suggested_again(k, work, day):
+    """COR-2: a 10-point work is two hours; a block accepted and past is one of them, whatever its day."""
+    ref = str(work("İki saatlıq iş", 4))
+    run("UPDATE assignments SET max_score=10 WHERE id=?", (ref,))
+    assert len([x for x in items(k["s1"].get(f"{API}/week").json, "suggestion") if x["ref"] == ref]) == 2
+    block_row(ref, day)
+    w = k["s1"].get(f"{API}/week").json
+    assert len([x for x in items(w, "suggestion") if x["ref"] == ref]) == 1
+    assert len([x for x in items(w, "block") if x["ref"] == ref]) == (1 if day >= "2026-11-16" else 0), "a week shows its own blocks only"
+
+
+def test_a_block_of_work_handed_in_is_no_next_step_and_a_missed_one_is_closed_not_done(k, work):
+    """COR-3, WALK-STU-2: today's card and the assistant pass over a block whose work is handed in or no longer accepted;
+    «tamam» is said only of what the student did."""
+    done, missed, left = work("Təhvil verilən", 3), work("Qaçırılan", -1, late_rule="refuse"), work("Qalan iş", 3)
+    for i, a in enumerate((done, missed, left)):
+        block_row(str(a), "2026-11-19", f"{19 + i}:00")
+    assert k["s1"].post(f"/api/assignments/{done}/submit", {"text": "Hazırdır"}).status == 200
+    b = {x["ref"]: (x["done"], x["closed"]) for x in items(k["s1"].get(f"{API}/week").json, "block")}
+    assert b == {str(done): (True, False), str(missed): (False, True), str(left): (False, False)}
+    assert k["s1"].get(f"{API}/today").json["block"]["ref"] == str(left)
+    for question in ("Bu gün nə etməliyəm?", "Bu həftə nə var?"):
+        said = [x["text"] for x in k["s1"].post(f"{API}/ask", {"question": question}).json["rows"] if x["type"] == "block"]
+        assert len(said) == 1 and "Qalan iş" in said[0], said
+
+
+def test_an_open_exam_that_closes_soon_is_still_ahead(k):
+    """COR-5: an exam open since yesterday whose window closes tomorrow is on today's card, in the deadlines and in the
+    assistant's answer, by its closing; one over and one closing later than 48 hours are not among the next hours."""
+    now = store.now().replace(minute=0)
+    ids = []
+    for title, opens, closes in (("Çoxgünlük imtahan", -26, 23), ("Bitmiş imtahan", -30, -2), ("Uzun pəncərə", -26, 60)):
+        e = exam_row(k["course"], title, now + timedelta(hours=opens))
+        run("UPDATE exams SET closes_at=? WHERE id=?", ((now + timedelta(hours=closes - 4)).replace(tzinfo=timezone.utc).isoformat(timespec="seconds"), e))
+        roster(e, "aysel", "eligible")
+        ids.append(e)
+    at = (now + timedelta(hours=23)).strftime("%Y-%m-%dT%H:%M")
+    try:
+        card = [x for x in k["s1"].get(f"{API}/today").json["deadlines"] if x["type"] == "exam" and x["ref"] in map(str, ids)]
+        assert [(x["title"], x["edge"], x["at"]) for x in card] == [("Çoxgünlük imtahan", "closes", at)]
+        row = next(x for x in k["s1"].get(f"{API}/deadlines").json["items"] if x["ref"] == str(ids[0]))
+        assert row["at"] == at and row["urgency"] == "24h" and row["open"], row
+        for question in ("Bu gün nə etməliyəm?", "Son vaxtlarım hansılardır?", "Bu həftə nə var?"):
+            said = [x["text"] for x in k["s1"].post(f"{API}/ask", {"question": question}).json["rows"] if "Çoxgünlük" in x["text"]]
+            assert len(said) == 1 and "imtahanı bitir" in said[0] and at[11:] in said[0], (question, said)
+        today = json.dumps(k["s1"].post(f"{API}/ask", {"question": "Bu gün nə etməliyəm?"}).json, ensure_ascii=False)
+        assert "Bitmiş imtahan" in today and "Uzun pəncərə" not in today       # over today: said last, as over
+    finally:
+        for e in ids:
+            run("DELETE FROM exams WHERE id=?", (e,))
+            run("DELETE FROM exam_roster WHERE exam_id=?", (e,))
+
+
+def test_an_overdue_revision_is_overdue_work(k, work):
+    """COR-7: work sent back whose new due time passed is a late item: a warning, a late row and a block after its time
+    while late work is accepted; refused late, or 15 days on, it takes no block."""
+    late, refused, old = (work(t, 5, **kw) for t, kw in (("Gecikmiş düzəliş", {}), ("Rədd olunan düzəliş", {"late_rule": "refuse"}), ("Köhnə düzəliş", {})))
+    for a, days in ((late, -1), (refused, -1), (old, -15)):
+        send_back(k, a, days)
+    rows = {x["ref"]: x for x in k["s1"].get(f"{API}/deadlines").json["items"]}
+    assert [(rows[str(a)]["overdue"], rows[str(a)]["accepts_late"], rows[str(a)]["open"]) for a in (late, refused)] == [(True, True, True), (True, False, False)]
+    refs = {x["ref"] for x in items(k["s1"].get(f"{API}/week").json, "suggestion")}
+    assert str(late) in refs and not {str(refused), str(old)} & refs
+    assert k["s1"].post(f"{API}/blocks", {"kind": "work", "ref": str(late), "day": "2026-11-22", "start": "12:00"}).status == 201
+    assert k["s1"].post(f"{API}/blocks", {"kind": "work", "ref": str(refused), "day": "2026-11-22", "start": "14:00"}).status == 409
+    warned = {x["title"] for x in k["s1"].get(f"{API}/warnings").json["items"] if x["kind"] == "work"}
+    assert {"Gecikmiş düzəliş", "Rədd olunan düzəliş"} <= warned and "Köhnə düzəliş" not in warned
+    said = json.dumps(k["s1"].post(f"{API}/ask", {"question": "Nəyi gecikdirmişəm?"}).json, ensure_ascii=False)
+    assert "Gecikmiş düzəliş" in said and "Rədd olunan düzəliş" in said and "Köhnə düzəliş" not in said
+
+
+def test_an_open_step_of_an_overdue_plan_still_takes_a_block(k):
+    """COR-7: the plan is open, so its step is not refused and not forgotten the minute its due time passes."""
+    clean(k["s1"].user["id"])
+    was = q("SELECT due_at FROM interventions WHERE id=?", (k["plan"],))[0]["due_at"]
+    ref = f"plan:{k['plan']}:0"
+    run("UPDATE interventions SET due_at=? WHERE id=?", (store.iso(store.now() - timedelta(days=1)), k["plan"]))
+    try:
+        x = first_suggestion(k["s1"], ref)
+        assert "bitib" in x["reason"]
+        assert k["s1"].post(f"{API}/blocks", {"kind": "step", "ref": ref, "day": x["day"], "start": x["start"]}).status == 201
+    finally:
+        run("UPDATE interventions SET due_at=? WHERE id=?", (was, k["plan"]))
+        clean(k["s1"].user["id"])

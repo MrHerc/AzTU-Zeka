@@ -47,6 +47,17 @@ const shot = async (p, name) => { if (X.shots) await p.screenshot({ path: path.j
 async function open(p, hash) { await p.goto(`${base}/#/student/week${hash || ""}`); await p.waitForSelector("#wk-body:not(:has([aria-busy='true']))"); }
 // the rows of one piece of work, read from the page by its own title
 const rows = (p, type, title) => p.$$eval(`.wk-item.${type}`, (xs, t) => xs.filter((x) => x.textContent.includes(t)).length, title);
+// LA-11: the words of the week's grid broken inside without a hyphen: two letters of a word on two lines, no soft hyphen between
+// (the markup typed as a title is one long string, not words)
+const SPLIT = `(() => { const bad = [], r = document.createRange();
+  for (const box of document.querySelectorAll(".wk-grid .wk-item")) {
+    const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const n = w.currentNode; if (n.data.includes("<")) continue; let top = null, prev = "";
+      for (let i = 0; i < n.data.length; i++) { const ch = n.data[i];
+        if (/\\p{L}/u.test(ch)) { r.setStart(n, i); r.setEnd(n, i + 1); const b = [...r.getClientRects()].filter((x) => x.width > 0).pop();
+          if (b && /\\p{L}/u.test(prev) && top !== null && b.top > top + b.height / 2) bad.push(n.data.trim()); if (b) top = b.top; }
+        prev = ch; } } }
+  return [...new Set(bad)]; })()`;
 const control = (p, type, act, title) => p.locator(`.wk-item.${type}`, { hasText: title }).locator(`[data-act-${act}]`).first();
 
 async function walk(lang, out) {
@@ -59,6 +70,7 @@ async function walk(lang, out) {
     out.days = await p.$$eval(".wk-day", (xs) => xs.length);
     out.columns = await p.$eval(".wk-grid", (x) => getComputedStyle(x).gridTemplateColumns.split(" ").length);
     out.word = await text(p, ".wk-item.suggestion .badge");
+    out.split = await p.evaluate(SPLIT);
     out.dashed = await p.$eval(".wk-item.suggestion", (x) => getComputedStyle(x).borderTopStyle);
     out.excluded = await p.$$eval(".wk-item.exam .badge", (xs) => xs.length);
     out.blocks0 = await rows(p, "block", X.title);
@@ -126,6 +138,10 @@ async function walk(lang, out) {
     out.step = await p.$eval(".wk-warn.critical [data-step]", (b) => b.dataset.go);
     await p.click(".wk-warn.critical [data-step]");
     out.stepLeads = await until(() => /#\/messages\/\d+$/.test(p.url()));      // the page opens the conversation, then settles on it
+    await sleep(300);
+    await p.goBack();                                                     // WALK-STU-7: Back is the warnings, not the page that opens a conversation
+    out.stepBack = await until(async () => /#\/student\/week\?tab=warnings$/.test(p.url()) && !!(await p.$(".wk-warn.critical")));
+    out.heading = await text(p, '.tabs a[aria-current="page"]');
     await open(p, "?tab=warnings");
     const badge = () => p.$eval('#nav [data-badge="week"]', (x) => (x.classList.contains("hidden") ? "" : x.textContent));
     out.badge = await until(badge);
@@ -142,6 +158,7 @@ async function walk(lang, out) {
     await p.locator("[data-ask]").nth(2).click();                         // «Nəyi gecikdirmişəm?»
     await p.waitForSelector("#wk-answer .wk-lines");
     out.answer = await text(p, "#wk-answer");
+    out.refNames = await p.$$eval("#wk-answer .wk-ref", (xs) => xs.map((x) => [x.textContent.trim(), x.getAttribute("aria-label")]));
     await shot(p, `chat-${lang}`);
     await p.locator("#wk-answer li", { hasText: X.late_title }).locator(".wk-ref").click();
     out.refLeads = await until(() => p.url().endsWith(`/student/work/${X.late}`));
@@ -161,15 +178,18 @@ async function walk(lang, out) {
     const url = await p.$eval("#wk-url", (x) => x.value);
     const feed = async (u) => { const r = await ctx.request.get(u.startsWith("http") ? u : base + u); return r.ok() ? await r.text() : r.status(); };
     const plain = await feed(url);
+    const region = await p.$("#wk-cal-note");                             // LA-10: a live region announces only while it stays in the page
+    out.region = await region.evaluate((x) => [x.getAttribute("aria-live"), x.textContent.trim(), !!x.closest("#wk-cal")]);
     await p.click("#wk-extra");
     await p.waitForSelector("#wk-renew");
-    out.shared = await text(p, "#wk-cal .notice");
+    out.regionStays = await region.evaluate((x) => x.isConnected && !!x.querySelector(".notice"));
+    out.shared = await text(p, "#wk-cal-note .notice");
     await shot(p, `export-${lang}`);
     const full = await feed(url);
     out.fullHolds = full.includes("work-") || full.length > plain.length;
     await p.click("#wk-extra");
     await p.waitForSelector("#wk-renew", { state: "detached" });
-    out.stopped = await text(p, "#wk-cal .notice");
+    out.stopped = await text(p, "#wk-cal-note .notice");
     const rest = (x) => x.replace(/^DTSTAMP:.*$/gm, "");                 // the moment it was read, nothing else, differs
     out.same = rest(await feed(url)) === rest(plain);
     await p.click("#wk-extra");
@@ -187,12 +207,19 @@ async function walk(lang, out) {
     out.hiddenAfter = !(await p.$("#wk-url"));
     await p.click("#wk-off");
     out.off = await until(async () => !(await p.$("#wk-off")));
+    await p.click("#wk-extra");                                           // WALK-STU-6: no address, so nobody who knows it and nothing to renew
+    await until(() => p.$eval("#wk-extra", (x) => x.checked));
+    await sleep(300);
+    out.offNote = [!!(await p.$("#wk-renew")), await text(p, "#wk-cal-note")];
+    await p.click("#wk-extra");
+    await until(() => p.$eval("#wk-extra", (x) => !x.checked));
     await p.keyboard.press("Escape");
     await p.waitForSelector(".modal-back", { state: "detached" });
 
     // the settings: a refusal inside the form, then saved
     await p.click("#wk-set");
     await p.waitForSelector("#wk-max");
+    out.maxLabel = await p.$eval("#wk-max", (x) => x.labels[0].textContent.trim());
     const days = await p.$$eval("input[name=day]:checked", (xs) => xs.map((x) => x.value));
     for (const v of days) await p.click(`input[name=day][value="${v}"]`);
     await p.click(".modal-f .btn-primary");
@@ -269,6 +296,7 @@ async function model(out) {
     out.nodes = await p.$$eval("#wk-answer img, #wk-answer script", (xs) => xs.length);
     out.rows = await p.$$eval("#wk-answer .wk-lines:last-of-type a", (xs) => xs.map((x) => x.textContent));
     out.engine = (await text(p, "#wk-answer")).includes("Yerli model");
+    out.refName = await p.$eval("#wk-answer .wk-ref", (x) => x.getAttribute("aria-label"));
     await p.unroute("**/api/planner/ask");
     await p.route("**/api/planner/ask", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "Çox sayda sorğu <b>x</b>" }) }));
     await p.locator("[data-ask]").first().click();

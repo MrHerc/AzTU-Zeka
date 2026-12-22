@@ -10,7 +10,9 @@ student's own work: ``service.warnings``):
   only the rows that changed are written, with the run's pointer (``planner_seq``) in the same transaction, so an
   interrupted run loses no course and tells nobody twice. It then tells the attendance warnings whose level has held
   30 minutes (STA-12) and rose above the level told before (``notified_level``): one notice of the kind ``risk``, the
-  course's name in the title, no number anywhere (the numbers are on the page only, §1.15).
+  course's name in the title, no number anywhere (the numbers are on the page only, §1.15). A course of a closed term
+  is passed over (its rows go), a student no longer on the course is told nothing, and a course with a ledger event not
+  read yet keeps its notices waiting: the event may be the correction.
 - ``planner.sweep`` (daily at 04:30, waits while an exam is open) walks every course of the term in progress 100 at a
   time (a timetable, an enrolment or a syllabus limit changes a standing without a ledger event) and drops the rows of a
   course not in that term (a closed term). The 'ok' rows of 30 days go with ``retention.purge`` (``service.purge``).
@@ -28,7 +30,7 @@ import time
 from datetime import datetime, timedelta
 
 from ...core import jobs, tenant
-from ...core.i18n import T3, Lit
+from ...core.i18n import T3
 from ...legacy import store
 from ...legacy.store import iso, now
 from ..classwork import service as classwork
@@ -110,9 +112,15 @@ def refresh(c, cid: int, at: datetime | None = None) -> int:
     return n
 
 
+def _live_term(c) -> dict | None:
+    """The term the planner warns in: the one begun, until its exams end (STA-07: a closed term warns of nothing)."""
+    term = directory.current_term(c)
+    return term if term and term["exam_end"] >= now().date().isoformat() else None
+
+
 def seed(c) -> None:
     """The demo's warnings (``service.seed_demo``): every course of the term in progress, told to nobody."""
-    term = directory.current_term(c)
+    term = _live_term(c)
     for cid in directory.term_course_ids(c, term["id"], 0, 1000) if term else []:
         apply(c, cid, *compute(c, cid), now())
     repo.settle(c)
@@ -121,7 +129,8 @@ def seed(c) -> None:
 
 # ---------------------------------------------------------------- the jobs
 def run(c) -> str:
-    """The job ``planner.warnings``: the changed courses, then the notices that are due."""
+    """The job ``planner.warnings``: the changed courses of the term in progress, then the notices that are due. A
+    correction or an import in a closed term's course warns of nothing: what rows the course still has go (STA-07)."""
     after = repo.pointer(c, SEQ)
     if after is None:                                  # a first run starts at the ledger's head; the sweep covers the rest
         repo.lock(c)
@@ -130,12 +139,18 @@ def run(c) -> str:
         return "started" + " · " + tell(c)
     limit = COURSES_EXAM if exam.open_count(c) else COURSES_RUN
     courses, last = journal.changed_courses(c, int(after), limit)
+    term = _live_term(c)
+    live = directory.courses_of_term(c, term["id"], [cid for cid, _ in courses]) if term else set()
     started, done, written = time.monotonic(), 0, 0
     for i, (cid, _) in enumerate(courses):
         if time.monotonic() - started > BUDGET_S:
             break
-        roster, found = compute(c, cid)
-        written += apply(c, cid, roster, found, now())
+        if cid in live:
+            roster, found = compute(c, cid)
+            written += apply(c, cid, roster, found, now())
+        else:
+            repo.lock(c)
+            written += repo.drop_course(c, cid)
         repo.set_pointer(c, SEQ, courses[i + 1][1] if i + 1 < len(courses) else last)
         c.commit()
         done += 1
@@ -149,12 +164,14 @@ def run(c) -> str:
 def tell(c) -> str:
     """The attendance notices due now (N-02, STA-12): once per level reached, to an active student who did not mute the
     kind, and only while the university keeps the notices on (STA-40). A muted kind's or a switched-off notice ends its
-    wait without a notice; an account no longer an active student's too (STA-07)."""
+    wait without a notice; an account no longer an active student's, or no longer on the course, too (STA-07). A course
+    with a ledger event this job has not read yet keeps its notices waiting: the event may be the correction (STA-12)."""
     at = iso(now())
     repo.lock(c)
-    for r in repo.stale_notices(c, at, NOTICES_RUN):
+    for r in repo.stale_notices(c, at, at[:10], NOTICES_RUN):
         repo.told(c, r["student_id"], r["course_id"], r["kind"], None)
-    due = repo.due_notices(c, at, NOTICES_RUN)
+    unread = journal.courses_changed_after(c, int(repo.pointer(c, SEQ) or 0), repo.due_courses(c, at))
+    due = repo.due_notices(c, at, at[:10], sorted(unread), NOTICES_RUN)
     on = settings(c)["notices"]
     mutes = repo.prefs_of(c, sorted({r["student_id"] for r in due}))
     sent = 0
@@ -163,7 +180,7 @@ def tell(c) -> str:
         if not on or (isinstance(mute, list) and r["kind"] in mute):
             repo.told(c, r["student_id"], r["course_id"], r["kind"], None if not on else r["level"])
             continue
-        store.notify(c, r["student_id"], "risk", T3("Davamiyyət xəbərdarlığı: {course}", course=Lit(r["course"] or "")),
+        store.notify(c, r["student_id"], "risk", T3("Davamiyyət xəbərdarlığı: {course}", course=r["course"] or ""),
                      T3("Ətraflı: Mənim həftəm"), LINK)
         repo.told(c, r["student_id"], r["course_id"], r["kind"], r["level"])
         sent += 1
@@ -176,13 +193,13 @@ def sweep(c) -> str:
     if exam.open_count(c):
         raise jobs.Wait("waiting: an exam is open")
     day = now().date().isoformat()
-    term = directory.current_term(c)
+    term = _live_term(c)
     place = repo.pointer(c, SWEEP) or {}
     if place.get("day") == day and place.get("done"):
         return "done today"
     after = place.get("after", 0) if place.get("day") == day else 0
     started, n = time.monotonic(), 0
-    live = bool(term and term["exam_end"] >= day)
+    live = term is not None
     tid = term["id"] if term else 0
     if after == 0:                                     # once a day: the rows of a closed term's course
         keep = set()

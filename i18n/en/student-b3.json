@@ -46,5 +46,10 @@
  "{when} · {course}: «{title}» imtahanı bitir": "{when} · {course}: exam “{title}” closes",
  "{when} · dəstək planının müddəti: «{title}»": "{when} · support plan due: “{title}”",
  "İmtahan davam edərkən köməkçi bağlıdır.": "The assistant is closed while your exam is in progress.",
- "Sual ən çox {n} simvol ola bilər": "A question can be at most {n} characters long"
+ "Sual ən çox {n} simvol ola bilər": "A question can be at most {n} characters long",
+ "{row} · bitib": "{row} · over",
+ "bitib": "over",
+ "Növbəti həftə ({day} – {last}): son vaxtlar, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir.": "Next week ({day} – {last}): due work, exams, meetings and study blocks. Classes are in the timetable.",
+ "Növbəti həftə üçün son vaxt, imtahan, görüş və hazırlıq bloku yoxdur.": "Nothing is due next week: no exams, meetings or study blocks.",
+ "Dəstək planının müddəti {due} bitib, addım hələ açıqdır; ≈ 1 saat": "The support plan was due {due}, the step is still open; ≈ 1 hour"
 }
