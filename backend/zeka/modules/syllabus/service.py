@@ -681,6 +681,13 @@ def published_for(c, user, cid: int) -> dict | None:
     return _version(c, repo.published(c, cid))
 
 
+def published_of_course(c, cid: int) -> dict | None:
+    """The course's newest published version, read without a reader's check (Task 53, C-03): the teaching documents'
+    service checks its own reach first. {id, version, data, created_at} or None."""
+    v = repo.published(c, cid)
+    return {"id": v["id"], "version": v["version"], "data": J(v["data"], {}), "created_at": v["created_at"]} if v else None
+
+
 def _earlier_offering(c, user, cid: int) -> bool:
     """SEC-8D5-1: a course's author reads the published syllabus of an earlier offering of the same course, the one
     ``sources`` offers to copy: what a copy brings into the draft is readable before it is copied."""

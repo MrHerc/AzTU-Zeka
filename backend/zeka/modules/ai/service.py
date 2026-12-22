@@ -260,6 +260,12 @@ def injection(text: str) -> bool:
     return domain.injection(text)
 
 
+# Task 53 (SA-C19): the teaching documents refuse the same invisible and direction characters a data block drops, and
+# keep a formula to the tutor's LaTeX subset (math.js draws only these commands)
+HIDDEN = domain._INVISIBLE
+LATEX_OK = domain.LATEX_OK
+
+
 def events_of(c, uid: int) -> list[dict]:
     return repo.events_of(c, uid)
 

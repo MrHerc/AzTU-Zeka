@@ -557,6 +557,20 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("messaging_restrictions", "set_by"): (None, K),
     ("channel_notices", "author_id"): (None, D),
     ("messaging_digests", "user_id"): ("user_id = :uid", D),
+    # Task 53 (SA-C43): a teaching document is the course's record once submitted: its creator and its versions' authors
+    # export what they wrote; the steps, decisions, notes' resolvers and links name their actor and are kept (as the
+    # syllabus's). A document never submitted goes with its creator (ERASE_FIRST); the title page's authors are ids in
+    # content_docs.authors (JSON, documented), its reviewers names a teacher typed (never a user)
+    ("content_docs", "created_by"): ("created_by = :uid", K),
+    ("content_docs", "work_by"): (None, K),
+    ("content_versions", "author_id"): ("author_id = :uid", K),
+    ("content_versions", "decided_by"): (None, K),
+    ("content_steps", "user_id"): (None, K),
+    ("content_notes", "author_id"): ("author_id = :uid", K),
+    ("content_notes", "resolved_by"): (None, K),
+    ("content_figures", "added_by"): (None, K),
+    ("content_figures", "confirmed_by"): (None, K),
+    ("content_links", "created_by"): (None, K),
 }
 # Rows without a person column that belong to the person's own records: a released exam's answers (never the form or
 # the questions), the history of their requests, the replies to their support tickets (not the desk's internal notes).
@@ -629,6 +643,12 @@ ERASE_FIRST = (
     "questions=questions+excluded.questions, tokens_in=tokens_in+excluded.tokens_in, tokens_out=tokens_out+excluded.tokens_out, "
     "cost_micro=cost_micro+excluded.cost_micro",
     "DELETE FROM ai_usage WHERE user_id = :uid",
+    # Task 53 (SA-C43): a teaching document never submitted is its creator's draft: its saved versions, figure links and
+    # the document go (a submitted one stays: the department decided on it)
+    *(f"DELETE FROM {t} WHERE doc_id IN (SELECT id FROM content_docs d WHERE d.created_by = :uid AND NOT EXISTS (SELECT 1 FROM "
+      "content_versions v WHERE v.doc_id = d.id AND v.status <> 'saved'))" for t in ("content_versions", "content_figures", "content_notes", "content_links")),
+    "DELETE FROM content_docs WHERE created_by = :uid AND NOT EXISTS (SELECT 1 FROM content_versions v WHERE v.doc_id = content_docs.id "
+    "AND v.status <> 'saved')",
 )
 # The users row stays (the kept records point at it) without what identifies or reaches the person; the student number
 # stays as the link to the state register (an owner's decision, docs/privacy/data-inventory.md).

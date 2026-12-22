@@ -2,7 +2,7 @@
 
 tests/security/matrix.json holds, for every route, who may call it (``public``, ``any`` signed-in user, or the roles),
 whether it exists only in demo mode, runs in the slow slots, the permission it needs, the kind of personal data whose
-reading is audited and whether prod asks the second factor again for it (Task 49, ``stepup``) and, for a raw upload (Task 50), its largest body. A route that is new, gone or changed fails this test until matrix.json is updated on purpose:
+reading is audited and whether prod asks the second factor again for it (Task 49, ``stepup``) and, for a raw upload (Task 50) or a route with its own limit (Task 53), its largest body. A route that is new, gone or changed fails this test until matrix.json is updated on purpose:
 
     python tests/security/test_authz_matrix.py        # rewrite matrix.json from the route table, then review the diff
 """
@@ -31,7 +31,8 @@ def current() -> dict:
                                    "perm": getattr(fn, "perm", None), "audit_read": getattr(fn, "audit_read", None),
                                    **({"scope": fn.scope} if getattr(fn, "scope", None) else {}),
                                    **({"stepup": True} if getattr(fn, "stepup", False) else {}),     # Task 49: asks the code again
-                                   **({"upload": fn.upload.limit} if getattr(fn, "upload", None) else {})}
+                                   **({"upload": fn.upload.limit} if getattr(fn, "upload", None) else {}),
+                                   **({"body": fn.body_max} if getattr(fn, "body_max", None) else {})}    # Task 53 (SA-C34)
     return out
 
 

@@ -42,7 +42,8 @@ from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed
 day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
 ``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
 (hourly: message uploads never sent), ``messaging.notify`` (every 30 s: a class conversation's members told of its new
-messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging. ``retention.purge`` also drops
+messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging;
+Task 53 ``content.clean`` (hourly: teaching-document figures no document holds within a day) from content. ``retention.purge`` also drops
 the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
@@ -63,6 +64,7 @@ from ..modules.identity import recovery as _recovery  # noqa: F401  registers pa
 from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
 from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
 from ..modules.messaging import service as _messaging  # registers messaging.files, .notify, .digest (Task 52)
+from ..modules.content import service as _content  # noqa: F401  registers content.clean (Task 53)
 
 DAY = timedelta(days=1)
 

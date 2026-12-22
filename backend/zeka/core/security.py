@@ -221,8 +221,18 @@ LIMITS = {
     "msg_poll": RateLimiter(120, 60),       # reads of conversations per person per minute
     "msg_search": RateLimiter(30, 60),      # searches per person per minute
     "msg_people": RateLimiter(30, 60),      # people searches per person per minute
+    # Task 53 (teaching documents, SA-C30, SA-C36, SA-C20): per person across the workers
+    "content_save": RateLimiter(30, 60),    # autosaves, versions, restores and title pages per minute
+    "content_new": RateLimiter(20, 3600),   # new documents per hour
+    "content_draft": RateLimiter(10, 600),  # offline drafts per 10 minutes
+    "content_assist": RateLimiter(6, 60),   # model calls per minute ...
+    "content_assist_hour": RateLimiter(60, 3600),  # ... and per hour
+    "content_note": RateLimiter(30, 600),   # a reviewer's notes per 10 minutes
+    "content_step": RateLimiter(20, 3600),  # submissions, decisions and publications per hour
+    "content_upload_mb": RateLimiter(200, 86400),  # megabytes of figures a teacher uploads per day
+    "content_read": RateLimiter(60, 60),    # comparisons, prints and source searches per minute (in memory: a GET writes nothing)
 }
-MEMORY_ONLY = ("msg_poll", "msg_search", "msg_people")
+MEMORY_ONLY = ("msg_poll", "msg_search", "msg_people", "content_read")
 for _name, _lim in LIMITS.items():
     _lim.name = None if _name in MEMORY_ONLY else _name
 
