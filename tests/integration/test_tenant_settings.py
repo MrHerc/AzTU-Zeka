@@ -101,7 +101,10 @@ def test_the_attendance_rule_gives_the_points(app_db, marks):
     att = next(i for i in result(student, marks)["items"] if i["name"] == "Davamiyyət")
     assert att["score"] in (10, 8, 5, 0)
     a = student.get("/api/attendance").json
-    assert a["limit_percent"] == 30 and all(x["limit_percent"] == 30 and x["counted"] == x["absent"] for x in a["courses"])
+    # a course with a published syllabus keeps the limit it was published with (the demo's FİZ-1103, Task 53); every other follows
+    own = {r["id"]: r["attendance_limit"] for r in q("SELECT id, attendance_limit FROM courses WHERE attendance_limit IS NOT NULL")}
+    assert list(own.values()) == [25] and set(own) < {x["id"] for x in a["courses"]}
+    assert a["limit_percent"] == 30 and all(x["limit_percent"] == own.get(x["id"], 30) and x["counted"] == x["absent"] for x in a["courses"])
 
 
 def test_a_second_made_up_university_runs_on_the_same_code(app_db):

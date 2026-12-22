@@ -6,6 +6,10 @@ düzəlişlər (§6). Plan: `final-plan.md`. Təhlükəsizlik düzəlişləri: `
 **Hökm: yerli yoxlamalar keçir, açıq funksional qüsur yoxdur.** Tam test dəsti yerli maşında işlədilməyib: onu bu
 commit üzərində GitHub Actions «CI» (12 iş) işlədir. CI yaşıl deyilsə, bu qəbul etibarsızdır.
 
+İlk CI qaçışında (`57f39a0`) bir test düşdü: `test_tenant_settings.py` bütün fənlərin yeni davamiyyət həddini götürməsini
+gözləyirdi. Demoda FİZ-1103-ün artıq dərc olunmuş sillabusu var və fənn onun həddini (25 %) saxlayır. Bu, düzgün
+davranışdır. Test indi hər iki halı yoxlayır.
+
 ## 1. Yoxlamalar
 
 | Yoxlama | Nəticə |
