@@ -1,0 +1,8 @@
+# Single findings of the full-history scan that are not secrets (commit:file:rule:line)
+# the example answer of the demo sign-in: a session of a local demo database
+d146d01d3e9ebf1e6f3f047d31ac884df092cf55:docs/API.md:generic-api-key:108
+c96880ea48456885c88e02c7f0b3265c5fa32f27:docs/API.md:generic-api-key:134
+# the SHA-256 of a database trigger's text ("grade_statements_key")
+77a76dcb23e3a9aaa4d71f07dd2f26d73d3574b3:backend/zeka/modules/integrity/check.py:generic-api-key:84
+# the test ledger's fixed key 00112233...
+b98ea5f87a0b5a8e118e59f4eae6f3b880840ad7:tests/unit/test_ledger.py:generic-api-key:10

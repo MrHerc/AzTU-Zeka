@@ -20,7 +20,10 @@ route("/clubs", async (el) => {
         : empty("inbox", t("Hələ klub yoxdur"))}`);
   };
   on(el, "click", "[data-go]", (e, b) => go(b.dataset.go));
-  on(el, "click", "[data-join]", async (e, b) => { try { await api.post(`/api/clubs/${b.dataset.join}/join`); toast(t("Sorğu göndərildi"), "ok"); draw(); } catch (err) { toast(err.message, "err"); } });
+  on(el, "click", "[data-join]", async (e, b) => {
+    b.disabled = true;
+    try { await api.post(`/api/clubs/${b.dataset.join}/join`); toast(t("Sorğu göndərildi"), "ok"); await draw(); } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
+  });
   on(el, "click", "[data-new]", () => modal({ title: t("Klub təklif et"),
     body: html`<div class="stack"><label class="field"><span>${t("Ad")}</span><input class="input" name="name" maxlength="80"></label>
       <label class="field"><span>${t("Təsvir")}</span><textarea class="input" name="description" rows="4" maxlength="1000"></textarea></label>

@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 from ...core.i18n import S
 from ...legacy.r_learning import WEEKDAYS
-from ...legacy.store import audit, iso, log_index, now
+from ...legacy.store import audit, begin, iso, log_index, now
 from . import domain as kb_domain
 from . import repo as kb_repo
 from ..facilities import domain as rooms_domain
@@ -162,6 +162,7 @@ def kb_save(c, user, kid: int | None, body) -> tuple[str, object]:
     if kid is None:
         kid = kb_repo.insert(c, v, user["id"], at)
     else:
+        begin(c)
         old = kb_repo.article(c, kid)
         if not old:
             return "missing", None
@@ -178,6 +179,7 @@ def kb_save(c, user, kid: int | None, body) -> tuple[str, object]:
 def handoff(c, user, message_id: int) -> tuple[str, object]:
     """A support ticket from an assistant answer that found no source, with the conversation up to it; once per answer
     (asking again returns the same ticket). ('ok', ticket id) | ('missing', None)."""
+    begin(c)
     m = kb_repo.campus_message(c, message_id, user["id"])
     if not m:
         return "missing", None

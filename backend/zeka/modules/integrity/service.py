@@ -325,7 +325,7 @@ def append_lines(path: Path, entries: list[dict]) -> bool:
             out.append(line)
             prev = line.encode()
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as f:
+        with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as f:      # Windows too: a "\r" would break the next line's hash
             f.write("\n".join(out) + "\n")
         return True
     except OSError:

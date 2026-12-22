@@ -117,9 +117,11 @@ def roll(c, before: str) -> int:
 def anonymise(c, uid: int, before: str | None = None) -> int:
     """A person's counts summed into person 0 (consent withdrawn, erasure: the totals do not change); with ``before``
     only the days before it (a withdrawal keeps today's counter: the day's limits hold, TUT-R1)."""
-    where, args = ("user_id=? AND day<?", (uid, before)) if before else ("user_id=?", (uid,))
-    c.execute(_MERGE.format(where=where), args)
-    return c.execute(f"DELETE FROM ai_usage WHERE {where}", args).rowcount
+    if before:
+        c.execute(_MERGE.format(where="user_id=? AND day<?"), (uid, before))
+        return c.execute("DELETE FROM ai_usage WHERE user_id=? AND day<?", (uid, before)).rowcount
+    c.execute(_MERGE.format(where="user_id=?"), (uid,))
+    return c.execute("DELETE FROM ai_usage WHERE user_id=?", (uid,)).rowcount
 
 
 def counted_people(c, before: str) -> set[int]:

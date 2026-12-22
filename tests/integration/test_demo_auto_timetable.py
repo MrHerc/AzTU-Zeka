@@ -91,8 +91,9 @@ def test_the_demo_teacher_sends_his_grid_and_the_deans_office_approves_it(app_db
     saved = teacher.put(path, {"cells": [{"weekday": d, "period": p, "level": "unavailable"} for d, p in sorted(S["busy"])]})
     assert saved.status == 200 and saved.json["status"] == "saved", saved.text
     assert teacher.post(path + "/confirm", {}).status == 200
-    assert dean.get(path).json["status"]["waiting"]
-    assert dean.post(path + "/decide", {"approve": True}).status == 200
+    waiting = dean.get(path).json
+    assert waiting["status"]["waiting"]
+    assert dean.post(path + "/decide", {"approve": True, "stamp": waiting["stamp"]}).status == 200
     assert dean.get(path).json["status"]["approved_at"]
 
 

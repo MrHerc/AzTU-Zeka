@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from ...core import tenant
 from ...core.web import HTTPError, an_id
 from ...core.i18n import E, Lit, S_, T3
-from ...legacy.store import audit, iso, notify, now
+from ...legacy.store import audit, begin, iso, notify, now
 from ..directory import domain as directory_rules
 from ..directory import service as directory
 from ..facilities import service as facilities
@@ -61,6 +61,7 @@ def create_row(c, user, body):
         problem = domain.times_problem(values["start"], values["end"])
     if problem:
         return "invalid", problem
+    begin(c)
     u = repo.unit(c, _unit_id(body) or 0)
     if not u or not u["active"]:
         return "invalid", E("Tədris vahidi tapılmadı")
@@ -81,6 +82,7 @@ def update_row(c, user, rid: int, body):
     """('ok', None) | ('missing', None) | ('invalid', reason) | ('conflict', clashes). Future lessons nobody recorded
     follow the row, except a moved one, which keeps its own day and time; a substitute stays on the lesson of its week.
     The students are told once, unless only the academic hours changed."""
+    begin(c)
     cur = repo.row_by_id(c, rid)
     if not cur or not cur["active"]:
         return "missing", None
@@ -125,6 +127,7 @@ def update_row(c, user, rid: int, body):
 
 
 def deactivate_row(c, user, rid: int) -> str:
+    begin(c)
     cur = repo.row_by_id(c, rid)
     if not cur or not cur["active"]:
         return "missing"
@@ -331,6 +334,7 @@ def _open_term(les: dict):
 
 def cancel_lesson(c, user, lid: int, reason: str) -> str:
     """'ok' | 'missing' | 'recorded' (attendance is already written) | 'cancelled' (already) | 'invalid'."""
+    begin(c)
     les = repo.lesson(c, lid)
     if not les:
         return "missing"
@@ -349,6 +353,7 @@ def cancel_lesson(c, user, lid: int, reason: str) -> str:
 
 def move_lesson(c, user, lid: int, body):
     """('ok', None) | ('missing', None) | ('invalid', reason) | ('conflict', clashes) | ('recorded', None)."""
+    begin(c)
     les = repo.lesson(c, lid)
     if not les or les["status"] == "cancelled":
         return "missing", None

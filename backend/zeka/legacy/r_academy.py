@@ -11,7 +11,7 @@ from ..modules.syllabus.domain import VERBS  # noqa: F401  (the outcomes' verbs:
 from .common import R, course_access, ctx, make_key
 from ..core import tenant
 from ..core.i18n import S_, T3
-from .store import J, audit, iso, notify, now, row, rows, setting
+from .store import J, audit, begin, iso, notify, now, row, rows, setting
 from ..core.web import HTTPError, html_resp, to_int
 from .qr import qr_svg
 
@@ -64,7 +64,8 @@ def assessment(req):
     c, u = req.db, req.user
     keys = {t["key"] for t in rows(c, "SELECT key FROM academy_tracks")}
     vals = {k: to_int(v, "values", lo=1, hi=5) for k, v in req.json().obj("values").items() if k in keys and v not in (None, "")}
-    prefs = J(u.get("prefs"), {}) or {}
+    begin(c)                                        # the theme or the notices may be saved at the same moment
+    prefs = J(row(c, "SELECT prefs FROM users WHERE id=?", (u["id"],))["prefs"], {}) or {}
     prefs["self_assessment"] = vals
     c.execute("UPDATE users SET prefs=? WHERE id=?", (json.dumps(prefs, ensure_ascii=False), u["id"]))
     req.user["prefs"] = json.dumps(prefs)
@@ -148,12 +149,10 @@ def course_tool(req):
     key = req.json().text("tool_key")
     if not row(c, "SELECT 1 FROM tools WHERE key=?", (key,)):
         raise HTTPError(400, "Alət tapılmadı")
-    if row(c, "SELECT 1 FROM course_tools WHERE course_id=? AND tool_key=?", (co["id"], key)):
-        c.execute("DELETE FROM course_tools WHERE course_id=? AND tool_key=?", (co["id"], key))
-        on = False
-    else:
+    # the DELETE takes the write lock, so of two clicks at once the second sees what the first did
+    on = not c.execute("DELETE FROM course_tools WHERE course_id=? AND tool_key=?", (co["id"], key)).rowcount
+    if on:
         c.execute("INSERT INTO course_tools(course_id,tool_key,added_by,created_at) VALUES(?,?,?,?)", (co["id"], key, u["id"], iso(now())))
-        on = True
     return {"on": on, "tools": [r["tool_key"] for r in rows(c, "SELECT tool_key FROM course_tools WHERE course_id=?", (co["id"],))]}
 
 

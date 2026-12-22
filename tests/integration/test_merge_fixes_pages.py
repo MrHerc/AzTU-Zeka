@@ -63,6 +63,12 @@ def test_a_refusal_for_want_of_a_reason_asks_it_and_sends_the_act_again(seen):
     assert s["bodies"] == [{}, {"reason": "Jurnaldakı bal tapşırıqla əvəz olunur"}], s
 
 
+def test_a_session_ended_elsewhere_opens_the_sign_in_page_once(seen):
+    s = got(seen, "ENDED")
+    assert s["hash"] == "#/login" and s["login"] == 1 and s["shell"] == 0, s
+    assert s["requests"] < 12, s
+
+
 def test_closing_a_statement_or_a_term_asks_in_the_portal_s_dialog():
     """F7: window.confirm is not themed, and automation or an embedded browser dismisses it silently."""
     src = (ROOT / "frontend" / "js" / "records.js").read_text(encoding="utf-8")

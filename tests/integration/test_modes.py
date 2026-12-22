@@ -1,5 +1,6 @@
 """Run modes (tasks/todo.md, Task 5): demo routes do not exist in prod, prod never seeds people nor deletes data."""
 import json
+import os
 import secrets
 import subprocess
 import time
@@ -45,6 +46,7 @@ def test_bootstrap_reports_the_mode(anon, prod):
 
 
 def test_empty_prod_database_has_the_catalogue_and_no_people(prod):
+    store.drain()                               # the requests before this test left kept connections: Windows removes no open file
     store.DB_PATH.unlink(missing_ok=True)
     for p in (store.DB_PATH.with_suffix(".db-wal"), store.DB_PATH.with_suffix(".db-shm")):
         p.unlink(missing_ok=True)
@@ -80,7 +82,8 @@ def test_create_admin_is_refused_in_demo(capsys):
 
 
 def _run(env, *args):
-    base = {"PATH": "/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "SYSTEMROOT": ""}
+    # Windows: without the real SYSTEMROOT OpenSSL 3.5 (Python 3.14) finds no source of random numbers and TLS fails
+    base = {"PATH": "/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
     p = subprocess.run([sys.executable, str(ROOT / "backend" / "run.py"), *args], env={**base, **env}, capture_output=True, timeout=120)
     return p.returncode, p.stderr.decode("utf-8", "replace")
 

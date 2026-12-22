@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...core.i18n import E, Lit, T3
-from ...legacy.store import audit, iso, notify, now
+from ...legacy.store import audit, begin, iso, notify, now
 from ..comms import service as comms
 from ..identity import domain as identity_rules
 from ..identity import service as identity
@@ -94,6 +94,7 @@ def term_dates_held(c, term_id: int) -> bool:
 def create(c, user, entity: str, body: dict):
     """('ok', id) | ('invalid', reason) | ('taken', None). A new account has no password: its first way in is an
     activation code (a student) or, for staff in prod, a temporary password two administrators approve (Task 49)."""
+    begin(c)
     values, problem = domain.clean(entity, body)
     problem = problem or domain.record_problem(entity, values) or _check_refs(c, entity, values)
     if problem:
@@ -128,11 +129,12 @@ def check(c, entity: str, rid: int, body: dict) -> tuple[str, Any]:
 
 
 def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
-    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None) | ('mixed', None) |
-    ('exam', None) | ('second_admin', [requests]). Task 49 (SA-01): in prod one administrator does not change a staff
-    account's role, address or department, nor make an account staff: the answer names the requests to open, and
+    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None) | ('last_admin', None) |
+    ('mixed', None) | ('exam', None) | ('second_admin', [requests]). Task 49 (SA-01): in prod one administrator does not
+    change a staff account's role, address or department, nor make an account staff: the answer names the requests to open, and
     ``approved`` is the second administrator's approval of one. A student's new address is refused while the student sits
     an exam (N7); the old address hears of every change."""
+    begin(c)
     status, changed = check(c, entity, rid, body)
     if status != "ok":
         return status, changed
@@ -149,6 +151,8 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
         if "role" in changed:
             if rid == user["id"]:
                 return "self", None                 # nobody takes their own administrator role away by accident
+            if current["role"] == "admin" and identity.last_admin(c, rid):
+                return "last_admin", None
             if identity.role_mix(c, rid, primary=changed["role"]):
                 return "mixed", None                # Task 49 (SA-02): the administrator's role never with an academic one
         asked = [k for k in identity_rules.TWO_ADMIN_FIELDS if k in changed]
@@ -192,14 +196,17 @@ def _tell_old_address(c, u):
 
 
 def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = False):
-    """'ok' | 'missing' | 'self' | ('second_admin', [request]). A deactivated account can no longer sign in; its sessions
-    end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
+    """'ok' | 'missing' | 'self' | 'last_admin' | ('second_admin', [request]). A deactivated account can no longer sign in; its
+    sessions end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
+    begin(c)
     current = repo.get(c, entity, rid)
     if not current:
         return "missing"
     if entity == "users" and not active:
         if rid == user["id"]:
             return "self"
+        if identity.last_admin(c, rid):             # two administrators deactivating each other: one stays
+            return "last_admin"
         identity.end_all_sessions(c, rid)
     if entity == "users" and active and current["status"] != "active" and not approved and identity.needs_second_admin(c, current):
         return "second_admin", [{"kind": "reactivate", "user_id": rid, "payload": {}}]
@@ -231,6 +238,7 @@ def set_unit_groups(c, user, unit_id: int, group_ids) -> tuple[str, dict | None]
 # ---------------------------------------------------------------- enrolments (slice 2)
 def enroll(c, user, course_id: int, body: dict) -> tuple[str, dict | None]:
     """'ok' | 'missing' | 'invalid' | 'taken'. Only an active student is enrolled; an enrolment is ended, never deleted."""
+    begin(c)
     if not repo.get(c, "courses", course_id):
         return "missing", None
     values, problem = domain.enrollment(body)

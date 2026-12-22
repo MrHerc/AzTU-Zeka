@@ -111,7 +111,7 @@ def _own_commit(req):
     """Commit a bookkeeping write at once (session use, a spent key): the request itself may stay a reader."""
     req.db.commit()
     if _TX_GUARD:
-        req.first_write = None
+        req.first_write, req.held = None, (0.0, 0.0)
     if req.changes_from is not None:            # Task 39: bookkeeping is not an event
         req.changes_from = req.db.total_changes
 
@@ -150,8 +150,21 @@ MUST_CHANGE_OPEN = ("/api/auth/", "/api/bootstrap")
 
 
 def _note_write(req, sql: str):
-    if req.first_write is None and sql.lstrip()[:7].upper().startswith(("INSERT", "UPDATE", "DELETE", "REPLACE")):
+    """The lock is held from the first write, or from the statement after a BEGIN IMMEDIATE (the wait for the lock is not a
+    hold), to the commit."""
+    word = sql.lstrip()[:7].upper()
+    if word in ("COMMIT", "ROLLBAC"):
+        req.held, req.first_write = _held(req), None
+    elif req.first_write is None and (req.begun or word.startswith(("INSERT", "UPDATE", "DELETE", "REPLACE"))):
         req.first_write, req.first_cpu = time.monotonic(), time.thread_time()
+    req.begun = word == "BEGIN I"
+
+
+def _held(req) -> tuple[float, float]:
+    """The request's longest hold of the write lock so far: (wall, the thread's own CPU), each its largest."""
+    if req.first_write is None:
+        return req.held
+    return max(req.held[0], time.monotonic() - req.first_write), max(req.held[1], time.thread_time() - req.first_cpu)
 
 
 def before(req, roles, auth):
@@ -159,7 +172,7 @@ def before(req, roles, auth):
     # Task 39: rows changed past this count make an event (signed-in routes); a kept connection counts from earlier requests
     req.changes_from = req.db.total_changes if auth else None
     if _TX_GUARD:
-        req.first_write = None
+        req.first_write, req.begun, req.held = None, False, (0.0, 0.0)
         req.db.set_trace_callback(lambda sql: _note_write(req, sql))
     store.sync_indexes(req.db)
     if (req.route_scope or "").startswith("token:"):           # an API key route (Task 37): the key alone, never a cookie
@@ -241,8 +254,10 @@ def _step_up(req):
     if req.json().text("code", 40):
         _body_code(req)
         _anomaly_act(req.db, req.user, req.path)
-        return
-    _stepup_check(req.db, req.user, req.path, lambda: _own_commit(req))
+    else:
+        _stepup_check(req.db, req.user, req.path, lambda: _own_commit(req))
+    if req.db.in_transaction:               # the alert of the act is kept, whatever the handler answers
+        _own_commit(req)
 
 
 def require_stepup(c, user, what: str) -> None:
@@ -258,7 +273,10 @@ def require_stepup(c, user, what: str) -> None:
         if not clean and ex.code == "step_up_required":
             ex.kept = lambda c2: store.audit(c2, user["id"], "step_up_asked", "session", what)
         raise
-    if clean and c.in_transaction:          # an alert of the act after a network change is kept, whatever comes next
+    # an alert of the act after a network change is kept, whatever comes next: now, or once the caller's write rolled back
+    if not clean:
+        reqctx.update(kept=lambda c2: _anomaly_act(c2, user, what))
+    elif c.in_transaction:
         c.commit()
 
 
@@ -330,8 +348,8 @@ def _exam_scope(req, scope: str | None):
 
 def after(req, ok):
     if req.db is not None:
-        if _TX_GUARD and ok and req.first_write is not None and not req.path.startswith(TX_GUARD_EXEMPT):
-            wall, cpu = time.monotonic() - req.first_write, time.thread_time() - req.first_cpu
+        if _TX_GUARD and ok and not req.path.startswith(TX_GUARD_EXEMPT):
+            wall, cpu = _held(req)
             if cpu > TX_GUARD_CPU or wall > TX_GUARD_WALL:
                 raise AssertionError(f"{req.path} held the write lock for {wall * 1000:.0f} ms, {cpu * 1000:.0f} ms of them working "
                                      f"(limits {TX_GUARD_CPU * 1000:.0f} and {TX_GUARD_WALL * 1000:.0f})")
@@ -401,12 +419,14 @@ def _trace_refusal(req) -> None:
 
 def _keep_refusal(req) -> None:
     """MRG-SEC-4: what a refusal raised inside another module's open write records (``HTTPError.kept``: a limit's alert, the
-    step-up question's audit row), written in a transaction of its own once that write rolled back."""
-    keep = getattr(sys.exc_info()[1], "kept", None)
+    step-up question's audit row; the request's own ``kept``: the alert of an act after a network change), written in a
+    transaction of its own once that write rolled back."""
+    keep = [k for k in (reqctx.get().get("kept"), getattr(sys.exc_info()[1], "kept", None)) if k]
     if not keep:
         return
     try:
-        keep(req.db)
+        for k in keep:
+            k(req.db)
         req.db.commit()
     except sqlite3.OperationalError as e:            # the record never turns the refusal into a server error
         req.db.rollback()

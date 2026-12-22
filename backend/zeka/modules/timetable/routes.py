@@ -276,7 +276,7 @@ def tt_decide_availability(req):
     approve = b.get("approve")
     if not isinstance(approve, bool):
         raise HTTPError(400, "Qərarı göndərin: təsdiq və ya qaytarma")
-    return builder.decide_availability(req.db, req.user, req.params["term"], req.params["uid"], approve, b.text("note", 500))
+    return builder.decide_availability(req.db, req.user, req.params["term"], req.params["uid"], approve, b.text("note", 500), b.text("stamp", 64))
 
 
 @R("POST", AV + "/reopen", perm="timetable.prepare")

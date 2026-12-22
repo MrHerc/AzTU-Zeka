@@ -23,7 +23,7 @@ class Db:
 
 
 def req(wall_ago: float, cpu_ago: float):
-    return SimpleNamespace(db=Db(), path="/api/x", user=None, changes_from=None, audit_kind=None,
+    return SimpleNamespace(db=Db(), path="/api/x", user=None, changes_from=None, audit_kind=None, begun=False, held=(0.0, 0.0),
                            first_write=time.monotonic() - wall_ago, first_cpu=time.thread_time() - cpu_ago)
 
 
@@ -45,3 +45,20 @@ def test_work_under_the_lock_over_200_ms_fails():
 def test_a_wait_under_the_lock_over_a_second_fails():
     with pytest.raises(AssertionError, match="held the write lock"):
         common.after(req(wall_ago=1.5, cpu_ago=0.01), ok=True)
+
+
+def test_reads_after_begin_immediate_count_and_the_wait_for_it_does_not():
+    """A write that depends on a read takes the lock first (store.begin): what it reads then is part of the hold."""
+    r = req(0, 0)
+    r.first_write = None
+    common._note_write(r, "BEGIN IMMEDIATE")
+    assert r.first_write is None, "the request may still wait for another one's lock"
+    common._note_write(r, "SELECT 1")
+    assert r.first_write is not None
+    r.first_write -= 1.5
+    common._note_write(r, "COMMIT")
+    assert r.first_write is None and r.held[0] > 1.5
+    common._note_write(r, "SELECT 1")
+    assert r.first_write is None, "a read after the commit holds nothing"
+    with pytest.raises(AssertionError, match="held the write lock"):
+        common.after(r, ok=True)

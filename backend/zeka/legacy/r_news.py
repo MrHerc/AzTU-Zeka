@@ -82,9 +82,8 @@ def news_rsvp(req):
         raise HTTPError(400, "Bu tədbir üçün qeydiyyat tələb olunmur")
     if n["event_end"] and n["event_end"] < iso(now()):
         raise HTTPError(409, "Tədbir artıq başa çatıb")
-    if row(c, "SELECT 1 FROM news_rsvp WHERE news_id=? AND user_id=?", (n["id"], u["id"])):
-        c.execute("DELETE FROM news_rsvp WHERE news_id=? AND user_id=?", (n["id"], u["id"]))
-    else:
+    # the DELETE takes the write lock, so the places are counted under it: two people cannot both take the last one
+    if not c.execute("DELETE FROM news_rsvp WHERE news_id=? AND user_id=?", (n["id"], u["id"])).rowcount:
         cnt = row(c, "SELECT COUNT(*) n FROM news_rsvp WHERE news_id=?", (n["id"],))["n"]
         if n["capacity"] and cnt >= n["capacity"]:
             raise HTTPError(409, "Təəssüf ki, bütün yerlər tutulub")
@@ -98,9 +97,8 @@ def news_rsvp(req):
 def news_save(req):
     c, u = req.db, req.user
     n = _get(req, req.params["id"])
-    if row(c, "SELECT 1 FROM news_saved WHERE news_id=? AND user_id=?", (n["id"], u["id"])):
-        c.execute("DELETE FROM news_saved WHERE news_id=? AND user_id=?", (n["id"], u["id"]))
-    else:
+    # the DELETE takes the write lock, so of two clicks at once the second sees what the first did
+    if not c.execute("DELETE FROM news_saved WHERE news_id=? AND user_id=?", (n["id"], u["id"])).rowcount:
         c.execute("INSERT INTO news_saved(news_id,user_id) VALUES(?,?)", (n["id"], u["id"]))
     return news_out(c, n, u["id"])
 

@@ -150,6 +150,7 @@ def test_the_deans_office_sets_the_groups_shifts_and_approves_the_grid(seen):
     s = got(seen, "dean")
     assert s["groups"] >= 3 and s["saved"] == "Saxlanıldı" and "Qrupun növbəsi" in " ".join(s["heads"])
     assert s["shown"] == 13 and s["decided"] == "Təsdiqləndi"
+    assert s["kept"] == "Yoxlanıldı", "the comment is not lost when the grid changed meanwhile"
     assert "tək həftələr" in s["modalText"] and "Doktorantura seminarı" in s["modalText"]
     rauf = seen["world"]["rauf"]
     assert q("SELECT COUNT(*) n FROM tt_availability WHERE subject_id=? AND level='unavailable'", (rauf,))[0]["n"] == 13

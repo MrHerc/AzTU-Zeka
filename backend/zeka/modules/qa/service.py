@@ -110,6 +110,7 @@ def reply(c, user, tid: int, body) -> tuple[str, object]:
 
 
 def accept(c, user, rid: int) -> tuple[str, object]:
+    repo.lock(c)                                                # the FAQ chunk it replaces is read under the write lock
     r = repo.reply(c, rid)
     t = repo.topic(c, r["topic_id"]) if r else None
     if not t or not teaches(c, user, t["course_id"]):
@@ -178,6 +179,7 @@ def _faq_off(c, t: dict):
 
 
 def faq(c, user, tid: int, on: bool) -> tuple[str, object]:
+    repo.lock(c)
     t = repo.topic(c, tid)
     if not t or not teaches(c, user, t["course_id"]):
         return "missing", None
@@ -216,6 +218,7 @@ def queue(c, user) -> list[dict]:
 
 def resolve(c, user, pid: int, body) -> tuple[str, object]:
     """hide: the reported topic or reply is hidden from students; keep: the report is closed. Audited either way."""
+    repo.lock(c)                                                # of two moderators at once, the second finds it closed
     p = repo.report(c, pid)
     t = repo.topic(c, p["topic_id"]) if p else None
     if not p or p["resolved_at"] or not t or not serves(c, user, t["student_id"]):

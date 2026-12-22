@@ -42,19 +42,21 @@ jobs:
           python -m pytest -q -p no:cacheprovider tests/unit/test_i18n_catalog.py
 
   test:
-    name: Tests (Python ${{ matrix.python }}, ${{ matrix.os }})
+    name: Tests (Python ${{ matrix.python }}, ${{ matrix.os }}${{ matrix.part && format(', part {0}/3', matrix.part) }})
     runs-on: ${{ matrix.os }}
-    # Linux takes about 10 minutes; Windows about twice that (process start, file system), so it gets more room
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 20 }}
+    # Only a hung run is cut: Linux takes 13 to 20 minutes by the runner it gets; Windows about twice that (process start,
+    # file system), so its files are dealt out to three machines
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ["3.10", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         include:
-          # The demo is usually started on Windows (start_demo.bat); run the suite there too.
-          - os: windows-latest
-            python: "3.12"
+          # The demo runs on Windows (start_demo.bat, infra/windows), with the Python its installer gives today
+          - {os: windows-latest, python: "3.14", part: 1}
+          - {os: windows-latest, python: "3.14", part: 2}
+          - {os: windows-latest, python: "3.14", part: 3}
           # one Linux job runs in a timezone far from Baku: the code must read the university clock, not the OS one
           - os: ubuntu-latest
             python: "3.13"
@@ -62,6 +64,7 @@ jobs:
     env:
       PYTHONUTF8: "1"
       TZ: ${{ matrix.tz || 'UTC' }}
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -72,20 +75,28 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: Run unit and integration tests
-        run: python -m pytest --junitxml=test-results.xml
+        shell: bash
+        run: |
+          files=$([ -z "$PART" ] || ls tests/*/test_*.py | sort | awk "NR % 3 == $PART % 3")
+          python -m pytest --junitxml=test-results.xml $files
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results-${{ matrix.os }}-py${{ matrix.python }}
+          name: test-results-${{ matrix.os }}-py${{ matrix.python }}${{ matrix.part && format('-{0}', matrix.part) }}
           path: test-results.xml
           if-no-files-found: ignore
 
   browser:
-    # The jobs above skip every browser test (no Playwright there); this one runs them (Task 42).
-    name: Browser tests (Playwright, axe-core)
+    # The jobs above skip every browser test (no Playwright there); this one runs them (Task 42): every test file that
+    # asks for Playwright, found by its text, dealt out to three machines.
+    name: Browser tests (Playwright, axe-core, part ${{ matrix.part }}/3)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
       PYTHONUTF8: "1"
       NODE_PATH: ${{ github.workspace }}/tests/e2e/node_modules
@@ -110,8 +121,7 @@ jobs:
       - name: Both resolve, so the tests below cannot pass by skipping
         run: node -e "require('playwright'); require.resolve('axe-core')"
       - name: Run the browser tests
-        run: >-
-          python -m pytest -q -p no:cacheprovider -rs
-          tests/integration/test_e2e_smoke.py tests/integration/test_a11y.py
-          tests/integration/test_exam_page.py tests/integration/test_exam_page_checkpoint_d.py
-          tests/integration/test_clubs_page.py
+        run: |
+          files=$(grep -l "require('playwright')" tests/*/test_*.py | sort | awk "NR % 3 == ${{ matrix.part }} % 3")
+          echo "$files"
+          python -m pytest -q -p no:cacheprovider -rs $files
