@@ -24,6 +24,7 @@ import sqlite3
 import threading
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -382,7 +383,9 @@ def test_a_question_that_is_no_planning_question_or_tries_to_instruct_asks_no_mo
 
 
 # STA-32, A-02
-def test_a_model_is_given_the_rows_fixed_fields_only(chat, model):
+def test_a_model_is_given_the_rows_fixed_fields_only(chat, model, monkeypatch):
+    # the prompt's random ids are hex: one held «888» and failed the run (CI, 2026-12-22)
+    monkeypatch.setattr("zeka.modules.planner.chat.secrets", SimpleNamespace(token_hex=lambda n: "ab" * n))
     r = chat["s1"].post(ASK, {"question": f"Mən {chat['student_name']}, İT-25-1 qrupundan. {TODAY_Q}"})
     assert r.status == 200
     body = sent(model)
