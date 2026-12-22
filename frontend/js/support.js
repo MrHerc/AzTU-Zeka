@@ -1,5 +1,5 @@
 import { S, api, html, raw, mount, on, ic, toast, modal, route, go, pageHead, loading, empty, failed, infoTip, badge, avatar, ago, fmtDateTime, fmtSize,
-  fileToB64, openFile, t, $, $$, esc, num, cnt, barChart, lineChart, registerTour, currentPath } from "./core.js";
+  fileToB64, openFile, t, $, $$, esc, num, cnt, barChart, lineChart, registerTour, currentPath, isDemo } from "./core.js";
 import { HOME, refreshBadges } from "./shell.js";
 
 let META = null;
@@ -211,13 +211,13 @@ route("/staff/support", async (el, p, q) => {
   mount(el, html`${pageHead(t("Dəstək sorğuları"), t("İstifadəçi sorğularının vahid növbəsi."), html`<button class="btn" data-go="/staff/feedback">${ic("smile", 15)} ${t("Rəylər")}</button>`,
       [[t("Əsas"), HOME[S.user.role]], [t("Dəstək sorğuları")]], { info: t("Sorğular prioritet və yaradılma vaxtına görə sıralanır. İlk cavab müddəti: təcili — 4 saat, yüksək — 8 saat, normal — 24 saat, aşağı — 72 saat.") })}
     <div class="grid g-4" id="sp-stats">
-      <div class="stat"><span class="stat-ic ic-blue">${ic("inbox", 19)}</span><div><div class="v">${cnt(sum.open)}</div><div class="l">${t("Yeni")}</div></div></div>
-      <div class="stat"><span class="stat-ic ic-violet">${ic("refresh", 19)}</span><div><div class="v">${cnt(sum.in_progress + sum.waiting)}</div><div class="l">${t("İcrada və cavab gözləyən")}</div></div></div>
-      <div class="stat"><span class="stat-ic ${sum.overdue ? "ic-red" : "ic-green"}">${ic("alert", 19)}</span><div><div class="v">${cnt(sum.overdue)}</div><div class="l">${t("Müddəti keçib")}</div></div></div>
-      <div class="stat"><span class="stat-ic ic-amber">${ic("clock", 19)}</span><div><div class="v">${sum.avg_first_response_h == null ? "—" : cnt(sum.avg_first_response_h, { dec: 1, suffix: " " + t("saat") })}</div><div class="l">${t("Orta ilk cavab müddəti")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-blue">${ic("inbox", 19)}</span><div><div class="stat-v">${cnt(sum.open)}</div><div class="stat-l">${t("Yeni")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-violet">${ic("refresh", 19)}</span><div><div class="stat-v">${cnt(sum.in_progress + sum.waiting)}</div><div class="stat-l">${t("İcrada və cavab gözləyən")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ${sum.overdue ? "ic-red" : "ic-green"}">${ic("alert", 19)}</span><div><div class="stat-v">${cnt(sum.overdue)}</div><div class="stat-l">${t("Müddəti keçib")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-amber">${ic("clock", 19)}</span><div><div class="stat-v">${sum.avg_first_response_h == null ? "—" : cnt(sum.avg_first_response_h, { dec: 1, suffix: " " + t("saat") })}</div><div class="stat-l">${t("Orta ilk cavab müddəti")}</div></div></div>
     </div>
     <div class="card mt"><div class="card-h wrap">
-      <div class="seg" role="tablist">${[["open", t("Açıq olanlar")], ["done", t("Bağlı")], ["all", t("Hamısı")]].map(([k, l]) => html`<button class="${status === k ? "active" : ""}" data-go="${qs({ status: k })}">${l}</button>`)}</div>
+      <div class="seg" role="group" aria-label="${t("Vəziyyət")}">${[["open", t("Açıq olanlar")], ["done", t("Bağlı")], ["all", t("Hamısı")]].map(([k, l]) => html`<button aria-pressed="${status === k}" class="${status === k ? "active" : ""}" data-go="${qs({ status: k })}">${l}</button>`)}</div>
       <div class="row wrap"><select class="input input-sm" id="f-cat" aria-label="${t("Kateqoriya")}"><option value="">${t("Bütün kateqoriyalar")}</option>${m.categories.map((c) => html`<option value="${c.key}" ${q.category === c.key ? "selected" : ""}>${c.name}</option>`)}</select>
         <label class="check small"><input type="checkbox" id="f-mine" ${q.mine ? "checked" : ""}> ${t("Mənə təyin olunanlar")}</label>
         <input class="input input-sm" id="f-q" placeholder="${t("Axtarış: mövzu, ad, №")}" value="${q.q || ""}" aria-label="${t("Axtarış")}"></div></div>
@@ -249,16 +249,16 @@ route("/staff/feedback", async (el) => {
   const [f, s] = await Promise.all([api.get("/api/feedback/summary"), api.get("/api/support/summary")]);
   const weeks = f.weekly.map((w, i) => (i === f.weekly.length - 1 ? t("bu həftə") : t("{n} həftə əvvəl", { n: f.weekly.length - 1 - i })));
   mount(el, html`${pageHead(t("Rəylər və məmnuniyyət"), t("İstifadəçi rəyləri, NPS və dəstək keyfiyyəti."), html`<button class="btn" id="csv">${ic("download", 15)} CSV</button>`,
-      [[t("Əsas"), HOME[S.user.role]], [t("Rəylər və məmnuniyyət")]], { info: t("Məlumatlar demo üçün sintetikdir. NPS = tövsiyə edənlərin (9–10) faizi ilə tənqid edənlərin (0–6) faizi arasındakı fərq.") })}
+      [[t("Əsas"), HOME[S.user.role]], [t("Rəylər və məmnuniyyət")]], { info: (isDemo() ? t("Məlumatlar demo üçün sintetikdir.") + " " : "") + t("NPS = tövsiyə edənlərin (9–10) faizi ilə tənqid edənlərin (0–6) faizi arasındakı fərq.") })}
     <div class="grid g-4">
-      <div class="stat"><span class="stat-ic ic-amber">${ic("star", 19)}</span><div><div class="v">${cnt(f.avg || 0, { dec: 2 })}</div><div class="l">${t("Orta qiymət (1–5)")}</div></div></div>
-      <div class="stat"><span class="stat-ic ic-blue">${ic("users", 19)}</span><div><div class="v">${cnt(f.count)}</div><div class="l">${t("Rəylərin sayı")}</div></div></div>
-      <div class="stat"><span class="stat-ic ic-green">${ic("trend", 19)}</span><div><div class="v">${f.nps == null ? "—" : cnt(f.nps, { prefix: f.nps > 0 ? "+" : "" })}</div><div class="l">NPS · ${t("{n} cavab", { n: f.nps_responses })}</div></div></div>
-      <div class="stat"><span class="stat-ic ic-violet">${ic("ticket", 19)}</span><div><div class="v">${s.csat == null ? "—" : cnt(s.csat, { dec: 1 })}</div><div class="l">${t("Dəstək xidmətinə verilən qiymət")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-amber">${ic("star", 19)}</span><div><div class="stat-v">${cnt(f.avg || 0, { dec: 2 })}</div><div class="stat-l">${t("Orta qiymət (1–5)")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-blue">${ic("users", 19)}</span><div><div class="stat-v">${cnt(f.count)}</div><div class="stat-l">${t("Rəylərin sayı")}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-green">${ic("trend", 19)}</span><div><div class="stat-v">${f.nps == null ? "—" : cnt(f.nps, { prefix: f.nps > 0 ? "+" : "" })}</div><div class="stat-l">NPS · ${t("{n} cavab", { n: f.nps_responses })}</div></div></div>
+      <div class="card stat"><span class="stat-ic ic-violet">${ic("ticket", 19)}</span><div><div class="stat-v">${s.csat == null ? "—" : cnt(s.csat, { dec: 1 })}</div><div class="stat-l">${t("Dəstək xidmətinə verilən qiymət")}</div></div></div>
     </div>
     <div class="grid g-2 mt">
-      <div class="card"><div class="card-h"><h3>${ic("trend", 17)} ${t("Həftəlik orta qiymət")}</h3></div><div class="card-b">${lineChart({ labels: weeks, series: [{ name: t("Orta qiymət"), color: "#2b5aa8", values: f.weekly.map((w) => w.avg || 0) }], max: 5, height: 220 })}</div></div>
-      <div class="card"><div class="card-h"><h3>${ic("chart", 17)} ${t("Qiymətlərin bölgüsü")}</h3></div><div class="card-b">${barChart({ labels: f.labels, values: f.distribution, colors: ["#d64045", "#ee7c7e", "#c27803", "#5a9bd3", "#0e9f6e"], height: 220 })}</div></div>
+      <div class="card"><div class="card-h"><h3>${ic("trend", 17)} ${t("Həftəlik orta qiymət")}</h3></div><div class="card-b">${lineChart({ labels: weeks, series: [{ name: t("Orta qiymət"), color: "#2b5aa8", values: f.weekly.map((w) => w.avg || 0) }], max: 5, height: 220, label: t("Həftəlik orta qiymət") })}</div></div>
+      <div class="card"><div class="card-h"><h3>${ic("chart", 17)} ${t("Qiymətlərin bölgüsü")}</h3></div><div class="card-b">${barChart({ labels: f.labels, values: f.distribution, colors: ["#d64045", "#ee7c7e", "#c27803", "#5a9bd3", "#0e9f6e"], height: 220, label: t("Qiymətlərin bölgüsü") })}</div></div>
     </div>
     <div class="grid g-12 mt">
       <div class="card"><div class="card-h"><h3>${ic("message", 17)} ${t("Son şərhlər")}</h3></div><div class="card-b list">${f.recent.length ? f.recent.map((r) => html`<div class="list-item"><span class="emoji-sm" aria-hidden="true">${EMOJI[r.score - 1]}</span>

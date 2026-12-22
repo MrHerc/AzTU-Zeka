@@ -203,8 +203,9 @@ def test_a_step_s_notice_goes_only_to_that_role_within_its_scope(app_db, actors,
         assert told(mark) == {nigar, leyla}                      # step 1: the faculty's dean's offices
         mark = q("SELECT MAX(id) n FROM notifications")[0]["n"]
         assert actors["office"].post(f"/api/requests/{rid}/action", {"action": "approve"}).status == 200
-        # the demo's academic office (seeded with that primary role) serves the whole university
-        assert told(mark) == {nigar, uid("tedris")}, "step 2 is the academic office's: not the dean's office, not another faculty's office"
+        # the demo's academic office (seeded with that primary role) serves the whole university; nigar holds the role too,
+        # but it is her own approval (STAFF-15)
+        assert told(mark) == {uid("tedris")}, "step 2 is the academic office's: not the dean's office, not another faculty's office"
     finally:
         admin.delete(f"/api/admin/users/{leyla}/roles/{g1}")
         admin.delete(f"/api/admin/users/{elcin}/roles/{g2}")

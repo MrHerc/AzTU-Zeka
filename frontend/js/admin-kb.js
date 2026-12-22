@@ -1,6 +1,6 @@
 // The campus assistant's knowledge base (Task 32): articles with their source, review date and versions. A saved
 // article reaches the assistant on the next question in every worker; a draft or an archived one is not searched.
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, t } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, t, fmtDateTime } from "./core.js";
 
 const STATUS = () => ({ published: t("Dərc olunub"), draft: t("Qaralama"), archived: t("Arxivdə") });
 
@@ -42,7 +42,7 @@ route("/admin/kb", async (el) => {
           <label class="field"><span>${t("Status")}</span><select class="input" name="status">
             ${Object.entries(STATUS()).map(([k, v]) => html`<option value="${k}" ${k === a.status ? "selected" : ""}>${v}</option>`)}</select></label></div>
         ${versions.length ? html`<div class="small muted"><b>${t("Versiyalar")}</b>
-          ${versions.map((v) => html`<div>v${v.version} · ${v.changed_at} · ${v.changed_by || "—"} · ${STATUS()[v.status] || v.status}</div>`)}</div>` : ""}</div>`,
+          ${versions.map((v) => html`<div>v${v.version} · ${fmtDateTime(v.changed_at)} · ${v.changed_by || "—"} · ${STATUS()[v.status] || v.status}</div>`)}</div>` : ""}</div>`,
       actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Saxla"), cls: "btn-primary", onClick: async (w) => {
         const body = {};
         for (const k of ["heading", "text", "source", "source_ref", "request", "action_label", "review_at", "status"]) body[k] = w.querySelector(`[name="${k}"]`).value;

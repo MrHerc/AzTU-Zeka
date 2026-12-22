@@ -14,13 +14,19 @@
  "Orta test nəticəsi": "Average test result",
  "AI tövsiyəsi": "AI recommendation",
  "Son testlərə əsasən bu mövzuları təkrarlamaq faydalı olar:": "Based on your recent tests, it would help to review these topics:",
- "{n} səhv cavab": {"one": "{n} wrong answer", "other": "{n} wrong answers"},
+ "{n} səhv cavab": {
+  "one": "{n} wrong answer",
+  "other": "{n} wrong answers"
+ },
  "Təkrarla": "Review",
  "Hələ tövsiyə yoxdur": "No recommendations yet",
  "Bir məşq testi həll edin — nəticəyə görə fərdi tövsiyə hazırlanacaq.": "Take a practice test — a personalised recommendation will be prepared from the result.",
  "Testlərə bax": "View tests",
  "Gözləyən testlər": "Pending tests",
- "{n} sual": {"one": "{n} question", "other": "{n} questions"},
+ "{n} sual": {
+  "one": "{n} question",
+  "other": "{n} questions"
+ },
  "Qiymətli": "Graded",
  "Gözləyən test yoxdur": "No pending tests",
  "Yeni test təyin olunduqda burada görünəcək.": "A new test will appear here once it is assigned.",
@@ -30,17 +36,32 @@
  "Test irəliləyişi": "Test progress",
  "{sem} · {c} fənn · {k} kredit": "{sem} · {c} courses · {k} credits",
  "Fənn kartından materiallara, testlərə, davamiyyətə və AI tutora keçə bilərsiniz. Fənn materialları tədris dilində təqdim olunur.": "From the course card you can go to materials, tests, attendance and the AI tutor. Course materials are provided in the language of instruction.",
- "{n} kredit": {"one": "{n} credit", "other": "{n} credits"},
+ "{n} kredit": {
+  "one": "{n} credit",
+  "other": "{n} credits"
+ },
  "Növbəti dərs": "Next class",
- "{n} qayıb": {"one": "{n} absence", "other": "{n} absences"},
+ "{n} qayıb": {
+  "one": "{n} absence",
+  "other": "{n} absences"
+ },
  "Fənn səhifəsi": "Course page",
  "{code} · {k} kredit · {teacher}": "{code} · {k} credits · {teacher}",
  "AI tutordan soruş": "Ask the AI tutor",
  "Materiallar və test sualları fənnin tədris dilində təqdim olunur.": "Materials and test questions are provided in the course's language of instruction.",
  "Mühazirə materialları": "Lecture materials",
- "{n} material": {"one": "{n} material", "other": "{n} materials"},
- "{n} bölmə": {"one": "{n} section", "other": "{n} sections"},
- "{n} anlayış": {"one": "{n} concept", "other": "{n} concepts"},
+ "{n} material": {
+  "one": "{n} material",
+  "other": "{n} materials"
+ },
+ "{n} bölmə": {
+  "one": "{n} section",
+  "other": "{n} sections"
+ },
+ "{n} anlayış": {
+  "one": "{n} concept",
+  "other": "{n} concepts"
+ },
  "Oxu": "Read",
  "Hələ material yoxdur": "No materials yet",
  "Müəllim material yüklədikcə burada görünəcək.": "Materials will appear here as the teacher uploads them.",
@@ -87,7 +108,10 @@
  "Cavablar yoxlanılır…": "Checking answers…",
  "Vaxt bitdi — cavablar avtomatik göndərildi": "Time is up — answers were submitted automatically",
  "Test bitirilsin?": "Finish the test?",
- "{n} sual cavabsız qalıb. Cavabları göndərmək istəyirsiniz?": {"one": "{n} question is unanswered. Do you want to submit your answers?", "other": "{n} questions are unanswered. Do you want to submit your answers?"},
+ "{n} sual cavabsız qalıb. Cavabları göndərmək istəyirsiniz?": {
+  "one": "{n} question is unanswered. Do you want to submit your answers?",
+  "other": "{n} questions are unanswered. Do you want to submit your answers?"
+ },
  "Bütün suallar cavablandırılıb. Cavabları göndərmək istəyirsiniz?": "All questions are answered. Do you want to submit your answers?",
  "Əla nəticə.": "Excellent result.",
  "Yaxşıdır — səhv etdiyiniz mövzuları tutorla təkrarlayın.": "Good — review the topics you got wrong with the tutor.",
@@ -119,11 +143,23 @@
  "Cari semestr üzrə iştirakınız. Üzrlü səbəb varsa, təsdiqedici sənədi yükləyin.": "Your attendance for the current semester. If there is a valid reason, upload the supporting document.",
  "Qayıbları üzrlü et ({n})": "Excuse absences ({n})",
  "Tibbi sənədləri yalnız dekanlıq görür; müəllim yalnız qayıbın “üzrlü” olduğunu görür. Buraxılmış dərslər ümumi saatların 25%-ni keçərsə, imtahana buraxılmaya bilərsiniz.": "Only the dean's office sees medical documents; the teacher sees only that the absence is “excused”. If missed classes exceed 25% of the total hours, you may not be admitted to the exam.",
- "{n} iştirak": {"one": "{n} attended", "other": "{n} attended"},
- "{n} üzrlü": {"one": "{n} excused", "other": "{n} excused"},
- "{n} gecikmə": {"one": "{n} late", "other": "{n} late"},
+ "{n} iştirak": {
+  "one": "{n} attended",
+  "other": "{n} attended"
+ },
+ "{n} üzrlü": {
+  "one": "{n} excused",
+  "other": "{n} excused"
+ },
+ "{n} gecikmə": {
+  "one": "{n} late",
+  "other": "{n} late"
+ },
  "Limitdən istifadə: {a} / {b} dərs": "Limit used: {a} / {b} classes",
- "{n} dərs keçirilib": {"one": "{n} class held", "other": "{n} classes held"},
+ "{n} dərs keçirilib": {
+  "one": "{n} class held",
+  "other": "{n} classes held"
+ },
  "Qayıblar və gecikmələr": "Absences and lateness",
  "Dərs": "Class",
  "Baxılır": "Under review",
@@ -133,11 +169,10 @@
  "Davamiyyətiniz qüsursuzdur.": "Your attendance is flawless.",
  "Cari semestrin balları və keçmiş semestrlər.": "Points for the current semester and previous semesters.",
  "Transkript sifariş et": "Order transcript",
- "100 ballıq sistem: 50 bal semestr, 50 bal imtahan. Balların hesablanması qaydası ilə «Qiymətləndirmə» sənədində tanış ola bilərsiniz. Ballar demo üçün sintetikdir.": "100-point system: 50 points for the semester, 50 points for the exam. You can read the rules for calculating points in the “Assessment” document. The points are synthetic for the demo.",
  "Orta çəkili bal (keçmiş semestrlər)": "Weighted average (previous semesters)",
  "Toplanmış kredit (AKTS)": "Credits earned (ECTS)",
  "Cari semestrdə fənn": "Courses this semester",
- "«—» — hələ keçirilməyib": "“—” — not yet held",
+ "«—» — hələ dərc olunmayıb": "“—” — not published yet",
  "maks. {n}": "max. {n}",
  "Semestr (50)": "Semester (50)",
  "Cari semestr üçün qiymət yoxdur": "No grades for the current semester",
@@ -225,7 +260,10 @@
  "Sorğu № {id}. Cavab hazır olduqda bildiriş alacaqsınız.": "Ticket No. {id}. You will be notified when a reply is ready.",
  "Sorğuya bax": "View ticket",
  "Bütün sorğularım": "All my tickets",
- "{n} sorğu": {"one": "{n} ticket", "other": "{n} tickets"},
+ "{n} sorğu": {
+  "one": "{n} ticket",
+  "other": "{n} tickets"
+ },
  "Hələ sorğunuz yoxdur": "You have no tickets yet",
  "Problemlə qarşılaşsanız, dəstək xidmətinə yazın.": "If you run into a problem, write to support.",
  "Rəyiniz platformanı inkişaf etdirməyə kömək edir. Bir dəqiqədən az vaxt aparır.": "Your feedback helps improve the platform. It takes less than a minute.",
@@ -263,14 +301,22 @@
  "Bu filtrə uyğun sorğu yoxdur": "No tickets match this filter",
  "Filtrləri dəyişin və ya bütün sorğulara baxın.": "Change the filters or view all tickets.",
  "İstifadəçi məmnuniyyəti": "User satisfaction",
- "{n} rəy": {"one": "{n} review", "other": "{n} reviews"},
+ "{n} rəy": {
+  "one": "{n} review",
+  "other": "{n} reviews"
+ },
  "bu həftə": "this week",
- "{n} həftə əvvəl": {"one": "{n} wk ago", "other": "{n} wks ago"},
+ "{n} həftə əvvəl": {
+  "one": "{n} wk ago",
+  "other": "{n} wks ago"
+ },
  "İstifadəçi rəyləri, NPS və dəstək keyfiyyəti.": "User feedback, NPS and support quality.",
- "Məlumatlar demo üçün sintetikdir. NPS = tövsiyə edənlərin (9–10) faizi ilə tənqid edənlərin (0–6) faizi arasındakı fərq.": "The data is synthetic for the demo. NPS = the percentage of promoters (9–10) minus the percentage of detractors (0–6).",
  "Orta qiymət (1–5)": "Average rating (1–5)",
  "Rəylərin sayı": "Number of reviews",
- "{n} cavab": {"one": "{n} response", "other": "{n} responses"},
+ "{n} cavab": {
+  "one": "{n} response",
+  "other": "{n} responses"
+ },
  "Dəstək xidmətinə verilən qiymət": "Support service rating",
  "Həftəlik orta qiymət": "Weekly average rating",
  "Orta qiymət": "Average rating",
@@ -319,12 +365,21 @@
  "Üzrlü qayıblar": "Excused absences",
  "Dekanlıq tərəfindən təsdiqlənib. Səbəb və sənədlər məxfidir.": "Approved by the dean's office. The reason and documents are confidential.",
  "{done}/{total} modul · {h} saat peşəkar inkişaf": "Modules: {done}/{total} · professional development: {h} h",
- "AI ilə hazırlanmış {n} qaralama sual": {"one": "{n} AI draft question", "other": "{n} AI draft questions"},
+ "AI ilə hazırlanmış {n} qaralama sual": {
+  "one": "{n} AI draft question",
+  "other": "{n} AI draft questions"
+ },
  "təsdiqinizi gözləyir.": "awaiting your approval.",
  "Yoxla": "Review",
- "{sem} · {n} fənn": {"one": "{sem} · {n} course", "other": "{sem} · {n} courses"},
+ "{sem} · {n} fənn": {
+  "one": "{sem} · {n} course",
+  "other": "{sem} · {n} courses"
+ },
  "Fənn kartından materiallara, tutor rejimlərinə, davamiyyətə, analitikaya və test studiyasına keçə bilərsiniz.": "From the course card you can go to materials, tutor modes, attendance, analytics and the Test Studio.",
- "{n} tələbə": {"one": "{n} student", "other": "{n} students"},
+ "{n} tələbə": {
+  "one": "{n} student",
+  "other": "{n} students"
+ },
  "Tutor bağlı": "Tutor off",
  "Tutor aktiv": "Tutor active",
  "Fənni idarə et": "Manage course",

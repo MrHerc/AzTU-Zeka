@@ -5,7 +5,7 @@
   "few": "Блок можно поставить не более чем на {n} дня вперёд",
   "many": "Блок можно поставить не более чем на {n} дней вперёд"
  },
- "Blok son vaxtdan sonra ola bilməz": "Блок не может быть позже срока сдачи",
+ "Blok son tarixdən sonra ola bilməz": "Блок не может быть позже срока сдачи",
  "Ən azı bir gün seçin": "Выберите хотя бы один день",
  "Gündə blok sayı {lo}–{hi} olmalıdır": "Число блоков в день должно быть {lo}–{hi}",
  "Başlanğıc saatı bitmə saatından əvvəl olmalıdır": "Время начала должно быть раньше времени окончания",
@@ -19,9 +19,9 @@
   "few": "Блок должен длиться {n} минуты",
   "many": "Блок должен длиться {n} минут"
  },
- "Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), dəstək planının oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son vaxtı yaxın olan, sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş vaxta qoyulur: dərs və görüşdən 15 dəqiqə aralı, son vaxtdan əvvəl, gündə ayarlardakı qədər blok, bir işə gündə bir blok (son iki gündə iki).": "Как строятся предложения: задание — 1 час на каждые 5 баллов максимума (1–6), экзамен — столько часов, сколько кредитов у дисциплины (3–8), шаг плана поддержки (чтение, тренировка, тест) — 1 час. Принятые вами блоки вычитаются. Сначала идут просроченные работы, затем работы с ближайшим сроком, затем дисциплины с большим числом кредитов. Каждый час ставится в самое раннее свободное время в выбранные вами дни и часы: не ближе 15 минут к занятию или встрече, до срока сдачи, не больше блоков в день, чем в настройках, один блок на работу в день (два — в последние два дня).",
+ "Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), dəstək planının oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son tarixi yaxın olan, sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş vaxta qoyulur: dərs və görüşdən 15 dəqiqə aralı, son tarixdən əvvəl, gündə ayarlardakı qədər blok, bir işə gündə bir blok (son iki gündə iki).": "Как строятся предложения: задание — 1 час на каждые 5 баллов максимума (1–6), экзамен — столько часов, сколько кредитов у дисциплины (3–8), шаг плана поддержки (чтение, тренировка, тест) — 1 час. Принятые вами блоки вычитаются. Сначала идут просроченные работы, затем работы с ближайшим сроком, затем дисциплины с большим числом кредитов. Каждый час ставится в самое раннее свободное время в выбранные вами дни и часы: не ближе 15 минут к занятию или встрече, до срока сдачи, не больше блоков в день, чем в настройках, один блок на работу в день (два — в последние два дня).",
  "Element tapılmadı": "Элемент не найден",
- "Son vaxt {due}; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}": "Срок {due}; работа на {points} балл. ≈ {hours} ч; блок {n}/{hours}",
+ "Son tarix {due}; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}": "Срок {due}; работа на {points} балл. ≈ {hours} ч; блок {n}/{hours}",
  "İmtahan {due}; {credits} kreditlik fənn ≈ {hours} saat; blok {n}/{hours}": "Экзамен {due}; дисциплина на {credits} кред. ≈ {hours} ч; блок {n}/{hours}",
  "Dəstək planının addımı, müddət {due}; ≈ 1 saat": "Шаг плана поддержки, срок {due}; ≈ 1 ч",
  "Dəstək planının addımı; ≈ 1 saat": "Шаг плана поддержки; ≈ 1 ч",

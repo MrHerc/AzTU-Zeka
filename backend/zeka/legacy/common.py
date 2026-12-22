@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from . import engine, store
 from ..modules.identity import domain as identity
 from ..core import clock, config, events, reqctx, security, tenant
-from ..core.i18n import E, S
+from ..core.i18n import E, S, S_
 from .store import J, iso, now, row, rows, setting
 from ..core.web import HTTPError, Router, json_resp
 
@@ -205,9 +205,24 @@ def before(req, roles, auth):
     if req.user and req.user.get("role_conflict") and not req.path.startswith((*MUST_CHANGE_OPEN, "/api/me/role")):
         raise HTTPError(403, "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün")
     if roles and req.user["role"] not in roles:
-        raise HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
+        raise _wrong_role(req, roles)
     if req.route_stepup and config.prod():
         _step_up(req)
+
+
+ROLE_NAMES = {"student": S_("Tələbə"), "teacher": S_("Müəllim"), "dept_head": S_("Kafedra müdiri"), "office": S_("Dekanlıq"),
+              "academic_office": S_("Tədris hissəsi"), "proctor": S_("İmtahan nəzarətçisi"), "leader": S_("Rəhbərlik"), "admin": S_("Administrator")}
+
+
+def _wrong_role(req, roles) -> HTTPError:
+    """The refusal of a route of other roles. A notice goes to a person and a session acts in one role, so a person who
+    holds a role the route is for is told which one: the page offers to act in it (STAFF-7)."""
+    u = req.user
+    held = [u["primary_role"]] + [r["role"] for r in rows(req.db, "SELECT DISTINCT role FROM role_grants WHERE user_id=? ORDER BY role", (u["id"],))]
+    other = next((r for r in held if r in roles), None)
+    if other and (u.get("session_scope") or "full") == "full":
+        return HTTPError(403, E("Bu bölmə «{role}» rolunuza aiddir", role=ROLE_NAMES[other]), code="other_role", data={"role": other})
+    return HTTPError(403, "Bu bölməyə giriş icazəniz yoxdur")
 
 
 def _watch_session(req):
@@ -486,6 +501,26 @@ def covers(c, u, role: str, student_id: int, data: dict) -> bool:
     return bool(fac) and any(g["scope_type"] == "faculty" and g["scope_id"] == fac["faculty_id"] for g in grants)
 
 
+def waiting(c, u) -> int:
+    """How many open requests wait for this session's role, in its scope, at the step they are on (the menu's badge)."""
+    role = u["role"]
+    where, args = scope_sql(u, "r.student_id")
+    sql = ("FROM requests r JOIN request_types t ON t.code=r.type_code WHERE r.status IN ('submitted','in_progress') AND "  # nosec B608
+           "COALESCE(json_extract(t.step_roles, '$[' || MIN(r.step, json_array_length(t.step_roles)-1) || ']'), 'office')=? AND " + where)
+    if role == "office" or role == "academic_office" and (u.get("primary_role", role) == role or row(
+            c, "SELECT 1 FROM role_grants WHERE user_id=? AND role=? AND scope_type IS NULL", (u["id"], role))):
+        return row(c, "SELECT COUNT(*) n " + sql, (role, *args))["n"]
+    seen: dict = {}             # shortcut: one scope check per student and course in Python, as _queue; SQL when queues reach thousands
+    n = 0
+    for r in rows(c, "SELECT r.student_id, r.data " + sql, (role, *args)):
+        data = J(r["data"], {}) or {}
+        key = (r["student_id"], data.get("course"))
+        if key not in seen:
+            seen[key] = covers(c, u, role, r["student_id"], data)
+        n += seen[key]
+    return n
+
+
 def step_actors(c, role: str, student_id: int, data: dict) -> list[int]:
     """The active accounts holding ``role`` (as their primary role or a grant) whose scope covers this request: who is told
     that a step is theirs."""
@@ -542,13 +577,6 @@ def pub_user(u):
     out["mfa_enabled"] = bool(u.get("totp_enabled_at"))
     out["prefs"] = J(u.get("prefs"), {}) or {}
     return out
-
-
-def holder(c, uid):
-    h = row(c, "SELECT u.*, g.name grp, g.year FROM users u LEFT JOIN study_groups g ON g.id=u.group_id WHERE u.id=?", (uid,))
-    if h:
-        h["group"] = h.get("grp")
-    return h
 
 
 def course_access(req, cid, head: bool = False):

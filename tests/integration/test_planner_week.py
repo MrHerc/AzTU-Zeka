@@ -240,7 +240,7 @@ def test_a_late_work_still_accepted_takes_a_block_after_its_due_time(k):
 @pytest.mark.parametrize("body,status,word", [
     ({"day": "2026-11-19", "start": "08:00"}, 400, "Keçmiş"),
     ({"day": "2026-12-05", "start": "10:00"}, 400, "14 gün"),
-    ({"day": "2026-11-21", "start": "10:00"}, 400, "son vaxtdan sonra"),        # the work is due 2026-11-21 10:00
+    ({"day": "2026-11-21", "start": "10:00"}, 400, "son tarixdən sonra"),        # the work is due 2026-11-21 10:00
     ({"day": "2026-11-20", "start": "10:00", "end": "11:30"}, 400, "60 dəqiqə"),
     ({"day": "2026-11-20", "start": "10:10"}, 400, "start"),
 ])

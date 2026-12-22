@@ -9,6 +9,7 @@ from .common import R
 from ..core.i18n import S_, T3
 from .store import audit, iso, notify, now, row, rows
 from ..core.web import HTTPError
+from ..modules.identity import sso
 
 STARTED = time.time()
 DESK = ("office", "admin")          # who works the support queue
@@ -296,10 +297,11 @@ def system_status(req):
         {"key": "portal", "status": "operational", "name": S_("Portal və e-xidmətlər"), "note": T3("Fasiləsiz iş: {h} saat {m} dəq.", h=up // 3600, m=up % 3600 // 60)},
         {"key": "db", "status": "operational" if db_ok else "down", "name": S_("Verilənlər bazası"), "note": T3("Əlaqə normaldır") if db_ok else T3("Əlaqə yoxdur")},
         {"key": "ai", "status": "operational" if eng["mode"] == "llm" else "degraded", "name": S_("AI mühərriki"),
-         "note": T3("Xarici LLM qoşulub") if eng["mode"] == "llm" else T3("Demo rejimi: oflayn mühərrik işləyir")},
+         "note": T3("Xarici LLM qoşulub") if eng["mode"] == "llm" else T3("Oflayn mühərrik işləyir")},
         {"key": "notify", "status": "operational", "name": S_("Bildirişlər"), "note": T3("Platformadaxili bildirişlər aktivdir")},
-        {"key": "sso", "status": "planned", "name": S_("Universitet hesabı ilə giriş (SSO)"), "note": T3("Pilot mərhələsində qoşulacaq")},
-        {"key": "lms", "status": "planned", "name": S_("LMS və tələbə reyestri inteqrasiyası"), "note": T3("Pilot mərhələsində qoşulacaq")},
+        {"key": "sso", "status": "operational" if sso.public(c)["enabled"] else "planned", "name": S_("Universitet hesabı ilə giriş (SSO)"),
+         "note": T3("Əlaqə normaldır") if sso.public(c)["enabled"] else T3("Qoşulmayıb")},
+        {"key": "lms", "status": "planned", "name": S_("LMS və tələbə reyestri inteqrasiyası"), "note": T3("Qoşulmayıb")},
     ]
     return {"components": comps, "checked_at": iso(now()), "uptime_s": up,
             "overall": "degraded" if any(x["status"] in ("degraded", "down") for x in comps) else "operational"}

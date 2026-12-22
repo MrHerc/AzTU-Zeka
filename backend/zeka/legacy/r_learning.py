@@ -14,7 +14,7 @@ from . import questions as qbank
 from .common import (R, cite_list, cite_store, course_access, history, kb_cite_list, msg_out, q_load,
                      save_msg, search_chunks)
 from ..core import tenant
-from ..core.i18n import E, S, S_, T3
+from ..core.i18n import E, S, S_, T3, lit
 from ..modules.directory import service as directory
 from ..modules.ai import domain as ai_domain
 from ..modules.ai import service as ai
@@ -334,7 +334,7 @@ def grades(req):
         grading = journal.course_grading(c, co)              # the course's published syllabus, else the university's (Task 25)
         result = g["result"]
         out.append({"id": co["id"], "name": co["name"], "code": co["code"], "color": co["color"], "credits": co["credits"],
-                    "items": g["items"], "semester": round(result["semester"], 1), "exam": result["exam"], "result": result,
+                    "items": g["items"], "semester": result["semester"], "exam": result["exam"], "result": result,
                     "exam_max": grading["exam"]["max"], "exam_min": grading["exam"]["min"]})
     past = journal.transcript(c, u["id"])
     totals = journal_rules.transcript_totals([r for t in past for r in t["courses"]])
@@ -694,7 +694,7 @@ def tutor_ask(req):
                 except tutor.Refused:
                     note = T3("Modelin cavabı yoxlamadan keçmədi: cavabı oflayn mühərrik verdi.")
                 except Exception as ex:  # noqa: BLE001  network, address, size, format: the offline engine answers
-                    note = T3("LLM əlçatan olmadı ({err}); demo mühərrik istifadə edildi.", err=ai.failure(ex))
+                    note = T3("LLM əlçatan olmadı ({err}); oflayn mühərrik istifadə edildi.", err=ai.failure(ex))
         if result is None:
             graded = _graded_chunks(c, course["id"]) if mode == "explain" else frozenset()
             result = tutor.compose_tutor(
@@ -1144,7 +1144,10 @@ def q_out(c, q):
             q[k] = J(q[k], d)
     src = cite_list([q["chunk_id"]]) if q.get("chunk_id") else []
     q["source"] = src[0] if src else None
-    return q
+    if q.get("difficulty") == "Orta":           # medium, not the average score of the other screens (LANG-8)
+        q["difficulty"] = T3("Orta çətinlik")
+    # the teacher's edit form sends these back: as stored, never a translation (LANG-1)
+    return q | {k: lit(q[k]) for k in ("text", "options", "explanation") if k in q}
 
 
 @R("POST", "/api/studio/generate", roles=("teacher",))

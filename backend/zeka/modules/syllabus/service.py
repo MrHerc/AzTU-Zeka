@@ -11,7 +11,7 @@ import secrets
 import sqlite3
 from datetime import date, timedelta
 
-from ...core.i18n import E, S, S_, T3, Lit
+from ...core.i18n import E, S, S_, T3, Lit, tr
 from ...legacy.store import J, audit, iso, notify, now, set_setting, setting
 from ..integration.domain import csv_cell, norm
 from . import domain, repo
@@ -865,7 +865,7 @@ def overview_csv(c, user, term_id: int | None, state_: str | None, department_id
     w = csv.writer(buf)
     w.writerow([S(h, lang) for h in OVERVIEW_CSV])
     for r in found:
-        w.writerow([csv_cell(x) for x in (r["department"], r["code"], r["name"], r["teacher"], S(STATE_LABEL[r["state"]], lang),
+        w.writerow([csv_cell(x) for x in (tr(r["department"], lang), r["code"], tr(r["name"], lang), r["teacher"], S(STATE_LABEL[r["state"]], lang),
                                           r["latest"], r["published"])])
     safe = re.sub(r"[^A-Za-z0-9.-]+", "-", str(term["code"]))
     return f"syllabus-overview-{safe}.csv", "\ufeff" + buf.getvalue()

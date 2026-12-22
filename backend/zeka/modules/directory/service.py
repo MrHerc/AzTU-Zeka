@@ -30,9 +30,9 @@ def _check_refs(c, entity: str, values: dict) -> dict | None:
             continue
         ref = repo.get(c, target, rid)
         if not ref:
-            return E("«{field}» sahəsində seçilən sətir tapılmadı", field=field)
+            return E("«{field}» sahəsində seçilən sətir tapılmadı", field=domain.label(field))
         if field in roles and ref["role"] not in roles[field]:
-            return E("«{field}» sahəsində müəllim seçin", field=field)
+            return E("«{field}» sahəsində müəllim seçin", field=domain.label(field))
     return None
 
 
@@ -227,7 +227,7 @@ def set_unit_groups(c, user, unit_id: int, group_ids) -> tuple[str, dict | None]
         return "invalid", E("Qrupların siyahısı düzgün deyil")
     ids = sorted(set(group_ids))
     if ids and repo.existing_groups(c, ids) != set(ids):
-        return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field="group_ids")
+        return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field=domain.label("group_ids"))
     old = repo.unit_groups(c, unit_id)
     repo.set_unit_groups(c, unit_id, ids)
     audit(c, user["id"], "directory_update", "units", f"{unit_id} · groups: {ids}")
@@ -248,7 +248,7 @@ def enroll(c, user, course_id: int, body: dict) -> tuple[str, dict | None]:
     if not student or student["role"] != "student" or student["status"] != "active":
         return "invalid", E("Yalnız aktiv tələbə qeydiyyata alınır")
     if values["group_id"] and not repo.get(c, "groups", values["group_id"]):
-        return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field="group_id")
+        return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field=domain.label("group_id"))
     if repo.enrollment(c, course_id, values["user_id"]):
         return "taken", None
     repo.enroll(c, course_id, values)
@@ -288,7 +288,7 @@ def record_status(c, user, student, values: dict, history: bool = False) -> tupl
     if values["to_group_id"]:
         group = repo.get(c, "groups", values["to_group_id"])
         if not group or not (group["active"] or history):
-            return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field="to_group_id")
+            return "invalid", E("«{field}» sahəsində seçilən sətir tapılmadı", field=domain.label("to_group_id"))
     eid = repo.add_status_event(c, student["id"], values, student["group_id"], user["id"])
     if not history:
         apply_newest(c, student["id"], only=eid)

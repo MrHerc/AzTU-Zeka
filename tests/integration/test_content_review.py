@@ -150,10 +150,12 @@ def test_a_rename_after_a_submission_or_approval_is_shown_to_nobody(head, kafedr
     rename(head, did, "Gizli ikinci ad")
     assert step(head, did, vid, "publish").status == 200
     assert seen() == {"Təqdim olunan ad"} and fresh(head, did)["doc"]["title"] == "Gizli ikinci ad"
-    assert step(kafedra, did, vid, "retract", {"note": "Səhv var"}).status == 200
     told = q("SELECT title, body FROM notifications WHERE id>? AND kind='content'", (since,))
-    assert told and not [n for n in told if "Gizli" in n["title"] + n["body"]]
     assert any("Təqdim olunan ad" in n["title"] for n in notices(aysel.user["id"], since))
+    assert step(kafedra, did, vid, "retract", {"note": "Səhv var"}).status == 200
+    told += q("SELECT title, body FROM notifications WHERE id>? AND kind='content'", (since,))
+    assert told and not [n for n in told if "Gizli" in n["title"] + n["body"]]
+    assert not notices(aysel.user["id"], since), "a retracted document's notice leaves the students (DAY-4)"
 
 
 def test_a_document_says_its_state_as_its_list_does(head, kafedra):

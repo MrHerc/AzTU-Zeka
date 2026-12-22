@@ -2,7 +2,8 @@
 
 Field kinds: ``code`` (2-30 letters, digits, ``.``, ``_``, ``-``), ``code?`` (optional), ``text`` (2-200 characters),
 ``date`` (YYYY-MM-DD), ``year`` (1990-2100), ``int:lo:hi`` / ``int?:lo:hi``, ``ref:<entity>`` (a required id of another
-entity), ``ref?:<entity>`` (optional), ``degree``, ``login`` (a user name), ``role``, ``email?``, ``unit_kind``;
+entity), ``ref?:<entity>`` (optional), ``degree``, ``login`` (a user name), ``role``, ``email?``, ``unit_kind``,
+``text?`` (optional);
 for rooms (Task 18): ``ucode`` (a code kept in upper case: it is a URL and is printed on a QR sheet), ``short`` (1-30
 characters, a door number), ``room_kind`` and ``flag`` (yes or no, stored as 1 or 0; ``flag1``: yes when not given).
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from ...core.i18n import E
+from ...core.i18n import E, S_
 from ...core.perms import ROLES
 
 PAGE = 50
@@ -29,12 +30,12 @@ USER_COLUMNS = ("id, username, full_name, role, group_id, student_no, email, dep
 
 ENTITIES: dict[str, dict] = {
     "faculties": {"table": "faculties", "order": "name", "search": ("code", "name"), "unique": ("code",),
-                  "fields": {"code": "code", "name": "text"}},
+                  "fields": {"code": "code", "name": "text", "name_en": "text?"}},
     "departments": {"table": "departments", "order": "name", "search": ("code", "name"), "unique": ("code",),
                     "fields": {"faculty_id": "ref:faculties", "code": "code", "name": "text"}, "filters": ("faculty_id",)},
     "specialties": {"table": "specialties", "order": "name", "search": ("code", "name"), "unique": ("code",),
                     "fields": {"faculty_id": "ref:faculties", "department_id": "ref?:departments", "code": "code",
-                               "name": "text", "degree": "degree"}},
+                               "name": "text", "name_en": "text?", "degree": "degree", "years": "int?:1:8"}},
     "groups": {"table": "study_groups", "order": "name", "search": ("name",), "unique": ("name",), "stamps": False,
                "fields": {"name": "code", "year": "year", "faculty_id": "ref:faculties", "specialty_id": "ref?:specialties"}},
     "terms": {"table": "academic_terms", "order": "teaching_start DESC", "search": ("code", "name"), "unique": ("code",),
@@ -74,11 +75,26 @@ def active_column(entity: str) -> tuple[str, object, object]:
     return ENTITIES[entity].get("active", ("active", 1, 0))
 
 
+# the words the directory screen gives the fields (frontend/js/admin-directory.js): an error names the field the form shows (STAFF-18)
+FIELD_LABELS = {"code": S_("Kod"), "name": S_("Ad"), "name_en": S_("İngiliscə adı"), "years": S_("Təhsil müddəti (il)"), "year": S_("Qəbul ili"),
+                "faculty_id": S_("Fakültə"), "department_id": S_("Kafedra"), "specialty_id": S_("İxtisas"), "degree": S_("Dərəcə"),
+                "teaching_start": S_("Tədrisin başlanğıcı"), "teaching_end": S_("Tədrisin sonu"), "exam_start": S_("Sessiyanın başlanğıcı"),
+                "exam_end": S_("Sessiyanın sonu"), "username": S_("İstifadəçi adı"), "full_name": S_("Ad, soyad"), "role": S_("Rol"),
+                "group_id": S_("Qrup"), "group_ids": S_("Qruplar"), "to_group_id": S_("Yeni qrup"), "student_no": S_("Tələbə bileti №"),
+                "email": S_("E-poçt"), "teacher_id": S_("Müəllim"), "credits": S_("Kredit"), "term_id": S_("Semestr"), "course_id": S_("Fənn"),
+                "kind": S_("Növ"), "subgroup": S_("Yarımqrup"), "address": S_("Ünvan"), "building_id": S_("Korpus"), "number": S_("Nömrə"),
+                "floor": S_("Mərtəbə"), "capacity": S_("Tutum")}
+
+
+def label(field: str) -> str:
+    return FIELD_LABELS.get(field, field)
+
+
 def _int(field: str, v, lo: int, hi: int, optional: bool):
     if v in (None, "") and optional:
         return None, None
     if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
-        return None, E("«{field}» sahəsində {lo} ilə {hi} arasında tam ədəd olmalıdır", field=field, lo=lo, hi=hi)
+        return None, E("«{field}» sahəsində {lo} ilə {hi} arasında tam ədəd olmalıdır", field=label(field), lo=lo, hi=hi)
     return v, None
 
 
@@ -89,11 +105,11 @@ def _value(kind: str, field: str, v):
         if v in (None, "") and optional:
             return None, None
         if isinstance(v, bool) or not isinstance(v, int) or v < 1:
-            return None, E("«{field}» sahəsində mövcud bir sətir seçin", field=field)
+            return None, E("«{field}» sahəsində mövcud bir sətir seçin", field=label(field))
         return v, None
     if kind == "year":
         if isinstance(v, bool) or not isinstance(v, int) or not 1990 <= v <= 2100:
-            return None, E("«{field}» sahəsində il 1990 ilə 2100 arasında olmalıdır", field=field)
+            return None, E("«{field}» sahəsində il 1990 ilə 2100 arasında olmalıdır", field=label(field))
         return v, None
     if kind.startswith("int"):
         _, lo, hi = kind.split(":")
@@ -105,24 +121,24 @@ def _value(kind: str, field: str, v):
             return 0, None
         if v in (True, 1, "1"):
             return 1, None
-        return None, E("«{field}» sahəsində bəli və ya xeyr seçin", field=field)
+        return None, E("«{field}» sahəsində bəli və ya xeyr seçin", field=label(field))
     if kind.endswith("?") and v in (None, ""):
         return None, None
     if not isinstance(v, str):
-        return None, E("«{field}» sahəsi doldurulmalıdır", field=field)
+        return None, E("«{field}» sahəsi doldurulmalıdır", field=label(field))
     v = " ".join(v.split())
     if kind.rstrip("?") in ("code", "ucode") and not CODE.fullmatch(v):
-        return None, E("«{field}» sahəsində kod 2–30 hərf, rəqəm, nöqtə, defis və ya alt xətdən ibarət olmalıdır", field=field)
+        return None, E("«{field}» sahəsində kod 2–30 hərf, rəqəm, nöqtə, defis və ya alt xətdən ibarət olmalıdır", field=label(field))
     if kind == "ucode":
         v = v.upper()               # plain, not Azerbaijani, upper case: "it-101" stays ASCII in a URL ("IT-101")
     if kind.rstrip("?") == "text" and not 2 <= len(v) <= 200:
-        return None, E("«{field}» sahəsi 2–200 simvol olmalıdır", field=field)
+        return None, E("«{field}» sahəsi 2–200 simvol olmalıdır", field=label(field))
     if kind == "short" and not 1 <= len(v) <= 30:
-        return None, E("«{field}» sahəsi 1–30 simvol olmalıdır", field=field)
+        return None, E("«{field}» sahəsi 1–30 simvol olmalıdır", field=label(field))
     if kind == "room_kind" and v not in ROOM_KINDS:
         return None, E("Otağın növü düzgün deyil")
     if kind == "degree" and v not in DEGREES:
-        return None, E("«{field}» sahəsində təhsil pilləsi bakalavriat, magistratura və ya doktorantura olmalıdır", field=field)
+        return None, E("«{field}» sahəsində təhsil pilləsi bakalavriat, magistratura və ya doktorantura olmalıdır", field=label(field))
     if kind == "login":
         v = v.lower()
         if not LOGIN.fullmatch(v):
@@ -154,7 +170,7 @@ def date_problem(field: str, v) -> dict | None:
         date.fromisoformat(v)
         return None
     except (TypeError, ValueError):
-        return E("«{field}» sahəsində tarix İİİİ-AA-GG formatında olmalıdır", field=field)
+        return E("«{field}» sahəsində tarix İİİİ-AA-GG formatında olmalıdır", field=label(field))
 
 
 def clean(entity: str, body: dict, partial: bool = False) -> tuple[dict, dict | None]:
@@ -222,7 +238,7 @@ def status_event(body: dict) -> tuple[dict, dict | None]:
     if not 1 <= len(order_no) <= 50:
         return {}, E("Əmrin nömrəsini yazın")
     for field in ("order_date", "effective_date"):
-        problem = date_problem(field, body.get(field)) if body.get(field) else E("«{field}» sahəsi doldurulmalıdır", field=field)
+        problem = date_problem(field, body.get(field)) if body.get(field) else E("«{field}» sahəsi doldurulmalıdır", field=label(field))
         if problem:
             return {}, problem
     to_group, problem = _value("ref?:groups", "to_group_id", body.get("to_group_id"))

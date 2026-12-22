@@ -40,6 +40,8 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "users": ("users", ("username", "full_name", "patronymic", "role", "student_no", "email", "group_id", "department_id", "status"), "id"),
     "faculties": ("faculties", ("code", "name"), "id"),
     "departments": ("departments", ("code", "name", "faculty_id"), "id"),
+    "specialties": ("specialties", ("code", "name", "name_en", "degree", "years", "faculty_id", "department_id"), "id"),
+    "groups": ("study_groups", ("name", "year", "faculty_id", "specialty_id"), "id"),
     "terms": ("academic_terms", ("code", "name", "teaching_start", "teaching_end", "exam_start", "exam_end"), "id"),
     "courses": ("courses", ("code", "name", "department_id", "term_id", "credits", "teacher_id"), "id"),
     "classes": ("teaching_units", ("course_id", "kind", "subgroup"), "id"),
@@ -60,7 +62,7 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
 }
 BIG = ("attendance",)                                # too many rows to read whole: only the file's own links and lessons are read
 UNIT_LINKS = ("classes", "teaching_load")           # these also carry the unit's groups
-STAMPED = ("faculties", "departments", "academic_terms", "courses", "teaching_units", "rooms", "attendance_opening")
+STAMPED = ("faculties", "departments", "specialties", "academic_terms", "courses", "teaching_units", "rooms", "attendance_opening")
 IMPORTED_ROLES = ("student", "teacher")              # an import never touches another kind of account
 
 
@@ -165,6 +167,10 @@ class Context:
         hit = self.table("users", ("role",)).get(uid)
         return hit["role"] if hit else None
 
+    def unit(self, entity: str, ref: str | None) -> int | None:
+        """A faculty, department or specialty as a file may name it: this source's id of it, else its code (STAFF-6)."""
+        return self.linked(entity, ref) or self.by(entity, "code").get(ref) if ref else None
+
     def linked(self, link: str, sid: str | None) -> int | None:
         if link not in self.links:                     # a reference to another kind's rows, read once
             self.links[link] = repo.links(self.c, link, self.source)
@@ -214,7 +220,7 @@ def _plan_rows(kind: str, ctx: Context, cells: list[tuple[int, dict]], errors: l
 
 MISSING = {"Qrup": S_("Qrup tapılmadı: {value}"), "Kafedra": S_("Kafedra tapılmadı: {value}"), "Fakültə": S_("Fakültə tapılmadı: {value}"),
            "Fənn": S_("Fənn tapılmadı: {value}"), "Semestr": S_("Semestr tapılmadı: {value}"), "Müəllim": S_("Müəllim tapılmadı: {value}"),
-           "Tədris vahidi": S_("Tədris vahidi tapılmadı: {value}"), "İstifadəçi": S_("İstifadəçi tapılmadı: {value}"),
+           "Tədris vahidi": S_("Tədris vahidi tapılmadı: {value}"), "İxtisas": S_("İxtisas tapılmadı: {value}"), "İstifadəçi": S_("İstifadəçi tapılmadı: {value}"),
            "Korpus": S_("Korpus tapılmadı: {value}"), "Tələbə": S_("Tələbə tapılmadı: {value}")}
 
 
@@ -231,7 +237,7 @@ def _resolve(kind: str, ctx: Context, n: int, sid: str, v: dict) -> tuple[Item |
         group_id = ctx.by("study_groups", "name").get(group) if group else None
         if group and not group_id:
             return None, _missing("Qrup", group)
-        department_id = ctx.by("departments", "code").get(dep) if dep else None
+        department_id = ctx.unit("departments", dep)
         if dep and not department_id:
             return None, _missing("Kafedra", dep)
         return Item(n, "users", sid, {**v, "group_id": group_id, "department_id": department_id},
@@ -244,13 +250,32 @@ def _resolve(kind: str, ctx: Context, n: int, sid: str, v: dict) -> tuple[Item |
                 return None, _missing("Fakültə", parent)
             v["faculty_id"] = faculty
         return Item(n, entity, sid, v, natural=ctx.by(entity, "code").get(v["code"])), None
+    if kind == "specialties":
+        fac, dep = v.pop("_faculty"), v.pop("_department")
+        faculty_id, department_id = ctx.unit("faculties", fac), ctx.unit("departments", dep)
+        if not faculty_id:
+            return None, _missing("Fakültə", fac)
+        if dep and not department_id:
+            return None, _missing("Kafedra", dep)
+        return Item(n, "specialties", sid, {**v, "faculty_id": faculty_id, "department_id": department_id},
+                    natural=ctx.by("specialties", "code").get(v["code"])), None
+    if kind == "groups":
+        spec, fac = v.pop("_specialty"), v.pop("_faculty")
+        specialty_id, faculty_id = ctx.unit("specialties", spec), ctx.unit("faculties", fac)
+        if not specialty_id:
+            return None, _missing("İxtisas", spec)
+        if fac and not faculty_id:
+            return None, _missing("Fakültə", fac)
+        faculty_id = faculty_id or ctx.table("specialties", ("faculty_id",))[specialty_id]["faculty_id"]
+        return Item(n, "groups", sid, {**v, "faculty_id": faculty_id, "specialty_id": specialty_id},
+                    natural=ctx.by("study_groups", "name").get(v["name"])), None
     if kind == "terms":
         return Item(n, "terms", sid, v, natural=ctx.by("academic_terms", "code").get(v["code"])), None
     if kind == "courses":
         out = {k: v[k] for k in ("code", "name", "credits")}
         for col, ref, link, what in (("department_id", "_department", "departments", "Kafedra"), ("term_id", "_term", "terms", "Semestr"),
                                      ("teacher_id", "_teacher", "users", "Müəllim")):
-            out[col] = ctx.linked(link, v[ref]) if v[ref] else None
+            out[col] = ctx.unit(link, v[ref]) if link == "departments" else ctx.linked(link, v[ref]) if v[ref] else None
             if v[ref] and not out[col]:
                 return None, _missing(what, v[ref])
         if out["teacher_id"] and ctx.role(out["teacher_id"]) != "teacher":
@@ -547,7 +572,8 @@ def _retire(c, ctx: Context, stale: list[dict]) -> None:
 # ---------------------------------------------------------------- comparing
 def _uniques(kind: str, ctx: Context, items: list[Item], errors: list):
     """Unique columns: no two rows of the file and no other row of Zəka may share a value."""
-    cols = {"users": ("username", "email", "student_no"), "orgs": ("code",), "terms": ("code",), "rooms": ("code",)}.get(kind, ())
+    cols = {"users": ("username", "email", "student_no"), "orgs": ("code",), "terms": ("code",), "rooms": ("code",),
+            "specialties": ("code",), "groups": ("name",)}.get(kind, ())
     for col in cols:
         seen: dict = {}
         for it in items:
@@ -840,7 +866,7 @@ def run(c, kind: str, source: str, filename: str, data: bytes, *, dry_run: bool 
             if x.get("asOf") and domain.a_date(x["asOf"]) != as_of:
                 errors.append({"row": n, "reason": E("Sətrin tarixi --as-of tarixinə uyğun gəlmir")})
             x["asOf"] = as_of
-        links = {"users": ("users",), "orgs": ("faculties", "departments"), "terms": ("terms",), "courses": ("courses",),
+        links = {"users": ("users",), "orgs": ("faculties", "departments"), "specialties": ("specialties",), "groups": ("groups",), "terms": ("terms",), "courses": ("courses",),
                  "classes": ("classes",), "enrollments": ("unit_teachers", "enrollments", "users"), "timetable": ("timetable",),
                  "rooms": ("rooms",), "attendance-opening": ("attendance_opening", "users"), "grades": ("grades", "users"),
                  "attendance": ("attendance", "users"), "results": ("results", "users"), "status-events": ("status_events", "users")}[kind]

@@ -12,11 +12,13 @@ PROPOSED = ("grading", "attendance")          # Task 49 (I-15): a change of thes
 
 @R("GET", "/api/admin/settings", roles=("admin",))
 def settings(req):
+    req.raw_i18n = True                       # the form sends these values back: never a translation of them (LANG-1)
     return service.read(req.db)
 
 
 @R("PUT", "/api/admin/settings/{section}", roles=("admin",), stepup=True)
 def save_section(req):
+    req.raw_i18n = True                       # the form is drawn again from the answer
     section = req.params["section"]
     if section not in service.SECTIONS:
         raise HTTPError(404, "Tapılmadı")

@@ -1,7 +1,7 @@
 // Assignments (Task 22): a course's teacher sets them, its students hand in a text and files (Task 50: on the assignment's
 // page, #/student/work/:id), the teacher grades on the grading page (classes.js) and the score goes to the grade journal's
 // component (a draft there until published); the student sees it once the work is returned.
-import { api, html, mount, on, ic, fmtDateTime, empty, go, t } from "./core.js";
+import { api, html, mount, on, ic, fmtDateTime, empty, go, num, t } from "./core.js";
 import { stateBadge } from "./work.js";
 import { assignmentForm } from "./classes.js";
 
@@ -20,7 +20,7 @@ export async function teacherAssignments(tgt, c) {
       <th>${t("Göndərilib")}</th><th>${t("Qiymətləndirilib")}</th><th><span class="sr-only">${t("Əməllər")}</span></th></tr></thead><tbody>
       ${list.map((a) => html`<tr><td><a class="small bold" href="#/teacher/assignment/${a.id}">${a.title}</a>${a.published_at ? "" : html` <span class="badge b-gray">${a.publish_at
           ? t("planlanıb: {d}", { d: fmtDateTime(a.publish_at) }) : t("qaralama")}</span>`}
-        <div class="tiny muted">${a.week ? `${weekLabel(a)} · ` : ""}${t("maks. {n}", { n: a.max_score })} · ${RULE()[a.late_rule]}</div></td>
+        <div class="tiny muted">${a.week ? `${weekLabel(a)} · ` : ""}${t("maks. {n}", { n: num(a.max_score) })} · ${RULE()[a.late_rule]}</div></td>
         <td class="nowrap small">${fmtDateTime(a.due_at)}</td><td>${(cols.find((x) => x.key === a.component) || {}).name || a.component}</td><td>${a.submitted}</td><td>${a.graded}</td>
         <td class="nowrap"><a class="btn btn-sm" href="#/teacher/grade/${a.id}">${t("Qiymətləndir")}</a></td></tr>`)}</tbody></table></div>`
       : html`<div class="card-b">${empty("file", t("Hələ tapşırıq yoxdur"), t("Tapşırığın balı qiymət jurnalının seçdiyiniz komponentinə yazılır."))}</div>`}</div>`);
@@ -37,8 +37,8 @@ export async function studentAssignments(box, c) {
   for (const a of list) { const w = a.week || 0; if (!weeks.has(w)) weeks.set(w, []); weeks.get(w).push(a); }
   const order = [...weeks.keys()].sort((x, y) => (x || 999) - (y || 999));
   const item = (a) => { const s = a.submission; return html`<a class="list-item click" href="#/student/work/${a.id}"><div class="grow"><b class="small">${a.title}</b>
-        <div class="tiny muted">${t("Son tarix")}: ${fmtDateTime(a.due_at)} · ${t("maks. {n}", { n: a.max_score })}</div>
-        <div class="tiny mt-sm">${stateBadge(a.state, s && s.late)}${s && s.score != null ? html` <span class="badge b-green">${t("Bal: {n}", { n: s.score })}</span>` : ""}</div></div>
+        <div class="tiny muted">${t("Son tarix")}: ${fmtDateTime(a.due_at)} · ${t("maks. {n}", { n: num(a.max_score) })}</div>
+        <div class="tiny mt-sm">${stateBadge(a.state, s && s.late)}${s && s.score != null ? html` <span class="badge b-green">${t("Bal: {n}", { n: num(s.score) })}</span>` : ""}</div></div>
       ${ic("chevron", 14)}</a>`; };
   mount(box, html`<div class="card"><div class="card-h"><h3>${ic("file", 17)} ${t("Tapşırıqlar")}</h3></div>
     ${!list.length ? html`<div class="card-b list">${empty("file", t("Tapşırıq yoxdur"))}</div>`

@@ -1,6 +1,6 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, confirmBox, route, go, S, pageHead, badge, infoTip,
   fmtDate, fmtDateTime, fmtTime, fmtDayLong, fmtDayMonth, ago, loading, skelLines, empty, failed, cover, datebox,
-  progress, copyText, registerTour, t, $, $$, esc } from "./core.js";
+  progress, copyText, registerTour, t, $, $$, esc, isDemo } from "./core.js";
 import { HOME, refreshBadges } from "./shell.js";
 
 // News kinds and seeded titles are localized by the server; staff drafts stay in the language they were written in.
@@ -131,7 +131,7 @@ route("/news", async (el, p, q) => {
             : empty("calendar", t("Yaxın tədbir yoxdur"), t("Yeni tədbirlər elan olunan kimi burada görünəcək."))}</div></div>
         ${achievementsBanner()}
         <div class="notice info">${ic("bell", 16)}<div>${t("Vacib elanlar və qeydiyyatdan keçdiyiniz tədbirlər barədə bildiriş alacaqsınız.")}</div></div>
-        <div class="tiny muted">${ic("info", 12)} ${t("Demo məzmunu — xəbərlər nümunə üçün hazırlanıb.")}</div>
+        ${isDemo() ? html`<div class="tiny muted">${ic("info", 12)} ${t("Demo məzmunu — xəbərlər nümunə üçün hazırlanıb.")}</div>` : ""}
       </div></div>`);
   draw();
   $("#nf", el).addEventListener("input", (e) => { term = e.target.value.trim().toLowerCase(); draw(); });
@@ -289,6 +289,8 @@ route("/staff/news", async (el, p, q) => {
     on(w, "click", "[data-tone]", (e, b) => { v.tone = b.dataset.tone; $$("[data-tone]", w).forEach((x) => { const on_ = x === b; x.classList.toggle("on", on_); x.setAttribute("aria-pressed", String(on_)); }); mount($("#pvw", w), preview()); });
     sync();
 
+    // the audience is told once, when the item is first published: a later edit tells nobody (LANG-2)
+    const first = !n || n.status === "draft";
     async function save(draft, close) {
       v.title = v.title.trim(); v.summary = v.summary.trim();
       if (v.title.length < 5) { toast(t("Başlıq ən azı 5 simvol olmalıdır"), "err"); return false; }
@@ -298,9 +300,9 @@ route("/staff/news", async (el, p, q) => {
         if (!(v.location || "").trim()) { toast(t("Tədbirin keçiriləcəyi yeri yazın"), "err"); return false; }
       }
       if (!draft) {
-        const ok = await confirmBox(t("Xəbər dərc edilsin?"),
-          v.important ? t("Xəbər dərc olunacaq və auditoriyaya bildiriş göndəriləcək.") : t("Xəbər dərc olunacaq və auditoriyaya görünəcək."),
-          t("Dərc et"));
+        const ok = await confirmBox(first ? t("Xəbər dərc edilsin?") : t("Dəyişikliklər saxlanılsın?"),
+          !first ? t("Dərc olunmuş xəbər yenilənəcək. Yeni bildiriş göndərilmir.") : v.important ? t("Xəbər dərc olunacaq və auditoriyaya bildiriş göndəriləcək.") : t("Xəbər dərc olunacaq və auditoriyaya görünəcək."),
+          first ? t("Dərc et") : t("Saxla"));
         if (!ok) return false;
       }
       const body = { kind: v.kind, title: v.title, summary: v.summary, body: v.body, audience: v.audience, icon: v.icon, tone: v.tone,
@@ -308,7 +310,7 @@ route("/staff/news", async (el, p, q) => {
         ...(v.event ? { event_start: v.start, duration_h: v.duration_h, location: v.location, capacity: v.capacity, registration: v.registration } : {}) };
       try {
         const r = n ? await api.put(`/api/news/${n.id}`, body) : await api.post("/api/news", body);
-        toast(draft ? t("Qaralama saxlanıldı") : v.important ? t("Dərc olundu və auditoriyaya bildiriş göndərildi") : t("Xəbər dərc olundu"), "ok");
+        toast(draft ? t("Qaralama saxlanıldı") : !first ? t("Dəyişikliklər saxlanıldı") : v.important ? t("Dərc olundu və auditoriyaya bildiriş göndərildi") : t("Xəbər dərc olundu"), "ok");
         close();
         if (draft) { d = await api.get("/api/news/manage"); draw(); }
         else go(`/news/${r.id}`);

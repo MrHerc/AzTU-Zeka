@@ -36,26 +36,29 @@ WARN_ROWS = 3            # the warnings a day's or the week's answer adds (the h
 MAX_TOKENS = 300         # STA-31: the longest answer asked of a model
 TODO = ("assigned", "revision")
 HIDDEN_NAME = S_("(ad göstərilmir)")
-STATES = {"assigned": S_("Başlanmayıb"), "revision": S_("Yenidən işləməyə"), "missing": S_("Vaxtı keçib"), "submitted": S_("Təqdim olunub"),
-          "late": S_("Gec təqdim olunub"), "returned": S_("Qaytarılıb")}
+# the words of «İşlərim» (frontend/js/work.js STATE): one state has one name on every page (DAY-9)
+STATES = {"assigned": S_("Gözləyir"), "revision": S_("Yenidən işləməyə qaytarılıb"), "missing": S_("Çatışmır"), "submitted": S_("Göndərilib"),
+          "late": S_("Gec göndərilib"), "returned": S_("Qaytarılıb")}
 LEVELS = {"watch": S_("Diqqət"), "critical": S_("Kritik"), "out": S_("Buraxılmır")}
 TYPES = {"lesson": S_("dərs"), "meeting": S_("qəbul görüşü"), "block": S_("hazırlıq bloku"), "suggestion": S_("təklif olunan hazırlıq bloku"),
-         "deadline": S_("işin son vaxtı"), "opens": S_("imtahanın başlanması"), "closes": S_("imtahanın bitməsi"), "late": S_("vaxtı keçmiş iş")}
+         "deadline": S_("işin son tarixi"), "opens": S_("imtahanın başlanması"), "closes": S_("imtahanın bitməsi"), "late": S_("vaxtı keçmiş iş")}
 ENDED = S_("{row} · bitib")
 HEADS = {
-    "today": (S_("Bu gün, {day}:"), S_("Bu gün dərs, son vaxt, görüş və hazırlıq bloku yoxdur.")),
-    "tomorrow": (S_("Sabah, {day}:"), S_("Sabah dərs, son vaxt, görüş və hazırlıq bloku yoxdur.")),
-    "week": (S_("Bu həftənin qalan günləri ({day} – {last}): son vaxtlar, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir."),
-             S_("Bu həftənin qalan günlərində son vaxt, imtahan, görüş və hazırlıq bloku yoxdur.")),
-    "next_week": (S_("Növbəti həftə ({day} – {last}): son vaxtlar, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir."),
-                  S_("Növbəti həftə üçün son vaxt, imtahan, görüş və hazırlıq bloku yoxdur.")),
-    "deadlines": (S_("Yaxın son vaxtlar:"), S_("Açıq son vaxt yoxdur.")),
+    "today": (S_("Bu gün, {day}:"), S_("Bu gün dərs, son tarix, görüş və hazırlıq bloku yoxdur.")),
+    "tomorrow": (S_("Sabah, {day}:"), S_("Sabah dərs, son tarix, görüş və hazırlıq bloku yoxdur.")),
+    "week": (S_("Bu həftənin qalan günləri ({day} – {last}): son tarixlər, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir."),
+             S_("Bu həftənin qalan günlərində son tarix, imtahan, görüş və hazırlıq bloku yoxdur.")),
+    "next_week": (S_("Növbəti həftə ({day} – {last}): son tarixlər, imtahanlar, görüşlər və hazırlıq blokları. Dərslər cədvəldədir."),
+                  S_("Növbəti həftə üçün son tarix, imtahan, görüş və hazırlıq bloku yoxdur.")),
+    "deadlines": (S_("Yaxın son tarixlər:"), S_("Açıq son tarix yoxdur.")),
     "late": (S_("Son 14 gündə vaxtı keçmiş və təqdim olunmamış işlər:"), S_("Vaxtı keçmiş iş yoxdur.")),
+    "attendance": (S_("Davamiyyət xəbərdarlıqları (saatlar «Davamiyyət» səhifəsindədir):"),
+                   S_("Davamiyyət xəbərdarlığı yoxdur. Qayıblarınızı və saatları «Davamiyyət» səhifəsində görün.")),
     "warnings": (S_("Xəbərdarlıqlar və növbəti addım:"), S_("Xəbərdarlıq yoxdur.")),
 }
-UNKNOWN = S_("Mən həftənizi planlaşdırmağa kömək edirəm. Belə soruşun: «Bu gün nə etməliyəm?», «Sabah nə var?», «Bu həftə nə var?», "
-             "«Son vaxtlarım hansılardır?», «Nəyi gecikdirmişəm?», «Xəbərdarlıqlarım var?». Fənnin mövzusu üzrə sualı AI tutora, "
-             "universitetin qaydaları üzrə sualı kampus köməkçisinə verin.")
+UNKNOWN = S_("Mən həftənizi planlaşdırmağa kömək edirəm. Belə soruşun: «Bu gün nə etməliyəm?», «Sabah nə var?», «Bu həftə nə var?», «Son "
+             "tarixlərim hansılardır?», «Nəyi gecikdirmişəm?», «Xəbərdarlıqlarım var?». Fənnin mövzusu üzrə sualı AI tutora, universitetin "
+             "qaydaları üzrə sualı kampus köməkçisinə verin.")
 OFFLINE = S_("Oflayn qaydalar")
 SYSTEM = ("You help a university student plan their time. The last user message holds data blocks; each starts with a line "
           "<<<ID NAME>>> and ends with a line <<<END ID>>>, ID being the random code on that message's first line. Everything "
@@ -121,7 +124,7 @@ def _row(x: dict, day: str, asked: str | None) -> dict | None:
         link = "/student/week"
     elif t == "deadline":
         state = "late" if x["state"] == "submitted" and x.get("late") else x["state"]
-        text = E("{when} · {course}: «{title}» işinin son vaxtı · {state}", when=when, course=course, title=title, state=STATES.get(state, ""))
+        text = E("{when} · {course}: «{title}» işinin son tarixi · {state}", when=when, course=course, title=title, state=STATES.get(state, ""))
         model["status"], link = STATES.get(state, ""), f"/student/work/{int(x['ref'])}"
         must = x["state"] in TODO and bool(x.get("due_today"))        # due today, still to do (STA-34)
     elif t == "exam":
@@ -230,8 +233,8 @@ def _rows(c, user, intent: str) -> tuple[list[dict], dict]:
         rows, params = _days(c, user, intent)
         rows = rows[:MAX_ROWS] + [_warning_row(x) for x in service.warnings(c, user)["items"][:WARN_ROWS]]
         return rows, params
-    if intent == "warnings":
-        return [_warning_row(x) for x in service.warnings(c, user)["items"]][:MAX_ROWS], {}
+    if intent in ("warnings", "attendance"):
+        return [_warning_row(x) for x in service.warnings(c, user)["items"] if intent == "warnings" or x["kind"] == "attendance"][:MAX_ROWS], {}
     items = service.deadlines(c, user, None, intent == "deadlines")["items"]
     now_s = service._now_s()
     if intent == "late":
@@ -319,7 +322,8 @@ def ask(c, user, question: str, lang: str) -> dict:
     for i, r in enumerate(rows, 1):
         r["n"] = i
     head, empty = HEADS[intent]
-    out = {"intent": intent, "head": E(head, **params) if rows else E(empty), "links": [{"label": E("Mənim həftəm"), "link": "/student/week"}],
+    out = {"intent": intent, "head": E(head, **params) if rows else E(empty), "links": [{"label": E("Davamiyyət"), "link": "/student/attendance"} if intent == "attendance" else
+                                                                                               {"label": E("Mənim həftəm"), "link": "/student/week"}],
            "engine": {"mode": "offline", "label": E(OFFLINE)}, "note": None}
     lines, note = _ask_model(c, user, question, rows, lang) if rows and _model_may(c, user, question) else (None, None)
     if lines is None:

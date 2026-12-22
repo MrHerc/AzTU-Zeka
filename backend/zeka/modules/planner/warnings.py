@@ -253,7 +253,7 @@ def digest(c) -> str:
     sent = 0
     for sid, k in counts.items():
         if k["lessons"] or k["deadlines"] or k["blocks"]:
-            title = T3("Bu gün: {lessons} dərs, {deadlines} son vaxt", lessons=k["lessons"], deadlines=k["deadlines"])
+            title = T3("Bu gün: {lessons} dərs, {deadlines} son tarix", lessons=k["lessons"], deadlines=k["deadlines"])
             body = T3("{blocks} hazırlıq bloku", blocks=k["blocks"])
             portal = T3("{blocks} hazırlıq bloku · {warnings} xəbərdarlıq", blocks=k["blocks"], warnings=k["warnings"]) if k["warnings"] else body
             store.notify(c, sid, "digest", title, portal, LINK, email=False)

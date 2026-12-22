@@ -1,7 +1,7 @@
 // Zəka Radar — early warning for teachers, the dean's office and leadership; support plans for students.
 // Every number on these pages is explained: drivers, evidence and the material a plan step cites.
 import { api, html, raw, mount, on, ic, icon, toast, modal, confirmBox, route, go, S, pageHead, fmtDate, fmtDayMonth, ago, ring, progress, loading,
-  skelLines, failed, empty, infoTip, lineChart, cnt, num, md, avatar, registerTour, t, LANG, $, $$, esc } from "./core.js";
+  skelLines, failed, empty, infoTip, lineChart, cnt, num, md, avatar, registerTour, t, LANG, $, $$, esc, isDemo } from "./core.js";
 import { refreshBadges } from "./shell.js";
 
 const LV = { high: ["b-red", "var(--rd-high)", "#d64045"], watch: ["b-amber", "var(--rd-watch)", "#c27803"], ok: ["b-green", "var(--rd-ok)", "#0e9f6e"] };
@@ -62,7 +62,7 @@ route("/radar", async (el, p, q) => {
       ${sc.courses.map((c) => html`<option value="${c.id}" ${c.id === sc.selected ? "selected" : ""}>${c.code} · ${c.name}</option>`)}</select>` : "";
   const labels = d.trend.map((x) => fmtDayMonth(x.week_start));
   mount(el, html`${pageHead(t("Zəka Radar"), t("Erkən xəbərdarlıq · {scope} · {n} tələbə", { scope: scopeLabel, n: k.students }),
-      html`<span class="demo-banner">${t("Pilot · sintetik məlumat")}</span>${courseSelect}`, [[t("Əsas"), back()], [t("Zəka Radar")]],
+      html`${isDemo() ? html`<span class="demo-banner">${t("Pilot · sintetik məlumat")}</span>` : ""}${courseSelect}`, [[t("Əsas"), back()], [t("Zəka Radar")]],
       { info: t("Risk balı platformanın artıq topladığı məlumatlardan hesablanır: davamiyyət, cari ballar, testlər və AI tutorla iş. Hər balın səbəbləri göstərilir. Qərarı həmişə insan verir.") })}
     <div class="grid g-4" id="rd-kpis">
       <div class="card rd-kpi high"><span class="stat-ic ic-red">${ic("alert", 21)}</span><div><div class="stat-v">${cnt(k.high)}</div><div class="stat-l">${t("Yüksək risk")}</div></div></div>
@@ -86,11 +86,11 @@ route("/radar", async (el, p, q) => {
     <div class="grid g-12 mt">
       <div class="card" id="rd-list">
         <div class="card-h"><h3>${ic("activity", 17)} ${t("Diqqət tələb edən tələbələr")}</h3>${legend()}</div>
-        <div class="rd-tools"><div class="seg" role="tablist" id="rd-filter">
-            <button data-f="risk" class="active">${t("Riskli")} <span class="count-pill">${k.high + k.watch}</span></button>
-            <button data-f="high">${t("Yüksək")} <span class="count-pill">${k.high}</span></button>
-            <button data-f="plan">${t("Plan göndərilib")} <span class="count-pill">${d.rows.filter((r) => r.intervention).length}</span></button>
-            <button data-f="all">${t("Hamısı")} <span class="count-pill">${k.students}</span></button></div>
+        <div class="rd-tools"><div class="seg" role="group" aria-label="${t("Tələbələrin süzgəci")}" id="rd-filter">
+            <button data-f="risk" class="active" aria-pressed="true">${t("Riskli")} <span class="count-pill">${k.high + k.watch}</span></button>
+            <button data-f="high" aria-pressed="false">${t("Yüksək")} <span class="count-pill">${k.high}</span></button>
+            <button data-f="plan" aria-pressed="false">${t("Plan göndərilib")} <span class="count-pill">${d.rows.filter((r) => r.intervention).length}</span></button>
+            <button data-f="all" aria-pressed="false">${t("Hamısı")} <span class="count-pill">${k.students}</span></button></div>
           <input class="input input-sm rd-search" id="rd-q" type="search" placeholder="${t("Ad və ya qrup…")}" aria-label="${t("Tələbə axtar")}"></div>
         <div id="rd-rows"></div></div>
       <div class="stack">
@@ -133,7 +133,7 @@ route("/radar", async (el, p, q) => {
       ${list.length > 80 ? html`<div class="tiny muted center" style="padding:10px">${t("İlk 80 tələbə göstərilir. Axtarışdan istifadə edin.")}</div>` : ""}`);
   };
   draw();
-  on(el, "click", "#rd-filter [data-f]", (e, b) => { $$("#rd-filter [data-f]", el).forEach((x) => x.classList.toggle("active", x === b)); draw(); });
+  on(el, "click", "#rd-filter [data-f]", (e, b) => { $$("#rd-filter [data-f]", el).forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", x === b); }); draw(); });
   $("#rd-q", el).addEventListener("input", draw);
   on(el, "click", "tr[data-sid]", (e, tr) => {
     const pb = e.target.closest("[data-plan]");
@@ -218,7 +218,8 @@ route("/radar/student/:id", async (el, p, q) => {
     try { await api.post(`/api/interventions/${b.dataset.iv}/status`, { status: b.dataset.ivs }); toast(t("Plan yeniləndi"), "ok"); go(`/radar/student/${st.id}?course=${co.id}&r=${Date.now()}`); }
     catch (err) { toast(err.message, "err"); }
   });
-  if (q.plan === "1" && d.can_act && !open) setTimeout(make, 350);
+  // the dialog opens by itself: the page's own button is its opener, so the focus has a place to come back to (LANG-13)
+  if (q.plan === "1" && d.can_act && !open) setTimeout(() => { ($("#rd-make", el) || $("#rd-make2", el))?.focus(); make(); }, 350);
 });
 
 function composer(d, onDone) {

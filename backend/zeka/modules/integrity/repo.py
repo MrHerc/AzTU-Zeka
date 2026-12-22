@@ -166,7 +166,9 @@ def ledger(c, where: dict, limit: int, offset: int, context: bool) -> tuple[int,
         # a classwork score's event (MRG-SEC-1) holds a score not returned yet: the student reads it on the work (SA-06)
         clauses.append("e.kind NOT IN ('draft', 'genesis', 'work') AND instr(IFNULL(e.new, ''), '\"status\":\"draft\"')=0")
     cols = LEDGER_COLS + (CONTEXT_COLS if context else "")
-    names = (", u.full_name student, a.full_name actor, co.code course_code FROM grade_events e LEFT JOIN users u ON u.id=e.user_id "
+    # a final of a term before Zəka has no course row: its ref names the transcript row that does (DAY-11)
+    names = (", u.full_name student, a.full_name actor, co.code course_code, COALESCE(co.name, (SELECT f.course_name FROM final_grades f "
+             "WHERE e.ref LIKE 'final_grades#%' AND f.id=CAST(substr(e.ref, 14) AS INTEGER))) course_name FROM grade_events e LEFT JOIN users u ON u.id=e.user_id "
              "LEFT JOIN users a ON a.id=e.actor_id LEFT JOIN courses co ON co.id=e.course_id")
     if not clauses:
         head = row(c, "SELECT MAX(seq) s FROM grade_events")["s"] or 0

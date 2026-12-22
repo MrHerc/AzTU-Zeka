@@ -12,6 +12,7 @@ from ...core import perms
 from ...core.i18n import S, T3
 from ...core.security import LIMITS
 from ...legacy.store import audit, begin, iso, notify, now
+from ..exam import service as exam
 from . import domain, repo
 
 WRITERS = ("student", "teacher", "dept_head")
@@ -158,6 +159,7 @@ def _channel_for(c, user, chid: int):
 
 
 def messages(c, user, chid: int, since_id: int) -> tuple[str, object]:
+    exam.block_taking(c, user)
     found = _channel_for(c, user, chid)
     if not found:
         return "forbidden", T3("Yalnız klubun üzvləri üçün")
@@ -169,6 +171,7 @@ def messages(c, user, chid: int, since_id: int) -> tuple[str, object]:
 
 
 def post(c, user, chid: int, body) -> tuple[str, object]:
+    exam.block_taking(c, user)
     found = _channel_for(c, user, chid)
     if not found:
         return "forbidden", T3("Yalnız klubun üzvləri üçün")

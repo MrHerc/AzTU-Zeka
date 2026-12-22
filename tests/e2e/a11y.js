@@ -153,6 +153,9 @@ const SCREENS = X ? [
   ["teaching-docs-queue", "dept_head", "/#/dept/docs", null, async (p) => { await p.waitForSelector("#tr-queue [data-doc]"); }],
   ["teaching-doc-review", "dept_head", `/#/dept/doc/${X.doc}`, null, async (p) => { await p.waitForSelector("[data-note]"); }],
   ["teaching-doc-print", "teacher", `/teaching-doc/${X.doc}`],
+  // the joint acceptance (LANG-19): five older pages outside this list had violations
+  ["radar", "teacher", "/#/radar"], ["support-queue", "office", "/#/staff/support"], ["feedback", "leader", "/#/staff/feedback"],
+  ["contact", "student", "/#/contact"], ["profile", "student", "/#/profile"],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

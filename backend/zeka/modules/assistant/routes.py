@@ -20,11 +20,13 @@ def _answer(status, value, missing=NO_ARTICLE):
 
 @R("GET", "/api/kb", perm="kb.manage")
 def kb_list(req):
+    req.raw_i18n = True                       # the editor's text, as stored: the form sends it back (LANG-1)
     return service.kb_list(req.db)
 
 
 @R("GET", "/api/kb/{id:int}", perm="kb.manage")
 def kb_get(req):
+    req.raw_i18n = True
     return _answer("missing" if (v := service.kb_get(req.db, req.params["id"])) is None else "ok", v)
 
 
@@ -35,6 +37,7 @@ def kb_create(req):
 
 @R("PUT", "/api/kb/{id:int}", perm="kb.manage")
 def kb_update(req):
+    req.raw_i18n = True
     return _answer(*service.kb_save(req.db, req.user, req.params["id"], req.json()))
 
 

@@ -26,6 +26,7 @@ from ...legacy import store
 from ...legacy.store import J, audit, iso, notify, now
 from ..ai import service as ai
 from ..qa import service as qa
+from ..comms import service as comms
 from ..syllabus import service as syllabus
 from . import domain, draft, repo, service
 
@@ -338,6 +339,7 @@ def retract(c, user, did: int, vid: int, body) -> dict:
     audit(c, user["id"], "content_retract", "content_doc", f"#{did} · v{v['version']} · material #{mid}")
     _tell(c, user, ctx, [*_editors(ctx), *syllabus.heads_of(c, ctx["course"]["id"])],
           T3("Tədris sənədi dərcdən çıxarıldı: {course} · {title}", **_named(ctx, v)), f"/teacher/doc/{did}")
+    comms.withdraw(c, f"/teaching-doc/{did}", repo.students(c, ctx["course"]["id"], now().date().isoformat()), ("content",))   # its page is gone
     return service.view(c, user, did) | {"assignments": len(repo.linked(c, did, "assignment"))}
 
 

@@ -18,7 +18,6 @@ details > summary.card-h::-webkit-details-marker { display: none; }
 .cls-col b { font-size: 22px; line-height: 1.1; }
 .cls-wrap { position: relative; }    /* the containing block of the screen-reader labels inside: they scroll with the table, never widen the page */
 .cls-table { width: max-content; min-width: 100%; max-width: none; }    /* it scrolls in its region, never squeezes or widens the page */
-.cls-table th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--text); background: none; }
 .cls-table td .tiny, .cls-table th .tiny { font-weight: 400; }
 .cls-matrix th, .cls-matrix td { white-space: nowrap; }
 .cls-matrix thead th a { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: inherit;

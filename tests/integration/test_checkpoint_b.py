@@ -313,7 +313,7 @@ def test_c3_c4_lists_and_counts_are_scoped_before_their_limit(app_db, faculty_b)
     t = store.iso(store.now())
     run("INSERT INTO requests(type_code,student_id,data,status,step,created_at,updated_at,due_at) VALUES(?,?,?,?,?,?,?,?)",
         ("free_application", faculty_b["student"], "{}", "submitted", 0, t, t, t))
-    listed = [r for r in office.get("/api/requests?status=all").json if r["status"] == "submitted"]
+    listed = [r for r in office.get("/api/requests?status=all").json if r["status"] in ("submitted", "in_progress") and r["step_role"] == "office"]
     assert office.get("/api/badges").json["office"] == len(listed)
 
 

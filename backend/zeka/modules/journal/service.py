@@ -683,7 +683,11 @@ def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str
         audit(c, user["id"], "grades_changed", "course", f"#{course_id} · {len(published_changes)} · {reason}")
     if touched:                                                     # a published score changed: other systems hear it (Task 37)
         _published(c, course_id, len(touched))
-        tell_students(c, co, sorted(touched))
+        # a cell published empty held no score: its first score is a publication, not a change (DAY-2)
+        had = {sid for sid, col, _ in published_changes if rows_[(sid, col["key"])]["score"] is not None}
+        tell_students(c, co, sorted(had))
+        if answer:                              # otherwise the caller tells (a returned work has its own notice)
+            tell_published(c, co, sorted({sid for sid, _, v in published_changes if v is not None} - had))
     if not answer:
         return "ok", None
     c.commit()
@@ -738,6 +742,14 @@ def tell_students(c, co: dict, uids: list[int]) -> None:
             notify(c, [uid], "grade_change", title, body, link)
 
 
+def tell_published(c, co: dict, uids: list[int]) -> None:
+    """A first score of these students was published (DAY-5): one notice per course and publication, the course's code
+    only (SA-28), like a returned work's."""
+    if uids:
+        notify(c, uids, "grade", T3("{code} fənnində balınız dərc olundu", code=Lit(co["code"])), T3("Sistemə daxil olub baxın."),
+               f"/student/grades?course={co['id']}")
+
+
 def _published(c, course_id: int, n: int):
     from ..integration import webhooks                          # here: integration reads the journal
     co = repo.course(c, course_id)
@@ -755,16 +767,19 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
         return "forbidden", E("Bu fənndə sizin tədris vahidinizin tələbəsi yoxdur")
     drafts = [(uid, comp) for (uid, comp), r in repo.grade_rows(c, course_id).items() if r["status"] == "draft" and uid in mine]
     statements.guard(c, co, [(enrolled[uid], comp) for uid, comp in drafts])
+    waiting: list[tuple[int, str]] = []         # a graded work not returned yet, nothing else in the cell: it stays a draft (DAY-2)
     if drafts:
         schemes.ensure(c, co, user["id"])                       # the term's and the course's rules freeze at the first score (I-15)
         from ..classwork import service as classwork            # here: classwork writes its totals through this module
         held = classwork.returned_totals(c, co, drafts)
+        waiting = [k for k, v in held.items() if v is None]
+        held = {k: v for k, v in held.items() if v is not None}
         if held:                # SEC-MRG-A: a draft holding a work not returned yet is published with the returned works' total
             status, value = save_grades(c, user, course_id, {"cells": [{"student_id": u, "component": k, "score": v}
                                                                      for (u, k), v in held.items()]}, answer=False)
             if status != "ok":
                 return ("invalid", value[0]["reason"]) if status == "cells" else (status, value)  # type: ignore[index]
-    cells = repo.publish(c, course_id, sorted(mine), iso(now()))
+    cells = repo.publish(c, course_id, sorted(mine), iso(now()), waiting)
     _events(c, [{"kind": "publish", "user_id": x["user_id"], "course_id": course_id, "component": x["component"],
                  "old": _cell(x["score"], "draft", x["exam_id"], x["attempt_no"]),
                  "new": _cell(x["score"], "published", x["exam_id"], x["attempt_no"])} for x in cells])
@@ -773,12 +788,15 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
     audit(c, user["id"], "grades_published", "course", f"#{course_id} · {len(changed)}")
     if changed:
         _published(c, course_id, len(changed))
+        from ..classwork import service as classwork
+        told = classwork.told_cells(c, co, cells)               # «işiniz qaytarıldı» has already said it
+        tell_published(c, co, sorted({x["user_id"] for x in cells if x["score"] is not None and (x["user_id"], x["component"]) not in told}))
         st = statements.state(c, course_id)
         if statements.overdue(c, co) and any(not statements.retake_open(st, uid, 1) for uid in changed):
             # SA-15: an empty cell first published after the deadline is allowed, and told (a retake sheet's score is not late)
             integrity.alert(c, "after_close", "high", actor_id=user["id"], course_id=course_id, detail=f"publish · {len(cells)}")
     c.commit()                                  # the answer's table is read without the lock (``save_grades``)
-    return "ok", grade_table(c, user, course_id)
+    return "ok", {**(grade_table(c, user, course_id) or {}), "held": len(waiting)}
 
 
 def excuse(c, by: int, request_id: int, student_id: int, lesson_ids: list[int]) -> list[int]:

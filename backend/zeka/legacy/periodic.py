@@ -58,7 +58,7 @@ from datetime import datetime, timedelta
 from datetime import time as dt_time
 
 from ..core import clock, jobs, ops
-from ..core.i18n import T3, Lit, num3
+from ..core.i18n import T3, Lit, date3, num3
 from . import radar, store, support
 from .common import step_actors
 from .store import J, iso, notify, now, rows
@@ -140,7 +140,7 @@ def reminders_sla(c) -> str:
             continue
         title = (T3("Müraciətin müddəti keçdi: {name}", name=r["name"]) if threshold == "overdue"
                  else T3("Müraciətin müddəti bir gündən az qalıb: {name}", name=r["name"]))
-        notify(c, office, "request", title, r["due_at"].replace("T", " ")[:16], f"/office/request/{r['id']}")   # the page's route (OLD-2)
+        notify(c, office, "request", title, date3(due, True), f"/office/request/{r['id']}")   # the page's route (OLD-2)
         sent += 1
     for k in rows(c, "SELECT id, subject, priority, created_at, assignee_id FROM support_tickets WHERE status IN ('open','in_progress') "
                      "AND assignee_id IS NOT NULL"):

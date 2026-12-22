@@ -824,6 +824,21 @@ def returned_totals(c, co: dict, cells: list[tuple[int, str]]) -> dict[tuple[int
     return out
 
 
+def told_cells(c, co: dict, cells: list[dict]) -> set[tuple[int, str]]:
+    """The (student, component) of these journal cells that hold the returned works' total and nothing else: the return
+    has already told the student of each (DAY-5)."""
+    comps = _components(c, co)
+    by: dict = {}
+    for x in cells:
+        if x["component"] in comps and x["score"] is not None:
+            by.setdefault(x["component"], {})[x["user_id"]] = x["score"]
+    out: set[tuple[int, str]] = set()
+    for k, scores in by.items():
+        shown = repo.component_scores(c, co["id"], k, list(scores), returned=True)
+        out |= {(u, k) for u, v in scores.items() if shown[u] and domain.component_total(shown[u], comps[k]) == v}
+    return out
+
+
 def _ledger(c, co: dict, a: dict, before: dict[int, dict | None], reason: str) -> None:
     """MRG-SEC-1: each of these works whose score or return changed is a grade ledger event (journal.work_events), so a
     score changed behind the application is found by the nightly check before a later total takes it in."""
@@ -1208,9 +1223,9 @@ def comment(c, user, aid: int, student, body) -> tuple[str, object]:
         me = repo.enrolment(c, co["id"], sid)
         to = [t_["id"] for t_ in repo.course_teachers(c, co["id"]) if covers(scope(c, t_, co), me)]
         if to:                                          # the teacher's grading page opens on this student and the thread
-            notify(c, to, "comment", title, Lit(co["name"]), f"/teacher/grade/{aid}?student={sid}")
+            notify(c, to, "comment", title, co["name"], f"/teacher/grade/{aid}?student={sid}")
     else:
-        _tell(c, a, [sid], "comment", title, Lit(a["course"]))
+        _tell(c, a, [sid], "comment", title, a["course"])
     return "ok", repo.comment(c, cid)
 
 
@@ -1235,9 +1250,9 @@ def _reminder_text(a: dict, tier: str, due: str) -> tuple[dict, dict]:
     """A reminder names the real due time, never the tier (a tier moved out of the quiet hours goes earlier, §1.3)."""
     if tier == "due":
         return T3("Son tarix keçdi: {title}", title=Lit(a["title"])), (
-            T3("{course} · gecikmiş iş hələ qəbul olunur", course=Lit(a["course"])) if a["late_rule"] == "mark"
-            else T3("{course} · son tarixdən sonra iş qəbul olunmur", course=Lit(a["course"])))
-    return T3("Son tarix {due}: {title}", due=_when(due), title=Lit(a["title"])), T3("{course} · iş hələ təhvil verilməyib", course=Lit(a["course"]))
+            T3("{course} · gecikmiş iş hələ qəbul olunur", course=a["course"]) if a["late_rule"] == "mark"
+            else T3("{course} · son tarixdən sonra iş qəbul olunmur", course=a["course"]))
+    return T3("Son tarix {due}: {title}", due=_when(due), title=Lit(a["title"])), T3("{course} · iş hələ təhvil verilməyib", course=a["course"])
 
 
 def owing(a: dict, students: list[dict], targets: list[dict], work: dict) -> list[dict]:
@@ -1720,7 +1735,7 @@ def seed_demo(c, course_id: int, student_id: int, spec: dict, at: datetime, ungr
         _to_journal(c, teacher, co, a, sorted(uids), comps, _reason("grade", a), moved=uids)   # the demo's works make its totals
     repo.insert_post(c, course_id, teacher["id"], spec["post"], stamp(timedelta(days=-1, hours=-2)))
     new, back, again = (repo.assignment(c, mine[k]) for k in ("home3", "lab1", "lab2"))
-    for kind, (title, body), a, d, read in (("assignment", (T3("Yeni tapşırıq: {title}", title=Lit(new["title"])), Lit(co["name"])), new,
+    for kind, (title, body), a, d, read in (("assignment", (T3("Yeni tapşırıq: {title}", title=Lit(new["title"])), co["name"]), new,
                                               timedelta(days=-2, hours=-3), False),
                                              ("grade", _graded_notice("returned", co), back, timedelta(days=-9), True),
                                              ("grade", _graded_notice("revision", co), again, timedelta(days=-1, hours=-5), False)):
@@ -1863,7 +1878,7 @@ def post_create(c, user, course_id: int, body, gate=None) -> tuple[str, object]:
     audit(c, user["id"], "post_create", "course", f"#{course_id} · post #{pid}")
     short = text if len(text) <= 140 else text[:139].rstrip() + "…"
     comms.notify_many(c, [s["id"] for s in repo.post_readers(c, course_id, pid, _today())], "announcement",
-                      T3("Yeni elan: {course}", course=Lit(co["name"])), Lit(short), f"/student/course/{course_id}")
+                      T3("Yeni elan: {course}", course=co["name"]), Lit(short), f"/student/course/{course_id}")
     return "ok", _one_post(c, user, pid)
 
 

@@ -136,7 +136,7 @@ def engine_info(c=None) -> dict:
     cfg = config()
     if cfg["enabled"] and (c is None or closed(c, cfg["local"]) is None):
         return {"mode": "llm", "label": f"{cfg.get('provider') or 'openai'} · {cfg['model']}"}
-    return {"mode": "demo", "label": S_("Demo AI mühərriki (oflayn)")}  # translated in responses
+    return {"mode": "demo", "label": S_("Oflayn mühərrik")}  # translated in responses
 
 
 def gate(c, user: dict) -> tuple[bool, dict | None]:
@@ -146,15 +146,15 @@ def gate(c, user: dict) -> tuple[bool, dict | None]:
         return False, None
     reason = closed(c, cfg["local"])
     if reason in ("budget_spent", "tokens_spent"):
-        return False, T3("Bu ayın AI limiti dolduğu üçün demo mühərrik istifadə edildi.")
+        return False, T3("Bu ayın AI limiti dolduğu üçün oflayn mühərrik istifadə edildi.")
     if reason:
         return False, None                        # the administrator's decision: the engine label already says demo
     if user["role"] != "student" and repo.model_calls(c, _day(), user["id"]) >= settings(c)["teacher_daily"]:
-        return False, T3("Gündəlik AI limitiniz dolduğu üçün demo mühərrik istifadə edildi.")
+        return False, T3("Gündəlik AI limitiniz dolduğu üçün oflayn mühərrik istifadə edildi.")
     if not cfg["local"]:
         from ..identity import privacy                # here: privacy reads this module's config
         if not privacy.allowed(c, user["id"], "external_ai"):     # anyone's questions: only with a consent to the current text (Task 40)
-            return False, T3("Xarici AI xidmətinə razılıq verilmədiyi üçün demo mühərrik istifadə edildi.")
+            return False, T3("Xarici AI xidmətinə razılıq verilmədiyi üçün oflayn mühərrik istifadə edildi.")
     return True, None
 
 
@@ -379,7 +379,7 @@ def digest_job(c) -> str:
             continue
         if repo.once(c, f"digest:{r['course_id']}:{middle.isoformat()}"):
             notify(c, r["teacher_id"], "question", T3("{course}: tutorda materiallarda cavabı olmayan suallar artıb", course=r["name"]),
-                   T3("Keçən həftə {n} sual, ondan əvvəlki həftə {prev}. Mövzular «Tutor müşahidələri» səhifəsindədir.", n=n, prev=prev),
+                   T3("Keçən həftə {n} sual, ondan əvvəlki həftə {prev}. Mövzular fənn səhifəsinin «Analitika» bölməsindədir.", n=n, prev=prev),
                    f"/teacher/course/{r['course_id']}?tab=insights")
             told += 1
     return f"week {middle.isoformat()} · told {told}"
@@ -650,7 +650,7 @@ def test_llm(c, user: dict) -> dict:
     names its kind only (SA-T06)."""
     cfg = config()
     if not cfg["enabled"]:
-        return {"ok": False, "message": T3("LLM konfiqurasiya edilməyib (config.json). Demo mühərrik işləyir.")}
+        return {"ok": False, "message": T3("LLM konfiqurasiya edilməyib (config.json). Oflayn mühərrik işləyir.")}
     from ...core.security import LIMITS
     if not LIMITS["ai_test"].hit(f"u{user['id']}"):
         raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")

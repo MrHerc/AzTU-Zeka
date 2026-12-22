@@ -137,7 +137,7 @@ route("/admin/settings", async (el) => {
         toast(t("Təklif tədris hissəsinə göndərildi. Təsdiqdən sonra qüvvəyə minir: {term}", { term: s.proposal.term_name || "—" }), "ok");
         return;
       }
-      if (section === "university") S.app.university = s.university;
+      if (section === "university") S.app.university = (await api.get("/api/bootstrap")).app.university;   // in the page's language
       if (section === "grading") S.app.grading = { pass_mark: s.grading.pass_mark, scale: s.grading.scale };
       draw(s);
       toast(t("Saxlanıldı"), "ok");

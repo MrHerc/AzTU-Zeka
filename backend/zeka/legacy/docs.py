@@ -7,7 +7,7 @@ from datetime import datetime
 
 from .engine import translit
 from ..core import config, tenant
-from ..core.i18n import S
+from ..core.i18n import S, S_
 from .qr import qr_svg
 from ..modules.syllabus.domain import AZ_UPPER
 
@@ -96,10 +96,27 @@ def _foot(doc, verify_url, platform, en):
 PILOT = "Pilotda ASAN İmza / SİMA ilə imzalanacaq."     # the demo's promise; a real deployment says what is true (C16)
 
 
+def missing(kind: str, holder: dict, data: dict, faculty: dict | None, specialty: dict | None) -> list[str]:
+    """What the registry lacks for this document (STAFF-1): it is refused by name, never filled in with a default."""
+    en, sp, fac = data.get("lang") == "İngilis dili", specialty or {}, faculty or {}
+    need = [(S_("tələbənin ixtisası"), sp.get("name"))]
+    if en:
+        need.append((S_("ixtisasın ingiliscə adı"), sp.get("name_en")))
+    if kind != "transcript":
+        need.append((S_("qrupun qəbul ili"), holder.get("year")))
+    if kind == "enrollment_certificate":
+        need += [(S_("tələbənin fakültəsi"), fac.get("name")), (S_("qrupun qəbul ili"), holder.get("admission_year"))]
+        if en:
+            need.append((S_("fakültənin ingiliscə adı"), fac.get("name_en")))
+        if en or data.get("purpose") == "Hərbi komissarlıq":
+            need.append((S_("ixtisasın təhsil müddəti"), sp.get("years")))
+    return list(dict.fromkeys(k for k, v in need if not v))
+
+
 def enrollment_body(holder, data, ctx, en):
     uni, fac, sp = ctx["university"], ctx["faculty"], ctx["specialty"]
-    yr = holder.get("year") or 2
-    adm = holder.get("admission_year") or 2025
+    yr, adm = holder["year"], holder["admission_year"]              # ``missing`` refused a document without them
+    fund = holder.get("funding") or ""
     purpose = data.get("purpose", "")
     org = (data.get("org") or "").strip()
     if en:
@@ -108,16 +125,16 @@ def enrollment_body(holder, data, ctx, en):
         txt = (f"This is to certify that <b>{e(name)}</b> is a full-time {ordinal(int(yr))}-year student of the "
                f"{e(sp['level_en'])} programme in <b>{e(sp['name_en'])}</b>, {e(fac['name_en'])}, {e(uni['name_en'])} "
                f"(group {e(holder.get('group') or '—')}, student ID {e(holder.get('student_no') or '—')}).</p>"
-               f"<p>Period of study: {adm}–{adm + sp['years']}. Mode of study: full-time. Basis of study: "
-               f"{e(FUND_EN.get(holder.get('funding') or '', 'state-funded'))}. Current term: {e(uni['semester_en'])} ({e(uni['semester_dates'])}).</p>"
+               f"<p>Period of study: {adm}–{adm + sp['years']}. Mode of study: full-time. "
+               f"{f'Basis of study: {e(FUND_EN[fund])}. ' if fund in FUND_EN else ''}Current term: {e(uni['semester_en'])} ({e(uni['semester_dates'])}).</p>"
                f"<p>This certificate is issued at the student's request for submission to {e(place)}{(' — ' + e(org)) if org else ''}.")
         return txt
     full = f"{holder['full_name']} {holder.get('patronymic') or ''}".strip()
     place = PLACE_AZ.get(purpose) or "tələb olunan yerə"
     extra = {
-        "Hərbi komissarlıq": f"Tələbə əyani təhsil alır; təhsilin normativ müddəti {adm}–{adm + sp['years']}-cü illərdir.",
+        "Hərbi komissarlıq": f"Tələbə əyani təhsil alır; təhsilin normativ müddəti {adm}–{adm + (sp['years'] or 0)}-cü illərdir.",
         "Dövlət Sosial Müdafiə Fondu (DSMF)": "Tələbə əyani təhsil formasında təhsil alır.",
-        "Bank": f"Təhsilin əsası: {e((holder.get('funding') or 'Dövlət sifarişi').lower())}.",
+        "Bank": f"Təhsilin əsası: {e(fund.lower())}." if fund else "",
         "Səfirlik / viza": f"Cari semestr: {e(uni['semester_dates'])}. Tələbə təhsilini davam etdirir.",
         "İş yeri": "Dərslər həftə içi, əyani formada keçirilir.",
     }.get(purpose, "")
@@ -129,7 +146,7 @@ def enrollment_body(holder, data, ctx, en):
 
 
 def transcript_body(holder, data, ctx, rows_, en):
-    sp = ctx["specialty"]
+    sp = ctx["specialty"] or {"name": "—", "name_en": "—"}
     scope = rows_[-1:] if data.get("scope") == "Son semestr" else rows_
     name = translit(holder["full_name"]) if en else f"{holder['full_name']} {holder.get('patronymic') or ''}".strip()
     head = (f"Student: <b>{e(name)}</b> · {e(sp['name_en'])} · group {e(holder.get('group') or '—')} · ID {e(holder.get('student_no') or '—')}" if en
@@ -169,7 +186,7 @@ def leave_body(holder, data, ctx, doc):
     order = (f"{dmy(data['order_date'])} tarixli {e(data['order_no'])} nömrəli" if data.get("order_no") and data.get("order_date")
              else "… tarixli … nömrəli")
     return (f"Rektorun {order} əmrindən çıxarış:</p>"
-            f"<p>«{e(sp['name'])}» ixtisası üzrə {az_ordinal(int(holder.get('year') or 2))} kurs tələbəsi (qrup {e(holder.get('group') or '—')}) "
+            f"<p>«{e(sp['name'])}» ixtisası üzrə {az_ordinal(int(holder['year']))} kurs tələbəsi (qrup {e(holder.get('group') or '—')}) "
             f"<b>{e(full)}</b> {e((data.get('reason') or '').lower())} səbəbindən {e(data.get('start') or '')}ndən başlayaraq "
             f"{e(data.get('period') or '')} müddətinə akademik məzuniyyətə buraxılsın.</p>"
             f"<p>Akademik məzuniyyət müddətində tələbənin statusu saxlanılır; təhsilin bərpası üçün müddət bitməzdən əvvəl dekanlığa müraciət edilməlidir.")

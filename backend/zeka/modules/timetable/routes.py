@@ -8,7 +8,7 @@ import hashlib
 from urllib.parse import urlsplit
 
 from ...core import clock
-from ...core.i18n import S, localize
+from ...core.i18n import S, lit, localize
 from ...core.security import LIMITS
 from ...core.web import HTTPError, Response, json_resp
 from ...legacy.common import BASE_URL, R, course_access
@@ -37,7 +37,8 @@ def _int(req, name):
 def _with_groups(c, rs: list[dict]) -> list[dict]:
     groups = repo.groups_of_units(c, sorted({r["unit_id"] for r in rs if r["unit_id"]}))
     names = repo.group_names(c, {g for v in groups.values() for g in v})
-    return [{**r, "groups": [names[g] for g in groups.get(r["unit_id"], []) if g in names]} for r in rs]
+    # the room is typed text the edit form sends back: as stored, or its link to the registry is lost (LANG-1)
+    return [{**r, "room": lit(r["room"]), "groups": [names[g] for g in groups.get(r["unit_id"], []) if g in names]} for r in rs]
 
 
 @R("GET", "/api/timetable", perm="directory.read")
@@ -93,7 +94,7 @@ def lessons_on(req):
     day = req.query.get("day") or now().date().isoformat()
     if service.directory_rules.date_problem("day", day):
         raise HTTPError(400, service.directory_rules.date_problem("day", day))
-    return repo.lessons_on(req.db, day, _int(req, "group_id"), _int(req, "teacher_id"))
+    return [{**x, "room": lit(x["room"])} for x in repo.lessons_on(req.db, day, _int(req, "group_id"), _int(req, "teacher_id"))]
 
 
 @R("POST", "/api/lessons/{id:int}/cancel", perm="timetable.manage")

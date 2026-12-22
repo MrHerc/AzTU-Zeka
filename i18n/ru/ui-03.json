@@ -14,13 +14,21 @@
  "Orta test nəticəsi": "Средний результат теста",
  "AI tövsiyəsi": "Рекомендация ИИ",
  "Son testlərə əsasən bu mövzuları təkrarlamaq faydalı olar:": "По результатам последних тестов полезно повторить эти темы:",
- "{n} səhv cavab": {"one": "{n} неверный ответ", "few": "{n} неверных ответа", "many": "{n} неверных ответов"},
+ "{n} səhv cavab": {
+  "one": "{n} неверный ответ",
+  "few": "{n} неверных ответа",
+  "many": "{n} неверных ответов"
+ },
  "Təkrarla": "Повторить",
  "Hələ tövsiyə yoxdur": "Пока рекомендаций нет",
  "Bir məşq testi həll edin — nəticəyə görə fərdi tövsiyə hazırlanacaq.": "Пройдите тренировочный тест — по результату будет подготовлена персональная рекомендация.",
  "Testlərə bax": "Посмотреть тесты",
  "Gözləyən testlər": "Тесты к прохождению",
- "{n} sual": {"one": "{n} вопрос", "few": "{n} вопроса", "many": "{n} вопросов"},
+ "{n} sual": {
+  "one": "{n} вопрос",
+  "few": "{n} вопроса",
+  "many": "{n} вопросов"
+ },
  "Qiymətli": "Оцениваемый",
  "Gözləyən test yoxdur": "Нет тестов к прохождению",
  "Yeni test təyin olunduqda burada görünəcək.": "Новый тест появится здесь после назначения.",
@@ -30,17 +38,37 @@
  "Test irəliləyişi": "Прогресс по тестам",
  "{sem} · {c} fənn · {k} kredit": "{sem} · дисциплин: {c} · кредитов: {k}",
  "Fənn kartından materiallara, testlərə, davamiyyətə və AI tutora keçə bilərsiniz. Fənn materialları tədris dilində təqdim olunur.": "С карточки дисциплины можно перейти к материалам, тестам, посещаемости и ИИ-тьютору. Материалы дисциплины представлены на языке обучения.",
- "{n} kredit": {"one": "{n} кредит", "few": "{n} кредита", "many": "{n} кредитов"},
+ "{n} kredit": {
+  "one": "{n} кредит",
+  "few": "{n} кредита",
+  "many": "{n} кредитов"
+ },
  "Növbəti dərs": "Следующее занятие",
- "{n} qayıb": {"one": "{n} пропуск", "few": "{n} пропуска", "many": "{n} пропусков"},
+ "{n} qayıb": {
+  "one": "{n} пропуск",
+  "few": "{n} пропуска",
+  "many": "{n} пропусков"
+ },
  "Fənn səhifəsi": "Страница дисциплины",
  "{code} · {k} kredit · {teacher}": "{code} · кредитов: {k} · {teacher}",
  "AI tutordan soruş": "Спросить ИИ-тьютора",
  "Materiallar və test sualları fənnin tədris dilində təqdim olunur.": "Материалы и вопросы тестов представлены на языке обучения дисциплины.",
  "Mühazirə materialları": "Материалы лекций",
- "{n} material": {"one": "{n} материал", "few": "{n} материала", "many": "{n} материалов"},
- "{n} bölmə": {"one": "{n} раздел", "few": "{n} раздела", "many": "{n} разделов"},
- "{n} anlayış": {"one": "{n} понятие", "few": "{n} понятия", "many": "{n} понятий"},
+ "{n} material": {
+  "one": "{n} материал",
+  "few": "{n} материала",
+  "many": "{n} материалов"
+ },
+ "{n} bölmə": {
+  "one": "{n} раздел",
+  "few": "{n} раздела",
+  "many": "{n} разделов"
+ },
+ "{n} anlayış": {
+  "one": "{n} понятие",
+  "few": "{n} понятия",
+  "many": "{n} понятий"
+ },
  "Oxu": "Читать",
  "Hələ material yoxdur": "Материалов пока нет",
  "Müəllim material yüklədikcə burada görünəcək.": "Материалы будут появляться здесь по мере загрузки преподавателем.",
@@ -87,7 +115,11 @@
  "Cavablar yoxlanılır…": "Ответы проверяются…",
  "Vaxt bitdi — cavablar avtomatik göndərildi": "Время вышло — ответы отправлены автоматически",
  "Test bitirilsin?": "Завершить тест?",
- "{n} sual cavabsız qalıb. Cavabları göndərmək istəyirsiniz?": {"one": "{n} вопрос остался без ответа. Отправить ответы?", "few": "{n} вопроса остались без ответа. Отправить ответы?", "many": "{n} вопросов остались без ответа. Отправить ответы?"},
+ "{n} sual cavabsız qalıb. Cavabları göndərmək istəyirsiniz?": {
+  "one": "{n} вопрос остался без ответа. Отправить ответы?",
+  "few": "{n} вопроса остались без ответа. Отправить ответы?",
+  "many": "{n} вопросов остались без ответа. Отправить ответы?"
+ },
  "Bütün suallar cavablandırılıb. Cavabları göndərmək istəyirsiniz?": "На все вопросы даны ответы. Отправить ответы?",
  "Əla nəticə.": "Отличный результат.",
  "Yaxşıdır — səhv etdiyiniz mövzuları tutorla təkrarlayın.": "Хорошо — повторите с тьютором темы, в которых ошиблись.",
@@ -119,11 +151,27 @@
  "Cari semestr üzrə iştirakınız. Üzrlü səbəb varsa, təsdiqedici sənədi yükləyin.": "Ваша посещаемость за текущий семестр. Если есть уважительная причина, загрузите подтверждающий документ.",
  "Qayıbları üzrlü et ({n})": "Оправдать пропуски ({n})",
  "Tibbi sənədləri yalnız dekanlıq görür; müəllim yalnız qayıbın “üzrlü” olduğunu görür. Buraxılmış dərslər ümumi saatların 25%-ni keçərsə, imtahana buraxılmaya bilərsiniz.": "Медицинские документы видит только деканат; преподаватель видит лишь то, что пропуск «по уважительной причине». Если пропущенные занятия превысят 25% от общего числа часов, вас могут не допустить к экзамену.",
- "{n} iştirak": {"one": "{n} посещение", "few": "{n} посещения", "many": "{n} посещений"},
- "{n} üzrlü": {"one": "{n} уважительный", "few": "{n} уважительных", "many": "{n} уважительных"},
- "{n} gecikmə": {"one": "{n} опоздание", "few": "{n} опоздания", "many": "{n} опозданий"},
+ "{n} iştirak": {
+  "one": "{n} посещение",
+  "few": "{n} посещения",
+  "many": "{n} посещений"
+ },
+ "{n} üzrlü": {
+  "one": "{n} уважительный",
+  "few": "{n} уважительных",
+  "many": "{n} уважительных"
+ },
+ "{n} gecikmə": {
+  "one": "{n} опоздание",
+  "few": "{n} опоздания",
+  "many": "{n} опозданий"
+ },
  "Limitdən istifadə: {a} / {b} dərs": "Использовано лимита: {a} / {b} занятий",
- "{n} dərs keçirilib": {"one": "Проведено {n} занятие", "few": "Проведено {n} занятия", "many": "Проведено {n} занятий"},
+ "{n} dərs keçirilib": {
+  "one": "Проведено {n} занятие",
+  "few": "Проведено {n} занятия",
+  "many": "Проведено {n} занятий"
+ },
  "Qayıblar və gecikmələr": "Пропуски и опоздания",
  "Dərs": "Занятие",
  "Baxılır": "На рассмотрении",
@@ -133,11 +181,10 @@
  "Davamiyyətiniz qüsursuzdur.": "Ваша посещаемость безупречна.",
  "Cari semestrin balları və keçmiş semestrlər.": "Баллы текущего семестра и прошлые семестры.",
  "Transkript sifariş et": "Заказать транскрипт",
- "100 ballıq sistem: 50 bal semestr, 50 bal imtahan. Balların hesablanması qaydası ilə «Qiymətləndirmə» sənədində tanış ola bilərsiniz. Ballar demo üçün sintetikdir.": "100-балльная система: 50 баллов за семестр, 50 баллов за экзамен. С правилами расчёта баллов можно ознакомиться в документе «Оценивание». Баллы для демо синтетические.",
  "Orta çəkili bal (keçmiş semestrlər)": "Средневзвешенный балл (прошлые семестры)",
  "Toplanmış kredit (AKTS)": "Накоплено кредитов (ECTS)",
  "Cari semestrdə fənn": "Дисциплин в текущем семестре",
- "«—» — hələ keçirilməyib": "«—» — ещё не проведено",
+ "«—» — hələ dərc olunmayıb": "«—» — ещё не опубликовано",
  "maks. {n}": "макс. {n}",
  "Semestr (50)": "Семестр (50)",
  "Cari semestr üçün qiymət yoxdur": "Оценок за текущий семестр нет",
@@ -225,7 +272,11 @@
  "Sorğu № {id}. Cavab hazır olduqda bildiriş alacaqsınız.": "Обращение № {id}. Вы получите уведомление, когда ответ будет готов.",
  "Sorğuya bax": "Посмотреть обращение",
  "Bütün sorğularım": "Все мои обращения",
- "{n} sorğu": {"one": "{n} обращение", "few": "{n} обращения", "many": "{n} обращений"},
+ "{n} sorğu": {
+  "one": "{n} обращение",
+  "few": "{n} обращения",
+  "many": "{n} обращений"
+ },
  "Hələ sorğunuz yoxdur": "У вас пока нет обращений",
  "Problemlə qarşılaşsanız, dəstək xidmətinə yazın.": "Если столкнётесь с проблемой, напишите в службу поддержки.",
  "Rəyiniz platformanı inkişaf etdirməyə kömək edir. Bir dəqiqədən az vaxt aparır.": "Ваш отзыв помогает развивать платформу. Это займёт меньше минуты.",
@@ -263,14 +314,25 @@
  "Bu filtrə uyğun sorğu yoxdur": "Нет обращений, соответствующих этому фильтру",
  "Filtrləri dəyişin və ya bütün sorğulara baxın.": "Измените фильтры или посмотрите все обращения.",
  "İstifadəçi məmnuniyyəti": "Удовлетворённость пользователей",
- "{n} rəy": {"one": "{n} отзыв", "few": "{n} отзыва", "many": "{n} отзывов"},
+ "{n} rəy": {
+  "one": "{n} отзыв",
+  "few": "{n} отзыва",
+  "many": "{n} отзывов"
+ },
  "bu həftə": "эта неделя",
- "{n} həftə əvvəl": {"one": "{n} нед. назад", "few": "{n} нед. назад", "many": "{n} нед. назад"},
+ "{n} həftə əvvəl": {
+  "one": "{n} нед. назад",
+  "few": "{n} нед. назад",
+  "many": "{n} нед. назад"
+ },
  "İstifadəçi rəyləri, NPS və dəstək keyfiyyəti.": "Отзывы пользователей, NPS и качество поддержки.",
- "Məlumatlar demo üçün sintetikdir. NPS = tövsiyə edənlərin (9–10) faizi ilə tənqid edənlərin (0–6) faizi arasındakı fərq.": "Данные для демо синтетические. NPS = процент сторонников (9–10) минус процент критиков (0–6).",
  "Orta qiymət (1–5)": "Средняя оценка (1–5)",
  "Rəylərin sayı": "Количество отзывов",
- "{n} cavab": {"one": "{n} ответ", "few": "{n} ответа", "many": "{n} ответов"},
+ "{n} cavab": {
+  "one": "{n} ответ",
+  "few": "{n} ответа",
+  "many": "{n} ответов"
+ },
  "Dəstək xidmətinə verilən qiymət": "Оценка службы поддержки",
  "Həftəlik orta qiymət": "Средняя оценка за неделю",
  "Orta qiymət": "Средняя оценка",
@@ -319,12 +381,20 @@
  "Üzrlü qayıblar": "Пропуски по уважительной причине",
  "Dekanlıq tərəfindən təsdiqlənib. Səbəb və sənədlər məxfidir.": "Утверждено деканатом. Причина и документы конфиденциальны.",
  "{done}/{total} modul · {h} saat peşəkar inkişaf": "Модули: {done}/{total} · профессиональное развитие: {h} ч",
- "AI ilə hazırlanmış {n} qaralama sual": {"one": "{n} черновик вопроса от ИИ", "few": "{n} черновика вопросов от ИИ", "many": "{n} черновиков вопросов от ИИ"},
+ "AI ilə hazırlanmış {n} qaralama sual": {
+  "one": "{n} черновик вопроса от ИИ",
+  "few": "{n} черновика вопросов от ИИ",
+  "many": "{n} черновиков вопросов от ИИ"
+ },
  "təsdiqinizi gözləyir.": "— требуется ваше утверждение.",
  "Yoxla": "Проверить",
  "{sem} · {n} fənn": "{sem} · дисциплин: {n}",
  "Fənn kartından materiallara, tutor rejimlərinə, davamiyyətə, analitikaya və test studiyasına keçə bilərsiniz.": "С карточки дисциплины можно перейти к материалам, режимам тьютора, посещаемости, аналитике и Студии тестов.",
- "{n} tələbə": {"one": "{n} студент", "few": "{n} студента", "many": "{n} студентов"},
+ "{n} tələbə": {
+  "one": "{n} студент",
+  "few": "{n} студента",
+  "many": "{n} студентов"
+ },
  "Tutor bağlı": "Тьютор выключен",
  "Tutor aktiv": "Тьютор активен",
  "Fənni idarə et": "Управлять дисциплиной",

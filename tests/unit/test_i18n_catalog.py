@@ -34,6 +34,11 @@ def test_translations_keep_placeholders_and_markup(tool, lang):
     assert not problems, problems[:10]
 
 
+def test_english_texts_use_english_quotes(tool):
+    """i18n/STYLE.md; 31 texts kept the Azerbaijani «» (LANG-17)."""
+    assert not [k[:60] for k, v in tool.load_tr("en").items() if "«" in v or "»" in v]
+
+
 def test_built_locale_files_are_in_sync(tool, tmp_path, monkeypatch):
     """`python tools/i18n.py build` must not change the committed locale files."""
     monkeypatch.setattr(tool, "ROOT", tmp_path)

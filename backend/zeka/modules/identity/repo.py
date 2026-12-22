@@ -1,6 +1,7 @@
 """SQL of the identity module (Task 10). Only this file talks to the database."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 
 from ...core import clock
@@ -169,11 +170,18 @@ def reset_totp(c, uid: int):
 
 
 # ---------------------------------------------------------------- roles (Task 13)
+def scope_name(c, scope_type: str | None, scope_id) -> str | None:
+    """The faculty, department or course of a grant by its name: an administrator approves what they can read (STAFF-5)."""
+    table = {"faculty": "faculties", "department": "departments", "course": "courses"}.get(scope_type or "")
+    r = row(c, f"SELECT name FROM {table} WHERE id=?", (scope_id,)) if table else None  # nosec B608 - constants
+    return r["name"] if r else None
+
+
 def roles_of(c, u) -> list[dict]:
     """The primary role first, then every granted role with its scope."""
     primary = u.get("primary_role") or u["role"]
     return [{"id": None, "role": primary, "scope_type": None, "scope_id": None, "primary": True}] + [
-        {**g, "primary": False} for g in rows(c, "SELECT id, role, scope_type, scope_id FROM role_grants WHERE user_id=? "
+        {**g, "primary": False, "scope_name": scope_name(c, g["scope_type"], g["scope_id"])} for g in rows(c, "SELECT id, role, scope_type, scope_id FROM role_grants WHERE user_id=? "
                                                  "ORDER BY role, scope_type, scope_id", (u["id"],))]
 
 
@@ -693,9 +701,39 @@ def export_tables(c, uid: int) -> dict[str, list[dict]]:
             for t, conds in sorted(where.items())}
 
 
+def _forget_in_notices(c, uid: int):
+    """Other people's notices of the person (SEC-2, SA-F6): one about a forum topic or a support ticket that is deleted goes
+    with it (it holds their words); in the rest, and in the e-mail and push copies, the full name becomes «#id». The rows
+    are found by the links and recipients a notice of this person has, so a namesake's notices stay and no table is scanned."""
+    def ids(sql: str) -> list:
+        return [r["x"] for r in rows(c, sql, (uid,))]
+    gone = (ids("SELECT '/qa/' || course_id || '/' || id x FROM teacher_questions WHERE student_id=?")
+            + ids("SELECT '/staff/support/' || id x FROM support_tickets WHERE user_id=?"))
+    links = (ids("SELECT '/messages/' || id x FROM conversations WHERE kind='direct' AND a_user_id=?")
+             + ids("SELECT '/messages/' || id x FROM conversations WHERE kind='direct' AND b_user_id=?")
+             + ids("SELECT '/office/request/' || id x FROM requests WHERE student_id=?")
+             + ids("SELECT '/student/plan/' || id x FROM interventions WHERE created_by=?") + ["/office/timetable"])
+    met = [(x, "/office-hours") for x in ids("SELECT DISTINCT teacher_id x FROM office_bookings WHERE student_id=?")
+           + ids("SELECT DISTINCT student_id x FROM office_bookings WHERE teacher_id=?")]
+    met += [(x, "/teacher") for x in ids("SELECT DISTINCT co.teacher_id x FROM enrollments e JOIN courses co ON co.id=e.course_id WHERE e.user_id=?")]
+    name = (row(c, "SELECT full_name FROM users WHERE id=?", (uid,)) or {}).get("full_name")
+    for t, link, cols in (("notifications", "link", ("title", "body")), ("outbox", "json_extract(params, '$.link')", ("params",)),
+                          ("push_outbox", "status='pending' AND json_extract(payload, '$.l')", ("payload",))):   # a sent push keeps no payload
+        # bandit B608: the constants above
+        c.executemany(f"DELETE FROM {t} WHERE {link} = ? AND user_id IS NOT ?", [(x, uid) for x in gone])  # nosec B608
+        if not name:
+            continue
+        put = f"UPDATE {t} SET {', '.join(f'{x}=replace(replace({x}, ?, ?), ?, ?)' for x in cols)} WHERE user_id IS NOT ? AND "  # nosec B608
+        new = (json.dumps(name, ensure_ascii=False)[1:-1], f"#{uid}", name, f"#{uid}") * len(cols) + (uid,)
+        c.executemany(put + f"{link} = ?", [(*new, x) for x in links])
+        c.execute(put + f"{link} BETWEEN ? AND ?", (*new, f"/radar/student/{uid}?", f"/radar/student/{uid}?~"))
+        c.executemany(put + f"user_id = ? AND {link} = ?", [(*new, *x) for x in met])
+
+
 def erase(c, uid: int) -> dict[str, int]:
     """Delete the person's rows the inventory deletes and anonymise the users row; the count per table.column."""
     out: dict[str, int] = {}
+    _forget_in_notices(c, uid)                  # first: it reads the name, the topics and the tickets deleted below
     for sql in ERASE_FIRST:
         c.execute(sql, {"uid": uid})
     for (t, col), (_, action) in INVENTORY.items():

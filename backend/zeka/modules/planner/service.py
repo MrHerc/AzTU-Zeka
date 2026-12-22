@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from ...core import clock, tenant
-from ...core.i18n import E, Lit, S, date3
+from ...core.i18n import E, Lit, S, date3, num3
 from ...core.security import LIMITS
 from ...core.web import HTTPError
 from ...legacy.store import audit, iso, notify, now
@@ -42,6 +42,11 @@ def _local(ts: str | None) -> str | None:
 
 def _num(x) -> int | float:
     return int(x) if isinstance(x, float) and x.is_integer() else x
+
+
+def _shown(x) -> dict:
+    """A number inside a text, as the pages print it: «2,25» in az and ru, «2.25» in en."""
+    return num3(x, 2)
 
 
 def _when(s: str) -> dict:
@@ -127,7 +132,7 @@ def _reason(it: dict, n: int) -> dict:
         if it["late"]:
             return E("Vaxtı keçib, iş hələ qəbul olunur; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}",
                      points=it["max_score"], hours=it["hours"], n=n)
-        return E("Son vaxt {due}; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}",
+        return E("Son tarix {due}; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}",
                  due=_when(it["due"]), points=it["max_score"], hours=it["hours"], n=n)
     if it["kind"] == "exam":
         return E("İmtahan {due}; {credits} kreditlik fənn ≈ {hours} saat; blok {n}/{hours}",
@@ -137,10 +142,10 @@ def _reason(it: dict, n: int) -> dict:
     return E("Dəstək planının addımı, müddət {due}; ≈ 1 saat", due=_when(it["due"])) if it["due"] else E("Dəstək planının addımı; ≈ 1 saat")
 
 
-RULE = E("Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), dəstək "
-         "planının oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son vaxtı yaxın "
-         "olan, sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş vaxta qoyulur: dərs və "
-         "görüşdən 15 dəqiqə aralı, son vaxtdan əvvəl, gündə ayarlardakı qədər blok, bir işə gündə bir blok (son iki gündə iki).")
+RULE = E("Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), dəstək planının "
+         "oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son tarixi yaxın olan, "
+         "sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş vaxta qoyulur: dərs və görüşdən "
+         "15 dəqiqə aralı, son tarixdən əvvəl, gündə ayarlardakı qədər blok, bir işə gündə bir blok (son iki gündə iki).")
 
 
 def _plan(src: dict, now_s: str) -> tuple[dict, list[dict], list[dict]]:
@@ -486,7 +491,7 @@ def put_prefs(c, user, body) -> dict:
     if values["feed_extra"] != was:                   # STA-20: the feed carries more from now on (or no longer)
         audit(c, sid, "calendar_feed", "user", "extra_on" if values["feed_extra"] else "extra_off")
         if values["feed_extra"]:
-            notify(c, sid, "security", E("Təqvim lentinə son vaxtlar və hazırlıq blokları əlavə olundu"),
+            notify(c, sid, "security", E("Təqvim lentinə son tarixlər və hazırlıq blokları əlavə olundu"),
                    E("Bunu siz etməmisinizsə, «Mənim həftəm» səhifəsində lentin ünvanını yeniləyin və ya söndürün."), "/student/week")
     return prefs(c, sid)
 
@@ -504,8 +509,8 @@ def _missing(work: list[dict], now_s: str) -> list[dict]:
 
 
 def _att_lines(f: dict, level: str, exception: bool) -> list[dict]:
-    out = [E("{planned} saatdan {missed} saat buraxılıb; hədd {limit}%, yəni {allowed} saat.", planned=f["planned_hours"],
-             missed=f["missed_hours"], limit=_num(f["limit_percent"]), allowed=f["allowed_hours"])]
+    out = [E("{planned} saatdan {missed} saat buraxılıb; hədd {limit}%, yəni {allowed} saat.", planned=_shown(f["planned_hours"]),
+             missed=_shown(f["missed_hours"]), limit=_shown(f["limit_percent"]), allowed=_shown(f["allowed_hours"]))]
     if level == "out":
         out.append(E("Davamiyyət həddi keçilib; dekanlıq istisna verib.") if exception
                    else E("Davamiyyət həddi keçilib: imtahana buraxılmırsınız. Üzrlü səbəbiniz varsa, sənədi təqdim edin."))
@@ -517,20 +522,20 @@ def _att_lines(f: dict, level: str, exception: bool) -> list[dict]:
 
 
 def _score_lines(f: dict, work_titles: dict[int, str]) -> list[dict]:
-    out = [E("{name}: {score} / {max} bal; keçid həddi {pass_mark}%.", name=x["name"], score=_num(x["score"]), max=_num(x["max"]),
-             pass_mark=_num(f["pass_mark"])) for x in f.get("low", [])]
+    out = [E("{name}: {score} / {max} bal; keçid həddi {pass_mark}%.", name=x["name"], score=_shown(x["score"]), max=_shown(x["max"]),
+             pass_mark=_shown(f["pass_mark"])) for x in f.get("low", [])]
     if f.get("drop"):
         d = f["drop"]
         title = work_titles.get(d["work_id"])
-        out.append(E("Son qaytarılmış iş («{title}»): {last}%; əvvəlki işlərin orta nəticəsi: {mean}%.", title=Lit(title), last=_num(d["last"]),
-                     mean=_num(d["mean"])) if title else E("Son qaytarılmış iş: {last}%; əvvəlki işlərin orta nəticəsi: {mean}%.",
-                                                          last=_num(d["last"]), mean=_num(d["mean"])))
+        out.append(E("Son qaytarılmış iş («{title}»): {last}%; əvvəlki işlərin orta nəticəsi: {mean}%.", title=Lit(title), last=_shown(d["last"]),
+                     mean=_shown(d["mean"])) if title else E("Son qaytarılmış iş: {last}%; əvvəlki işlərin orta nəticəsi: {mean}%.",
+                                                          last=_shown(d["last"]), mean=_shown(d["mean"])))
     if f.get("exam"):
         x = f["exam"]
-        out.append(E("Keçmək üçün imtahandan ən azı {need} bal lazımdır ({max} baldan).", need=_num(x["need"]), max=_num(x["max"]))
+        out.append(E("Keçmək üçün imtahandan ən azı {need} bal lazımdır ({max} baldan).", need=_shown(x["need"]), max=_shown(x["max"]))
                    if x["reachable"] else
                    E("Qalan komponentlərdən tam bal alsanız belə, keçmək üçün imtahandan {need} bal lazımdır; imtahanın maksimumu {max} baldır.",
-                     need=_num(x["need"]), max=_num(x["max"])))
+                     need=_shown(x["need"]), max=_shown(x["max"])))
     return out
 
 

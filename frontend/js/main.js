@@ -1,6 +1,6 @@
 import { S, api, html, raw, mount, on, ic, toast, modal, matchRoute, currentPath, go, route, pageHead, fmtDateTime, openDoc, $, $$, t, tl, LANG,
   loading, empty, failed, infoTip, routeProgress, initMotion, REDUCED, ago, TOURS } from "./core.js";
-import { shell, setActiveNav, ROLES, HOME, ROLE_LABEL, refreshBadges, switchLang, setCollapsed, notifIcon, passwordModal, mfaVerifyModal, mfaEnrollModal } from "./shell.js";
+import { shell, setActiveNav, ROLES, HOME, ROLE_LABEL, refreshBadges, switchLang, setCollapsed, notifIcon, passwordModal, mfaVerifyModal, mfaEnrollModal, closeNav, actAs, serviceOpen } from "./shell.js";
 import { LANGS } from "./i18n.js";
 import { startTour, tourDone, startPageTour, maybeHint, clearHint, tourCatalog } from "./tour.js";
 import "./student.js";
@@ -166,7 +166,7 @@ async function loginPage(root) {
       <h1>${t("Universitetin")} <span>${t("süni intellektlə")}</span> ${t("işləyən rəqəmsal kampusu")}</h1>
       <p class="lead">${t("Tədris, qiymətləndirmə, e-xidmətlər və müəllim inkişafı — vahid platformada.")}</p>
       <div class="feats">${[["sparkles", t("Fənn materiallarına əsaslanan AI tutor"), t("Sokratik metod və hər cavabda mənbə")],
-         ["grid", t("E-xidmətlər onlayn"), t("Arayışdan akademik məzuniyyətə qədər 13 xidmət")],
+         ...(S.app.services.length ? [["grid", t("E-xidmətlər onlayn"), t("Açıq xidmətlər: {n}", { n: S.app.services.length })]] : []),
          ["calcheck", t("Davamiyyət və qiymətlər"), t("Qayıbların həkim arayışı ilə üzrlü hesab edilməsi")],
          ["cap", t("Müəllimlər üçün AI Akademiya"), t("İngilis dilində tədris, sillabus və rəqəmsal alətlər")]].map(([i, ti, s]) =>
         html`<div class="feat"><span class="fi">${ic(i, 20)}</span><div><b>${ti}</b><span>${s}</span></div></div>`)}</div>
@@ -248,6 +248,7 @@ async function render() {
     try { await vt.updateCallbackDone; } catch { swap(); }
   } else swap();
   $$(".modal-back, .palette-back").forEach((m) => m.remove());
+  closeNav();
   clearHint();
   const label = setActiveNav(path);
   document.title = `${label ? label + " · " : ""}${t("AzTU Rəqəmsal Kampus")}`;
@@ -256,7 +257,8 @@ async function render() {
   routeProgress.start();
   try { await r.handler(el, r.params, query); } catch (e) {
     if (seq !== renderSeq) return;
-    if (e.status === 403) mount(el, empty("lock", t("Bu səhifəyə giriş icazəniz yoxdur"), e.message, { label: t("Əsas səhifə"), go: HOME[S.user.role], icon: "home" }));
+    if (e.data && e.data.code === "other_role") mount(el, failed(e.message));
+    else if (e.status === 403) mount(el, empty("lock", t("Bu səhifəyə giriş icazəniz yoxdur"), e.message, { label: t("Əsas səhifə"), go: HOME[S.user.role], icon: "home" }));
     else if (e.status === 404) mount(el, empty("compass", t("Tapılmadı"), e.message, { label: t("Əsas səhifə"), go: HOME[S.user.role], icon: "home" }));
     else if (e.status !== 401) { mount(el, failed(e.message)); }
   } finally { if (seq === renderSeq) routeProgress.done(); }
@@ -274,7 +276,7 @@ async function render() {
 route("/profile", async (el) => {
   const me = await api.get("/api/me");
   const rows_ = [[t("Ad, soyad"), `${me.full_name} ${me.patronymic || ""}`], [t("Rol"), ROLE_LABEL[me.role]], [t("Vəzifə / ixtisas"), me.title]];
-  if (me.role === "student") rows_.push([t("Qrup"), me.group], [t("Tələbə bileti №"), me.student_no], [t("Qəbul ili"), me.admission_year], [t("Təhsilin əsası"), me.funding], [t("Fakültə"), me.faculty.name]);
+  if (me.role === "student") rows_.push([t("Qrup"), me.group], [t("Tələbə bileti №"), me.student_no], [t("Qəbul ili"), me.admission_year], [t("Təhsilin əsası"), me.funding], [t("Fakültə"), me.faculty?.name]);
   if (me.dept) rows_.push([t("Kafedra"), me.dept]);
   const tours = tourCatalog(me.role);
   const done = tours.filter((x) => x.done).length;
@@ -284,7 +286,7 @@ route("/profile", async (el) => {
       <div class="stack">
         <div class="card"><div class="card-h"><h3>${ic("user", 17)} ${t("Şəxsi məlumatlar")}</h3><span class="badge b-gray">${t("Universitet reyestrindən")}</span></div>
           <div class="card-b"><div class="review-grid">${rows_.map(([k, v]) => html`<div>${k}</div><div>${v || "—"}</div>`)}</div>
-          <p class="small muted mt">${t("Məlumatlarda səhv varsa, dekanlığa sərbəst ərizə ilə müraciət edin.")} ${me.role === "student" ? html`<a href="#/student/services?new=free_application">${t("Ərizə yaz")}</a>` : ""}</p></div></div>
+          <p class="small muted mt">${t("Məlumatlarda səhv varsa, dekanlığa sərbəst ərizə ilə müraciət edin.")} ${me.role === "student" && serviceOpen("/student/services?new=free_application") ? html`<a class="in-text" href="#/student/services?new=free_application">${t("Ərizə yaz")}</a>` : ""}</p></div></div>
         <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("Məxfilik")}</h3></div><div class="card-b stack" id="privacy-box"><span class="small muted">…</span></div></div>
       </div>
       <div class="stack">
@@ -466,6 +468,8 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => {
   if (e.target.closest("#retry-page")) { e.preventDefault(); render(); }
+  const as = e.target.closest("[data-act-as]");            // a page of the person's other role (STAFF-7): act in it, open the page again
+  if (as) { e.preventDefault(); actAs(as.dataset.actAs).then(render).catch((err) => toast(err.message, "err")); }
   if (e.target.closest("#back-page")) { e.preventDefault(); if (history.length > 1) history.back(); else go(HOME[S.user.role]); }
   if (e.target.closest("[data-page-tour]")) { e.preventDefault(); if (!startPageTour()) toast(t("Bu səhifə üçün bələdçi hələ hazırlanmayıb")); }
 });

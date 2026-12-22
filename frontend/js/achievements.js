@@ -82,8 +82,8 @@ route("/contact", async (el) => {
             <div class="contact-item"><span class="ci-ic">${ic("mail", 18)}</span><div class="grow"><div class="tiny muted">${t("E-poçt")}</div><a href="mailto:${c.email}"><b>${c.email}</b></a></div><button class="btn btn-ghost btn-icon btn-sm" data-copy="${c.email}" aria-label="${t("Kopyala")}">${ic("copy", 14)}</button></div>
             <div class="contact-item"><span class="ci-ic">${ic("globe", 18)}</span><div class="grow"><div class="tiny muted">${t("Rəsmi sayt")}</div><a href="${c.website}" target="_blank" rel="noopener noreferrer"><b>aztu.edu.az</b></a></div>${ic("external", 14)}</div>
           </div></div></div>
-        <div class="map-card" role="img" aria-label="${t("Xəritə: {a}", { a: c.address })}">
-          <div class="map-art" aria-hidden="true"><span class="road r1"></span><span class="road r2"></span><span class="road r3"></span><span class="block b1"></span><span class="block b2"></span><span class="block b3"></span>
+        <div class="map-card">
+          <div class="map-art" role="img" aria-label="${t("Xəritə: {a}", { a: c.address })}"><span class="road r1"></span><span class="road r2"></span><span class="road r3"></span><span class="block b1"></span><span class="block b2"></span><span class="block b3"></span>
             <span class="map-pin">${ic("pin", 30)}</span><span class="map-label">AzTU</span></div>
           <div class="map-actions"><div><b>${t("Universitetə necə gəlmək olar?")}</b><div class="small muted">${c.address}</div></div>
             <div class="row wrap"><a class="btn btn-primary btn-sm" href="${c.map.google}" target="_blank" rel="noopener noreferrer">${ic("map", 15)} Google Maps ${ic("external", 12)}</a>

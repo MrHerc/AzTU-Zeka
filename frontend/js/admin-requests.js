@@ -14,7 +14,7 @@ function payloadText(x) {
   if (x.kind === "role_change") return `${t("Yeni rol")}: ${ROLE_LABEL[p.role] || p.role}`;
   if (x.kind === "email_change") return `${t("Yeni e-poçt")}: ${p.email || "—"}`;
   if (x.kind === "dept_change") return `${t("Yeni kafedra")}: #${p.department_id ?? "—"}`;
-  if (x.kind === "role_grant") return `${ROLE_LABEL[p.role] || p.role}${p.scope_type ? ` · ${scopeName(p.scope_type, p.scope_id)}` : ""}`;
+  if (x.kind === "role_grant") return `${ROLE_LABEL[p.role] || p.role}${p.scope_type ? ` · ${scopeName(p.scope_type, p.scope_id, p.scope_name)}` : ""}`;
   if (x.kind === "sso_link") return `sub: ${p.sub}`;
   if (x.kind === "sso_settings") return `${p.value && p.value.enabled ? t("Açıq") : t("Bağlı")} · ${(p.value && p.value.issuer) || "—"}`;
   return "";

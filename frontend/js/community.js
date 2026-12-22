@@ -1,9 +1,9 @@
 // Clubs and channels (Task 35): clubs a dean's office approved, membership, chat and announcement channels polled
 // every 3 seconds, the code of conduct before the first post, reports, and the moderators' tools.
-import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, go, t, S } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, failed, empty, go, t, S, fmtDateTime } from "./core.js";
 
 const POLL_MS = 3000;
-const when = (iso) => (iso || "").slice(0, 16).replace("T", " ");
+const when = fmtDateTime;
 const CONDUCT = () => t("Başqalarına hörmətlə yanaşın, şəxsi məlumat paylaşmayın, akademik dürüstlüyü pozan material (cavab, hazır iş) göndərməyin, reklam etməyin. Qaydaları pozan mesaj gizlədilir, üzv susdurula və ya klubdan çıxarıla bilər.");
 
 route("/clubs", async (el) => {
@@ -133,11 +133,11 @@ route("/staff/clubs", async (el) => {
       [pending, reports] = await Promise.all([api.get("/api/clubs/pending").catch((e) => (e.status === 403 ? [] : Promise.reject(e))), api.get("/api/community/reports")]);
     } catch (err) { return mount(el, failed(err.message)); }
     mount(el, html`${pageHead(t("Klublar və şikayətlər"), t("Təklif olunan klubların təsdiqi və kanal şikayətləri; hər addım audit jurnalına yazılır"))}
-      <div class="card stack"><b>${t("Təsdiq gözləyən klublar")}</b>${pending.length ? pending.map((c) => html`<div class="row wrap" style="gap:8px;justify-content:space-between">
+      <div class="card pad stack"><b>${t("Təsdiq gözləyən klublar")}</b>${pending.length ? pending.map((c) => html`<div class="row wrap" style="gap:8px;justify-content:space-between">
         <div><b>${c.name}</b> · <span class="small muted">${c.leader}</span><div class="small">${c.description}</div></div>
         <div class="row" style="gap:6px"><button class="btn btn-primary btn-sm" data-decide="${c.id}" data-ok="1">${t("Təsdiqlə")}</button>
           <button class="btn btn-ghost btn-sm" data-decide="${c.id}" data-ok="0">${t("Rədd et")}</button></div></div>`) : empty("inbox", t("Gözləyən klub yoxdur"))}</div>
-      <div class="card stack"><b>${t("Şikayətlər")}</b>${reports.length ? reports.map((r) => html`<div class="stack"><div class="small muted">${r.club} · ${when(r.created_at)} · ${t("şikayət edən")}: ${r.reporter}</div>
+      <div class="card pad stack mt"><b>${t("Şikayətlər")}</b>${reports.length ? reports.map((r) => html`<div class="stack"><div class="small muted">${r.club} · ${when(r.created_at)} · ${t("şikayət edən")}: ${r.reporter}</div>
         <div><b>${r.author}:</b> ${r.text}</div><div><b>${t("Səbəb")}:</b> ${r.reason}</div>
         <div class="row" style="gap:6px"><button class="btn btn-danger btn-sm" data-resolve="${r.id}" data-action="hide">${t("Gizlət")}</button>
           <button class="btn btn-ghost btn-sm" data-resolve="${r.id}" data-action="keep">${t("Saxla")}</button></div></div>`) : empty("inbox", t("Açıq şikayət yoxdur"))}</div>`);

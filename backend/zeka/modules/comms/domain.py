@@ -32,6 +32,7 @@ KINDS = {"request": S_("Müraciətlər"), "message": S_("Dekanlıqdan mesajlar")
          "risk": S_("Erkən xəbərdarlıqlar"), "digest": S_("Səhər xülasəsi")}
 # Task 54 (final plan §1.6): the student planner's kinds, shown in a student's settings only
 STUDENT_KINDS = frozenset({"risk", "digest"})
+STAFF_KINDS = frozenset({"question", "radar", "academy", "attendance"})     # never sent to a student (DAY-17; an absence is a «risk»)
 OFF_BY_DEFAULT = frozenset({"news", "event", "quiz", "academy", "radar", "plan"})   # plan: a Radar support plan, like radar (CR-9)
 EMAIL_OFF = OFF_BY_DEFAULT | {"assignment", "announcement", "comment"}             # Task 50 (§1.18): in the portal and by push
 # Task 52 (MSA-20): a message is never e-mailed (its notices go with email=False); turning "dm" on by e-mail asks for the

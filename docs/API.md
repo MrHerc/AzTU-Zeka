@@ -193,7 +193,9 @@ Demo login is by role and has no password. It exists only in demo mode (`ZEKA_MO
 
 `POST /api/admin/import` with `{"kind", "source", "filename", "content_b64", "dry_run", "prefer_source"}`, or
 `python backend/manage.py import --kind K --source S --file F [--dry-run] [--prefer source]` for files over the screen's
-20 000 rows. Kinds: `users`, `orgs` (faculties and departments), `terms`, `courses`, `classes` (teaching units),
+20 000 rows. Kinds: `users`, `orgs` (faculties and departments), `specialties` (`identifier`, `name`,
+`nameEn`, `degree`, `years`, `faculty`, `department`) and `groups` (`name`, `year` of admission, `specialty`, `faculty`); a faculty, department
+or specialty is named by its source id or its code; `terms`, `courses`, `classes` (teaching units),
 `enrollments` (`role=teacher` sets the unit's teacher; `role=student` enrols in the unit's course with its group,
 subgroup, `beginDate`, `endDate`), `timetable`, `rooms` (Task 18: `identifier` is the room code, `number`, `name`,
 `building` as a building code, `floor`, `kind`, `capacity`, `accessible`), and `teaching-load` (Forma №3 `.xlsx`,

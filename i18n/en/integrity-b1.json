@@ -6,12 +6,12 @@
  "Təsdiq kodu dəfələrlə yanlış yazıldı: sessiya bitirildi": "The confirmation code was entered wrong many times: the session was ended",
  "Fənn: {code}": "Course: {code}",
  "Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitdikdən sonra isə kafedra müdiri yazır.": "You only see this attendance: the lesson's teacher marks it, and the head of department after the correction window ends.",
- "İlk qeyd: «qayıb» və ya «gecikmə» seçilməyən hər kəs «iştirak edir» kimi yazılır.": "First record: everyone not marked «absent» or «late» is recorded as «present».",
- "«Qalan hamı iştirak etdi» tələbələrin sayı ilə göndərilir": "«Everyone else was present» is sent with the number of students",
- "«Qalan hamı iştirak etdi» yalnız dərsin ilk qeydində verilir: sonra yalnız dəyişən tələbələr göndərilir": "«Everyone else was present» is given only on a lesson's first record: after that only the students who change are sent",
+ "İlk qeyd: «qayıb» və ya «gecikmə» seçilməyən hər kəs «iştirak edir» kimi yazılır.": "First record: everyone not marked “absent” or “late” is recorded as “present”.",
+ "«Qalan hamı iştirak etdi» tələbələrin sayı ilə göndərilir": "“Everyone else was present” is sent with the number of students",
+ "«Qalan hamı iştirak etdi» yalnız dərsin ilk qeydində verilir: sonra yalnız dəyişən tələbələr göndərilir": "“Everyone else was present” is given only on a lesson's first record: after that only the students who change are sent",
  "«Qalan hamı iştirak etdi» sayı siyahıya uyğun gəlmir: adı çəkilməyən {n} tələbədir": {
-  "one": "The «everyone else was present» count does not match the list: {n} student is not named",
-  "other": "The «everyone else was present» count does not match the list: {n} students are not named"
+  "one": "The “everyone else was present” count does not match the list: {n} student is not named",
+  "other": "The “everyone else was present” count does not match the list: {n} students are not named"
  },
  "Hesabınızda administrator rolu akademik rolla birlikdədir: administrator rolunda işləyin və ya rollardan biri götürülsün": "Your account holds the administrator role together with an academic role: work in the administrator role, or have one of the roles removed",
  "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur": "The administrator role is never held on one account with an academic role (teacher, department, dean's office, academic office)",

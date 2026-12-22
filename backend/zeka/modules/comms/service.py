@@ -199,7 +199,8 @@ def prefs(c, user) -> dict:
     return {"address": user.get("email"), "relay": bool(_relay()),
             "quiet": {"from": q[0].strftime("%H:%M"), "to": q[1].strftime("%H:%M")} if q else None,
             "kinds": [{"kind": k, "label": label, "email": domain.wants_email(p, k), "push": domain.wants_push(p, k)}
-                      for k, label in domain.KINDS.items() if k not in domain.STUDENT_KINDS or user.get("role") == "student"]}
+                      for k, label in domain.KINDS.items()
+                      if k not in (domain.STAFF_KINDS if user.get("role") == "student" else domain.STUDENT_KINDS)]}
 
 
 def quiet_hours(c, uids: list[int]) -> dict[int, tuple | None]:

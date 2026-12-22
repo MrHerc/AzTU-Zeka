@@ -25,9 +25,13 @@ python tools/etl/run.py --mapping content/mappings/<mənbə>.json --dir <ixrac q
 python tools/etl/run.py --mapping content/mappings/<mənbə>.json --dir <ixrac qovluğu> --wave 0 --as-of <T0 tarixi> --by <admin>
 ```
 
-ETL faylları xəritədəki sıra ilə yükləyir. Xəritədə bu sıra saxlanır, çünki hər növ əvvəlkinə istinad edir: struktur (`orgs`) → semestrlər (`terms`) → fənlər (`courses`) → siniflər (`classes`) →
-şəxslər (`users`) → qeydiyyat (`enrollments`) → cədvəl və otaqlar → davamiyyət (`attendance`, `attendance-opening`) →
+ETL faylları xəritədəki sıra ilə yükləyir. Xəritədə bu sıra saxlanır, çünki hər növ əvvəlkinə istinad edir: struktur (`orgs`) → semestrlər (`terms`) → ixtisaslar (`specialties`) → qruplar (`groups`) →
+şəxslər (`users`) → fənlər (`courses`) → siniflər (`classes`) → qeydiyyat (`enrollments`) → cədvəl və otaqlar → davamiyyət (`attendance`, `attendance-opening`) →
 cari ballar (`grades`) → yekun qiymətlər (`results`) → status əmrləri (`status-events`).
+
+Fakültə, kafedra və ixtisas hər faylda iki cür göstərilə bilər: mənbə sistemindəki identifikatoru (`sourcedId`) və ya kodu.
+Qrup yalnız adı ilə göstərilir. İdxaldan sonra «Struktur və reyestr» bölməsində fakültənin ingiliscə adı, ixtisasın
+ingiliscə adı və təhsil müddəti doldurulur: bunlar olmadan ingiliscə arayış hazırlanmır (sistem çatışmayan sahənin adını yazır).
 
 Qaydalar:
 - Yazan idxal dərs saatlarından kənar işlədilir (axşam və ya həftə sonu).
