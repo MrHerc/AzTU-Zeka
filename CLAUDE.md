@@ -48,7 +48,7 @@ python tools/loadtest.py --scenario read --users 300 --seconds 30 --dataset facu
 python tools/loadtest.py --scenario exam --users 300 --seconds 300 --dataset faculty [--burst]      # Task 27: lost answers must be 0
 python tools/queryplan.py --dataset university    # full scans of tables > 1 000 rows on the read routes and the timetable builder's (must be none)
 python tools/eval_assistant.py tests/eval/assistant_az.jsonl   # campus assistant: 50 questions, at least 45 right (Task 32)
-python tools/eval_tutor.py tests/eval/tutor_az.jsonl [--json] # AI tutor on the offline engine: 92 cases, thresholds in the tool, exit 1 on a broken one (Task 51)
+python tools/eval_tutor.py tests/eval/tutor_az.jsonl [--json] # AI tutor on the offline engine: 94 cases, thresholds in the tool, exit 1 on a broken one (Task 51)
 python tools/ttbench.py --units 1250 [--groups 300 --teachers 90 --rooms 60 --iters 50000]   # timetable solver timings (Task 48, docs/perf/timetable.md)
 python backend/manage.py jobs run                  # also one chunk of the oldest queued timetable builder run (job timetable.work, every 30 s; pages /admin/timetable/build, /dept/timetable, /office/timetable, /teacher/availability) and, daily, timetable.health
 
@@ -132,7 +132,7 @@ the response, `S_()` as an extraction marker. Any new user-visible string must b
 Editing an existing Azerbaijani string changes its key and silently drops its translations: use `tools/i18n.py rename`,
 which moves them, and give a seeded text already in databases a migration (`0463`, `0464`: a column changes only while it
 holds the old seeded text). A parameter taken from a file or typed by a person is `i18n.Lit(...)` (shown as written, never
-translated); a date in a message is `i18n.date3(d)` (each language's format). One key means one sense: split a key
+translated, as a parameter or as a bare value of a response); a date in a message is `i18n.date3(d)` (each language's format). One key means one sense: split a key
 rather than share it between, say, a load type and a tip label.
 
 ## Things that will bite you
@@ -367,8 +367,13 @@ rather than share it between, say, a load type and a tip label.
   masking, open assignment (hints only, no model), search, engine, output check, then every write in one short
   transaction: nothing is written while a model answers. A model is asked only when the operator, the administrator,
   the budget, the consent and the question all allow it; the offline engine is the default and every fallback. A
-  Socratic follow-up («cavabı ver», «bilmirəm») with no section of its own is searched as the question before it
-  (`tutor.follow_up`). A graded test's question is never a practice or check question (`graded_questions`). The
+  Socratic follow-up («cavabı ver», «bilmirəm») with no section of its own is searched as the last real question before
+  it (earlier follow-ups and check answers skipped; one without a source stays so: `tutor.follow_up`). A graded test's
+  question is never a practice or check question (`graded_questions`), and a check question is of the answer's own
+  topic or a gap cut out of the material. A consent withdrawal anonymises the counts before today only (today's counter
+  holds the limits until `ai.usage_roll`); the ask's last consent check takes the write lock (`_ai_consent_to_write`).
+  Earlier turns go to a model as data blocks inside the one user message, and a source is flagged on what is sent
+  (material, heading, text). The material upload is `slow=True` (a PDF's extraction). The
   question set `tests/eval/tutor_az.jsonl` and `tools/eval_tutor.py` run in CI: a retrieval or ladder change re-runs
   it; a miss fixes the term list or the ranking, never a threshold. `ai.digest` tells a course's head weekly (counts
   only). The named rate limiters and `ai.repo.own()` keep their connections (per process and database file).

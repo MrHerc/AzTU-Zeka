@@ -145,5 +145,6 @@ def test_the_administrator_s_ai_page(seen):
 def test_the_screens_fit_a_phone(seen, view):
     v = got(seen, view)
     assert v["sheet"] and v["sheetOpen"] and not v["wideSheet"], "the source opens as a sheet with «Materialda aç»"
+    assert v["answerSeen"], "WALK-T1: the new answer is scrolled into view above the composer"
     for role in ("student", "teacher", "admin"):
         assert not v[role]["wide"], (role, "a horizontal scroll")

@@ -211,6 +211,13 @@ async function phoneView(view) {
         out.wideSheet = await wide(p);
         await p.keyboard.press("Escape");
         await sleep(300);
+        // WALK-T1: on a phone the page scrolls, not the chat: a second answer must start above the fixed composer
+        await ask(p, X.slides);                                     // still the explain mode
+        out.answerSeen = await p.evaluate(() => {
+          const a = [...document.querySelectorAll("#cs .msg.ai")].at(-1).getBoundingClientRect();
+          const c = document.querySelector(".composer").getBoundingClientRect();
+          return a.top >= 0 && a.top < c.top;
+        });
       }
       out[role] = { wide: await wide(p), focus: await active(p) };
     } finally {
