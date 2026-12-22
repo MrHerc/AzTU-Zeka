@@ -268,7 +268,7 @@ def test_the_retention_purge_drops_events_older_than_a_year(copy):
 
 
 # ---------------------------------------------------------------- criterion 3: the evidence page
-def test_the_evidence_page_counts_live_and_exports(leader, admin, student):
+def test_the_evidence_page_counts_live_and_exports(leader, admin, student, monkeypatch):
     ev = leader.get("/api/insight/evidence").json
     assert [i["code"] for i in ev["indicators"]] == CODES
     for i in ev["indicators"]:
@@ -280,6 +280,8 @@ def test_the_evidence_page_counts_live_and_exports(leader, admin, student):
     assert student.put("/api/me/prefs", {"theme": "light"}).status == 200
     assert value(leader.get("/api/insight/evidence").json, "student_events") == value(ev, "student_events") + 1, "the count is live"
 
+    t = clock.now()
+    monkeypatch.setattr(clock, "now", lambda: t)      # the file and the page at one moment: a range ends at the second it is read
     r = leader.get("/api/insight/evidence?format=csv&lang=en")
     assert r.status == 200 and r.headers["Content-Type"].startswith("text/csv")
     assert r.headers["Content-Disposition"].startswith("attachment;")

@@ -30,7 +30,7 @@ Actions «CI»-dır (12 iş); `aceb4aa`-da 12/12 yaşıl idi, bu commit-in nəti
 | Planner, məxfilik, qat, matris, sorğu planı və dövri iş testləri (`aceb4aa`) | 455 keçdi |
 | Düzəlişlərdən sonra: planner testləri | 375 keçdi |
 | Düzəlişlərdən sonra: `test_week_page.py`, `test_a11y.py` | 107 keçdi |
-| Tam dəst | GitHub Actions «CI» |
+| Tam dəst | GitHub Actions «CI». `7b6dd91`-də 12 işdən 10-u yaşıl idi: iki test iki oxunuş arasında saniyə dəyişəndə düşürdü (yeni STA-11 testi və köhnə `test_the_evidence_page_counts_live_and_exports`). Hər ikisi indi bir anın saatı ilə oxuyur, müqayisə dəyişmədi; saniyə qəsdən dəyişdiriləndə də keçir |
 
 ## 2. Brauzer gedişi
 

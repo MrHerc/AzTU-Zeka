@@ -400,9 +400,10 @@ def test_the_cards_explain_the_rule_and_name_one_next_step(w):
     assert not keys(out.json) & FORBIDDEN
 
 
-def test_a_warning_shows_and_tells_the_teacher_nothing(w):
+def test_a_warning_shows_and_tells_the_teacher_nothing(w, at):
     """STA-11: the jobs, a read of the cards and an accepted block write no message, meeting, request or plan, and the
     teacher's Radar, class and menu answer byte for byte as before."""
+    at(REAL())                                       # one moment: Radar's answer names the second it was read
     s, sid, t = w["s"][2], w["students"][2], w["teacher"]
     tables = ("conversation_messages", "office_bookings", "requests", "interventions")
     pages = ("/api/radar", f"/api/radar?course={w['course']}", f"/api/radar/student/{sid}?course={w['course']}", "/api/badges",
