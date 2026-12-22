@@ -36,19 +36,23 @@ def course_brief(c, cid):
     return {**co, "teacher": t["full_name"] if t else ""} if co else None
 
 
-def refresh(c, iv: dict) -> dict:
-    """Auto-tick plan steps from real activity; close the plan when every step is done (and tell its author)."""
+def refresh(c, iv: dict, fresh: bool = False) -> dict:
+    """Auto-tick plan steps from real activity; close the plan when every step is done (and tell its author). ``fresh``: the
+    plan was read under the write lock. An open transaction does not say so: a page reads all its plans first."""
     plan = J(iv["plan"], {}) or {}
     if iv["status"] != "open":
         return plan
     changed = radar.auto_progress(c, iv, plan)
     prog = radar.plan_progress(plan)
-    if (changed or prog["total"] and prog["done"] == prog["total"]) and not c.in_transaction:
+    if (changed or prog["total"] and prog["done"] == prog["total"]) and not fresh:
         # a page only reads until there is something to write; then the plan is read again under the lock: a step the
         # student ticks meanwhile is kept, and of two pages at once one closes the plan and tells its author
         begin(c)
-        iv.update(row(c, "SELECT * FROM interventions WHERE id=?", (iv["id"],)))
-        return refresh(c, iv)
+        got = row(c, "SELECT * FROM interventions WHERE id=?", (iv["id"],))
+        if not got:
+            return plan                          # erased meanwhile: nothing to write
+        iv.update(got)
+        return refresh(c, iv, fresh=True)
     if prog["total"] and prog["done"] == prog["total"]:
         iv["status"], iv["closed_at"] = "completed", iso(now())
         c.execute("UPDATE interventions SET status='completed', closed_at=? WHERE id=?", (iv["closed_at"], iv["id"]))

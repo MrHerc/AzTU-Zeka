@@ -276,7 +276,7 @@ def test_a_committed_act_is_never_a_500_because_its_root_could_not_go_outside_ye
         raise sqlite3.OperationalError("database is locked")
     monkeypatch.setattr(integrity, "sink_roots", locked)
     req = SimpleNamespace(db=store.take(), path="/api/journal/x", user=None, changes_from=None, audit_kind=None, first_write=None,
-                          method="POST")
+                          held=(0.0, 0.0), method="POST")
     token = reqctx.start()
     reqctx.update(roots=[1])
     try:

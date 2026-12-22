@@ -358,3 +358,25 @@ def test_0153_keeps_a_number_already_held_twice_and_refuses_a_new_double(tmp_pat
         c.execute(add, ("f", None))
     finally:
         c.close()
+
+
+def test_0262_drops_the_attempts_no_page_can_finish_any_more(tmp_path, mdir):
+    """The races audit (C5): an opened page left an unfinished attempt that counted for nothing until this release."""
+    files = [(v, path) for v, _, path in migrate.discover() if v <= 262]
+    for v, path in files:
+        if v < 262:
+            put(mdir, path.name, path.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "no.db")
+    try:
+        migrate.apply(c, mdir)
+        quiz = c.execute("INSERT INTO quizzes(course_id,title,kind,question_ids,time_limit,attempts,published,created_at) VALUES(1,'T','graded','[]',15,1,1,'x')").lastrowid
+        add = "INSERT INTO attempts(quiz_id,user_id,answers,details,score,max_score,started_at,finished_at) VALUES(?,1,'{}','[]',0,1,?,?)"
+        for started, finished in (("2020-01-01T10:00:00", None), ("2020-01-01T10:00:00", "2020-01-01T10:09:00"), ("2999-01-01T10:00:00", None)):
+            c.execute(add, (quiz, started, finished))
+        c.commit()
+        put(mdir, files[-1][1].name, files[-1][1].read_text(encoding="utf-8"))
+        assert migrate.apply(c, mdir) == [262]
+        assert c.execute("SELECT started_at, finished_at FROM attempts ORDER BY id").fetchall() == \
+            [("2020-01-01T10:00:00", "2020-01-01T10:09:00"), ("2999-01-01T10:00:00", None)], "a result and an attempt in its time stay"
+    finally:
+        c.close()

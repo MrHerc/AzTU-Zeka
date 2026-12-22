@@ -103,8 +103,9 @@ def temporary_password(req):
     u = _target(req)
     if service.needs_second_admin(req.db, u):
         return _ask(req, "temp_password", u)
+    made = service.new_temporary()              # hashed before the guard's alert takes the write lock
     _student_guard(req, u)
-    return {"username": u["username"], "password": service.issue_temporary(req.db, req.user, u),
+    return {"username": u["username"], "password": service.issue_temporary(req.db, req.user, u, made),
             "min_length": domain.MIN_ALONE}
 
 

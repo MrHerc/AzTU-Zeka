@@ -19,7 +19,7 @@ from tests.integration.test_syllabus import course, first, save  # noqa: F401
 from tests.integration.test_timetable import world as slots  # noqa: F401
 from tests.integration.test_tt_builder import B
 from tests.integration.test_tt_builder import world as grids  # noqa: F401
-from zeka.legacy import engine, r_learning, r_radar, radar, store
+from zeka.legacy import engine, periodic, r_learning, r_radar, radar, store
 from zeka.modules.exam import repo as exam_repo
 from zeka.modules.journal import repo as journal_repo
 from zeka.modules.journal import service as journal
@@ -34,17 +34,20 @@ REASON = "Yazılı işin yenidən yoxlanması"
 
 
 @contextlib.contextmanager
-def meanwhile(mod, name, act):
+def meanwhile(mod, name, act, before_lock=False):
     """``act`` starts when the request in the block first comes to ``mod.name``. Without the write lock it ends there and
     then, before that request writes; with it, it waits for the request's commit, so the pause runs out and the request
-    goes on. The pause proves nothing: a test asserts only what both left behind. Yields the list that gets act's answer."""
+    goes on. The pause proves nothing: a test asserts only what both left behind. ``before_lock``: the request holds no
+    lock at ``mod.name``, so ``act`` waits for nothing and has ended, however slow the machine, before the request goes
+    on: the test may assert what the request then found. Yields the list that gets act's answer."""
     real, out, started = getattr(mod, name), [], []
 
     def stop(*a, **kw):
         if not started:
             started.append(threading.Thread(target=lambda: out.append(act())))
             started[0].start()
-            started[0].join(0.4)
+            started[0].join(30 if before_lock else 0.2)
+            assert not (before_lock and started[0].is_alive()), f"the act waits for a lock the request holds before {name}"
         return real(*a, **kw)
     setattr(mod, name, stop)
     try:
@@ -142,7 +145,7 @@ def test_a_row_is_checked_against_the_unit_s_teacher_of_that_moment(admin, slots
     was = q("SELECT teacher_id FROM teaching_units WHERE id=?", (lab2,))[0]["teacher_id"]
     busy = slots["teachers"]["tt.lab1"]
     try:
-        with meanwhile(slots_service, "begin", lambda: run("UPDATE teaching_units SET teacher_id=? WHERE id=?", (busy, lab2))):
+        with meanwhile(slots_service, "begin", lambda: run("UPDATE teaching_units SET teacher_id=? WHERE id=?", (busy, lab2)), before_lock=True):
             r = TT.row(admin, lab2, "15:20", "16:40", "EK-121")
         assert r.status == 409, r.text
     finally:
@@ -219,7 +222,7 @@ def test_one_change_of_a_published_score_sent_twice_is_one_change(empty):
 def test_a_student_who_leaves_before_the_save_is_an_answer_not_an_error(empty):
     uid = empty["ids"]["vd.c"]
     try:
-        with meanwhile(journal_repo, "begin", lambda: run("UPDATE users SET status='inactive' WHERE id=?", (uid,))):
+        with meanwhile(journal_repo, "begin", lambda: run("UPDATE users SET status='inactive' WHERE id=?", (uid,)), before_lock=True):
             r = SM.put(empty, [("vd.c", K, 5)])
     finally:
         run("UPDATE users SET status='active' WHERE id=?", (uid,))
@@ -301,7 +304,7 @@ def test_two_pages_saving_one_syllabus_do_not_bury_each_other(teacher, course, f
 def test_a_course_given_to_another_head_is_not_saved_by_the_former_one(teacher, course, first):
     other_head = q("SELECT id FROM users WHERE role='teacher' AND id<>? LIMIT 1", (teacher.user["id"],))[0]["id"]
     try:
-        with meanwhile(syllabus_repo, "lock", lambda: run("UPDATE courses SET teacher_id=? WHERE id=?", (other_head, course))):
+        with meanwhile(syllabus_repo, "lock", lambda: run("UPDATE courses SET teacher_id=? WHERE id=?", (other_head, course)), before_lock=True):
             r = save(teacher, course, first)
     finally:
         run("UPDATE courses SET teacher_id=? WHERE id=?", (teacher.user["id"], course))
@@ -418,6 +421,57 @@ def test_two_pages_that_find_a_plan_done_tell_its_author_once(teacher, murad, pl
     assert notices(teacher.user["id"], "%tamamladı%") == told + 1
 
 
+@pytest.fixture
+def two_plans(app_db, murad) -> list[int]:
+    """Two open plans of one student in two courses (the newest first, as the pages list them); a finished test ticks the
+    first step of each, so a page that shows them has something to write for both."""
+    office, uid, ids = app_db.client("office"), murad.user["id"], []
+    for x in q("SELECT MIN(z.id) quiz, z.course_id FROM quizzes z JOIN enrollments e ON e.course_id=z.course_id WHERE e.user_id=? AND z.published=1 "
+               "GROUP BY z.course_id ORDER BY z.course_id", (uid,)):
+        if len(ids) < 2 and office.post(f"/api/radar/student/{uid}/plan", {"course_id": x["course_id"], "kind": "plan", "note": "a"}).status == 200:
+            pid, plan = (lambda r: (r["id"], json.loads(r["plan"])))(q("SELECT id, plan FROM interventions WHERE student_id=? ORDER BY id DESC LIMIT 1", (uid,))[0])
+            plan["steps"] = [{"kind": k, "title": k, "topic": f"T{i}", "done": False} for i, k in enumerate(("quiz", "read", "read"))]
+            run("UPDATE interventions SET plan=? WHERE id=?", (json.dumps(plan), pid))
+            at = store.iso(store.now() + timedelta(seconds=1))
+            run("INSERT INTO attempts(quiz_id,user_id,answers,details,score,max_score,started_at,finished_at) VALUES(?,?,'{}','[]',1,1,?,?)",
+                (x["quiz"], uid, at, at))
+            ids.append(pid)
+    assert len(ids) == 2
+    return ids[::-1]
+
+
+def steps_done(pid: int) -> list[bool]:
+    return [s["done"] for s in json.loads(q("SELECT plan FROM interventions WHERE id=?", (pid,))[0]["plan"])["steps"]]
+
+
+@pytest.mark.parametrize("page", ["the student's list", "Radar"])
+def test_a_step_ticked_while_a_page_reads_two_plans_is_kept_in_either(app_db, murad, two_plans, page):
+    """The page writes both plans, the second one inside the transaction the first one opened."""
+    def tick():
+        return [murad.post(f"/api/student/plans/{pid}/steps", {"index": 1, "done": True}).status for pid in two_plans]
+    with meanwhile(r_radar, "iv_out", tick, before_lock=True) as other:
+        r = murad.get("/api/student/plans") if page != "Radar" else app_db.client("office").get(f"/api/radar/student/{murad.user['id']}")
+    assert r.status == 200 and other[0] == [200, 200]
+    assert [steps_done(pid) for pid in two_plans] == [[True, True, False]] * 2, "the test's step ticked itself, the student's is kept"
+
+
+def test_two_pages_that_find_two_plans_done_tell_their_author_once_each(app_db, murad, two_plans):
+    author = q("SELECT created_by FROM interventions WHERE id=?", (two_plans[0],))[0]["created_by"]
+    for pid in two_plans:
+        plan = json.loads(q("SELECT plan FROM interventions WHERE id=?", (pid,))[0]["plan"])
+        run("UPDATE interventions SET plan=? WHERE id=?", (json.dumps({**plan, "steps": [{**s, "done": True} for s in plan["steps"]]}), pid))
+    told = notices(author, "%tamamladı%")
+    with meanwhile(r_radar, "iv_out", lambda: murad.get("/api/student/plans"), before_lock=True) as other:
+        r = murad.get("/api/student/plans")
+    assert {x["status"] for page in (r, other[0]) for x in page.json["items"]} == {"completed"}
+    assert notices(author, "%tamamladı%") == told + 2
+
+
+def test_a_plan_erased_while_a_page_reads_it_is_no_error(murad, two_plans):
+    with meanwhile(r_radar, "iv_out", lambda: run("DELETE FROM interventions WHERE id=?", (two_plans[1],)), before_lock=True):
+        assert murad.get("/api/student/plans").status == 200
+
+
 # ---------------------------------------------------------------- tests (22) and their attempt limit
 @pytest.fixture
 def quiz(student):
@@ -429,7 +483,23 @@ def quiz(student):
     right = {str(i): json.loads(q("SELECT answer FROM questions WHERE id=?", (i,))[0]["answer"]) for i in json.loads(qz["question_ids"])}
     return {"id": qz["id"], "right": right, "start": lambda who=student: who.post(f"/api/quizzes/{qz['id']}/start"),
             "row": lambda: next(x for x in student.get("/api/quizzes").json if x["id"] == qz["id"]),
-            "submit": lambda aid, answers: student.post(f"/api/attempts/{aid}/submit", {"answers": answers})}
+            "submit": lambda aid, answers: student.post(f"/api/attempts/{aid}/submit", {"answers": answers}),
+            "keep": lambda aid, answers: student.put(f"/api/attempts/{aid}/answers", {"answers": answers})}
+
+
+def started(aid: int, **ago):
+    run("UPDATE attempts SET started_at=? WHERE id=?", (store.iso(store.now() - timedelta(**ago)), aid))
+
+
+def finish_overdue() -> str:
+    """One run of the job quiz.finish."""
+    c = store.connect()
+    try:
+        done = periodic.quiz_finish(c)
+        c.commit()
+        return done
+    finally:
+        c.close()
 
 
 def test_an_attempt_submitted_twice_is_graded_once(quiz):
@@ -468,13 +538,97 @@ def test_a_student_whose_browser_closed_goes_on_with_the_same_attempt(app_db, qu
     assert quiz["submit"](one["attempt_id"], quiz["right"]).json["percent"] == 100
 
 
-def test_an_attempt_left_unfinished_past_its_time_is_used(quiz):
+def test_two_pages_of_one_attempt_share_its_answers(app_db, quiz):
+    """C3: the page left open without an answer submits first when the time ends; the other page's answers are graded."""
+    laptop, phone = quiz["start"]().json, quiz["start"](app_db.client("student")).json
+    assert laptop["answers"] == phone["answers"] == {}
+    assert quiz["keep"](laptop["attempt_id"], quiz["right"]).json == {"saved": True}
+    assert quiz["start"]().json["answers"] == quiz["right"], "a page opened now goes on with them"
+    assert [quiz["submit"](x["attempt_id"], {}).json["percent"] for x in (phone, laptop)] == [100, 100]
+
+
+def test_answers_kept_by_two_pages_at_once_are_all_kept(quiz):
+    aid, (first, *rest) = quiz["start"]().json["attempt_id"], quiz["right"]
+    with meanwhile(r_learning, "_answers", lambda: quiz["keep"](aid, {first: quiz["right"][first]})) as other:
+        r = quiz["keep"](aid, {k: quiz["right"][k] for k in rest})
+    assert r.status == other[0].status == 200 and quiz["start"]().json["answers"] == quiz["right"]
+
+
+def test_an_answer_is_in_the_submission_or_refused(quiz):
+    aid, first = quiz["start"]().json["attempt_id"], next(iter(quiz["right"]))
+    with meanwhile(engine, "grade", lambda: quiz["keep"](aid, {first: quiz["right"][first]})) as other:
+        r = quiz["submit"](aid, {k: v for k, v in quiz["right"].items() if k != first})
+    given = next(d["given"] for d in r.json["details"] if d["qid"] == int(first))
+    assert (other[0].status, given) == (409, "—"), "never told it is saved and then lost"
+
+
+def test_kept_answers_are_the_test_s_own_and_the_student_s_own(app_db, quiz, student):
+    aid, first = quiz["start"]().json["attempt_id"], next(iter(quiz["right"]))
+    assert quiz["keep"](aid, {first: quiz["right"][first], "999999": 1}).status == 200
+    assert quiz["start"]().json["answers"] == {first: quiz["right"][first]}
+    for bad in ([1], {"a": 1}, "x" * 2001):
+        assert quiz["keep"](aid, {first: bad}).status == 400
+    assert quiz["keep"](aid, {first: None}).status == 200 and quiz["start"]().json["answers"] == {}
+    other = app_db.client()
+    assert other.post("/api/auth/demo", {"role": "student", "user": q("SELECT username FROM users WHERE role='student' AND id<>? LIMIT 1",
+                                                                      (student.user["id"],))[0]["username"]}).status == 200
+    alien, missing = (other.put(f"/api/attempts/{x}/answers", {"answers": {first: 0}}) for x in (aid, 999999))
+    assert alien.status == missing.status == 404 and alien.text == missing.text
+
+
+def test_a_test_reopened_inside_the_grace_still_sends_its_answers(quiz):
+    """C2: the browser closed before the end and opened again within QUIZ_GRACE after it: the page gets the attempt, no
+    time left and its answers, and submits."""
     aid = quiz["start"]().json["attempt_id"]
-    run("UPDATE attempts SET started_at=? WHERE id=?", (store.iso(store.now() - timedelta(minutes=15)), aid))
+    assert quiz["keep"](aid, quiz["right"]).status == 200
+    started(aid, minutes=16)
+    row, again = quiz["row"](), quiz["start"]()
+    assert (row["open"], row["can_start"]) == (aid, True) and again.status == 200, again.text
+    assert (again.json["attempt_id"], again.json["remaining_s"], again.json["answers"]) == (aid, 0, quiz["right"])
+    assert quiz["submit"](aid, {}).json["percent"] == 100
+
+
+def test_an_attempt_nobody_submitted_ends_with_its_time(quiz, teacher):
+    """C2: graded with the answers it kept: the student gets a result and the teacher sees the attempt."""
+    def results():
+        return teacher.get(f"/api/quizzes/{quiz['id']}/results").json["attempts"]
+    run("UPDATE courses SET teacher_id=? WHERE id=(SELECT course_id FROM quizzes WHERE id=?)", (teacher.user["id"], quiz["id"]))
+    aid, had = quiz["start"]().json["attempt_id"], results()
+    assert quiz["keep"](aid, quiz["right"]).status == 200
+    finish_overdue()
+    assert quiz["row"]()["open"] == aid, "an attempt still in its time goes on"
+    started(aid, minutes=18)
     row = quiz["row"]()
     assert (row["open"], row["used"], row["can_start"], row["best"], row["last_attempt"]) == (None, 1, False, None, None)
-    assert quiz["start"]().status == 409
-    assert quiz["submit"](aid, quiz["right"]).json["percent"] == 100, "the page's own submission at the last second still counts (QUIZ_GRACE)"
+    assert quiz["start"]().status == 409 and quiz["keep"](aid, {next(iter(quiz["right"])): None}).status == 409
+    finish_overdue()
+    row = quiz["row"]()
+    assert (row["used"], row["can_start"], row["best"], row["last_attempt"]) == (1, False, 100, aid) and results() == had + 1
+    a = q("SELECT started_at, finished_at FROM attempts WHERE id=?", (aid,))[0]
+    assert store.datetime.fromisoformat(a["finished_at"]) - store.datetime.fromisoformat(a["started_at"]) == timedelta(minutes=15)
+    assert "vaxt bitib" in q("SELECT detail FROM audit WHERE action='quiz_submit' ORDER BY id DESC LIMIT 1")[0]["detail"]
+
+
+def test_a_late_submission_grades_what_was_kept_in_time(quiz):
+    aid, (first, *_) = quiz["start"]().json["attempt_id"], quiz["right"]
+    assert quiz["keep"](aid, {first: quiz["right"][first]}).status == 200
+    started(aid, minutes=18)
+    got = quiz["submit"](aid, quiz["right"]).json
+    assert got["score"] == 1 and [d["qid"] for d in got["details"] if d["given"] != "—"] == [int(first)]
+
+
+def test_a_question_deleted_from_a_test_does_not_stop_the_job(quiz):
+    aid = quiz["start"]().json["attempt_id"]
+    broken = run("INSERT INTO quizzes(course_id,title,kind,question_ids,time_limit,attempts,published,created_at) "
+                 "VALUES(1,'Sualı silinmiş','practice','[999999]',5,1,0,'x')")
+    bad = run("INSERT INTO attempts(quiz_id,user_id,answers,details,score,max_score,started_at) VALUES(?,1,'{}','[]',0,1,'2026-10-01T10:00:00')", (broken,))
+    started(aid, minutes=18)
+    try:
+        finish_overdue()
+        assert quiz["row"]()["last_attempt"] == aid
+    finally:
+        run("DELETE FROM attempts WHERE id=?", (bad,))
+        run("DELETE FROM quizzes WHERE id=?", (broken,))
 
 
 # ---------------------------------------------------------------- availability grids (10) and what the dean's office looked at

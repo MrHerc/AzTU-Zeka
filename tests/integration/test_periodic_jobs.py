@@ -14,7 +14,7 @@ EXPECTED = ["admin_requests.expire", "ai.digest", "ai.usage_roll", "attendance.b
             "classwork.publish", "classwork.remind", "classwork.similarity", "corrections.expire", "exam.autosubmit",
             "integrity.alerts", "integrity.check", "integrity.root", "lessons.generate", "messaging.digest", "messaging.files",
             "messaging.notify", "notify.fanout", "ops.check",
-            "outbox.send", "password.links", "push.send", "radar.snapshot", "radar.summary", "reminders.sla", "retention.purge",
+            "outbox.send", "password.links", "push.send", "quiz.finish", "radar.snapshot", "radar.summary", "reminders.sla", "retention.purge",
             "statements.remind", "syllabus.drafts", "timetable.health", "timetable.work", "webhooks.send"]
 DAY = timedelta(days=1)
 

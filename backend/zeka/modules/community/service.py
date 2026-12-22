@@ -123,9 +123,9 @@ def members(c, user, cid: int) -> tuple[str, object]:
 
 def manage_member(c, user, cid: int, uid: int, action: str, body) -> tuple[str, object]:
     """approve (the leader), remove or mute (the leader, community.moderate); never the leader themself."""
+    begin(c)
     if not _moderates(c, user, cid):
         return "forbidden", T3("Bu əməliyyat yalnız klubun rəhbəri və moderatorlar üçündür")
-    begin(c)
     m = repo.membership(c, cid, uid)
     if not m or m["role"] == "leader":
         return "missing", None
@@ -217,6 +217,7 @@ def queue(c, user) -> tuple[str, object]:
 
 
 def hide(c, user, mid: int, outcome: str = "hide") -> tuple[str, object]:
+    begin(c)
     msg = repo.message(c, mid)
     if not msg:
         return "missing", None
@@ -226,8 +227,9 @@ def hide(c, user, mid: int, outcome: str = "hide") -> tuple[str, object]:
         return "forbidden", T3("Öz mesajınız haqqında şikayətə moderator baxır")
     if outcome == "hide":
         repo.hide_message(c, mid)
-    repo.resolve_reports(c, mid, user["id"], outcome, iso(now()))
-    audit(c, user["id"], f"club_message_{outcome}", "club_message", f"#{mid} club #{msg['club_id']}")
+    closed = repo.resolve_reports(c, mid, user["id"], outcome, iso(now()))
+    if closed or not msg["hidden"]:                             # hidden twice is one act
+        audit(c, user["id"], f"club_message_{outcome}", "club_message", f"#{mid} club #{msg['club_id']}")
     return "ok", {"ok": True}
 
 

@@ -134,6 +134,13 @@ def test_two_moderators_do_not_both_decide_a_club_report(student, office, admin,
         assert q("SELECT hidden FROM club_messages WHERE id=?", (mid,))[0]["hidden"] == (won == "hide")
 
 
+def test_a_club_message_hidden_twice_is_one_act(office, admin, club):
+    for _ in range(12):
+        mid = club_message(club, admin.user["id"])
+        assert twice(lambda mid=mid: office.post(f"/api/club-messages/{mid}/hide")) == [200, 200]
+        assert count("audit WHERE action='club_message_hide' AND detail LIKE ?", (f"#{mid} club%",)) == 1
+
+
 # ---------------------------------------------------------------- directory
 def test_an_enrolment_added_twice_is_one_row_and_a_409(admin):
     course = q("SELECT id FROM courses WHERE active=1 ORDER BY id DESC LIMIT 1")[0]["id"]
@@ -314,6 +321,16 @@ def test_an_approved_temporary_password_is_hashed_before_the_write_lock(admin, m
         run("UPDATE users SET status='disabled' WHERE id=?", (second,))
 
 
+def test_a_temporary_password_given_directly_is_hashed_before_the_write_lock(admin, monkeypatch):
+    """The guard's alert (many students' accounts in an hour) writes before the password is made."""
+    monkeypatch.setattr(identity.LIMITS["student_access"], "limit", 0)
+    held, real, guard = [], identity.new_temporary, identity.student_guard
+    monkeypatch.setattr(identity, "student_guard", lambda c, *a: (guard(c, *a), held.append(c.in_transaction))[0])
+    monkeypatch.setattr(identity, "new_temporary", lambda: (held.append("hash"), real())[1])
+    r = admin.post(f"/api/admin/users/{students(60)[-1]}/temp-password", {})         # an account no other test signs in with
+    assert r.status == 200 and held == ["hash", True], "hashed once, before the alert took the lock"
+
+
 def test_an_erasure_is_asked_once(app_db):
     for uid in students(12):
         s = sign(app_db, uid)
@@ -421,6 +438,14 @@ def test_the_ai_limit_and_the_retention_periods_share_a_row_and_are_both_kept(ad
                         lambda n=200 + i: admin.put("/api/admin/settings/retention", {"value": {**periods, "logs_days": n}})) == [200, 200]
         limits = json.loads(q("SELECT value FROM settings WHERE key='limits'")[0]["value"])
         assert (limits["daily_messages"], limits["log_retention_days"]) == (60 + i, 200 + i)
+
+
+def test_two_ai_limits_saved_at_once_are_both_kept(admin):
+    for i in range(25):
+        assert statuses(lambda n=40 + i: admin.put("/api/admin/ai", {"course_daily": n}),
+                        lambda n=200 + i: admin.put("/api/admin/ai", {"teacher_daily": n})) == [200, 200]
+        now = json.loads(q("SELECT value FROM settings WHERE key='ai'")[0]["value"])
+        assert (now["course_daily"], now["teacher_daily"]) == (40 + i, 200 + i)
 
 
 def test_a_person_s_preferences_saved_from_three_screens_are_all_kept(teacher):

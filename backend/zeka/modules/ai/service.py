@@ -27,7 +27,7 @@ from ...core import config as zconfig
 from ...core.i18n import E, S_, T3, Lit
 from ...core.web import HTTPError
 from ...legacy import engine
-from ...legacy.store import audit, iso, notify, now, setting, set_setting
+from ...legacy.store import audit, begin, iso, notify, now, setting, set_setting
 from . import domain, provider, repo
 
 SYSTEM_MAX = 9000                    # characters of a system text: the instructions and at most 4 sources × 1500
@@ -556,6 +556,7 @@ def admin_view(c) -> dict:
 def admin_update(c, user: dict, body) -> tuple[str, object]:
     """PUT /api/admin/ai: the fields given over the current settings, checked as a whole; audited with the old and the
     new value of each changed field."""
+    begin(c)                                    # the settings are one JSON: two fields saved at once are both kept
     old = settings(c)
     new = dict(old)
     for k in domain.DEFAULTS:

@@ -160,6 +160,18 @@ async function run(id, fn, out) {
     await ctx.close();
     return { add, reopen };
   }, out);
+  await run("scores-twice", async () => {
+    const { ctx, p } = await page(null, { role: "teacher", path: "/#/journal" });
+    const course = (await (await ctx.request.get(base + "/api/courses")).json())[0].id;
+    await p.goto(`${base}/#/journal?view=grades&course=${course}`);
+    await p.waitForSelector("#g-save");
+    const empty = await p.evaluateHandle(() => [...document.querySelectorAll("#g-table input")].find((i) => !i.disabled && !i.value));
+    await empty.asElement().fill("3");
+    const save = await doubleClick(p, "PUT", /\/api\/journal\/courses\/\d+\/grades$/, "#g-save");
+    const publish = await doubleClick(p, "POST", /\/grades\/publish$/, "#g-publish");
+    await ctx.close();
+    return { save, publish };
+  }, out);
 
   await browser.close();
   console.log(JSON.stringify(out));
