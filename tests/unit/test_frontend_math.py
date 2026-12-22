@@ -63,7 +63,8 @@ HOSTILE = [
 
 
 def node(script: str) -> dict:
-    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=120)
+    # the script goes in by stdin: Windows takes at most 32 767 characters of a command line
+    run = subprocess.run(["node", "--input-type=module"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert run.returncode == 0, run.stderr[-3000:]
     return json.loads(run.stdout)
 

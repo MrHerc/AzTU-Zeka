@@ -108,7 +108,8 @@ def give(c: sqlite3.Connection) -> None:
 
 
 def drain() -> None:
-    """Close every kept connection (before the database file is replaced)."""
+    """Close every kept connection, the rate limiters' too (before the database file is replaced)."""
+    security.drain()
     with _POOL_LOCK:
         kept = [c for _, c in _POOL]
         _POOL.clear()

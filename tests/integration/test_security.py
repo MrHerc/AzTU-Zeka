@@ -230,27 +230,35 @@ def test_rate_limit_rows_of_clients_that_never_come_back_are_swept(tmp_path, mon
 
 def test_a_limiter_s_kept_connection_never_writes_to_a_file_made_anew(tmp_path, monkeypatch):
     """SA-T41: a named limiter keeps its connection for the next hit, per process and database file; a database made
-    anew at the same path (a reset) is counted from nothing, never through the old file's connection."""
+    anew at the same path (a reset) is counted from nothing, never through the old file's connection. Two folders and one
+    relative path stand for the two files: Windows removes no file that is still open."""
     from pathlib import Path
 
     from zeka.core import security
     schema = (Path(__file__).resolve().parents[2] / "backend" / "migrations" / "0070_shared_state.sql").read_text()
-    path = tmp_path / "limits.db"
+    path = "limits.db"
 
-    def make():
+    def enter(folder: str):
+        (tmp_path / folder).mkdir()
+        monkeypatch.chdir(tmp_path / folder)
         c = sqlite3.connect(path)
         c.executescript(schema)
         c.close()
-    make()
-    monkeypatch.setattr(security, "_SHARED_DB", [str(path)])
+    enter("old")
+    monkeypatch.setattr(security, "_SHARED_DB", [path])
     lim = security.RateLimiter(2, 60, name="kept-test")
     assert lim.hit("k") and lim.hit("k") and not lim.hit("k")
-    assert any(k and k[1] == str(path) for k, _ in security._KEPT), "the connection is kept"
-    path.unlink()
-    make()
+    kept = [c for k, c in security._KEPT if k and k[1] == path]
+    assert kept, "the connection is kept"
+    enter("new")
     assert lim.hit("k"), "the new file counts from nothing"
+    with pytest.raises(sqlite3.ProgrammingError):
+        kept[0].execute("SELECT 1")                     # the old file's connection is closed, not only left unused
     c = sqlite3.connect(path)
     try:
         assert c.execute("SELECT COUNT(*) FROM rate_hits WHERE name='kept-test'").fetchone()[0] == 1
     finally:
         c.close()
+    store.drain()                                       # before a database file is replaced: no kept connection holds it
+    assert not security._KEPT
+    (tmp_path / "new" / path).unlink()

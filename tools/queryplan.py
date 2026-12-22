@@ -824,6 +824,7 @@ def main(argv=None) -> int:
         finally:
             srv.shutdown()
             srv.server_close()
+            store.drain()                                # Windows removes the temporary folder only once its files are closed
         db = sqlite3.connect(data / "campus.db")
         try:
             tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]

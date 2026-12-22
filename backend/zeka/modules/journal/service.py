@@ -333,15 +333,20 @@ def course_standing(c, course_id: int, uid: int | None = None) -> list[dict]:
     opens = repo.openings(c, course_id, term["id"] if term else None, uid)
     today = _today()
     out = []
+    lists: dict[tuple, tuple[list[dict], int]] = {}     # classmates share one lesson list and its held hours: made once, not per student
     for s in repo.enrolments(c, course_id, uid):
-        mine = [x for x in lessons if timetable_rules.on_list(s, x, aud)]
+        cohort = (s["group_id"], s["subgroup"], s["begin_date"], s["end_date"])         # all that on_list reads of a student
+        if cohort not in lists:
+            mine = [x for x in lessons if timetable_rules.on_list(s, x, aud)]
+            lists[cohort] = mine, sum(domain.hours(x) for x in mine if x["day"] <= today)
+        mine, held = lists[cohort]
         opening = opens.get(s["id"])
         st = domain.standing(mine, {x["id"]: recs[(s["id"], x["id"])] for x in mine if (s["id"], x["id"]) in recs},
                              cutover=opening["as_of"] if opening else cutover, opening=opening,
                              excused_counts=att["excused_counts_toward_limit"], limit_percent=limit)
         out.append({"student_id": s["id"], "full_name": s["full_name"], "student_no": s["student_no"], "group": s["grp"],
                     "planned_lessons": len(mine), "opening_id": opening["id"] if opening else None,
-                    "held_hours": sum(domain.hours(x) for x in mine if x["day"] <= today), **st})
+                    "held_hours": held, **st})
     return out
 
 
@@ -543,12 +548,12 @@ def grade_table(c, user, course_id: int) -> dict | None:
             "term_closed": statements.term_closed(c, co), "overdue": statements.overdue(c, co)}
 
 
-def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str, object]:
+def save_grades(c, user, course_id: int, body, answer: bool = True, table: dict | None = None) -> tuple[str, object]:
     """('ok', table) | ('missing', None) | ('forbidden', reason) | ('invalid', reason) | ('cells', errors). A new score is a
     draft; a change of a published one needs a reason (Task 49: ten meaningful characters) and goes to the grade journal,
     and the student is told. A closed, submitted or overdue statement, a closed term and an online exam's cell refuse the
-    write with their code (403) before anything is written."""
-    table = grade_table(c, user, course_id)
+    write with their code (403) before anything is written. ``table``: the user's ``grade_table`` the caller has just read."""
+    table = table or grade_table(c, user, course_id)
     if not table:
         return "missing", None
     cells = body.get("cells")
@@ -699,7 +704,7 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
         held = classwork.returned_totals(c, co, drafts)
         if held:                # SEC-MRG-A: a draft holding a work not returned yet is published with the returned works' total
             status, value = save_grades(c, user, course_id, {"cells": [{"student_id": u, "component": k, "score": v}
-                                                                     for (u, k), v in held.items()]}, answer=False)
+                                                                     for (u, k), v in held.items()]}, answer=False, table=table)
             if status != "ok":
                 return ("invalid", value[0]["reason"]) if status == "cells" else (status, value)  # type: ignore[index]
     cells = repo.publish(c, course_id, mine, iso(now()))

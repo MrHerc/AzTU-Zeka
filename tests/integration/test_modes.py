@@ -45,6 +45,7 @@ def test_bootstrap_reports_the_mode(anon, prod):
 
 
 def test_empty_prod_database_has_the_catalogue_and_no_people(prod):
+    store.drain()                               # the requests before this test left kept connections: Windows removes no open file
     store.DB_PATH.unlink(missing_ok=True)
     for p in (store.DB_PATH.with_suffix(".db-wal"), store.DB_PATH.with_suffix(".db-shm")):
         p.unlink(missing_ok=True)
