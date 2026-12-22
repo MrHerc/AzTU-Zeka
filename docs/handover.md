@@ -46,7 +46,7 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`. **Bitdi: PASS, main-ə birləşdi (aşağıda).**
 >   - `cleanup`: test sırası, universitet yük testindəki 503-lər, `--fail-on-errors`; portlar 5540–5549; run `wf_bdb4cdcb-a39`, tapşırıq `wm2si94wt`. **Bitdi (2026-12-22 01:05 Bakı): ayrıca yoxlandı, working branch-ə və main-ə birləşdi (`839c705`).**
 > - **Tutor və mesajlaşma `main`-dədir: `386cdf0` (2026-12-22). Birləşmədən sonra tam dəst brauzerlə: 4035 keçdi, 0 düşdü.**
-> - **2-ci dalğa (DAYANDIRILIB, 2026-12-22 10:07 UTC, sahibin tapşırığı: «Hələlik azalt agentləri, deyəndə işə salarsan»; baza `386cdf0`, eyni skript):**
+> - **2-ci dalğa (2026-12-22 12:29 UTC-də sahibin sözü ilə yenidən başladı; `main` `33e2de4` hər iki budağa birləşib; skriptlər `program-build-v3-content.js` və `program-build-v3-student.js`, arqument lazım deyil, `resumeFromRunId` ilə davam edir; content D, student B4 hissəsindədir, hər birində beş hissə var; baza `386cdf0`):**
 >   - Sahib deməyincə yenidən başlatma. Hər ikisinin işi budağına push olunub, commit olunmamış heç nə yoxdur.
 >   - `content`: A, B, C partiyaları bitib (`eeace91`), D qalır. `student`: B1–B3 bitib (`87d72a6`), B4 qalır. Sonra hər birində rəy, təkzib, düzəliş, yekun qəbul.
 >   - Davam: `Workflow({scriptPath, resumeFromRunId, args})`. `args` `workflow-args.json`-dadır (scratchpad), itibsə sessiya jurnalından götür.
