@@ -657,10 +657,14 @@ def tutor_ask(req):
     elif result is None:
         hits = search_chunks(course["id"], searched)
         if not hits and tutor.follow_up(msg):   # «give me the answer», «I don't know»: the question before it, one step on
-            for prev in [m["content"] for m in hist if m["role"] == "user"][::-1][:4]:
+            # WALK-T2: earlier follow-ups and answers to a check question are skipped, the first real question decides:
+            # one without a source stays so
+            asked = [(m["content"], (hist[i + 1].get("meta") or {}) if i + 1 < len(hist) else {}) for i, m in enumerate(hist) if m["role"] == "user"]
+            for prev, reply in asked[::-1][:4]:
+                if tutor.follow_up(prev) or reply.get("check_done"):
+                    continue
                 hits = search_chunks(course["id"], ai.mask(engine.mask_pii(prev)[0], ai.tokens_of(c, u["id"])))
-                if hits:
-                    break
+                break
         work = _open_work(c, u, course)
         hint = _assignment_hint(course, work, searched, hist) or _inherits_hint(work, hist, msg, tutor.topic_of(hits))
         if hint:
@@ -735,7 +739,12 @@ def _check_for(c, course, text: str, hits: list[dict]) -> dict | None:
         return None
     pool = practice_pool(c, course["id"])
     ids = _question_hits(course["id"], f"{hits[0]['heading']} {text}", pool, 4)
-    return {"kind": "question", "q": q_load(c, ids[0])} if ids else None
+    chunks, topic = {h["id"] for h in hits}, tutor.topic_of(hits)
+    for qid in ids:            # WALK-T8: a question of another topic is no check of this one: the material's gap instead
+        q = q_load(c, qid)
+        if q["chunk_id"] in chunks or q["topic"] == topic:
+            return {"kind": "question", "q": q}
+    return None
 
 
 def _example_of(cid: int, topic: str) -> dict | None:

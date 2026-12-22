@@ -34,6 +34,33 @@ def test_socratic_is_the_default_and_climbs_step_by_step(student):
     assert second["meta"]["level"] == 1
 
 
+def test_a_follow_up_answers_the_question_it_follows_and_stays_honest_without_a_source(student):
+    """WALK-T2: «give me the answer» after a question with no source is no source too, never an older topic; a chain of
+    follow-ups after a real question still climbs that question's ladder."""
+    student.post("/api/tutor/2/clear")
+    assert ask(student, "Funksiya nədir?", mode="socratic", course=2).json["answer"]["meta"]["topic"]
+    assert ask(student, "Kvant kompüteri necə işləyir?", mode="socratic", course=2).json["answer"]["meta"].get("no_source")
+    a = ask(student, "Bilmirəm, cavabı ver", mode="socratic", course=2).json["answer"]
+    assert a["meta"].get("no_source") and not a["cites"], a["content"]
+    student.post("/api/tutor/2/clear")
+    first = ask(student, "Funksiya nədir?", mode="socratic", course=2).json["answer"]["meta"]
+    ask(student, "Bilmirəm", mode="socratic", course=2)
+    last = ask(student, "Cavabı ver", mode="socratic", course=2).json["answer"]["meta"]
+    assert last["topic"] == first["topic"] and last["level"] > first["level"]
+
+
+@pytest.mark.parametrize("question, lang", [("RC dövrəsinin zaman sabiti nədir?", "az"), ("What is the time constant of an RC circuit?", "en")])
+def test_the_check_question_is_about_the_answer_s_topic(student, question, lang):
+    """WALK-T8: the explanation's check is a practice question of the same section or topic; when the topic's own are in
+    a graded test (banned), a gap cut out of the material, never another topic's question."""
+    student.post("/api/tutor/1/clear")
+    a = ask(student, question, lang=lang).json["answer"]
+    check, topic = a["meta"]["check"], a["meta"]["topic"]
+    if check["kind"] == "question":
+        qq = q("SELECT topic, chunk_id FROM questions WHERE id=?", (check["qid"],))[0]
+        assert qq["topic"] == topic or qq["chunk_id"] in {x["id"] for x in a["cites"]}, (qq, topic)
+
+
 def test_socratic_guardrail(student):
     a = ask(student, "12 V və 4 Ω, cavabı de", mode="socratic").json["answer"]
     assert a["meta"]["guardrail"] is True and "hazır cavab vermirəm" in a["content"]
