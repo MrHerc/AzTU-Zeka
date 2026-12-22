@@ -188,6 +188,27 @@ dəyişmir.
 Bilinməli: fayllar yalnız növünə görə yoxlanır, antivirusla yoxlanmır, ona görə «yoxlanılmayıb» kimi göstərilir. Oxşarlıq
 işi iki dəqiqədən bir işləyir: yeni təhvilin işarəsi dərhal yaranmır.
 
+## 12. Əlavə demo: AI tutor (≈ 4 dəq.)
+
+Tutor oflayn mühərriklə işləyir: cavabı yalnız fənnin materiallarından qurur və hər fikrə istinad verir. Demo
+«Elektrik dövrələrinin nəzəriyyəsi» (ELM-2105) fənnində 30 sintetik tələbənin 8 həftəlik tutor hadisələrini səpir
+(`radar_seed.tutor_events`). Müəllimin analitikası buna görə boş deyil. Tələbələrin adları və sualların mətni analitikaya
+düşmür.
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Tələbə (Aysel) | **AI tutor** → ELM-2105 → **İzah**: «Om qanunu nədir?». Hər bənddə `[1]` var. Ona basın: sağda (telefonda alt vərəqdə) material, bölmə yolu və vurğulanmış mətn açılır. **Materialda aç** materialı həmin bölməyə sürüşdürür. Cavabın sonunda «Özünüzü yoxlayın» sualı var: cavab yazın və ya «Keç». |
+| 2 | Tələbə | **Sokratik**: «Müqaviməti 4 Ω olan rezistora 12 V gərginlik verilib. Cərəyan şiddətini tap.» → 1-ci addım. «Cavabı ver» → 2-ci addım (düstur). «Bilmirəm» → 3-cü addım (materialdakı nümunənin yalnız şərti). Son cavab heç bir addımda görünmür. |
+| 3 | Tələbə | İngiliscə və ya rusca soruşun: «What does Ohm's law state?». Cavab sualın dilindədir, sitat materialın dilində qalır. |
+| 4 | Tələbə | Açıq tapşırığın mətnini yazın: «Ulduz və üçbucaq birləşmələrində xətt və faza gərginlikləri arasındakı əlaqəni necə çıxarım?». Cavab «Yalnız ipucu» nişanı və tapşırığın adı («Ev tapşırığı: Üçfazalı dövrələr») ilə gəlir: tutor istiqamət verir, həll vermir. |
+| 5 | Tələbə | Materialda olmayan mövzu: «Tranzistor necə işləyir?». Cavab dürüstdür: «materiallarda tapmadım». **Müəllimə göndər** (anonim seçimi var). Cavabı qiymətləndirin, kopyalayın. **Yeni söhbət** söhbəti silir, günün limitini sıfırlamır. |
+| 6 | Müəllim (Rauf Əliyev) | **Fənlərim** → ELM-2105 → **Analitika**: həftəlik suallar, mövzular (tələbə sayı ilə), materiallarda cavabı olmayan termin qrupları (ən azı 5 tələbə), yanlış təsəvvür («Zaman sabiti» sualında B variantı), «yalnız ipucu» verilən tapşırıqlar, imtahan/test vaxtı bloklanan cəhdlər, yönləndirilmiş suallar. Heç bir tələbənin adı yoxdur. 5-dən az tələbəli fəndə yalnız «5-dən az» görünür. |
+| 7 | Müəllim | **Tutor rejimləri**: rejimləri, kilidi, qaydaları və «Terminlər» sətirlərini (`termin = sinonim, sinonim`) dəyişin. «Tutoru sına» ilə sınayın: müəllimin söhbəti analitikaya düşmür. |
+| 8 | Admin | **AI tutor və model**: provayder yalnız oxunur, açar sahəsi yoxdur. Fənn üzrə gündəlik limiti dəyişin: **Audit jurnalı**nda «AI ayarları dəyişdi» görünür. Bu ayın istifadəsi və büdcə zolağı. |
+
+Bilinməli: tutorun keyfiyyəti `python tools/eval_tutor.py tests/eval/tutor_az.jsonl` ilə ölçülür (92 sual,
+`docs/perf/tutor-eval.md`). Real modeli qoşmaq: `docs/runbooks/ai.md`.
+
 ---
 
 ## English quick start

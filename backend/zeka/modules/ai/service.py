@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
@@ -39,6 +40,8 @@ REASONS = {
     "not_configured": S_("Operator AI modelini qoşmayıb (config.json və ya AZTU_LLM_*)"),
     "operator_off": S_("Xarici AI xidməti operator tərəfindən bağlıdır (ZEKA_EXTERNAL_LLM)"),
     "local_address": S_("ZEKA_LLM_LOCAL=1, amma modelin ünvanı universitetin şəbəkəsində deyil: model çağırılmır"),
+    "key_place": S_("AI xidmətinin açarı olan config.json məlumat qovluğundadır (ZEKA_DATA): ehtiyat nüsxəyə düşür"),
+    "key_mode": S_("AI xidmətinin açarı olan config.json başqa istifadəçilərə açıqdır: icazəni 600 edin"),
     "switch": S_("Administrator AI modelini bağlayıb"),
     "budget_zero": S_("Aylıq büdcə və ya token həddi təyin edilməyib"),
     "price_zero": S_("Xarici xidmətin qiyməti təyin edilməyib: büdcə dola bilməz"),
@@ -482,12 +485,26 @@ def seed_events(c, items: list[tuple]) -> int:
 
 # ---------------------------------------------------------------- operations
 def problems() -> list[dict]:
-    """For ops.check: the operator said "local" but the model's address is not on the university's network (SA-T02)."""
+    """For ops.check: the operator said "local" but the model's address is not on the university's network (SA-T02); a
+    config.json holding a key inside the data folder (it would go into every backup) or, in prod, readable by others
+    (SA-T43)."""
+    out = []
     if provider.local_flag():
         cfg = config()
         if cfg.get("model") and not cfg["local"]:
-            return [{"key": "ai_local", "ok": False}]
-    return []
+            out.append({"key": "ai_local", "ok": False})
+    path = engine.ROOT / "config.json"
+    try:
+        held = isinstance(raw := json.loads(path.read_text(encoding="utf-8")), dict) and bool((raw.get("llm") or {}).get("api_key"))
+    except (OSError, ValueError, AttributeError):
+        held = False
+    if held:
+        from ...legacy import store
+        if store.DATA.resolve() in path.resolve().parents:
+            out.append({"key": "ai_key_place", "ok": False})
+        if zconfig.prod() and os.name == "posix" and path.stat().st_mode & 0o077:
+            out.append({"key": "ai_key_mode", "ok": False})
+    return out
 
 
 def mode_of(cfg: dict) -> str:

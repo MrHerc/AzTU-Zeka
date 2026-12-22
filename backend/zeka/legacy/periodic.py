@@ -15,7 +15,7 @@
 - ``timetable.health``, daily: the published version of each open term checked against the term as it is now; the
   timetable office is told once of each new problem (Task 48).
 - ``ops.check``, hourly: the server's warning signs (``core.ops``: backup age, free disk, a job failing in a row, the
-  runner's lease, the push channel; Task 51: a "local" AI model whose address is not local); the administrators are
+  runner's lease, the push channel; Task 51: a "local" AI model whose address is not local, a config.json key inside the data folder or open to others); the administrators are
   told of each problem once a day, in the portal and by e-mail.
 - ``ai.usage_roll``, daily: the AI helpers' counts older than the chats' retention period lose the person (summed into
   person 0); the 80 % and 100 % budget alerts, once a month each (Task 51).
@@ -189,9 +189,9 @@ def ops_title(x: dict):
     if x["key"] == "push":
         return (T3("Push bildirişlərinin açarı oxunmur: push söndürülüb") if x["key_ok"] is False
                 else T3("Push xidmətləri son sutkada {n} bildirişi rədd edib", n=x["rejected"]))
-    if x["key"] == "ai_local":
+    if x["key"] in ("ai_local", "ai_key_place", "ai_key_mode"):
         from ..modules.ai import service as ai
-        return T3(ai.REASONS["local_address"])
+        return T3(ai.REASONS[{"ai_local": "local_address", "ai_key_place": "key_place", "ai_key_mode": "key_mode"}[x["key"]]])
     return (T3("Dövri işlərin icraçısı heç işləməyib") if x["expired_min"] is None
             else T3("Dövri işlərin icraçısı {n} dəqiqədir işləmir", n=x["expired_min"]))
 

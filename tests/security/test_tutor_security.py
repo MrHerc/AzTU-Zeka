@@ -327,3 +327,26 @@ def test_the_day_s_limit_holds_across_two_workers(tmp_path):
         proc.send_signal(signal.SIGTERM)
         proc.communicate(timeout=30)
 
+
+
+def test_ops_check_names_a_model_key_file_inside_the_data_folder_or_open_to_others(app_db, tmp_path, monkeypatch):
+    """SA-T43: the key in config.json stays outside ZEKA_DATA (every backup holds that folder) and, in prod, owner-only."""
+    from zeka.legacy import engine
+    from zeka.modules.ai import service as ai
+    body = json.dumps({"llm": {"provider": "openai", "api_key": "sk-test", "model": "m"}})
+    inside = store.DATA / "config.json"
+    inside.write_text(body, encoding="utf-8")
+    try:
+        monkeypatch.setattr(engine, "ROOT", store.DATA)
+        assert "ai_key_place" in {x["key"] for x in ai.problems()}
+    finally:
+        inside.unlink()
+    outside = tmp_path / "config.json"
+    outside.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(engine, "ROOT", tmp_path)
+    monkeypatch.setattr(config, "MODE", "prod")
+    if os.name == "posix":
+        outside.chmod(0o644)
+        assert {x["key"] for x in ai.problems()} == {"ai_key_mode"}
+        outside.chmod(0o600)
+    assert ai.problems() == []
