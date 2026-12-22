@@ -11,7 +11,7 @@ from ..modules.syllabus.domain import VERBS  # noqa: F401  (the outcomes' verbs:
 from .common import R, course_access, ctx, make_key
 from ..core import tenant
 from ..core.i18n import S_, T3
-from .store import J, audit, iso, notify, now, row, rows, setting
+from .store import J, audit, begin, iso, notify, now, row, rows, setting
 from ..core.web import HTTPError, html_resp, to_int
 from .qr import qr_svg
 
@@ -64,7 +64,8 @@ def assessment(req):
     c, u = req.db, req.user
     keys = {t["key"] for t in rows(c, "SELECT key FROM academy_tracks")}
     vals = {k: to_int(v, "values", lo=1, hi=5) for k, v in req.json().obj("values").items() if k in keys and v not in (None, "")}
-    prefs = J(u.get("prefs"), {}) or {}
+    begin(c)                                        # the theme or the notices may be saved at the same moment
+    prefs = J(row(c, "SELECT prefs FROM users WHERE id=?", (u["id"],))["prefs"], {}) or {}
     prefs["self_assessment"] = vals
     c.execute("UPDATE users SET prefs=? WHERE id=?", (json.dumps(prefs, ensure_ascii=False), u["id"]))
     req.user["prefs"] = json.dumps(prefs)

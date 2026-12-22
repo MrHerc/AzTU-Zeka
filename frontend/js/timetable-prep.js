@@ -182,8 +182,12 @@ async function decideGrid(B, uid, after) {
   const decide = async (w, approve) => {
     const note = w.querySelector("#dc-note").value.trim();
     if (!approve && !note) { toast(t("Qaytarmanın səbəbini yazın"), "err"); return false; }
-    try { await api.post(`${B}/teachers/${uid}/availability/decide`, { approve, note }); toast(approve ? t("Təsdiqləndi") : t("Müəllimə qaytarıldı"), "ok"); after(); }
-    catch (err) { toast(err.message, "err"); return false; }
+    try { await api.post(`${B}/teachers/${uid}/availability/decide`, { approve, note, stamp: a.stamp }); toast(approve ? t("Təsdiqləndi") : t("Müəllimə qaytarıldı"), "ok"); after(); }
+    catch (err) {
+      toast(err.message, "err");
+      if (!err.data || err.data.code !== "grid_changed") return false;
+      after(); decideGrid(B, uid, after);                 // the teacher changed it meanwhile: the new grid opens
+    }
   };
   modal({ title: t("Müəllimin vaxtları: {name}", { name: a.teacher.full_name }), size: "lg", body: html`<p class="small">${a.status.pending
       ? t("Müəllim həddən çox xananı məşğul qeyd edib. Təsdiq etsəniz, cədvəl qüvvəyə minir.") : t("Müəllim cədvəlini tamamlayıb təsdiqə göndərib.")}</p>

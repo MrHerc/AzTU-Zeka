@@ -242,6 +242,7 @@ def lesson_view(c, user, lid: int) -> dict | None:
 def save_marks(c, user, lid: int, body) -> tuple[str, object]:
     """('ok', view) | ('missing', None) | ('forbidden', reason) | ('invalid', reason). Saving the same marks again changes
     nothing; an excused absence (an approved request) is never overwritten by a mark."""
+    repo.begin(c)
     view = lesson_view(c, user, lid)
     if not view:
         return "missing", None
@@ -379,6 +380,7 @@ def planned_until(c, student_id: int, course_id: int, as_of: str) -> int | None:
 
 
 def correct_opening(c, user, oid: int, body) -> tuple[str, object]:
+    repo.begin(c)                               # an hour the body leaves out keeps the row's own value
     o = repo.opening(c, oid)
     if not o or not may_correct(c, user, o):
         return "missing", None
@@ -548,20 +550,23 @@ def grade_table(c, user, course_id: int) -> dict | None:
             "term_closed": statements.term_closed(c, co), "overdue": statements.overdue(c, co)}
 
 
-def save_grades(c, user, course_id: int, body, answer: bool = True, table: dict | None = None) -> tuple[str, object]:
+def save_grades(c, user, course_id: int, body, answer: bool = True) -> tuple[str, object]:
     """('ok', table) | ('missing', None) | ('forbidden', reason) | ('invalid', reason) | ('cells', errors). A new score is a
     draft; a change of a published one needs a reason (Task 49: ten meaningful characters) and goes to the grade journal,
     and the student is told. A closed, submitted or overdue statement, a closed term and an online exam's cell refuse the
-    write with their code (403) before anything is written. ``table``: the user's ``grade_table`` the caller has just read."""
-    table = table or grade_table(c, user, course_id)
-    if not table:
+    write with their code (403) before anything is written. With ``answer`` the scores are committed and the table is
+    read after them: it counts the whole course's attendance, which the write lock must not wait for."""
+    repo.begin(c)
+    co = repo.course(c, course_id)
+    if not co or not can_read_course(c, user, course_id):
         return "missing", None
     cells = body.get("cells")
     if not isinstance(cells, list) or len(cells) > 5000:
         return "invalid", E("Xanalar siyahı kimi göndərilməlidir")
-    co = repo.course(c, course_id)
-    cols = {x["key"]: x for x in table["columns"]}
-    students = {s["id"]: s for s in table["students"]}
+    cols = {x["key"]: x for x in columns(c, co)}
+    scope = scope_students(c, user, course_id)
+    students = {s["id"]: s for s in repo.enrolments(c, course_id) if scope is None or s["id"] in scope}
+    mine = _writable(c, user, co, list(students.values()))
     errors: list[dict] = []
     todo: list[tuple[int, dict, float | None]] = []
     for cell in cells:
@@ -575,7 +580,7 @@ def save_grades(c, user, course_id: int, body, answer: bool = True, table: dict 
         if col["kind"] == "attendance":
             errors.append({"student_id": sid, "component": key, "reason": E("Davamiyyət balı jurnaldan hesablanır: cədvələ yazılmır")})
             continue
-        if not s["writable"]:
+        if s["id"] not in mine:
             return "forbidden", E("Bu tələbə sizin tədris vahidinizin siyahısında deyil")
         value, problem = domain.cell_value(cell.get("score"), col["max"])
         if problem:
@@ -589,8 +594,7 @@ def save_grades(c, user, course_id: int, body, answer: bool = True, table: dict 
     todo = list(dict(((sid, col["key"]), (sid, col, v)) for sid, col, v in todo).values())   # one cell twice: the last wins
     todo = [(sid, col, v) for sid, col, v in todo if not ((cur := rows_.get((sid, col["key"]))) and cur["score"] == v)]
     st = statements.state(c, course_id)
-    enrolled = {s["id"]: s for s in repo.enrolments(c, course_id)}
-    statements.guard(c, co, [(enrolled[sid], col["key"]) for sid, col, _ in todo])
+    statements.guard(c, co, [(students[sid], col["key"]) for sid, col, _ in todo])
     # an open retake sheet names the student: the exam cell takes the new attempt's score, a draft until it is published
     retakes = {sid: m for sid, col, _ in todo if col["kind"] == "exam"
                and (m := statements.retake_open(st, sid, (rows_.get((sid, col["key"])) or {}).get("attempt_no")))}
@@ -630,7 +634,10 @@ def save_grades(c, user, course_id: int, body, answer: bool = True, table: dict 
     if touched:                                                     # a published score changed: other systems hear it (Task 37)
         _published(c, course_id, len(touched))
         tell_students(c, co, sorted(touched))
-    return "ok", grade_table(c, user, course_id) if answer else None
+    if not answer:
+        return "ok", None
+    c.commit()
+    return "ok", grade_table(c, user, course_id)
 
 
 def _require_stepup(c, user, what: str) -> None:
@@ -688,26 +695,26 @@ def _published(c, course_id: int, n: int):
 
 
 def publish_grades(c, user, course_id: int) -> tuple[str, object]:
-    table = grade_table(c, user, course_id)
-    if not table:
+    repo.begin(c)                               # a draft saved between this read and the publication would go out unchecked
+    co = repo.course(c, course_id)
+    if not co or not can_read_course(c, user, course_id):
         return "missing", None
-    mine = [s["id"] for s in table["students"] if s["writable"]]
+    enrolled = {s["id"]: s for s in repo.enrolments(c, course_id)}
+    mine = _writable(c, user, co, list(enrolled.values()))
     if not mine:
         return "forbidden", E("Bu fənndə sizin tədris vahidinizin tələbəsi yoxdur")
-    co = repo.course(c, course_id)
-    drafts = [(uid, comp) for (uid, comp), r in repo.grade_rows(c, course_id).items() if r["status"] == "draft" and uid in set(mine)]
-    enrolled = {s["id"]: s for s in repo.enrolments(c, course_id)}
-    statements.guard(c, co, [(enrolled[uid], comp) for uid, comp in drafts if uid in enrolled])
+    drafts = [(uid, comp) for (uid, comp), r in repo.grade_rows(c, course_id).items() if r["status"] == "draft" and uid in mine]
+    statements.guard(c, co, [(enrolled[uid], comp) for uid, comp in drafts])
     if drafts:
         schemes.ensure(c, co, user["id"])                       # the term's and the course's rules freeze at the first score (I-15)
         from ..classwork import service as classwork            # here: classwork writes its totals through this module
         held = classwork.returned_totals(c, co, drafts)
         if held:                # SEC-MRG-A: a draft holding a work not returned yet is published with the returned works' total
             status, value = save_grades(c, user, course_id, {"cells": [{"student_id": u, "component": k, "score": v}
-                                                                     for (u, k), v in held.items()]}, answer=False, table=table)
+                                                                     for (u, k), v in held.items()]}, answer=False)
             if status != "ok":
                 return ("invalid", value[0]["reason"]) if status == "cells" else (status, value)  # type: ignore[index]
-    cells = repo.publish(c, course_id, mine, iso(now()))
+    cells = repo.publish(c, course_id, sorted(mine), iso(now()))
     _events(c, [{"kind": "publish", "user_id": x["user_id"], "course_id": course_id, "component": x["component"],
                  "old": _cell(x["score"], "draft", x["exam_id"], x["attempt_no"]),
                  "new": _cell(x["score"], "published", x["exam_id"], x["attempt_no"])} for x in cells])
@@ -720,6 +727,7 @@ def publish_grades(c, user, course_id: int) -> tuple[str, object]:
         if statements.overdue(c, co) and any(not statements.retake_open(st, uid, 1) for uid in changed):
             # SA-15: an empty cell first published after the deadline is allowed, and told (a retake sheet's score is not late)
             integrity.alert(c, "after_close", "high", actor_id=user["id"], course_id=course_id, detail=f"publish · {len(cells)}")
+    c.commit()                                  # the answer's table is read without the lock (``save_grades``)
     return "ok", grade_table(c, user, course_id)
 
 

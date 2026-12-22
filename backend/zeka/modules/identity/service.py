@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ...core import clock, config
-from ...core.i18n import T3
+from ...core.i18n import S_, T3
 from ...core.security import LIMITS
 from ...legacy.store import ROOT, audit, notify, now
 from ..integrity import service as integrity
@@ -85,11 +85,17 @@ def change_password(c, u, current: str, new: str, ip: str, t: float | None = Non
     return "ok", None
 
 
-def issue_temporary(c, admin, target) -> str:
-    """A one-time password the administrator hands over; the account must change it at its next sign-in. Its owner is
-    told (Task 49, I-17)."""
+def new_temporary() -> tuple[str, str]:
+    """(a one-time password, its hash). The hash takes 0.1 s of scrypt: call it before the write lock."""
     password = domain.temporary_password()
-    repo.set_password(c, target["id"], domain.hash_password(password), must_change=True)
+    return password, domain.hash_password(password)
+
+
+def issue_temporary(c, admin, target, made: tuple[str, str] | None = None) -> str:
+    """A one-time password the administrator hands over; the account must change it at its next sign-in. Its owner is
+    told (Task 49, I-17). ``made``: a ``new_temporary()`` of a caller that already holds the write lock."""
+    password, hashed = made or new_temporary()
+    repo.set_password(c, target["id"], hashed, must_change=True)
     repo.unlock(c, target)
     end_sessions(c, target["id"], "temp_password")      # whoever was signed in with the old password is out
     audit(c, admin["id"], "temp_password", "user", target["username"])
@@ -104,6 +110,15 @@ def needs_second_admin(c, u, new_role: str | None = None) -> bool:
     return config.prod() and (has_staff_role(c, u) or (new_role is not None and new_role in domain.MFA_ROLES))
 
 
+LAST_ADMIN = S_("Son aktiv administratorun hesabı deaktiv edilmir və administrator rolu ondan alınmır: əvvəlcə başqa administrator təyin edin")
+
+
+def last_admin(c, uid: int) -> bool:
+    """The account is the only active administrator (by its primary role or a grant): nobody could undo its loss. Read under
+    the write lock (``begin``): of two administrators removing each other at once, the second finds itself the last."""
+    return repo.active_admins(c) == [uid]
+
+
 def tell_owner(c, uid: int, kind: str, done: bool = True):
     """The account's owner always hears of an administrator's act on it (in the portal and by e-mail; the kind only)."""
     what = T3(domain.REQUEST_KINDS[kind])
@@ -115,11 +130,12 @@ def tell_owner(c, uid: int, kind: str, done: bool = True):
 def student_guard(c, admin, target) -> str | None:
     """N7, SA-01: a way into a student's account (a temporary password, an address, a provider identity) is one
     administrator's act, but never while the student sits an exam (the administrator would sit it in the student's
-    name): 'exam'. More than ``STUDENT_ACTS`` an hour by one administrator is an alert. Call before any write."""
+    name): 'exam'. More than ``STUDENT_ACTS`` an hour by one administrator is an alert."""
     from ..exam import service as exam                       # here: the exam module reads accounts through this one
     if exam.on_open_roster(c, target["id"]):
         return "exam"
-    if not LIMITS["student_access"].hit(admin["id"]):          # its own short transaction: nothing is written here before it
+    # the directory's update calls it under the write lock: the limiter then counts in that transaction (it would wait for it)
+    if not LIMITS["student_access"].hit(admin["id"], conn=c if c.in_transaction else None):
         integrity.alert(c, "student_accounts", "high", actor_id=admin["id"], subject_id=target["id"])
     return None
 
@@ -306,7 +322,8 @@ def start_enrollment(c, u) -> dict | None:
     if u["totp_enabled_at"]:
         return None
     secret = domain.new_totp_secret()
-    repo.start_totp(c, u["id"], secret)
+    if not repo.start_totp(c, u["id"], secret):          # another session of the account confirmed one meanwhile
+        return None
     return {"secret": secret, "uri": domain.otpauth_uri(secret, u["username"])}
 
 
@@ -323,7 +340,8 @@ def confirm_enrollment(c, u, session_id: int | None, code: str, ip: str, t: floa
         _count_failure(c, u, ip, t)
         return "wrong", None
     codes = domain.recovery_codes()
-    repo.enable_totp(c, u["id"], step, [domain.recovery_hash(x) for x in codes])
+    if not repo.enable_totp(c, u["id"], u["totp_secret"], step, [domain.recovery_hash(x) for x in codes]):
+        return "none", None
     if session_id:
         repo.set_session_scope(c, session_id, "full")
     audit(c, u["id"], "mfa_enabled", "user", u["username"])

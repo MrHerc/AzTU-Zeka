@@ -5,6 +5,7 @@ from __future__ import annotations
 from ...core import perms
 from ...core.web import HTTPError
 from ...legacy.common import R, course_access, second_admin_response, serves
+from ..identity import service as identity
 from . import domain, repo, service
 
 READ_PERM = {"users": "directory.manage"}       # people's names, numbers and addresses: not every staff member
@@ -51,6 +52,8 @@ def _answer(status, value=None):
         raise HTTPError(404, "Tapılmadı")
     if status == "self":
         raise HTTPError(409, "Öz hesabınızın rolunu dəyişə və ya onu deaktiv edə bilməzsiniz")
+    if status == "last_admin":
+        raise HTTPError(409, identity.LAST_ADMIN)
     if status == "mixed":
         raise HTTPError(409, "Administrator rolu akademik rolla (müəllim, kafedra, dekanlıq, tədris hissəsi) bir hesabda olmur")
     if status == "exam":

@@ -214,21 +214,24 @@ def test_a_grid_above_the_cap_waits_for_the_deans_office(app_db, office_ao, head
     assert head.put(other, {"cells": []}).status == 403 and head.post(f"{other}/reopen", {"until": "2026-11-30"}).status == 403
     assert q("SELECT pending FROM tt_availability_status WHERE teacher_id=?", (me,))[0]["pending"]
     assert dean.get(path).json["can_decide"] is True
-    assert dean.post(f"{path}/decide", {"approve": "yes"}).status == 400
-    assert dean.post(f"{path}/decide", {"approve": False}).status == 400                     # a return names its reason
-    back = dean.post(f"{path}/decide", {"approve": False, "note": "Çərşənbə axşamı səhər boş olmalıdır"})
+
+    def decide(**body):                                                                      # as the page: the grid it has just read
+        return dean.post(f"{path}/decide", {"stamp": dean.get(path).json["stamp"], **body})
+    assert decide(approve="yes").status == 400
+    assert decide(approve=False).status == 400                     # a return names its reason
+    back = decide(approve=False, note="Çərşənbə axşamı səhər boş olmalıdır")
     assert back.status == 200 and back.json["approved"] is False
     st = teacher.get(path).json["status"]
     assert st["return_note"] == "Çərşənbə axşamı səhər boş olmalıdır" and not st["pending"] and not st["approved_at"]
     assert q("SELECT 1 FROM notifications WHERE user_id=? AND link='/teacher/availability' AND body LIKE '%Çərşənbə axşamı%'", (me,))
-    assert dean.post(f"{path}/decide", {"approve": True}).status == 409                      # nothing waits now
+    assert decide(approve=True).status == 409                      # nothing waits now
     assert teacher.put(path, {"cells": many[:2]}).json["status"] == "saved"
     assert teacher.post(f"{path}/confirm", {}).status == 200                                 # a grid within the cap waits too
     assert {x["id"]: x for x in dean.get(f"{B}/teachers").json["items"]}[me]["waiting"]
-    assert dean.post(f"{path}/decide", {"approve": True}).status == 200
+    assert decide(approve=True).status == 200
     assert teacher.get(path).json["status"]["approved_at"]
     assert teacher.put(path, {"cells": many}).json["status"] == "pending"                    # a change needs a new approval
-    ok = dean.post(f"{path}/decide", {"approve": True})
+    ok = decide(approve=True)
     assert ok.status == 200 and ok.json["over_cap_cells"] > 0
     assert len(teacher.get(path).json["cells"]) == 15
     after = {x["id"]: x for x in office_ao.get(f"{B}/teachers").json["items"]}[me]

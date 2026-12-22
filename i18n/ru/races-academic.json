@@ -1,0 +1,7 @@
+{
+ "Müəllim bu müddətdə cədvəlini dəyişib: yeni cədvələ baxıb qərar verin": "Преподаватель тем временем изменил свою сетку занятости: посмотрите новую сетку и примите решение",
+ "Bu cəhd bitib: cavab qəbul olunmur": "Эта попытка завершена: ответ не принимается",
+ "Vaxt «Başla» düyməsini basdığınız andan hesablanır və bir cəhd istifadə olunur. Səhifə bağlansa, vaxt dayanmır: testi yenidən açıb cavablarınızla davam edə bilərsiniz.": "Время отсчитывается с нажатия кнопки «Начать», и одна попытка считается использованной. Если страница закроется, время не остановится: откройте тест снова и продолжите со своими ответами.",
+ "Başlamazdan əvvəl": "Перед началом",
+ "Sual sayına, vaxta və cəhd limitinə baxın: vaxt «Başla» düyməsindən sonra hesablanır.": "Проверьте число вопросов, время и лимит попыток: время отсчитывается после нажатия кнопки «Начать»."
+}

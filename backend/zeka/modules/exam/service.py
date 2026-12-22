@@ -150,6 +150,13 @@ def manage(c, user, eid: int) -> dict | None:
 
 def open_exam(c, user, eid: int) -> tuple[str, object]:
     """Draw the roster once: the course's students; one not admitted by the journal (Task 20) is on it as excluded."""
+    from ..journal import service as journal
+    e = repo.exam(c, eid)
+    if not e or not may_manage(c, user, e["course_id"]):
+        return "missing", None
+    # the whole course's attendance is counted before the lock: the roster is the standing of the moment the teacher asked
+    standing = {s["student_id"]: s["status"] for s in journal.course_standing(c, e["course_id"])}
+    repo.lock(c)
     e = repo.exam(c, eid)
     if not e or not may_manage(c, user, e["course_id"]):
         return "missing", None
@@ -158,8 +165,6 @@ def open_exam(c, user, eid: int) -> tuple[str, object]:
     problem = domain.plan_problem(repo.pool(c, e["course_id"]), json.loads(e["plan"]))   # the pool may have shrunk since
     if problem:
         return "invalid", problem
-    from ..journal import service as journal
-    standing = {s["student_id"]: s["status"] for s in journal.course_standing(c, e["course_id"])}
     students = repo.enrolled(c, e["course_id"])
     if e["attempt_no"] > 1:                     # Task 49 (I-12): a retake sits the students the dean's office named on its sheet
         named = journal.retake_students(c, e["course_id"], e["attempt_no"])

@@ -47,7 +47,7 @@ def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, w
     absent = [world["ids"][n] for n in ("cd.b", "cd.c")]
     r = world["teacher"].post(f"/api/journal/courses/{world['course']}/groups/{world['group']}/submit", {"absent": absent})
     assert r.status == 200, r.text
-    meet, calls, real = threading.Barrier(2, timeout=1), [], journal_repo.statement
+    meet, calls, real = threading.Barrier(2, timeout=0.3), [], journal_repo.statement
 
     def statement(c, sid):
         calls.append(sid)
