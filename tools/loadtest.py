@@ -16,6 +16,12 @@ the classroom's routes, 25 sessions of the load courses' students and 25 of thei
             spread over --seconds like a sitting (entries in its first tenth, answers through it, the submission at its
             end); --burst sends everything at once with no pause, the worst case. The report adds the answers the
             clients saw saved and the ones the server holds ("lost": the difference)
+    chat    Task 52 (SC-02): half the users load students, half their load teachers, a direct conversation per pair; each
+            polls its conversation every 5 s (marking what it reads), sends a message every 20 s (the teacher 10 s after
+            the student) with a client key and, on a 503, a timeout or a closed connection, sends the same key again
+            (MSA-08), and reads the inbox and the badge every 30 s. The report adds the messages the clients saw
+            accepted, those the server holds ("lost": accepted, not held; "duplicates": a text held twice) and the gaps
+            of delivery (a message of the other side up to the last one a poll saw, never seen)
 
 Datasets (added on top of the demo seed):
     demo        nothing: 147 users, 6 courses
@@ -53,7 +59,8 @@ READ = [(48, "GET", "/api/student/home", "s"), (16, "GET", "/api/schedule", "s")
 BEFORE = [(60, "GET", "/api/student/home", "s"), (20, "GET", "/api/schedule", "s"), (20, "GET", "/api/courses", "s")]
 WRITE = [(70, "PUT", "/api/me/prefs", "s"), (30, "POST", "/api/news/{news}/save", "s")]
 MIX = {"read": READ, "write": WRITE, "mixed": [(w * 0.8, m, p, k) for w, m, p, k in READ] + [(w * 0.2, m, p, k) for w, m, p, k in WRITE],
-       "exam": []}
+       "exam": [], "chat": []}
+CHAT_POLL, CHAT_SEND, CHAT_LIST = 5, 20, 30       # seconds between a chat user's polls, messages, and inbox and badge reads
 CW_COURSES, CW_CLASS = 5, 50          # Task 50: load courses per load teacher, students per load course
 CW_DUE = (-20, -13, -6, -1, 2, 6, 13, 20)       # days from now of each load course's assignments
 EXAM_QUESTIONS = 10    # per form, drawn from 30 exam questions
@@ -413,6 +420,163 @@ def exam_client(args) -> tuple[list[tuple[float, int]], int]:
     return out, saved[0]
 
 
+def chat_setup(data: Path, users: int) -> list[dict]:
+    """Task 52 (SC-02): ``users // 2`` direct conversations, each of a load student and the teacher of one of their load
+    courses, written straight into the throw-away database with a session per account (a teacher's shared by their
+    conversations). One dict per virtual user: its conversation, its cookie and its side."""
+    import sqlite3
+    sys.path.insert(0, str(ROOT / "backend"))
+    from zeka.core import clock
+    from zeka.modules.identity import domain as identity
+    from datetime import datetime
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        local = datetime.now(clock.zone()).replace(tzinfo=None).isoformat(timespec="seconds")
+        by_teacher: dict[int, list[int]] = {}
+        for student, teacher in db.execute("SELECT e.user_id, co.teacher_id FROM courses co JOIN enrollments e ON e.course_id = co.id "
+                                           "JOIN users u ON u.id = e.user_id WHERE co.code LIKE 'LT-%' AND u.username LIKE 'lt_s%' "
+                                           "ORDER BY co.teacher_id, e.user_id"):
+            by_teacher.setdefault(teacher, []).append(student)
+        # the conversations spread over the teachers, a few each (as a teacher answers a few students at a time), a student once
+        pairs: list[tuple[int, int]] = []
+        taken: set[int] = set()
+        while len(pairs) < users // 2 and any(by_teacher.values()):
+            for teacher, students in by_teacher.items():
+                while students and students[0] in taken:
+                    students.pop(0)
+                if students and len(pairs) < users // 2:
+                    taken.add(students[0])
+                    pairs.append((students.pop(0), teacher))
+        if len(pairs) < users // 2:
+            raise SystemExit(f"the dataset has {len(pairs)} load students in classes; --users {users} needs {users // 2} (--dataset faculty)")
+        cookies: dict[int, str] = {}
+
+        def cookie(uid: int, role: str) -> str:
+            if uid not in cookies:
+                sid = identity.new_session_id()
+                db.execute("INSERT INTO sessions(id_hash,user_id,created_at,last_seen,scope,role) VALUES(?,?,?,?,'full',?)",
+                           (identity.session_hash(sid), uid, local, local, role))
+                cookies[uid] = f"zeka_sid={sid}"
+            return cookies[uid]
+
+        out: list[dict] = []
+        for n, (student, teacher) in enumerate(pairs):
+            a, b = sorted((student, teacher))
+            cid = db.execute("INSERT INTO conversations(kind,a_user_id,b_user_id,opened_by,created_at,last_at) VALUES('direct',?,?,?,?,?)",
+                             (a, b, student, local, local)).lastrowid
+            db.executemany("INSERT INTO conversation_members(conversation_id,user_id,last_at) VALUES(?,?,?)", [(cid, a, local), (cid, b, local)])
+            out.append({"cid": cid, "cookie": cookie(student, "student"), "tag": f"s{n}", "phase": 0})
+            out.append({"cid": cid, "cookie": cookie(teacher, "teacher"), "tag": f"t{n}", "phase": CHAT_SEND / 2})
+        db.commit()
+        return out
+    finally:
+        db.close()
+
+
+def chat_client(args) -> list[dict]:
+    """One process of chat users (see the module's docstring); per user its requests, the texts the server accepted
+    and the ids of the other side's messages its polls received."""
+    port, vus, seconds, seed = args
+    import threading
+    out: list[dict] = []
+    lock = threading.Lock()
+    start = time.time()
+    stop_at = start + seconds
+
+    def user(n: int, vu: dict):
+        rng = random.Random(seed * 1000 + n)
+        conn = [http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)]
+        headers = {"Cookie": vu["cookie"], "X-Lang": "az", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json"}
+        api = f"/api/messaging/conversations/{vu['cid']}"
+        reqs: list[tuple[float, int, str]] = []
+        acked: list[str] = []
+        seen: list[int] = []
+        last, sent_no = 0, 0
+
+        def go(method: str, path: str, route: str, body=None) -> tuple[int, bytes]:
+            t = time.perf_counter()
+            for again in (True, False):             # a keep-alive connection the server closed is opened again, once
+                try:
+                    conn[0].request(method, path, body=None if body is None else json.dumps(body), headers=headers)
+                    r = conn[0].getresponse()
+                    raw = r.read()
+                    reqs.append((time.perf_counter() - t, r.status, route))
+                    return r.status, raw
+                except (OSError, http.client.HTTPException):
+                    conn[0].close()
+                    conn[0] = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
+                    if not again:
+                        reqs.append((time.perf_counter() - t, 0, route))
+            return 0, b""
+
+        due = {"poll": start + rng.uniform(0, CHAT_POLL), "send": start + vu["phase"] + rng.uniform(0, CHAT_SEND / 4),
+               "list": start + rng.uniform(0, CHAT_LIST)}
+        while True:
+            what = min(due, key=lambda k: due[k])
+            if due[what] >= stop_at:
+                break
+            time.sleep(max(0.0, due[what] - time.time()))
+            if what == "poll":
+                due["poll"] += CHAT_POLL
+                status, raw = go("GET", f"{api}?after={last}", "GET poll")
+                if status == 200:
+                    new = json.loads(raw)["messages"]
+                    seen += [m["id"] for m in new if not m["mine"]]
+                    if new:
+                        last = max(m["id"] for m in new)
+                        if any(not m["mine"] for m in new):
+                            go("POST", f"{api}/read", "POST read", {"up_to": last})
+            elif what == "send":
+                due["send"] += CHAT_SEND
+                sent_no += 1
+                text = f"{vu['tag']} mesaj {sent_no}"
+                for attempt in range(5):            # the same key again after a 503, a timeout or a lost connection (MSA-08)
+                    status, raw = go("POST", f"{api}/messages", "POST send", {"text": text, "key": f"lt-{vu['tag']}-{sent_no}"})
+                    if status in (200, 201):
+                        acked.append(text)
+                        break
+                    if status not in (0, 503):
+                        break
+                    time.sleep(1 + attempt)
+            else:
+                due["list"] += CHAT_LIST
+                go("GET", "/api/messaging/conversations", "GET inbox")
+                go("GET", "/api/badges", "GET badges")
+        conn[0].close()
+        with lock:
+            out.append({"cid": vu["cid"], "tag": vu["tag"], "requests": reqs, "acked": acked, "seen": seen, "last": last})
+
+    ts = [threading.Thread(target=user, args=(n, vu)) for n, vu in enumerate(vus)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    return out
+
+
+def chat_check(data: Path, users: list[dict]) -> dict:
+    """What the server holds against what the clients saw: accepted and not held, held twice, never delivered."""
+    import sqlite3
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        held: dict[int, list[tuple[int, str]]] = {}
+        for mid, cid, text in db.execute("SELECT id, conversation_id, text FROM conversation_messages WHERE conversation_id IN "
+                                          f"({','.join('?' * len({u['cid'] for u in users}))}) ORDER BY id", sorted({u["cid"] for u in users})):  # nosec B608
+            held.setdefault(cid, []).append((mid, text))
+    finally:
+        db.close()
+    texts = [t for msgs in held.values() for _, t in msgs]
+    accepted = [t for u in users for t in u["acked"]]
+    gaps = 0
+    for u in users:                         # the other side's messages up to the last one this user's polls received
+        mine = u["tag"] + " "
+        want = {mid for mid, t in held.get(u["cid"], []) if mid <= u["last"] and not t.startswith(mine)}
+        gaps += len(want - set(u["seen"]))
+    return {"messages_accepted": len(accepted), "messages_held": len(texts), "lost": len(set(accepted) - set(texts)),
+            "duplicates": len(texts) - len(set(texts)), "delivery_gaps": gaps}
+
+
+
 def _memory_gb() -> float | None:
     try:
         with open("/proc/meminfo", encoding="ascii") as f:
@@ -447,6 +611,7 @@ def main(argv=None) -> int:
     ap.add_argument("--proctors", type=int, default=3, help="exam: boards polled every 5 s during the sitting (Task 29)")
     ap.add_argument("--ramp", type=float, help="exam: every student enters within this many seconds (default: the first tenth)")
     ap.add_argument("--think", type=float, default=0, help="read/write/mixed: mean seconds a user waits between requests (0: none)")
+    ap.add_argument("--port", type=int, help="the server's port (default: a free one)")
     ap.add_argument("--mix", choices=("now", "before"), default="now",
                     help="read: the routes of now, or of before Task 50 (the three student routes only), for comparison")
     args = ap.parse_args(argv)
@@ -460,7 +625,8 @@ def main(argv=None) -> int:
             raise SystemExit(f"building the {args.dataset} dataset failed (exit {builder.exitcode})")
         print(f"dataset {args.dataset}: built in {time.time() - t:.1f} s", flush=True)
         eid, cookies, proctor = exam_setup(data, args.users) if args.scenario == "exam" else (0, [], "")
-        port = free_port()
+        chatters = chat_setup(data, args.users) if args.scenario == "chat" else []
+        port = args.port or free_port()
         t = time.time()
         proc = start_server(data, port, args.workers)
         print(f"server: {args.workers} worker(s), ready in {time.time() - t:.1f} s", flush=True)
@@ -500,6 +666,23 @@ def main(argv=None) -> int:
                          "board_errors": sum(1 for b in boards for _, st in b if st != 200),
                          "board_p95_ms": round(1000 * polls[min(len(polls) - 1, int(0.95 * len(polls)))]) if polls else None,
                          "exam_verify": verify.returncode, "exam_verify_out": verify.stdout.strip().splitlines()[-1:] or verify.stderr[-300:]}
+            elif args.scenario == "chat":
+                k = max(1, min(args.clients, args.users))
+                with multiprocessing.get_context("spawn").Pool(k) as pool:
+                    users = [u for part in pool.map(chat_client, [(port, chatters[i::k], args.seconds, i) for i in range(k)]) for u in part]
+                sent3 = [r for u in users for r in u["requests"]]
+                results = [(lat, status) for lat, status, _ in sent3]
+                by_route: dict[str, list[float]] = {}
+                failed: dict[str, dict[str, int]] = {}
+                for lat, status, route in sent3:
+                    by_route.setdefault(route, []).append(lat)
+                    if not 200 <= status < 300:
+                        failed.setdefault(route, {}).setdefault(str(status), 0)
+                        failed[route][str(status)] += 1
+                p95 = {r: round(1000 * sorted(v)[min(len(v) - 1, int(0.95 * len(v)))]) for r, v in sorted(by_route.items())}
+                extra = {"503": sum(1 for r in results if r[1] == 503), "429": sum(1 for r in results if r[1] == 429),
+                         "p95_ms_by_route": p95, "requests_by_route": {r: len(v) for r, v in sorted(by_route.items())},
+                         "errors_by_route": failed, **chat_check(data, users)}
             else:
                 tokens, news = sessions(port, data)
                 pools = {"s": tokens, **cw_sessions(data)}
@@ -510,7 +693,7 @@ def main(argv=None) -> int:
                 with multiprocessing.get_context("spawn").Pool(k) as pool:
                     sent = [r for part in pool.map(client, jobs) for r in part]
                 results = [(lat, status) for lat, status, _, _ in sent]
-                failed: dict[str, dict[str, int]] = {}
+                failed = {}
                 for _, status, route, _ in sent:
                     if not 200 <= status < 300:
                         failed.setdefault(route, {}).setdefault(str(status), 0)
@@ -527,7 +710,8 @@ def main(argv=None) -> int:
     machine = {"cores": os.cpu_count(), "memory_gb": _memory_gb(), "python": sys.version.split()[0]}
     print(json.dumps({"scenario": args.scenario, "mix": args.mix, "dataset": args.dataset, "users": args.users, "workers": args.workers,
                       "think_s": args.think, "ramp_s": args.ramp, **machine, **rep, **extra}))
-    bad = rep["5xx"] or rep["conn_errors"] or (rep["4xx"] and args.scenario != "exam") or extra.get("lost") or extra.get("exam_verify")
+    bad = (rep["5xx"] or rep["conn_errors"] or (rep["4xx"] and args.scenario != "exam") or extra.get("lost") or extra.get("exam_verify")
+           or extra.get("duplicates") or extra.get("delivery_gaps"))
     return 1 if args.fail_on_errors and bad else 0
 
 

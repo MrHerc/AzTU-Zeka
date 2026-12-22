@@ -466,7 +466,23 @@ def summarize(c) -> dict:
            "courses": [{k: x[k] for k in ("id", "code", "color", "high", "watch")} for x in top],
            "trend": [{k: x[k] for k in ("week_start", "high", "watch")} for x in trend(c, an)], "at": iso(now())}
     set_setting(c, "radar_summary", out)
+    high: dict[str, list[int]] = {}
+    for (sid, cid), p in an.profiles.items():
+        if p["level"] == "high":
+            high.setdefault(str(cid), []).append(sid)
+    # Task 52 (SC-02): a teacher's badge, the students at high risk per course, kept apart from the summary the leadership reads
+    set_setting(c, "radar_course_high", {k: sorted(v) for k, v in high.items()})
     return out
+
+
+def teacher_high(c, course_ids: list[int]) -> int | None:
+    """A teacher's badge from the last ``summarize``: the students at high risk in one of these courses (a student's level is
+    that of their highest-scoring course, as in ``Analysis.rows``); None before the first run. Task 52 (SC-02): the live
+    analysis per teacher on every badge poll (each 30 s) took the handler gate at 40 teachers; the Radar page stays live."""
+    per = setting(c, "radar_course_high")
+    if per is None:
+        return None
+    return len({sid for cid in course_ids for sid in per.get(str(cid), [])})
 
 
 def summary(c) -> dict | None:
