@@ -131,7 +131,7 @@ Demo login is by role and has no password. It exists only in demo mode (`ZEKA_MO
 | `POST` | `/api/admin/users/{id}/roles` | `roles.grant` | Grant a role, optionally scoped to a faculty, department or course (audited) |
 | `DELETE` | `/api/admin/users/{id}/roles/{gid}` | `roles.grant` | Revoke a grant; sessions acting in it fall back at once (audited) |
 | `GET` | `/api/directory/{entity}` | `directory.read` | `faculties`, `departments`, `specialties`, `groups`, `terms`, `users`, `courses`, `units`: `?q=` search, `?page=` (50 a page), `?active=1/0`, filters such as `?role=`, `?group_id=`, `?term_id=`, `?course_id=`; `users` only for `directory.manage` and never with password or TOTP columns |
-| `POST` | `/api/directory/{entity}` | `directory.manage` | Create (validated, unique code, audited); `users` only for `users.manage` |
+| `POST` | `/api/directory/{entity}` | `directory.manage` | Create (validated, unique code, audited); `users` only for `users.manage`. A group's `study_form` is `full`, `extramural` or `null` (not stated); a group of another faculty than its specialty's is a `400` |
 | `PUT` | `/api/directory/{entity}/{id}` | `directory.manage` | Change (rules checked on the merged row, e.g. teaching ends before the exam session); a changed role ends the account's sessions; one's own role cannot be changed |
 | `POST` | `/api/directory/{entity}/{id}/deactivate` | `directory.manage` | Deactivate; there is no delete. A deactivated account cannot sign in and its sessions end; its history stays |
 | `POST` | `/api/directory/{entity}/{id}/activate` | `directory.manage` | Activate again |
@@ -194,7 +194,8 @@ Demo login is by role and has no password. It exists only in demo mode (`ZEKA_MO
 `POST /api/admin/import` with `{"kind", "source", "filename", "content_b64", "dry_run", "prefer_source"}`, or
 `python backend/manage.py import --kind K --source S --file F [--dry-run] [--prefer source]` for files over the screen's
 20 000 rows. Kinds: `users`, `orgs` (faculties and departments), `specialties` (`identifier`, `name`,
-`nameEn`, `degree`, `years`, `faculty`, `department`) and `groups` (`name`, `year` of admission, `specialty`, `faculty`); a faculty, department
+`nameEn`, `degree`, `years`, `faculty`, `department`) and `groups` (`name`, `year` of admission, `specialty`, `faculty`,
+`studyForm`: `full`/`əyani` or `extramural`/`qiyabi`, optional); a faculty, department
 or specialty is named by its source id or its code; `terms`, `courses`, `classes` (teaching units),
 `enrollments` (`role=teacher` sets the unit's teacher; `role=student` enrols in the unit's course with its group,
 subgroup, `beginDate`, `endDate`), `timetable`, `rooms` (Task 18: `identifier` is the room code, `number`, `name`,
@@ -1047,7 +1048,7 @@ document preview, is an audited read.
 
 An issued document is stored as it was at issue (Task 45). `documents.payload` is canonical JSON (sorted keys, no
 spaces) with the title, registry number, verification code, issue time, the request's fields and a snapshot of the
-holder (name, group, course, faculty, specialty), the issuer, the university and, for a transcript, its final grades;
+holder (name, group, its form of study, course, faculty, specialty), the issuer, the university and, for a transcript, its final grades;
 `documents.hash` is its SHA-256. `/doc/{id}` and `/verify/{code}` render only from the payload, never from live rows, so
 a later change of name, group or grade does not change an issued document. `/verify` recomputes the hash and compares it
 in constant time: a mismatch shows "Sənəd dəyişdirilib" and no "SHA-256 ✓"; a document issued before payloads were

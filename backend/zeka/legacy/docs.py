@@ -19,6 +19,7 @@ PLACE_AZ = {"Hərbi komissarlıq": "hərbi komissarlığa", "Dövlət Sosial Mü
 PLACE_EN = {"Hərbi komissarlıq": "the military commissariat", "Dövlət Sosial Müdafiə Fondu (DSMF)": "the State Social Protection Fund",
             "Bank": "the bank", "Səfirlik / viza": "the embassy for visa purposes", "İş yeri": "the employer",
             "ASAN xidmət / dövlət qurumu": "the relevant state authority"}
+FORM = {"full": ("əyani", "full-time"), "extramural": ("qiyabi", "part-time")}     # the group's form of study (0155)
 FUND_EN = {"Dövlət sifarişi": "state-funded", "Ödənişli": "tuition-paying"}
 
 
@@ -105,10 +106,11 @@ def missing(kind: str, holder: dict, data: dict, faculty: dict | None, specialty
     if kind != "transcript":
         need.append((S_("qrupun qəbul ili"), holder.get("year")))
     if kind == "enrollment_certificate":
-        need += [(S_("tələbənin fakültəsi"), fac.get("name")), (S_("qrupun qəbul ili"), holder.get("admission_year"))]
+        need += [(S_("tələbənin fakültəsi"), fac.get("name")), (S_("qrupun qəbul ili"), holder.get("admission_year")),
+                 (S_("qrupun təhsil forması"), holder.get("study_form"))]
         if en:
             need.append((S_("fakültənin ingiliscə adı"), fac.get("name_en")))
-        if en or data.get("purpose") == "Hərbi komissarlıq":
+        if holder.get("study_form") != "extramural" and (en or data.get("purpose") == "Hərbi komissarlıq"):
             need.append((S_("ixtisasın təhsil müddəti"), sp.get("years")))
     return list(dict.fromkeys(k for k, v in need if not v))
 
@@ -116,32 +118,36 @@ def missing(kind: str, holder: dict, data: dict, faculty: dict | None, specialty
 def enrollment_body(holder, data, ctx, en):
     uni, fac, sp = ctx["university"], ctx["faculty"], ctx["specialty"]
     yr, adm = holder["year"], holder["admission_year"]              # ``missing`` refused a document without them
+    form_az, form_en = FORM[holder["study_form"]]
+    # the registry holds one length of study per specialty, not per form: an extramural student's certificate states no end year
+    full_time = holder["study_form"] == "full"
     fund = holder.get("funding") or ""
     purpose = data.get("purpose", "")
     org = (data.get("org") or "").strip()
     if en:
         name = translit(f"{holder['full_name']}")
         place = PLACE_EN.get(purpose) or (data.get("purpose_other") or "the requesting organisation")
-        txt = (f"This is to certify that <b>{e(name)}</b> is a full-time {ordinal(int(yr))}-year student of the "
+        period = f"Period of study: {adm}–{adm + sp['years']}" if full_time else f"Year of admission: {adm}"
+        txt = (f"This is to certify that <b>{e(name)}</b> is a {form_en} {ordinal(int(yr))}-year student of the "
                f"{e(sp['level_en'])} programme in <b>{e(sp['name_en'])}</b>, {e(fac['name_en'])}, {e(uni['name_en'])} "
                f"(group {e(holder.get('group') or '—')}, student ID {e(holder.get('student_no') or '—')}).</p>"
-               f"<p>Period of study: {adm}–{adm + sp['years']}. Mode of study: full-time. "
+               f"<p>{period}. Mode of study: {form_en}. "
                f"{f'Basis of study: {e(FUND_EN[fund])}. ' if fund in FUND_EN else ''}Current term: {e(uni['semester_en'])} ({e(uni['semester_dates'])}).</p>"
                f"<p>This certificate is issued at the student's request for submission to {e(place)}{(' — ' + e(org)) if org else ''}.")
         return txt
     full = f"{holder['full_name']} {holder.get('patronymic') or ''}".strip()
     place = PLACE_AZ.get(purpose) or "tələb olunan yerə"
     extra = {
-        "Hərbi komissarlıq": f"Tələbə əyani təhsil alır; təhsilin normativ müddəti {adm}–{adm + (sp['years'] or 0)}-cü illərdir.",
-        "Dövlət Sosial Müdafiə Fondu (DSMF)": "Tələbə əyani təhsil formasında təhsil alır.",
+        **({"Hərbi komissarlıq": f"Tələbə əyani təhsil alır; təhsilin normativ müddəti {adm}–{adm + (sp['years'] or 0)}-cü illərdir.",
+            "Dövlət Sosial Müdafiə Fondu (DSMF)": "Tələbə əyani təhsil formasında təhsil alır.",
+            "İş yeri": "Dərslər həftə içi, əyani formada keçirilir."} if full_time else {}),
         "Bank": f"Təhsilin əsası: {e(fund.lower())}." if fund else "",
         "Səfirlik / viza": f"Cari semestr: {e(uni['semester_dates'])}. Tələbə təhsilini davam etdirir.",
-        "İş yeri": "Dərslər həftə içi, əyani formada keçirilir.",
     }.get(purpose, "")
     other = f" Təyinatı: {e(data.get('purpose_other'))}." if purpose == "Digər" and data.get("purpose_other") else ""
     return (f"Verilir ona ki, <b>{e(full)}</b> həqiqətən {e(uni['name'])}nin {e(fac['name'])}nin <b>«{e(sp['name'])}»</b> ixtisası üzrə "
             f"<b>{az_ordinal(int(yr))} kurs</b> tələbəsidir (qrup: {e(holder.get('group') or '—')}, tələbə bileti № {e(holder.get('student_no') or '—')}).</p>"
-            f"<p>Təhsil forması: əyani; təhsil pilləsi: {e(sp['level'].lower())}; qəbul ili: {adm}. {extra}</p>"
+            f"<p>Təhsil forması: {form_az}; təhsil pilləsi: {e(sp['level'].lower())}; qəbul ili: {adm}. {extra}</p>"
             f"<p>Arayış {e(place)} təqdim edilmək üçün verilir.{other}{(' Qurum: ' + e(org) + '.') if org else ''}")
 
 

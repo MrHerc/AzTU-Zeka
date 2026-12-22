@@ -55,7 +55,7 @@ Kod oxunanda şübhəli görünən üç yeri ikinci dövr artıq düzəltmişdi:
 - Audit və dəftər süzgəcləri şəxsi hələ nömrə ilə istəyir.
 - Bir neçə menyu adı səhifə başlığından qısadır, məsələn «Bələdçi» və «Bələdçi mərkəzi».
 - axe-ın tövsiyə qaydası (`heading-order`, orta səviyyə) Radar, rəylər və profil səhifələrində qalır. WCAG qaydalarının pozuntusu tapılmadı.
-- Arayış təhsil formasını həmişə «əyani» yazır: idxal bu sahəni doldurmur.
+- Real universitetdə hər qrupun təhsil forması (əyani və ya qiyabi) yazılmalıdır. Yazılmayıbsa, arayış verilmir.
 - Prod-da ingiliscə arayış üçün reyestrdə ingiliscə adlar və təhsil müddəti olmalıdır. Yoxdursa, sistem nəyin çatmadığını deyir.
 - Bilik bazasının 17 nümunə məqaləsi prod-da qaralamadır. Dərcdən əvvəl universitet onları yoxlamalıdır.
 

@@ -442,7 +442,7 @@ def test_a_document_issued_before_the_registry_named_everything_reads_as_it_was_
     try:
         doc = store.issue_document(c, "request", uid("aysel"), "Sənəd", data, registrar.user["id"], "ARY")
         p = json.loads(doc["payload"])
-        assert p["v"] == 2
+        assert p["v"] == 3 and p["holder"].pop("study_form") == "full"        # versions 1 and 2 did not hold it: full-time for all
         p["holder"].update(year=None, admission_year=None, funding=None)
         p["ctx"]["specialty"]["years"] = 4
 
@@ -457,7 +457,7 @@ def test_a_document_issued_before_the_registry_named_everything_reads_as_it_was_
             p["holder"].update(year=2, admission_year=2025)
             stored(2)
             page = app_db.client("student").get(f"/doc/{doc['id']}")
-            assert page.status == 200 and "Təhsilin əsası" not in page.text
+            assert page.status == 200 and "Təhsilin əsası" not in page.text and "Təhsil forması: əyani;" in page.text
     finally:
         c.execute("DELETE FROM documents WHERE id=?", (doc["id"],))
         c.commit()
@@ -519,6 +519,65 @@ def test_a_text_that_is_one_unit_s_id_and_another_s_code_is_refused(app_db):
     code = q("SELECT code FROM specialties WHERE faculty_id=(SELECT id FROM faculties WHERE code=?) ORDER BY id", (fac,))[0]["code"]
     r = load("groups", f"sourcedId,name,year,specialty,faculty\nGR2,R2-G1,2025,{code},FR2\n")
     assert r["inserted"] == 0 and "fakültəsindən fərqlidir" in r["errors"][0]["reason"]["az"], r
+
+
+def test_the_directory_screen_refuses_a_group_of_another_faculty_than_its_specialty_s(app_db, admin):
+    """RS-2 on the screen: the import's rule and message, for a new group and for a change of either field."""
+    s = q("SELECT id, faculty_id FROM specialties ORDER BY id")[0]
+    other = admin.post("/api/directory/faculties", {"code": "RSX", "name": "Başqa fakültə"}).json["id"]
+    body = {"name": "RSX-1", "year": 2025, "faculty_id": other, "specialty_id": s["id"]}
+    r = admin.post("/api/directory/groups", body)
+    assert r.status == 400 and r.json["error"] == "Qrupun fakültəsi ixtisasının fakültəsindən fərqlidir: Başqa fakültə", r.text
+    gid = admin.post("/api/directory/groups", {**body, "faculty_id": s["faculty_id"]}).json["id"]
+    assert admin.put(f"/api/directory/groups/{gid}", {"faculty_id": other}).status == 400
+    assert admin.put(f"/api/directory/groups/{gid}", {"faculty_id": other, "specialty_id": None}).status == 200
+    assert admin.put(f"/api/directory/groups/{gid}", {"specialty_id": s["id"]}).status == 400
+    assert q("SELECT faculty_id, specialty_id FROM study_groups WHERE id=?", (gid,)) == [{"faculty_id": other, "specialty_id": None}]
+
+
+def group_form(name: str):
+    return q("SELECT study_form FROM study_groups WHERE name=?", (name,))[0]["study_form"]
+
+
+def test_a_group_s_form_of_study_is_edited_on_the_screen(app_db, admin):
+    assert group_form("İT-25-1") == "full", "the demo's groups are full-time"
+    fac = q("SELECT id FROM faculties ORDER BY id")[0]["id"]
+    g = admin.post("/api/directory/groups", {"name": "FRM-0", "year": 2025, "faculty_id": fac}).json
+    assert g["study_form"] is None
+    assert admin.put(f"/api/directory/groups/{g['id']}", {"study_form": "extramural"}).json["study_form"] == "extramural"
+    r = admin.put(f"/api/directory/groups/{g['id']}", {"study_form": "axşam"})
+    assert r.status == 400 and r.json["error"] == "«Təhsil forması» sahəsində əyani və ya qiyabi seçin", r.text
+    assert admin.put(f"/api/directory/groups/{g['id']}", {"study_form": ""}).json["study_form"] is None      # the form's «—»
+
+
+def test_a_groups_file_states_the_form_of_study_or_leaves_it_alone(app_db):
+    code = q("SELECT code FROM specialties ORDER BY id")[0]["code"]
+    short = lambda year: f"sourcedId,name,year,specialty\nFR1,FRM-1,{year},{code}\n"  # noqa: E731
+    full = lambda year, form, head="studyForm": f"sourcedId,name,year,specialty,{head}\nFR1,FRM-1,{year},{code},{form}\n"  # noqa: E731
+    assert load("groups", short(2024))["inserted"] == 1 and group_form("FRM-1") is None
+    run("UPDATE study_groups SET study_form='extramural' WHERE name='FRM-1'")                 # filled in on the screen
+    for text, done in ((short(2024), "unchanged"), (full(2024, ""), "unchanged"), (short(2025), "updated")):
+        r = load("groups", text)
+        assert not r["conflicts"] and r[done] == 1 and group_form("FRM-1") == "extramural", r
+    r = load("groups", full(2025, "əyani"))
+    assert r["conflicts"][0]["fields"] == ["study_form"] and group_form("FRM-1") == "extramural", r
+    for word, stored in (("əyani", "full"), ("QİYABİ", "extramural"), ("full", "full"), ("Extramural", "extramural")):
+        load("groups", full(2025, word, "Təhsil forması"), prefer_source=True)
+        assert group_form("FRM-1") == stored, word
+    r = load("groups", full(2025, "axşam"))
+    assert r["inserted"] == r["updated"] == 0 and "əyani və ya qiyabi" in r["errors"][0]["reason"]["az"], r
+
+
+def test_a_group_imported_before_the_form_existed_is_no_conflict(app_db):
+    """0155 added a compared column: the links written before it hold a hash without it."""
+    import hashlib
+    code = q("SELECT code FROM specialties ORDER BY id")[0]["code"]
+    load("groups", f"sourcedId,name,year,specialty\nFR2,FRM-2,2024,{code}\n")
+    g = q("SELECT name, year, faculty_id, specialty_id FROM study_groups WHERE name='FRM-2'")[0]
+    old = hashlib.sha256(json.dumps(g, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    assert q("SELECT source_hash FROM import_links WHERE source_id='FR2'") == [{"source_hash": old}]
+    r = load("groups", f"sourcedId,name,year,specialty,studyForm\nFR2,FRM-2,2025,{code},qiyabi\n")
+    assert not r["conflicts"] and r["updated"] == 1 and group_form("FRM-2") == "extramural", r
 
 
 def test_the_profile_and_the_document_name_the_faculty_the_dean_s_scope_reads(app_db):

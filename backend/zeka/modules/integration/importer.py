@@ -42,7 +42,7 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "faculties": ("faculties", ("code", "name"), "id"),
     "departments": ("departments", ("code", "name", "faculty_id"), "id"),
     "specialties": ("specialties", ("code", "name", "name_en", "degree", "years", "faculty_id", "department_id"), "id"),
-    "groups": ("study_groups", ("name", "year", "faculty_id", "specialty_id"), "id"),
+    "groups": ("study_groups", ("name", "year", "faculty_id", "specialty_id", "study_form"), "id"),
     "terms": ("academic_terms", ("code", "name", "teaching_start", "teaching_end", "exam_start", "exam_end"), "id"),
     "courses": ("courses", ("code", "name", "department_id", "term_id", "credits", "teacher_id"), "id"),
     "classes": ("teaching_units", ("course_id", "kind", "subgroup"), "id"),
@@ -61,7 +61,8 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
                                  "credits", "score"), "id"),
     "status_events": ("student_status_events", ("student_id", "kind", "order_no", "order_date", "effective_date", "to_group_id"), "id"),
 }
-OPTIONAL = {"specialties": ("name_en", "degree", "years", "department_id")}   # not stated by the file (None): Zəka's value stays (RB-4)
+# not stated by the file (None): Zəka's value stays (RB-4)
+OPTIONAL = {"specialties": ("name_en", "degree", "years", "department_id"), "groups": ("study_form",)}
 BIG = ("attendance",)                                # too many rows to read whole: only the file's own links and lessons are read
 UNIT_LINKS = ("classes", "teaching_load")           # these also carry the unit's groups
 STAMPED = ("faculties", "departments", "specialties", "academic_terms", "courses", "teaching_units", "rooms", "attendance_opening")
@@ -274,8 +275,9 @@ def _resolve(kind: str, ctx: Context, n: int, sid: str, v: dict) -> tuple[Item |
         if not specialty_id or other:
             return None, problem or other or _missing("İxtisas", spec)
         own = ctx.table("specialties", ("faculty_id",))[specialty_id]["faculty_id"]
-        if faculty_id and own and faculty_id != own:                 # RS-2: the certificate and the dean's scope would disagree
-            return None, E("Qrupun fakültəsi ixtisasının fakültəsindən fərqlidir: {value}", value=Lit(str(fac)))
+        problem = directory_rules.group_faculty_problem(faculty_id, own, str(fac))
+        if problem:
+            return None, problem
         faculty_id = faculty_id or own
         return Item(n, "groups", sid, {**v, "faculty_id": faculty_id, "specialty_id": specialty_id},
                     natural=ctx.by("study_groups", "name").get(v["name"])), None

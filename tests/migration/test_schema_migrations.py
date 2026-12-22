@@ -406,3 +406,24 @@ def test_0534_remembers_who_was_told_of_a_teaching_document_before_the_upgrade(t
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         c.execute("UPDATE content_steps SET told = 0")
     c.close()
+
+
+def test_0155_makes_a_demo_database_s_groups_full_time_and_leaves_a_real_one_not_stated(tmp_path, mdir):
+    src = next(p for v, _, p in migrate.discover() if v == 155)
+    for v, _, p in migrate.discover():
+        if v != 155:
+            put(mdir, p.name, p.read_text(encoding="utf-8"))
+    for demo in (True, False):
+        c = sqlite3.connect(tmp_path / f"{demo}.db")
+        try:
+            migrate.apply(c, mdir)
+            c.execute("INSERT INTO study_groups(name,year) VALUES('G-1',2025)")
+            if demo:
+                c.execute("INSERT INTO settings(key,value) VALUES('demo_logins','{}')")
+            c.commit()
+            put(mdir, src.name, src.read_text(encoding="utf-8"))
+            assert migrate.apply(c, mdir) == [155]
+            assert c.execute("SELECT study_form FROM study_groups").fetchall() == [("full" if demo else None,)]
+        finally:
+            c.close()
+            (mdir / src.name).unlink()

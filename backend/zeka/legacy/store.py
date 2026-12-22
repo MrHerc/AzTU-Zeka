@@ -455,7 +455,7 @@ def build_indexes(c):
 _CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
-HOLDER_FIELDS = ("full_name", "patronymic", "student_no", "admission_year", "funding", "form", "title", "group", "year")
+HOLDER_FIELDS = ("full_name", "patronymic", "student_no", "admission_year", "funding", "study_form", "title", "group", "year")
 
 
 def canonical(obj) -> str:
@@ -471,7 +471,7 @@ def holder(c, uid: int) -> dict:
     """A person as the registry and an official document name them (STAFF-1): the group's own faculty and specialty (None
     when the registry has none: never a default), the year of study counted from the group's admission year (the demo's
     groups hold the year of study itself) and the admission year, the group's when the account has none."""
-    h = row(c, "SELECT u.*, g.name grp, g.year gyear, f.name f_name, f.name_en f_en, f.code f_code, sp.name sp_name, sp.name_en sp_en, "
+    h = row(c, "SELECT u.*, g.name grp, g.year gyear, g.study_form, f.name f_name, f.name_en f_en, f.code f_code, sp.name sp_name, sp.name_en sp_en, "
                "sp.degree sp_degree, sp.years sp_years FROM users u LEFT JOIN study_groups g ON g.id=u.group_id "
                "LEFT JOIN specialties sp ON sp.id=g.specialty_id LEFT JOIN departments d ON d.id=u.department_id "
                "LEFT JOIN faculties f ON f.id=COALESCE(g.faculty_id, sp.faculty_id, d.faculty_id) WHERE u.id=?", (uid,))
@@ -514,7 +514,7 @@ def issue_document(c, kind, holder_id, title, data, issued_by, prefix, request_i
         code = f"{code[:4]}-{code[4:]}"
         if not row(c, "SELECT 1 FROM documents WHERE verify_code=?", (code,)):
             break
-    payload = canonical({"v": 2, "kind": kind, "title": title, "reg_no": reg_no, "verify_code": code, "issued_at": iso(when),
+    payload = canonical({"v": 3, "kind": kind, "title": title, "reg_no": reg_no, "verify_code": code, "issued_at": iso(when),
                          "data": data, **_snapshot(c, holder_id, issued_by, data)})
     digest = hashlib.sha256(payload.encode()).hexdigest()
     did = c.execute("INSERT INTO documents(kind,request_id,holder_id,title,reg_no,verify_code,data,hash,issued_by,issued_at,status,payload)"
@@ -861,7 +861,7 @@ def seed(c):
                     (s["faculty"]["short"], s["faculty"]["name"], s["faculty"]["name_en"], stamp, stamp)).lastrowid
     spid = c.execute("INSERT INTO specialties(faculty_id,code,name,name_en,years,degree,active,created_at,updated_at) VALUES(?,?,?,?,?,'bachelor',1,?,?)",
                      (fid, "KM-050616", s["specialty"]["name"], s["specialty"]["name_en"], s["specialty"]["years"], stamp, stamp)).lastrowid
-    gids = {g["name"]: c.execute("INSERT INTO study_groups(name,year,faculty_id,specialty_id) VALUES(?,?,?,?)",
+    gids = {g["name"]: c.execute("INSERT INTO study_groups(name,year,faculty_id,specialty_id,study_form) VALUES(?,?,?,?,'full')",
                                  (g["name"], g["year"], fid, spid)).lastrowid for g in s["groups"]}
     # the current term (Task 17: semester dates are a term, not a setting): 15 teaching weeks, then the exam session
     t_end = sem0 + timedelta(weeks=15) - timedelta(days=1)
