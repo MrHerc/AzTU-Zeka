@@ -22,7 +22,8 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
           "programme": 8, "course": 9, "department": 10, "work_role": "DD-WRL-001", "verify": "ABCDEFGHJKMN", "qp_course": 11,
           "integrity": {"student": 11, "actor": 12, "day": "2026-09-01", "request": "ab" * 16},
           "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14},
-          "messaging": {"teacher": 15, "direct": 16, "chat": 17, "report": 18, "word": "sual", "before": 19, "student_msg": 20}}
+          "messaging": {"teacher": 15, "direct": 16, "chat": 17, "report": 18, "word": "sual", "before": 19, "student_msg": 20},
+          "tutor": {"course": 11}}
     steps, answer, seen = queryplan._routes("zeka_sid=student", [7], (3, ["zeka_sid=entry"], "zeka_sid=proctor"), tt, "zeka_sid=other"), None, []
     while True:
         try:
@@ -103,5 +104,10 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
             ("POST", "/api/messaging/reports/N/open", "zeka_sid=ao"), ("POST", "/api/messaging/reports/N/decide", "zeka_sid=ao"),
             ("POST", "/api/auth/demo", ""),
             *(("GET", x, "zeka_sid=leader") for x in ("/api/office-hours/stats", "/api/messaging/conversations", "/api/messaging/people?q=Test", "/api/badges")),
-            ("POST", "/api/auth/demo", ""), ("GET", "/api/admin/messaging", "zeka_sid=leader"))]
+            ("POST", "/api/auth/demo", ""), ("GET", "/api/admin/messaging", "zeka_sid=leader"))] + [
+        ("tutor", "POST", "/api/consent", "zeka_sid=other"), ("tutor", "POST", "/api/tutor/N/ask", "zeka_sid=other"),   # Task 51: a student
+        ("tutor", "GET", "/api/tutor/N/history", "zeka_sid=other"),
+        ("tutor", "POST", "/api/auth/demo", "")] + [("tutor", "GET", x, "zeka_sid=leader") for x in (               # the teacher
+        "/api/courses/N/tutor/insights", "/api/courses/N/tutor/insights?weeks=N", "/api/teacher/home")] + [
+        ("tutor", "POST", "/api/auth/demo", ""), ("tutor", "GET", "/api/admin/ai", "zeka_sid=leader")]                  # the administrator
     assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"

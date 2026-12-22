@@ -143,6 +143,8 @@ def localize(obj, lang: str, _key: str = ""):
         return {k: (v if k in SKIP_KEYS and isinstance(v, str) else localize(v, lang, k)) for k, v in obj.items()}
     if isinstance(obj, list):
         return [localize(v, lang, _key) for v in obj]
+    if isinstance(obj, Lit):
+        return obj                  # shown as written (WALK-T7): a teacher's section «Əsas anlayışlar» is not a catalogue key
     if isinstance(obj, str):
         if obj.startswith('{"az"'):
             return L(obj, lang)

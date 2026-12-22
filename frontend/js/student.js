@@ -1,6 +1,6 @@
 import { api, html, raw, mount, on, md, ic, toast, modal, route, go, S, pageHead, badge, fmtDate, fmtDateTime, fmtDayLong, ago, ring, progress, loading, empty,
   failed, infoTip, greeting, QTYPE, cover, datebox, cnt, num, registerTour, openFile, refCard, refList, t, $, $$, esc, isoDay, avatarBg } from "./core.js";
-import { chatView } from "./chat.js";
+import { chatView, openMaterial } from "./chat.js";
 import { achievementsTeaser } from "./achievements.js";
 import { studentPlanCard } from "./radar.js";
 import { studentAssignments } from "./assignments.js";
@@ -181,12 +181,9 @@ route("/student/course/:id", async (el, p) => {
   on(el, "click", "[data-syl]", (e, b) => window.open(`/syllabus/${+b.dataset.syl}`, "_blank", "noopener"));   // the published version
   on(el, "click", "[data-mat]", async (e, b) => {
     if (e.target.closest("[data-nomat]")) return;                    // the download link inside the row (Task 22)
-    let m;
-    try { m = await api.get(`/api/materials/${b.dataset.mat}`); } catch (err) { return toast(err.message, "err"); }
-    modal({ title: m.title, size: "lg", body: html`${m.glossary.length ? html`<div class="label mb-sm">${t("Əsas anlayışlar")}</div><div class="chips mb">${m.glossary.map((g) => html`<span class="badge b-navy" title="${g.definition}">${g.term}</span>`)}</div>` : ""}
-      <div class="stack">${m.chunks.map((ch) => html`<div class="card pad"><b>${ch.heading}</b><div class="mt-sm">${md(ch.text)}</div></div>`)}</div>
-      ${m.references && m.references.length ? html`<div class="label mt mb-sm">${t("Mövzu üzrə əlavə mənbələr")}</div>${refList(m.references)}` : ""}`,
-      actions: [{ label: t("Bağla") }, { html: `${ic("sparkles", 15).__html} ${esc(t("Bu mövzunu tutorla öyrən"))}`, cls: "btn-ai", onClick: () => go(`/student/tutor/${c.id}?q=${encodeURIComponent(m.title.split(". ").pop() + " mövzusunu izah et")}&mode=explain`) }] });
+    // T-31: the same dialog the tutor's «Materialda aç» opens, with the slide or page of each section
+    openMaterial(b.dataset.mat, { refs: (r) => html`<div class="label mt mb-sm">${t("Mövzu üzrə əlavə mənbələr")}</div>${refList(r)}` },
+      (m) => [{ label: t("Bağla") }, { html: `${ic("sparkles", 15).__html} ${esc(t("Bu mövzunu tutorla öyrən"))}`, cls: "btn-ai", onClick: () => go(`/student/tutor/${c.id}?q=${encodeURIComponent(m.title.split(". ").pop() + " mövzusunu izah et")}&mode=explain`) }]);
   });
 });
 

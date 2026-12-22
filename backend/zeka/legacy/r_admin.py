@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 from . import engine, radar, store
 from .common import R, session_cookie, week_index
 from ..core.i18n import T3, num3
-from .r_learning import course_insights
 from .r_services import office_summary
 from .store import BEGUN, audit, now, row, rows, setting
 from ..core import ops
 from ..core.web import json_resp
+from ..modules.ai import provider
+from ..modules.ai import service as ai
 from ..modules.insight import service as insight
 
 LABELS = [{"az": f"{i}-{'ci' if i in (1, 2, 5, 7, 8) else 'cü' if i in (3, 4) else 'cı'} h.", "en": f"Wk {i}", "ru": f"Нед. {i}"} for i in range(1, 9)]
@@ -22,11 +24,12 @@ def analytics(req):
     number here is a count of rows."""
     c = req.db
     q_weeks, by_course = [0] * 8, {}
-    for m in rows(c, "SELECT course_id, created_at FROM messages WHERE channel='tutor' AND role='user'"):
-        w = week_index(m["created_at"])
+    # Task 51 (SA-T09, SA-T41): the counters of the AI module, which «Yeni söhbət» does not reset; not a scan of the chats
+    for m in ai.tutor_days(c, (now() - timedelta(days=8 * 7)).date().isoformat()):
+        w = week_index(m["day"])
         if 0 <= w < 8:
-            q_weeks[7 - w] += 1
-            by_course[m["course_id"]] = by_course.get(m["course_id"], 0) + 1
+            q_weeks[7 - w] += m["n"]
+            by_course[m["course_id"]] = by_course.get(m["course_id"], 0) + m["n"]
     rated = [m["rating"] for m in rows(c, "SELECT rating FROM messages WHERE channel='tutor' AND role='assistant' AND rating IS NOT NULL")]
     answers = row(c, "SELECT COUNT(*) n FROM messages WHERE channel='tutor' AND role='assistant'")["n"]
     hours = row(c, "SELECT COALESCE(SUM(m.minutes),0) mins FROM academy_progress p JOIN academy_modules m ON m.id=p.module_id WHERE p.status='completed'")["mins"]
@@ -37,14 +40,14 @@ def analytics(req):
         # Task 42: averaged in SQL; a dict per attempt (100 000 on a university's data) took most of a second
         qa = row(c, "SELECT AVG(100.0 * a.score / a.max_score) avg FROM attempts a JOIN quizzes q ON q.id=a.quiz_id "
                     "WHERE q.course_id=? AND a.finished_at IS NOT NULL", (co["id"],))
-        ins = course_insights(c, co["id"])
+        ins = ai.insights(c, None, co, full=False)        # Task 51: five students at least, else no rate (SA-T30)
         att = row(c, "SELECT COUNT(*) n, SUM(a.status IN ('present','late')) p, SUM(a.status='absent') a, SUM(a.status='excused') e "
                      "FROM attendance a JOIN lessons l ON l.id=a.lesson_id WHERE l.course_id=?", (co["id"],))
         for k in att_all:
             att_all[k] += att[k] or 0
         cs.append({"id": co["id"], "name": co["name"], "color": co["color"], "questions": by_course.get(co["id"], 0),
                    "quiz_avg": round(qa["avg"]) if qa["avg"] is not None else None,
-                   "no_source_rate": ins["no_source_rate"], "positive_rate": ins["positive_rate"],
+                   "no_source_rate": ins.get("no_source_rate"), "positive_rate": ins.get("positive_rate"),
                    "attendance": round(100 * (att["p"] or 0) / att["n"]) if att["n"] else None})
     req_by_type = rows(c, "SELECT t.name, COUNT(r.id) n FROM request_types t LEFT JOIN requests r ON r.type_code=t.code GROUP BY t.code ORDER BY n DESC, t.seq LIMIT 8")
     news = rows(c, "SELECT n.id, n.title, n.kind, (SELECT COUNT(*) FROM news_reads r WHERE r.news_id=n.id) reads, "
@@ -81,10 +84,10 @@ def analytics(req):
 @R("GET", "/api/admin/status", roles=("admin",))
 def admin_status(req):
     c = req.db
-    cfg = engine.llm_config()
+    cfg = ai.config()
     tables = ("users", "courses", "materials", "chunks", "questions", "messages", "requests", "files", "documents", "news", "notifications", "lessons")
-    return {"engine": engine.engine_info(), "llm": {"provider": cfg.get("provider", "—"), "model": cfg.get("model", "—"),
-                                                    "base_url": cfg.get("base_url", "—"), "configured": cfg["enabled"]},
+    return {"engine": engine.engine_info(c), "llm": {"provider": cfg.get("provider", "—"), "model": cfg.get("model", "—"),
+                                                     "host": provider.host_of(cfg) or "—", "configured": cfg["enabled"]},
             "limits": setting(c, "limits", {}), "counts": {t: row(c, f"SELECT COUNT(*) n FROM {t}")["n"] for t in tables},
             # Relative to the project folder: the UI must not reveal the host's absolute paths (user name, drive layout).
             "db_path": _rel(store.DB_PATH), "uploads": _rel(store.UPLOADS),
@@ -115,19 +118,10 @@ def admin_settings(req):
     return lim
 
 
-def cfg_key() -> str:
-    return engine.llm_config().get("api_key") or "\0"
-
-
 @R("POST", "/api/admin/test-llm", roles=("admin",), slow=True)
 def admin_test_llm(req):
-    if not engine.llm_config()["enabled"]:
-        return {"ok": False, "message": T3("LLM konfiqurasiya edilməyib (config.json). Demo mühərrik işləyir.")}
-    try:
-        out = engine.llm_chat("Qısa cavab ver.", [{"role": "user", "content": "Salam! Bir sözlə cavab ver: hazırsan?"}], 20)
-        return {"ok": True, "message": T3("Bağlantı uğurludur: {out}", out=out[:80])}
-    except Exception as ex:
-        return {"ok": False, "message": T3("Bağlantı alınmadı: {err}: {detail}", err=type(ex).__name__, detail=str(ex)[:160].replace(cfg_key(), "***"))}
+    """Through the adapter, counted and limited (Task 51, SA-T06): a failure names its kind only."""
+    return ai.test_llm(req.db, req.user)
 
 
 @R("GET", "/api/admin/audit", roles=("admin", "leader"), audit_read="audit")

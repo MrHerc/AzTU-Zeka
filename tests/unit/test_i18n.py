@@ -102,3 +102,10 @@ def test_load_tolerates_a_broken_catalog(tmp_path, monkeypatch):
         assert i18n._CAT["en"] == {} and i18n._CAT["ru"] == {}
     finally:
         i18n._CAT.update(saved)
+
+
+def test_a_bare_lit_is_shown_as_written():
+    """WALK-T7: a Lit outside a message's parameters too: a teacher's section that equals a catalogue key stays as typed."""
+    assert localize("Əsas anlayışlar", "en") != "Əsas anlayışlar"           # the catalogue knows it ...
+    out = localize({"top_topics": [{"topic": i18n.Lit("Əsas anlayışlar")}], "t": i18n.Lit('{"az": "a", "en": "e"}')}, "en")
+    assert out == {"top_topics": [{"topic": "Əsas anlayışlar"}], "t": '{"az": "a", "en": "e"}'}     # ... a Lit is not looked up

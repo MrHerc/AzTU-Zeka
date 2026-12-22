@@ -71,7 +71,7 @@ route("/leader", async (el) => {
         ${a.courses.map((c) => html`<tr><td><div class="row"><span class="dot" style="background:${c.color};box-shadow:none"></span><b class="small">${c.name}</b></div></td><td>${num(c.questions)}</td>
           <td><div class="row" style="min-width:120px">${progress(c.quiz_avg || 0, "", t("Test orta balı"))}<b class="small">${c.quiz_avg == null ? "—" : c.quiz_avg + "%"}</b></div></td>
           <td>${c.attendance == null ? "—" : c.attendance + "%"}</td><td>${c.positive_rate == null ? "—" : c.positive_rate + "%"}</td>
-          <td>${c.no_source_rate > 5 ? html`<span class="badge b-amber">${num(c.no_source_rate, 1)}%</span>` : html`${num(c.no_source_rate, 1)}%`}</td></tr>`)}</tbody></table></div></div>
+          <td>${c.no_source_rate == null ? "—" : c.no_source_rate > 5 ? html`<span class="badge b-amber">${num(c.no_source_rate, 1)}%</span>` : html`${num(c.no_source_rate, 1)}%`}</td></tr>`)}</tbody></table></div></div>
       <div class="card" id="insights"><div class="card-h"><h3>${ic("bell", 17)} ${t("Diqqət tələb edənlər")}</h3></div><div class="card-b stack">
         ${a.insights.length ? a.insights.map((i) => html`<div class="notice ${i.level === "good" ? "ok" : "warn"}">${ic(i.level === "good" ? "trend" : "alert", 16)}<div>${i.text}${i.link ? html` <a href="#${i.link}">${t("Aç")} ${ic("arrow", 12)}</a>` : ""}</div></div>`) : empty("check", t("Diqqət tələb edən məsələ yoxdur"))}</div></div></div>
 
@@ -133,8 +133,9 @@ route("/admin", async (el) => {
   mount(el, html`${pageHead(t("Platforma idarəetməsi"), t("AI provayderi, limitlər, məxfilik və demo məlumatları."), "", [[t("Platforma"), "/admin"], [t("İdarəetmə")]],
       { info: t("Bu parametrlər bütün istifadəçilərə təsir edir. Dəyişiklik etməzdən əvvəl pilot komandası ilə razılaşdırın.") })}
     <div class="grid g-2">
-      <div class="card"><div class="card-h"><h3>${ic("cpu", 17)} ${t("AI provayderi")}</h3>${s.llm.configured ? html`<span class="badge b-green">${t("LLM qoşulub")}</span>` : html`<span class="badge b-navy">${t("Demo rejimi")}</span>`}</div><div class="card-b">
-        <div class="review-grid">${[[t("Rejim"), s.engine.label], [t("Provayder"), s.llm.provider], [t("Model"), s.llm.model], [t("Ünvan (endpoint)"), s.llm.base_url]].map(([k, v]) => html`<div>${k}</div><div class="small">${v}</div>`)}</div>
+      <div class="card"><div class="card-h"><h3>${ic("cpu", 17)} ${t("AI provayderi")}</h3><div class="row">${s.llm.configured ? html`<span class="badge b-green">${t("LLM qoşulub")}</span>` : html`<span class="badge b-navy">${t("Demo rejimi")}</span>`}
+        <a class="small" href="#/admin/ai">${t("Limit və büdcə")} ${ic("arrow", 13)}</a></div></div><div class="card-b">
+        <div class="review-grid">${[[t("Rejim"), s.engine.label], [t("Provayder"), s.llm.provider], [t("Model"), s.llm.model], [t("Ünvan (endpoint)"), s.llm.host]].map(([k, v]) => html`<div>${k}</div><div class="small">${v}</div>`)}</div>
         <div class="notice info mt">${ic("info", 16)}<div>${t("Real modeli qoşmaq üçün layihə qovluğunda config.example.json faylını config.json adı ilə kopyalayın, API açarını yazın və serveri yenidən başladın. Model əlçatan olmadıqda sistem avtomatik olaraq demo rejiminə keçir.")}</div></div>
         <button class="btn mt" id="test">${ic("bolt", 15)} ${t("Bağlantını yoxla")}</button></div></div>
       <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("Limitlər və məxfilik")}</h3></div><form class="card-b stack" id="settings-form" novalidate>
@@ -176,7 +177,7 @@ const ACTIONS = {
   read_request: [t("Başqasının müraciətinə baxış"), "b-amber"], read_risk_profile: [t("Risk profilinə baxış"), "b-amber"], news_publish: [t("Xəbər dərc edildi"), "b-green"],
   news_update: [t("Xəbər yeniləndi"), "b-blue"], news_delete: [t("Xəbər silindi"), "b-red"], quiz_submit: [t("Test göndərildi"), "b-blue"],
   quiz_publish: [t("Test dərc edildi"), "b-green"], ai_generate: [t("AI sual generasiyası"), "b-violet"], material_upload: [t("Material yükləndi"), "b-blue"],
-  material_delete: [t("Material silindi"), "b-red"], tutor_settings: [t("Tutor tənzimləmələri"), "b-navy"], settings_update: [t("Tənzimləmələr dəyişdirildi"), "b-navy"],
+  material_delete: [t("Material silindi"), "b-red"], tutor_settings: [t("Tutor tənzimləmələri"), "b-navy"], ai_settings: [t("AI ayarları dəyişdi"), "b-violet"], settings_update: [t("Tənzimləmələr dəyişdirildi"), "b-navy"],
   certificate_issue: [t("Sertifikat verildi"), "b-green"], syllabus_generate: [t("Sillabus hazırlandı"), "b-violet"], forward_question: [t("Sual müəllimə göndərildi"), "b-blue"],
   support_create: [t("Dəstək sorğusu yaradıldı"), "b-blue"], support_update: [t("Dəstək sorğusu yeniləndi"), "b-navy"], feedback: [t("Rəy bildirildi"), "b-gray"],
   seed: [t("Demo məlumatları yaradıldı"), "b-gray"], rooms_linked: [t("Cədvəl otaqlarla əlaqələndirildi"), "b-navy"],

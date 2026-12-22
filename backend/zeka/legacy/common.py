@@ -544,20 +544,6 @@ def week_index(ts: str) -> int:
     return (now() - datetime.fromisoformat(ts)).days // 7
 
 
-def usage(c, u):
-    lim = setting(c, "limits", {}).get("daily_messages", 50)
-    start = now().replace(hour=0, minute=0, second=0).isoformat()
-    n = row(c, "SELECT COUNT(*) n FROM messages WHERE user_id=? AND role='user' AND created_at>=?", (u["id"], start))["n"]
-    return {"used": n, "limit": lim}
-
-
-def check_limit(c, u):
-    us = usage(c, u)
-    if u["role"] == "student" and us["used"] >= us["limit"]:
-        raise HTTPError(429, E("Gündəlik sual limitinə çatdınız ({n}). Sabah yenidən cəhd edin.", n=us["limit"]))
-    return us["used"] + 1, us["limit"]
-
-
 def save_msg(c, uid, course_id, channel, role, content, cites=None, meta=None):
     return c.execute("INSERT INTO messages(user_id,course_id,channel,role,content,cites,meta,created_at) VALUES(?,?,?,?,?,?,?,?)",
                      (uid, course_id, channel, role, content, json.dumps(cites or []),
@@ -574,13 +560,31 @@ def history(c, uid, course_id, channel, limit=12):
 
 
 def cite_list(ids):
+    """The citations of an answer, each with its place in the material (``loc``: material id, page, section, anchor) so a
+    click opens the exact section (Task 51, T-10). ``ids``: chunk ids, or the stored ``{id, material, heading}`` of
+    ``cite_store``: a section its material's newer version replaced stays in the history as ``gone`` with its old title."""
     out = []
-    for i, cid in enumerate(ids or []):
+    for i, ref in enumerate(ids or []):
+        cid = ref.get("id") if isinstance(ref, dict) else ref
         d = engine.INDEX["chunks"].docs.get(cid)
         if d:
             m = d[2]
             out.append({"n": i + 1, "id": cid, "kind": "chunk", "material": m["material"], "heading": m["heading"],
-                        "snippet": engine.plain(m["text"])[:160]})
+                        "snippet": engine.plain(m["text"])[:160],
+                        "loc": {"material_id": m["material_id"], "page": m.get("page"), "section": m.get("section"),
+                                "anchor": m.get("anchor")}})
+        elif isinstance(ref, dict) and isinstance(ref.get("material"), str):
+            out.append({"n": i + 1, "id": cid, "kind": "chunk", "material": ref["material"][:200],
+                        "heading": str(ref.get("heading") or "")[:200], "snippet": "", "gone": True})
+    return out
+
+
+def cite_store(ids):
+    """What a tutor message keeps of its citations: the chunk id with its material's and section's title (T-10)."""
+    out = []
+    for cid in ids or []:
+        d = engine.INDEX["chunks"].docs.get(cid)
+        out.append({"id": cid, "material": d[2]["material"], "heading": d[2]["heading"]} if d else cid)
     return out
 
 
@@ -594,15 +598,29 @@ def kb_cite_list(ids):
     return out
 
 
+_INNER = ("tokens", "cost")
+
+
+def _public_meta(meta) -> dict:
+    """What a message's meta shows its reader (SA-T25): no key the server keeps for itself (``_*``, a check question's
+    answer among them), no token count or cost."""
+    if not isinstance(meta, dict):
+        return {}
+    return {k: _public_meta(v) if isinstance(v, dict) else v for k, v in meta.items() if not k.startswith("_") and k not in _INNER}
+
+
 def msg_out(m, kb=False):
     cites = m["cites"] if isinstance(m["cites"], list) else J(m["cites"], [])
-    meta = m["meta"] if isinstance(m["meta"], dict) else J(m["meta"], {})
+    meta = _public_meta(m["meta"] if isinstance(m["meta"], dict) else J(m["meta"], {}))
     return {"id": m["id"], "role": m["role"], "content": m["content"], "meta": meta, "rating": m.get("rating"),
             "created_at": m["created_at"], "cites": kb_cite_list(cites) if kb else cite_list(cites)}
 
 
 def search_chunks(course_id, q, k=4):
-    return engine.INDEX["chunks"].search(q, k=k, where=lambda m: m["course_id"] == course_id)
+    """The course's sections that answer ``q`` (Task 51, T-11: hybrid retrieval with the course head's own term lines);
+    [] is the honest "no source". The course filter is inside the search: no stage sees another course's section."""
+    return engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id,
+                           extra=engine.INDEX["tutor_terms"].docs.get(course_id))
 
 
 def q_load(c, qid):

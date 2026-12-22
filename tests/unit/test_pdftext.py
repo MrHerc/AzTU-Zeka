@@ -92,3 +92,54 @@ def test_page_limit_and_garbage_robustness():
     assert pdftext.extract_pages(many) == ["p0", "p1", "p2"]
     assert pdftext.extract_pages(many, max_pages=2) == ["p0", "p1"]
     assert pdftext.extract_pages(b"%PDF-1.4\n1 0 obj << /Type /Page /Contents 9 0 R >> endobj\n%%EOF") == [""]
+
+
+# ---------------------------------------------------------------- Task 51 (T-13; SA-T12): a PDF as a course material
+import time  # noqa: E402
+
+import pytest  # noqa: E402
+
+from tests.fixtures import make_fixtures as mk  # noqa: E402
+
+
+def test_pages_follow_the_page_tree_and_carry_the_azerbaijani_letters():
+    assert pdftext.extract_pages(mk.material_pdf(), strict=True) == mk.PDF_PAGES
+
+
+def test_a_material_pdf_is_read_in_the_child_with_its_pages():
+    pages, why = pdftext.material_pages(mk.material_pdf())
+    assert why == "" and pages == mk.PDF_PAGES
+
+
+def test_extract_text_makes_a_section_per_page():
+    from zeka.legacy import engine
+    text = engine.extract_text("lecture.pdf", mk.material_pdf())
+    parts = engine.chunk_doc("# Transformator\n\n" + text)
+    assert [(p["page"], p["section"]) for p in parts] == [(n, f"Transformator › Səhifə {n}") for n in (1, 2, 3)]
+    assert "şəbəkəyə" in parts[1]["text"]
+
+
+@pytest.mark.parametrize("name, why", [("flate_bomb", "unreadable"), ("cyclic_kids", "unreadable"), ("ten_thousand_pages", "pages"),
+                                       ("xref_loop", "unreadable"), ("truncated", "unreadable"), ("encrypted", "encrypted"),
+                                       ("scanned", "unreadable")])
+def test_hostile_and_unreadable_pdfs_are_refused_in_time(name, why):
+    t = time.monotonic()
+    assert pdftext.material_pages(mk.hostile_pdfs()[name]) == (None, why)
+    assert time.monotonic() - t < pdftext.CHILD_TIMEOUT
+
+
+def test_the_strict_reader_counts_real_pages_not_count_and_visits_each_node_once():
+    with pytest.raises(pdftext.Refused, match="pages"):
+        pdftext.extract_pages(mk.hostile_pdfs()["ten_thousand_pages"], 600, strict=True)
+    assert pdftext.extract_pages(mk.hostile_pdfs()["cyclic_kids"], strict=True) == [""]
+    assert pdftext.extract_pages(mk.hostile_pdfs()["ten_thousand_pages"], 5) == ["bir"] * 5, "a preview still reads its first pages"
+
+
+def test_decompression_has_a_budget_per_file():
+    with pytest.raises(pdftext.Refused, match="budget"):
+        pdftext.extract_pages(mk.hostile_pdfs()["flate_bomb"], strict=True)
+    assert pdftext.extract_pages(mk.hostile_pdfs()["flate_bomb"]) == [], "the preview reader gives nothing, never an error"
+
+
+def test_not_a_pdf_is_unreadable_without_a_child():
+    assert pdftext.material_pages(b"PK\x03\x04 docx") == (None, "unreadable")

@@ -13,7 +13,10 @@ from pathlib import Path
 import pytest
 
 from zeka.core import clock
+from tests.aifake import FakeLLM, close_ai, configure, open_ai
 from zeka.legacy import engine, periodic, r_learning, store, tutor
+from zeka.modules.ai import provider
+from zeka.modules.ai import service as ai_service
 from zeka.modules.identity import privacy, repo
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,8 +31,8 @@ KEPT = {"attendance", "attendance_opening", "grades", "grade_changes", "final_gr
         "exam_events", "exam_forms", "documents", "submissions", "student_status_events", "requests", "consents", "privacy_requests", "audit"}
 GONE = {"messages", "notifications", "sessions", "feedback", "ical_feeds", "recovery_codes", "support_tickets", "news_saved"}
 # an external AI the notice names (review F2: without the service and its country it is not used)
-LLM = {"enabled": True, "provider": "openai", "model": "fake", "api_key": "x", "base_url": "https://x", "vendor": "Nümunə AI MMC",
-       "country": "Almaniya"}
+LLM = {"enabled": True, "local": False, "provider": "openai", "model": "fake", "api_key": "x", "base_url": "https://x",
+       "vendor": "Nümunə AI MMC", "country": "Almaniya"}
 
 
 def q(sql, args=()):
@@ -149,17 +152,25 @@ def test_the_export_needs_a_session(anon):
 
 
 # ---------------------------------------------------------------- consent and the external AI
+@pytest.fixture
+def ai_open():
+    """The administrator's AI settings open, with a budget (the defaults keep any model closed, Task 51)."""
+    open_ai()
+    yield
+    close_ai()
+
+
 def _ask(client):
     return client.post("/api/tutor/1/ask", {"message": "Paralel birləşmədə ekvivalent müqavimət necə tapılır?", "mode": "explain"})
 
 
-def test_the_external_ai_is_called_only_with_a_consent_to_the_current_text(app_db, monkeypatch):
+def test_the_external_ai_is_called_only_with_a_consent_to_the_current_text(app_db, monkeypatch, ai_open):
     name = q("SELECT u.username FROM users u JOIN enrollments e ON e.user_id=u.id WHERE e.course_id=1 AND u.synthetic=1 "
              "ORDER BY u.id LIMIT 1 OFFSET 3")[0]["username"]
     s = login_as(app_db, name)
     calls = []
     real = r_learning.search_chunks
-    monkeypatch.setattr(engine, "llm_config", lambda: LLM)
+    monkeypatch.setattr(ai_service, "config", lambda: LLM)
     monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
     monkeypatch.setattr(tutor, "llm_tutor", lambda mode, text, hits, *a: calls.append(text) or
                         {"text": "Xarici cavab [1]", "cites": [hits[0]["id"]], "meta": {"mode": mode}})
@@ -188,10 +199,10 @@ def test_the_external_ai_is_called_only_with_a_consent_to_the_current_text(app_d
     assert [(h["version"], h["granted"], h["method"]) for h in history] == [(v1, 0, "portal"), (v1, 1, "portal"), (v2, 1, "portal"), (v2, 0, "portal")]
 
 
-def test_a_teacher_also_needs_the_consent(app_db, monkeypatch):
+def test_a_teacher_also_needs_the_consent(app_db, monkeypatch, ai_open):
     calls = []
     real = r_learning.search_chunks
-    monkeypatch.setattr(engine, "llm_config", lambda: LLM)
+    monkeypatch.setattr(ai_service, "config", lambda: LLM)
     monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
     monkeypatch.setattr(tutor, "llm_tutor", lambda mode, text, hits, *a: calls.append(text) or {"text": "ok [1]", "cites": [hits[0]["id"]], "meta": {"mode": mode}})
     t = app_db.client("teacher")
@@ -205,7 +216,7 @@ def test_a_teacher_also_needs_the_consent(app_db, monkeypatch):
     assert _ask(t).status == 200 and len(calls) == 1
 
 
-def test_in_prod_the_external_ai_stays_off_whatever_the_provider_settings_and_consents_say(app_db, monkeypatch):
+def test_in_prod_the_external_ai_stays_off_whatever_the_provider_settings_and_consents_say(app_db, monkeypatch, ai_open):
     """Task 49 (I-32, SA-36): the owner's decision is "off at launch". A provider key left in the settings and a student's
     consent to the current text let nothing out in prod: the tutor answers offline, no request leaves, no consent counts.
     Only ZEKA_EXTERNAL_LLM=1, the operator's deliberate switch, opens it."""
@@ -215,7 +226,7 @@ def test_in_prod_the_external_ai_stays_off_whatever_the_provider_settings_and_co
         monkeypatch.setenv(f"AZTU_LLM_{k}", v)
     monkeypatch.delenv("ZEKA_EXTERNAL_LLM", raising=False)
     sent = []
-    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: sent.append(a) or (_ for _ in ()).throw(AssertionError("left")))
+    monkeypatch.setattr(provider, "_send", lambda *a, **k: sent.append(a) or (_ for _ in ()).throw(AssertionError("left")))
     real = r_learning.search_chunks
     monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
     t = app_db.client("teacher")
@@ -232,11 +243,11 @@ def test_in_prod_the_external_ai_stays_off_whatever_the_provider_settings_and_co
     assert engine.llm_config()["enabled"] and _allowed(t.user["id"]), "the operator's switch opens it"
 
 
-def test_nothing_leaves_for_the_external_ai_unmasked_even_with_masking_off(app_db, monkeypatch):
+def test_nothing_leaves_for_the_external_ai_unmasked_even_with_masking_off(app_db, monkeypatch, ai_open):
     """Checkpoint F (SA-F5): the consent text promises masked questions; the masking toggle only changes the offline engine."""
     calls = []
     real = r_learning.search_chunks
-    monkeypatch.setattr(engine, "llm_config", lambda: LLM)
+    monkeypatch.setattr(ai_service, "config", lambda: LLM)
     monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
     monkeypatch.setattr(tutor, "llm_tutor", lambda mode, text, hits, hist, *a: calls.append((text, hist)) or
                         {"text": "ok [1]", "cites": [hits[0]["id"]], "meta": {"mode": mode}})
@@ -339,12 +350,12 @@ def test_the_notice_names_the_external_service_and_a_new_service_asks_again(app_
     service and its country; the notice takes them from the LLM settings, and another service is a new version."""
     assert "məxfilik bildirişində" in privacy.PURPOSES["external_ai"]
     anon = app_db.client()
-    assert anon.get("/api/privacy").json["external_ai"] == {"enabled": False, "vendor": None, "country": None}
-    cfg = {"enabled": True, "provider": "openai", "model": "fake", "api_key": "sirr-açar", "base_url": "https://x",
+    assert anon.get("/api/privacy").json["external_ai"] == {"enabled": False, "local": False, "vendor": None, "country": None}
+    cfg = {"enabled": True, "local": False, "provider": "openai", "model": "fake", "api_key": "sirr-açar", "base_url": "https://x",
            "vendor": "Nümunə AI MMC", "country": "Almaniya"}
-    monkeypatch.setattr(engine, "llm_config", lambda: cfg)
+    monkeypatch.setattr(ai_service, "config", lambda: cfg)
     r = anon.get("/api/privacy")
-    assert r.json["external_ai"] == {"enabled": True, "vendor": "Nümunə AI MMC", "country": "Almaniya"} and "sirr-açar" not in r.text
+    assert r.json["external_ai"] == {"enabled": True, "local": False, "vendor": "Nümunə AI MMC", "country": "Almaniya"} and "sirr-açar" not in r.text
     s = app_db.client("teacher")
     v1 = privacy.version("external_ai")
     assert s.post("/api/consent", {"ai": True, "external": True, "versions": {"external_ai": v1}}).status == 200
@@ -355,12 +366,12 @@ def test_the_notice_names_the_external_service_and_a_new_service_asks_again(app_
     assert s.post("/api/consent", {"external": True, "versions": {"external_ai": v1}}).status == 409
 
 
-def test_an_external_service_the_notice_does_not_name_is_not_used(app_db, monkeypatch):
+def test_an_external_service_the_notice_does_not_name_is_not_used(app_db, monkeypatch, ai_open):
     """Review F2: the consent text says the notice names the service and its country (Art. 14). While either is empty the
     external AI consent cannot be given, an earlier one does not count, and the offline engine answers."""
     calls = []
     real = r_learning.search_chunks
-    monkeypatch.setattr(engine, "llm_config", lambda: {"enabled": True, "provider": "openai", "model": "fake", "api_key": "x",
+    monkeypatch.setattr(ai_service, "config", lambda: {"enabled": True, "local": False, "provider": "openai", "model": "fake", "api_key": "x",
                                                        "base_url": "https://x", "vendor": "Nümunə AI MMC"})       # no country
     monkeypatch.setattr(r_learning, "search_chunks", lambda cid, text: [{**h, "score": 5.0} for h in real(cid, text)])
     monkeypatch.setattr(tutor, "llm_tutor", lambda mode, text, hits, *a: calls.append(text) or {"text": "ok [1]", "cites": [hits[0]["id"]], "meta": {"mode": mode}})
@@ -442,8 +453,8 @@ def test_an_approved_deletion_follows_the_inventory_and_is_audited(app_db, regis
     assert r.status == 200 and r.json["status"] == "done", r.text
     after = counts(uid)
     for k, (_, action) in repo.INVENTORY.items():
-        if action == "delete":
-            assert after[k] == 0, k
+        if action == "delete" or (action == "anonymise" and k != ("users", "id")):
+            assert after[k] == 0, k                           # anonymised rows are summed into person 0 (ai_usage, Task 51)
         else:
             assert after[k] == before[k], k                  # academic and legal records stay, linked to the anonymised account
     assert {t for t, _ in repo.INVENTORY if t in KEPT} == KEPT and all(repo.INVENTORY[k][1] == "keep" for k in repo.INVENTORY if k[0] in KEPT)
@@ -540,7 +551,8 @@ def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_ol
     uid = q("SELECT id FROM users WHERE username='rauf'")[0]["id"]
     run("INSERT INTO integrity_alerts(rule,severity,actor_id,course_id,hour,count,detail,first_at,last_at) VALUES('bulk','high',?,1,?,1,'x',?,?)",
         (uid, old[:13], old, old))
-    for expires in (store.iso(store.now() - timedelta(days=31)), store.iso(store.now() - timedelta(days=29))):
+    fresh = store.iso(store.now() - timedelta(days=29))       # taken once: a later now() may be a second on
+    for expires in (store.iso(store.now() - timedelta(days=31)), fresh):
         run("INSERT INTO password_resets(user_id,kind,status,created_at,expires_at,ip) VALUES(?,'self','used',?,?,'10.0.0.1')", (uid, expires, expires))
     before = {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep}  # noqa: S608 - the names above
     assert before["grade_events"] and before["grade_statements"] and before["academic_orders"], "the demo's record is there"
@@ -551,8 +563,7 @@ def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_ol
     finally:
         c.close()
     assert {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep} == before  # noqa: S608
-    assert [x["expires_at"] for x in q("SELECT expires_at FROM password_resets WHERE user_id=? AND ip='10.0.0.1'", (uid,))] == \
-        [store.iso(store.now() - timedelta(days=29))]
+    assert [x["expires_at"] for x in q("SELECT expires_at FROM password_resets WHERE user_id=? AND ip='10.0.0.1'", (uid,))] == [fresh]
     run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps(limits),))
     defaults = {k: d for k, (_, d, _, _) in privacy.RETENTION.items()}
     assert admin.put("/api/admin/settings/retention", {"value": defaults}).status == 200
@@ -791,7 +802,9 @@ def test_the_classwork_export_is_the_student_s_own_work_without_what_is_not_retu
     assert "Gizli səbəb" not in r.text and "Gizli rəy" not in r.text
     assert any(v["text"] == "mənim öz cavabım" for v in t["submission_versions"]) and "başqasının cavabı" not in r.text
     assert any(x["body"] == "Sualım var" for x in t["work_comments"])
-    assert "submission_texts" not in t and "submission_flags" not in t and "flag" not in r.text
+    # the tutor's own events (Task 51) have a column of that name: the similarity hints are looked for everywhere else
+    rest = json.dumps({k: v for k, v in t.items() if k != "ai_events"}, ensure_ascii=False)
+    assert "submission_texts" not in t and "submission_flags" not in t and "flag" not in rest
     assert "submission_texts.student_id" in r.json["not_exported"]
     assert lead.post(f"/api/submissions/{w1['id']}/return").status == 200
     mine = next(x for x in s1.get("/api/me/export").json["tables"]["submissions"] if x["id"] == w1["id"])
@@ -876,3 +889,142 @@ def test_old_hints_and_work_files_follow_the_retention(app_db, admin):
         assert app_db.client().get("/api/privacy").json["retention"]["classwork_years"] == 2
     finally:
         assert admin.put("/api/admin/settings/retention", {"value": {**value, "classwork_years": 0}}).status == 200
+
+
+# ---------------------------------------------------------------- Task 51: the AI module's rows (T-05; SA-T02, SA-T08)
+def _event(uid, at=None, course_id=1, kind="ask"):
+    c = store.connect()
+    try:
+        from zeka.modules.ai import repo as ai_repo
+        ai_repo.add_event(c, at or store.iso(store.now()), course_id, uid, kind, "explain", "Om qanunu", ["om", "qanun"], None, None)
+        c.commit()
+    finally:
+        c.close()
+
+
+def test_a_withdrawal_deletes_the_tutor_events_and_keeps_the_counts_without_the_person(app_db):
+    """F19: the person's events go with the chats; their counts stay, summed into person 0: the days before today at
+    once, today's counter at the next day's job (TUT-R1: the toggle must not reset the day's limits)."""
+    victim = q("SELECT id, username FROM users WHERE synthetic=1 AND role='student' ORDER BY id LIMIT 1 OFFSET 21")[0]
+    s = login_as(app_db, victim["username"])
+    uid = victim["id"]
+    assert _ask(s).status == 200
+    run("INSERT INTO ai_usage(day,user_id,course_id,channel,provider,questions) VALUES('2020-01-04',?,1,'tutor','',2)", (uid,))
+    _event(uid)
+    exported = s.get("/api/me/export").json["tables"]
+    topics = [e["topic"] for e in exported["ai_events"]]
+    assert "Om qanunu" in topics and len(topics) == 2 and exported["ai_usage"], "the person's own rows (the question's, this one) are exported"
+    total = q("SELECT SUM(questions) n, SUM(tokens_in) t FROM ai_usage")[0]
+    assert s.post("/api/consent", {"ai": False, "versions": {"ai": privacy.version("ai")}}).status == 200
+    assert q("SELECT COUNT(*) n FROM ai_events WHERE user_id=?", (uid,))[0]["n"] == 0
+    assert {r["day"] for r in q("SELECT day FROM ai_usage WHERE user_id=?", (uid,))} == {store.now().date().isoformat()}
+    assert q("SELECT SUM(questions) n, SUM(tokens_in) t FROM ai_usage")[0] == total, "the totals do not change"
+    detail = json.loads(q("SELECT detail FROM audit WHERE action='consent' AND user_id=? ORDER BY id DESC LIMIT 1", (uid,))[0]["detail"])
+    assert detail["ai_events"] == 2 and detail["ai_usage"] >= 1
+
+
+def test_old_tutor_events_follow_the_chats_retention(app_db):
+    uid = q("SELECT id FROM users WHERE synthetic=1 AND role='student' ORDER BY id LIMIT 1 OFFSET 22")[0]["id"]
+    _event(uid, at="2020-01-01T10:00:00")
+    _event(uid)
+    c = store.connect()
+    try:
+        periodic.retention_purge(c)
+        c.commit()
+    finally:
+        c.close()
+    assert [r["at"][:4] for r in q("SELECT at FROM ai_events WHERE user_id=?", (uid,))] == [str(store.now().year)]
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_the_university_s_own_model_needs_the_ai_consent_only(app_db, monkeypatch, local):
+    """SA-T02: with ZEKA_LLM_LOCAL=1 and every address private, the text stays at the university: the AI study aids'
+    consent covers it. Without it the model is external and needs its own consent."""
+    fake = FakeLLM()
+    try:
+        configure(monkeypatch, fake, local=local, vendor="Nümunə AI MMC", country="Almaniya")
+        open_ai()
+        t = app_db.client("teacher")
+        run("DELETE FROM consents WHERE user_id=?", (t.user["id"],))
+        assert t.post("/api/consent", {"ai": True}).status == 200
+        r = _ask(t)
+        assert r.status == 200
+        state = app_db.client().get("/api/privacy").json["external_ai"]
+        if local:
+            assert len(fake.requests) == 1 and r.json["answer"]["meta"].get("engine") == "llm"
+            assert state == {"enabled": False, "local": True, "vendor": None, "country": None}
+        else:
+            assert fake.requests == [] and r.json["answer"]["meta"].get("note")
+            assert state["enabled"] and not state["local"]
+    finally:
+        fake.close()
+        close_ai()
+
+
+def test_a_consent_withdrawn_while_the_model_answers_keeps_nothing(app_db, monkeypatch):
+    """SA-T08: the last write reads the consent again."""
+    import threading
+    import time
+    fake = FakeLLM()
+    try:
+        configure(monkeypatch, fake, local=True)
+        open_ai()
+        fake.reply["delay"] = 1.5
+        name = q("SELECT username FROM users WHERE synthetic=1 AND role='student' ORDER BY id LIMIT 1 OFFSET 23")[0]["username"]
+        s, other = login_as(app_db, name), login_as(app_db, name)
+        uid = q("SELECT id FROM users WHERE username=?", (name,))[0]["id"]
+        cid = s.get("/api/courses").json[0]["id"]
+        out = {}
+        th = threading.Thread(target=lambda: out.update(r=s.post(f"/api/tutor/{cid}/ask", {"message": _QUESTION, "mode": "explain"})))
+        th.start()
+        time.sleep(0.6)
+        assert other.post("/api/consent", {"ai": False, "versions": {"ai": privacy.version("ai")}}).status == 200
+        th.join(10)
+        assert len(fake.requests) == 1 and out["r"].status == 403
+        assert _chats(uid) == 0 and q("SELECT COUNT(*) n FROM ai_events WHERE user_id=?", (uid,))[0]["n"] == 0
+        assert other.post("/api/consent", {"ai": True}).status == 200
+    finally:
+        fake.close()
+        close_ai()
+
+
+def test_a_withdrawal_holding_the_write_lock_is_seen_by_the_ask_s_last_check(app_db, monkeypatch):
+    """TUT-R2: the last consent check and the chat's writes are one serialised transaction. A withdrawal that holds the
+    write lock while the answer is composed and commits after it: the ask sees it and stores nothing."""
+    import threading
+    import time
+    name = q("SELECT username FROM users WHERE synthetic=1 AND role='student' ORDER BY id LIMIT 1 OFFSET 24")[0]["username"]
+    s = login_as(app_db, name)
+    uid = q("SELECT id FROM users WHERE username=?", (name,))[0]["id"]
+    cid = s.get("/api/courses").json[0]["id"]
+    before = _chats(uid)
+    composed, locked = threading.Event(), threading.Event()
+    real = tutor.compose_tutor
+
+    def compose(*a, **k):
+        out = real(*a, **k)
+        composed.set()
+        assert locked.wait(5)
+        return out
+
+    monkeypatch.setattr(tutor, "compose_tutor", compose)
+    out = {}
+    th = threading.Thread(target=lambda: out.update(r=s.post(f"/api/tutor/{cid}/ask", {"message": _QUESTION, "mode": "explain"})))
+    th.start()
+    assert composed.wait(10)
+    c = store.connect()
+    try:
+        c.execute("BEGIN IMMEDIATE")                       # the withdrawal takes the lock first ...
+        locked.set()
+        time.sleep(0.5)                                    # ... the ask reaches its last check meanwhile
+        repo.add_consent(c, uid, "ai", privacy.version("ai"), False, "portal", "az", store.iso(store.now()), privacy.consent_text("ai"))
+        c.commit()
+    finally:
+        c.close()
+    th.join(10)
+    assert out["r"].status == 403, out["r"].text
+    assert _chats(uid) == before
+    run("DELETE FROM consents WHERE user_id=? AND purpose='ai' AND granted=0", (uid,))
+
+
+_QUESTION = "Paralel birləşmədə ekvivalent müqavimət necə tapılır?"

@@ -1,0 +1,13 @@
+{
+ "vaxt bitdi": "timed out",
+ "şəbəkə xətası": "network error",
+ "ünvan icazəli deyil": "address not allowed",
+ "protokol icazəli deyil": "protocol not allowed",
+ "xidmət xəta qaytardı": "the service returned an error",
+ "cavab çox böyükdür": "the answer is too large",
+ "cavabın forması tanınmadı": "the answer's format was not recognised",
+ "xarici xidmət bağlıdır": "the external service is closed",
+ "Bu fənn üzrə gündəlik limit bitib": "This course's daily limit is used up",
+ "Bu fənn üzrə bugünkü sual limitiniz bitib. Digər fənlərin tutoru işləyir; limit sabah yenilənir.": "Today's question limit for this course is used up. The tutors of your other courses still answer; the limit renews tomorrow.",
+ "tələbənin gündəlik sual limiti: bu fənn üzrə {n}, bütün fənlər üzrə {d}": "a student's daily question limit: {n} in this course, {d} across all courses"
+}

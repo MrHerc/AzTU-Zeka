@@ -121,6 +121,10 @@ const SCREENS = X ? [
   ["message-reports", "academic_office", "/#/staff/messages/reports", null, async (p) => { await p.waitForSelector("#rep-table"); }],
   ["message-report", "academic_office", `/#/staff/messages/reports/${X.report}`, null, async (p) => {
     await p.fill("#rep-reason", "Şikayətin baxışı üçün açılır"); await p.click("#rep-open"); await p.waitForSelector("#rep-copy-h"); }],
+  // Task 51 (T-34): the tutor's chat (code block, formulas, a check question, hints only), the course's insights, the AI page
+  ["tutor-chat", "student", `/#/student/tutor/${course}`, null, async (p) => { await p.waitForSelector("#cs .msg.ai .code-block"); await p.waitForSelector("#cs .hint-only"); }],
+  ["teacher-tutor-insights", "teacher", `/#/teacher/course/${course}?tab=insights`, null, async (p) => { await p.waitForSelector("#tab [data-tour=ins-stats]"); }],
+  ["admin-ai", "admin", "/#/admin/ai", null, async (p) => { await p.waitForSelector("#ai-save"); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

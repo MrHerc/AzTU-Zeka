@@ -173,6 +173,8 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `users.id` | Hesab: ad, rol, qrup, tələbə bileti, e-poçt, parol, MFA, seçimlər (dil, bildiriş kanalları növ üzrə, sakit saatlar: Task 50) | bəli (sirlər yox) | anonimləşdir | Q-müddət | T, Q |
 | `study_groups.monitor_user_id` | Qrupun starostası (cədvəl dəyişikliyi müraciətini qrup adından verən tələbə) | bəli | boşaldılır | qrup qədər | T |
 | `academy_progress.user_id` | Müəllimin AI Akademiya irəliləyişi | bəli | sil | hesab qədər | T |
+| `ai_events.user_id` | AI tutorda tələbənin hadisələri (sual, mənbəsiz sual, bloklama, açıq tapşırıq ipucu, inyeksiya, məşq, reytinq): fənn, rejim, mövzu və maskalanmış sualın ən çox 8 kökü; sualın mətni, ad, nömrə yoxdur (Task 51). Yalnız fənnin anonim analitikası (cəm), baş müəllimin həftəlik xülasəsi (`ai.digest`: fənn üzrə mənbəsiz sualların sayı, ən azı 5 tələbədən; bildirişdə yalnız fənnin adı və say) və şəxsin öz ixracı oxuyur | bəli | sil; `ai` razılığı geri götürüləndə də dərhal silinir | `chats_days` | R |
+| `ai_usage.user_id` | AI köməkçilərinin sayğacları gün, fənn, kanal və provayder üzrə: sual sayı (gündəlik limit), model çağırışı, tokenlər, xərc (Task 51). «Yeni söhbət» sayğacı silmir | bəli | anonimləşdir: sayğac şəxs 0-a toplanır, cəm dəyişmir; `ai` razılığı geri götürüləndə də (bugünkü sayğac ertəsi gün `ai.usage_roll` ilə: gündəlik limit sıfırlanmır) | şəxsə bağlılıq `chats_days`, sonra şəxssiz (iş `ai.usage_roll`) | R |
 | `activation_codes.user_id` | Birdəfəlik aktivləşdirmə kodu | bəli (hash yox) | sil | kodun müddəti | S |
 | `api_tokens.created_by` | API açarını yaradan admin | yox: icraçı | saxla | açar qədər | İ |
 | `assignments.created_by` | Tapşırığı yaradan müəllim | yox: icraçı | saxla | Q-müddət | İ |
@@ -494,6 +496,12 @@ yoxdur, silmədən sonra qalan qeyd anonimdir. Zəka tələbə məlumatı saxlad
 - Alıcılar: universitetin işçiləri öz rolu və əhatəsi daxilində; xarici AI xidməti yalnız şəxsin razılığı ilə və
   maskalanmış suallarla (`backend/zeka/legacy/r_learning.py`, `privacy.allowed`). Xidmətin adı və ölkəsi bildirişdə
   ayardan göstərilir ("Qərarlar", 4). Webhook və ixraclar admin icazəsi ilə.
+- Universitetin öz serverindəki AI modeli (Task 51): operator `ZEKA_LLM_LOCAL=1` qoyanda və modelin ünvanının hər IP-si
+  xüsusi (daxili) şəbəkədədirsə, model "xarici" deyil: məlumat universitetdə qalır, `ai` razılığı ("universitet
+  platformasında emal") bəs edir, `external_ai` tələb olunmur. Ünvan açıq şəbəkədədirsə model çağırılmır və adminlərə
+  bildiriş gedir. Daxili şlüz mətni universitetdən kənara ötürürsə, bu "xarici" sayılır: operator onu `ZEKA_LLM_LOCAL`
+  ilə qeyd etmir (hüquqi bəyan, `modules/ai/provider.py`). Hər iki halda göndərilən bütöv mətn maskalanır: əlaqə
+  məlumatları və soruşanın öz adı, istifadəçi adı, tələbə nömrəsi, qrupu (`modules/ai/service.mask`).
 - Saxlama: yuxarıdakı cədvəl və universitet ayarları.
 - Təhlükəsizlik tədbirləri: `SECURITY.md`, `docs/runbooks/backup.md`, rol × marşrut matrisi
   (`tests/security/matrix.json`), audit jurnalı.

@@ -8,6 +8,45 @@ import { aiConsent } from "./privacy.js";
  * policyLocked: the course's published syllabus forbids AI (SYL-W3): the lock is the syllabus's, not a teacher's pause
  * Signature chatView(el, cfg) and every cfg field are preserved for student.js / teacher.js callers.
  */
+const BLOCK_CODES = ["exam_open", "quiz_open"];
+// Why the tutor does not answer now (T-31): the history's ``blocked.reason`` or a refused question's code; the history stays readable.
+const REASONS = {
+  syllabus: [t("Bu fənn üzrə tutor bağlıdır"), t("Fənnin sillabusu süni intellektdən istifadəni qadağan edir. Suallarınızı müəllimə verin.")],
+  locked: [t("Tutor müvəqqəti bağlıdır"), t("Müəllim bu fənn üzrə tutoru müvəqqəti bağlayıb (məsələn, test davam edir). Bir qədər sonra yenidən cəhd edin.")],
+  exam_open: [t("İmtahan davam edir"), t("İmtahan bitənə qədər AI tutor bağlıdır. Əvvəlki söhbəti oxuya bilərsiniz.")],
+  quiz_open: [t("Bitməmiş testiniz var"), t("Test bitənə qədər AI tutor bağlıdır. Əvvəlki söhbəti oxuya bilərsiniz.")],
+  limit: [t("Gündəlik limit bitib"), t("Bu gün üçün sual limitiniz bitib. Limit sabah yenilənir; əvvəlki söhbəti oxuya bilərsiniz.")],
+  // WALK-T5: only this course's limit: the other courses' tutors still answer
+  course_limit: [t("Bu fənn üzrə gündəlik limit bitib"), t("Bu fənn üzrə bugünkü sual limitiniz bitib. Digər fənlərin tutoru işləyir; limit sabah yenilənir.")],
+};
+
+// Where a cited section is in its file: a slide of a presentation, a page of a PDF (T-10); never a selector or markup (SA-T11).
+export function placeOf(s) {
+  const n = Number(s && s.page);
+  if (!Number.isInteger(n) || n < 1) return "";
+  return /^(Slayd|Slide|Слайд)\s*\d+/i.test(String(s.heading || "")) ? t("Slayd {n}", { n }) : t("Səh. {n}", { n });
+}
+
+// The material in a dialog, scrolled to a section (T-31, «Materialda aç»): found by data-* equality, never a built selector (SA-T11).
+export async function openMaterial(mid, focus = {}, actions = null) {
+  let m;
+  try { m = await api.get(`/api/materials/${Number(mid)}`); } catch (e) { toast(e.message, "err"); return null; }
+  const w = modal({ title: m.title, size: "lg", cls: "mat-dialog", actions: actions ? actions(m) : [{ label: t("Bağla") }], body: html`
+    ${m.glossary.length ? html`<div class="label mb-sm">${t("Əsas anlayışlar")}</div><div class="chips mb">${m.glossary.map((g) => html`<span class="badge b-navy" title="${g.definition}">${g.term}</span>`)}</div>` : ""}
+    <div class="stack">${m.chunks.map((ch) => { const where = placeOf(ch);
+      return html`<section class="card pad mat-sec" data-chunk="${ch.id}" data-anchor="${ch.anchor || ""}" tabindex="-1" aria-labelledby="mat-h-${ch.id}">
+        <b id="mat-h-${ch.id}">${ch.heading}</b>${where ? html` <span class="badge b-gray">${where}</span>` : ""}
+        ${ch.section && ch.section !== ch.heading ? html`<div class="tiny muted">${ch.section}</div>` : ""}<div class="mt-sm">${md(ch.text)}</div></section>`; })}</div>
+    ${m.references && m.references.length && focus.refs ? focus.refs(m.references) : ""}` });
+  const hit = [...w.el.querySelectorAll(".mat-sec")].find((n) => (focus.anchor && n.dataset.anchor === String(focus.anchor)) || (focus.chunk && n.dataset.chunk === String(focus.chunk)));
+  if (hit) {
+    hit.classList.add("mat-hit");
+    // after modal()'s own first focus (60 ms): a screen reader starts at the cited section
+    setTimeout(() => { hit.scrollIntoView({ block: "start" }); hit.focus({ preventScroll: true }); }, 90);
+  }
+  return w;
+}
+
 export async function chatView(el, cfg) {
   const st = { messages: [], mode: cfg.mode || (cfg.modes || ["socratic"])[0], busy: false, usage: null, lastQuestion: "", lastError: null };
   const histUrl = cfg.kind === "tutor" ? `${cfg.base}/history` : "/api/campus/history";
@@ -24,12 +63,12 @@ export async function chatView(el, cfg) {
         <div class="chat-top">
           <div class="row wrap">
             ${cfg.modes ? html`<div class="seg" id="modes" data-tour="chat-modes" role="tablist" aria-label="${t("Söhbət rejimi")}">${cfg.modes.map((m) => html`<button data-mode="${m}" role="tab" aria-selected="${m === st.mode}" class="${m === st.mode ? "active" : ""}" title="${modeHint(m)}" aria-label="${t("Rejim: {mode}", { mode: MODE_LABEL[m] })} — ${modeHint(m)}">${MODE_LABEL[m]}</button>`)}</div>` : ""}
-            <span class="badge b-navy">${ic("cpu", 13)} ${S.app.engine.label}</span>
+            <span class="badge b-navy" id="engine">${ic("cpu", 13)} ${S.app.engine.label}</span>
             ${raw(langTip)}
           </div>
           <button class="btn btn-ghost btn-sm" id="clear">${ic("refresh", 15)} ${t("Yeni söhbət")}</button>
         </div>
-        ${cfg.locked ? lockedBanner() : ""}
+        <div id="blocked">${cfg.locked ? lockedBanner(cfg.policyLocked ? "syllabus" : "locked") : ""}</div>
         <div class="chat-scroll" id="cs" aria-live="polite" aria-label="${t("Söhbət")}"></div>
         <div class="composer" data-tour="chat-input">
           <div class="composer-box">
@@ -58,10 +97,19 @@ export async function chatView(el, cfg) {
       practice: t("Sual verir və cavabınızı yoxlayır"),
     }[m] || "";
   }
-  function lockedBanner() {
-    return html`<div class="notice warn chat-locked" style="margin:12px 16px 0" role="status">${ic("lock", 16)}
-      ${cfg.policyLocked ? html`<div><b>${t("Bu fənn üzrə tutor bağlıdır")}</b><div class="small">${t("Fənnin sillabusu süni intellektdən istifadəni qadağan edir. Suallarınızı müəllimə verin.")}</div></div>`
-        : html`<div><b>${t("Tutor müvəqqəti bağlıdır")}</b><div class="small">${t("Müəllim bu fənn üzrə tutoru müvəqqəti bağlayıb (məsələn, test davam edir). Bir qədər sonra yenidən cəhd edin.")}</div></div>`}</div>`;
+  function lockedBanner(reason) {
+    const [head, body] = REASONS[reason] || REASONS.locked;
+    return html`<div class="notice warn chat-locked" style="margin:12px 16px 0" role="status" data-reason="${reason}">${ic("lock", 16)}
+      <div><b>${head}</b><div class="small">${body}</div></div></div>`;
+  }
+  function showBlocked(reason) {
+    const box = el.querySelector("#blocked");
+    if (!reason || reason === "consent" || !box) return;
+    mount(box, lockedBanner(reason));
+    lockComposer(REASONS[reason] ? REASONS[reason][0] : t("Tutor müvəqqəti bağlıdır."));
+  }
+  async function refreshState() {         // after a refusal: the server says why (an exam, a test, the limit, a lock)
+    try { const h = await api.get(histUrl); setUsage(h.usage); if (h.blocked) showBlocked(h.blocked.reason); } catch { /* the toast said it */ }
   }
   function setUsage(u) {
     st.usage = u || st.usage;
@@ -69,9 +117,11 @@ export async function chatView(el, cfg) {
     if (!box) return;
     const uu = st.usage;
     if (uu && uu.limit) {
-      const left = Math.max(0, uu.limit - uu.used);
-      box.innerHTML = html`<span class="usage ${left === 0 ? "spent" : left <= 2 ? "low" : ""}" title="${t("Gündəlik sual limiti")}">${ic("timer", 13)} ${t("Bu gün: {used}/{limit} sual", { used: uu.used, limit: uu.limit })}</span>`.__html;
-      if (left === 0) lockComposer(t("Gündəlik sual limitiniz bitib. Limit sabah yenilənir."));
+      const cu = uu.course;
+      const left = Math.max(0, Math.min(uu.limit - uu.used, cu ? cu.limit - cu.used : Infinity));
+      box.innerHTML = html`<span class="usage ${left === 0 ? "spent" : left <= 2 ? "low" : ""}" title="${t("Gündəlik sual limiti")}">${ic("timer", 13)}
+        ${cu ? html`${t("Bu fənn: {used}/{limit}", { used: cu.used, limit: cu.limit })} · ` : ""}${t("Bu gün: {used}/{limit} sual", { used: uu.used, limit: uu.limit })}</span>`.__html;
+      if (left === 0) lockComposer(uu.used >= uu.limit ? t("Gündəlik sual limitiniz bitib. Limit sabah yenilənir.") : REASONS.course_limit[0]);
     } else {
       box.textContent = "";
     }
@@ -98,11 +148,16 @@ export async function chatView(el, cfg) {
       return html`<div class="msg user" data-id="${m.id}"><div class="bubble">${m.content}${pii.length ? html`<div class="pii-note">${ic("shield", 12)} ${t("Maskalandı: {items}", { items: pii.join(", ") })}</div>` : ""}</div></div>`;
     }
     const meta = m.meta || {};
+    const lastAi = st.messages.filter((x) => x.role === "assistant").at(-1) === m;
     return html`<div class="msg ai" data-id="${m.id}">
       <span class="avatar ai">${ic("sparkles", 16)}</span>
       <div class="grow" style="min-width:0">
-        <div class="bubble"><div class="body">${md(m.content)}</div>
-          ${m.cites && m.cites.length ? html`<div class="src-list">${m.cites.map((c) => html`<button class="src" data-src="${c.n}" aria-label="${t("Mənbə {n}: {title}", { n: c.n, title: `${c.material} · ${c.heading}` })}">${raw(`<b>${c.n}</b>`)}<span class="ellipsis" style="max-width:260px">${c.material} · ${c.heading}</span></button>`)}</div>` : ""}
+        <div class="bubble">${meta.hints_only ? html`<div class="hint-only" role="note">${ic("shield", 14)}<div><b>${t("Yalnız ipucu")}</b>
+            <div class="small">${t("Bu sual açıq tapşırığa aiddir: tutor yalnız istiqamət verir.")}${meta.assignment && meta.assignment.title ? html` <span class="hint-task">${t("Tapşırıq: {title}", { title: meta.assignment.title })}</span>` : ""}</div></div></div>` : ""}
+          <div class="body">${md(m.content)}</div>
+          ${meta.check && lastAi ? html`<div class="check-card"><span class="small"><b>${t("Özünüzü yoxlayın")}</b> · ${t("Cavabınızı aşağıda yazın.")}</span>
+            <button class="btn btn-sm btn-ghost" data-skip>${t("Keç")}</button></div>` : ""}
+          ${m.cites && m.cites.length ? html`<div class="src-list">${m.cites.map((c) => html`<button class="src" data-cite="${c.n}" aria-label="${t("Mənbə {n}: {title}", { n: c.n, title: `${c.material} · ${c.heading}` })}">${raw(`<b>${c.n}</b>`)}<span class="ellipsis" style="max-width:260px">${c.material} · ${c.heading}</span></button>`)}</div>` : ""}
           ${(meta.actions || []).length ? html`<div class="action-btns">${meta.actions.map((a) => a.type === "link"
             // any room code (İT-214, ƏK-101, EK.101); a link that is neither a room nor office hours is not drawn (SF-E15)
             ? (/^\/(r\/[\p{L}\p{N}._-]+|office-hours)$/u.test(a.href || "")
@@ -114,6 +169,7 @@ export async function chatView(el, cfg) {
         <div class="msg-meta">
           ${meta.mode ? html`<span class="badge b-gray">${MODE_LABEL[meta.mode] || meta.mode}</span>` : ""}
           ${meta.guardrail ? html`<span class="badge b-amber">${ic("shield", 12)} ${t("Hazır cavab verilmədi")}</span>` : ""}
+          ${meta.hints_only ? html`<span class="badge b-violet">${ic("shield", 12)} ${t("Yalnız ipucu")}</span>` : ""}
           ${meta.no_source ? html`<span class="badge b-amber">${t("Materialda tapılmadı")}</span>` : ""}
           ${meta.note ? html`<span class="badge b-red">${meta.note}</span>` : ""}
           <div class="msg-actions">
@@ -128,6 +184,11 @@ export async function chatView(el, cfg) {
   function render() {
     mount(cs, st.messages.length ? html`${st.messages.map(msgHtml)}` : welcome());
     cs.scrollTop = cs.scrollHeight;
+  }
+  // WALK-T1: below 720 px the chat grows with the page (.chat{height:auto}) and scrollTop does nothing: the page scrolls
+  // to the node instead, so a new answer is not left under the fixed composer
+  function reveal(node) {
+    if (node && isMobile() && cs.scrollHeight <= cs.clientHeight + 1) node.scrollIntoView({ block: "start" });
   }
   async function typeOut(node, text) {
     const parts = text.split(/(\s+)/);
@@ -152,6 +213,7 @@ export async function chatView(el, cfg) {
     render();
     cs.insertAdjacentHTML("beforeend", `<div class="msg ai" id="typing"><span class="avatar ai">${icon("sparkles", 16)}</span><div class="bubble"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span> <span class="small muted">${esc(t("Materiallarda axtarılır…"))}</span></div></div>`);
     cs.scrollTop = cs.scrollHeight;
+    reveal([...cs.querySelectorAll(".msg.user")].at(-1));         // the question, the «searching» bubble under it
     try {
       const [r] = await Promise.all([api.post(askUrl, { message: text, mode: st.mode }), sleep(650)]);
       st.messages[st.messages.length - 1] = r.user;
@@ -159,19 +221,26 @@ export async function chatView(el, cfg) {
       st.messages.push(r.answer);
       render();
       const node = cs.querySelector(`.msg[data-id="${r.answer.id}"]`);
+      reveal(node);
       if (node) {
         const full = node.querySelector(".body").innerHTML;
         await typeOut(node, r.answer.content);
         node.querySelector(".body").innerHTML = full;
+        reveal(cs.querySelector(`.msg[data-id="${r.answer.id}"]`));
       }
       setUsage(r.usage);
-      if (r.answer.cites && r.answer.cites[0]) showSource(r.answer.cites[0], text);
+      // a phone opens the source as a sheet only when asked: it would cover the answer it explains
+      if (r.answer.cites && r.answer.cites[0] && !isMobile()) showSource(r.answer.cites[0], text);
     } catch (e) {
       el.querySelector("#typing")?.remove();
       st.messages.pop();
       st.lastError = { text, message: e.message };
       render();
-      renderErrorRetry();
+      if (e.status === 423 || e.status === 429) {          // closed now: say why instead of offering a retry
+        st.lastError = null;
+        if (e.data && BLOCK_CODES.includes(e.data.code)) showBlocked(e.data.code); else refreshState();
+        inp.value = text;
+      } else renderErrorRetry();
       toast(e.message, "err");
     } finally {
       st.busy = false;
@@ -203,15 +272,24 @@ export async function chatView(el, cfg) {
       target = srcEl;
     }
     void panelHost;
+    if (c.gone) {                    // the material was replaced: the answer keeps the section's title, its text is gone (T-10)
+      mount(target, html`<div class="small muted">${ic("file", 13)} ${c.material}</div><h3 class="src-heading">${c.heading}</h3>
+        <div class="notice mt">${ic("info", 15)}<div>${t("Bu mənbə yenilənib: material yeni nəşrlə əvəz olunub və bu bölmə artıq yoxdur.")}</div></div>`);
+      return;
+    }
     try {
       const s = await api.get(c.kind === "kb" ? `/api/source/kb/${c.id}` : `/api/source/chunk/${c.id}`);
       const bodyHtml = md(s.text).__html;
+      const where = placeOf(s);
       mount(target, html`
         <div class="small muted">${ic("file", 13)} ${s.material}</div>
-        <h3 class="src-heading">${raw(`<span class="cite" style="cursor:default">${c.n}</span>`)} ${s.heading}</h3>
+        ${s.section && s.section !== s.heading ? html`<div class="src-path tiny muted">${s.section}</div>` : ""}
+        <h3 class="src-heading">${raw(`<span class="cite" style="cursor:default">${c.n}</span>`)} ${s.heading}${where ? html` <span class="badge b-navy src-place">${where}</span>` : ""}</h3>
         ${raw(highlight(bodyHtml, query || st.lastQuestion))}
+        ${s.material_id ? html`<button class="btn btn-sm mt-sm" data-open-mat>${ic("book", 14)} ${t("Materialda aç")}</button>` : ""}
         <div class="notice ai mt">${ic("check", 15)}<div>${t("Cavab bu bölməyə əsaslanır. Sarı ilə işarələnmiş sözlər sualınızdakı anlayışlarla üst-üstə düşür.")}</div></div>
         ${LANG !== "az" ? html`<div class="tiny muted mt-sm">${ic("info", 12)} ${t("Sitat orijinal (tədris) dilində göstərilir.")}</div>` : ""}`);
+      target.querySelector("[data-open-mat]")?.addEventListener("click", () => openMaterial(s.material_id, { anchor: s.anchor, chunk: s.id }));
     } catch (e) {
       mount(target, failed(t("Mənbə açılmadı. {msg}", { msg: e.message })));
     }
@@ -235,7 +313,7 @@ export async function chatView(el, cfg) {
   });
   el.querySelector("#clear").addEventListener("click", async () => {
     if (!st.messages.length) return;
-    const ok = await confirmBox(t("Söhbət silinsin?"), t("Bu söhbətin tarixçəsi silinəcək. Bu əməliyyat geri qaytarıla bilməz."), t("Sil"), true);
+    const ok = await confirmBox(t("Söhbət silinsin?"), t("Bu söhbətin tarixçəsi silinəcək. Bu əməliyyat geri qaytarıla bilməz. Gündəlik limit sıfırlanmır; adsız sual sayı statistikada qalır."), t("Sil"), true);
     if (!ok) return;
     try { await api.post(clearUrl); } catch (e) { return toast(e.message, "err"); }
     st.messages = []; st.lastError = null;
@@ -244,9 +322,10 @@ export async function chatView(el, cfg) {
     if (!inp.disabled) inp.focus();
   });
   const msgOf = (node) => st.messages.find((m) => String(m.id) === node.closest(".msg").dataset.id);
-  on(cs, "click", "[data-src], .cite", (e, b) => {
+  // a citation's number is data-cite, never data-src: radar.js opens any [data-src] on the page as a chunk id (ACC-T1)
+  on(cs, "click", "[data-cite]", (e, b) => {
     const m = msgOf(b);
-    const n = +(b.dataset.src || b.dataset.cite);
+    const n = +b.dataset.cite;
     const c = m && (m.cites || []).find((x) => x.n === n);
     const idx = st.messages.indexOf(m);
     const q = idx > 0 ? st.messages[idx - 1].content : "";
@@ -260,6 +339,7 @@ export async function chatView(el, cfg) {
     b.closest(".msg-actions").querySelectorAll("[data-rate]").forEach((x) => { const on_ = +x.dataset.rate === m.rating; x.classList.toggle("on", on_); x.setAttribute("aria-pressed", on_); });
     if (m.rating) toast(t("Rəyiniz üçün təşəkkürlər — müəllim analitikasında nəzərə alınacaq."), "ok");
   });
+  on(cs, "click", "[data-skip]", () => send(t("Keç")));
   on(cs, "click", "[data-copy]", async (e, b) => {
     try { await navigator.clipboard.writeText(msgOf(b).content); toast(t("Kopyalandı"), "ok"); } catch { toast(t("Kopyalamaq mümkün olmadı"), "err"); }
   });
@@ -286,7 +366,7 @@ export async function chatView(el, cfg) {
         label: t("Göndər"), cls: "btn-primary", onClick: async (w) => {
           const question = w.querySelector("#fq").value.trim();
           if (!question) { toast(t("Sual mətni boş ola bilməz"), "err"); return false; }
-          await api.post(`${cfg.base}/forward`, { question, anonymous: w.querySelector("#fa").checked, context: m.content.slice(0, 1200) });
+          await api.post(`${cfg.base}/forward`, { question, anonymous: w.querySelector("#fa").checked, message_id: m.id });
           toast(t("Sual müəllimə göndərildi"), "ok");
         },
       }],
@@ -298,6 +378,8 @@ export async function chatView(el, cfg) {
     const h = await api.get(histUrl);
     st.messages = h.messages || [];
     setUsage(h.usage);
+    st.blocked = h.blocked && h.blocked.reason;
+    if (h.engine && h.engine.label) el.querySelector("#engine").lastChild.textContent = ` ${h.engine.label}`;
   } catch (e) {
     render();
     renderHistoryError(e.message);
@@ -305,6 +387,7 @@ export async function chatView(el, cfg) {
   }
   render();
   if (cfg.locked) lockComposer(cfg.policyLocked ? t("Bu fənn üzrə tutor bağlıdır.") : t("Tutor müvəqqəti bağlıdır."));
+  if (st.blocked) showBlocked(st.blocked);
   const reopen = () => chatView(el, cfg);    // the first view's handlers stay on `el`, but its composer is locked: they send nothing
   if (!(await aiConsent(reopen))) {    // Task 40: an optional study aid; the server refuses questions without the consent
     lockComposer(t("Sual vermək üçün razılığınız lazımdır."));

@@ -45,6 +45,17 @@ def on_open_roster(c, student_id: int) -> bool:
     """Whether the student is on the roster of an exam going on now: nobody hands out a way into the account then (Task 49,
     N7: an administrator would sit the exam in the student's name)."""
     return repo.on_open_roster(c, student_id)
+def open_for_course(c, cid: int) -> bool:
+    """For the tutor (Task 51, T-22): an exam of the course is going on now."""
+    return repo.open_exam_of(c, cid)
+
+
+def ended_since(c, student_id: int, minutes: int) -> bool:
+    """For the tutor (Task 51, SA-T26): the student handed in an exam, or an exam they were on the roster of closed, in
+    the last ``minutes``: no model answers them yet."""
+    return repo.ended_since(c, student_id, _iso(_now() - timedelta(minutes=minutes)))
+
+
 def taking(c, uids) -> set[int]:
     """For other modules (Task 50, the push channel): the students with an exam attempt in progress."""
     return repo.taking(c, sorted(set(uids)))

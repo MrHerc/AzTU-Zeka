@@ -338,6 +338,16 @@ def teacher_view(c, user, aid: int) -> dict | None:
             "ever_graded": repo.ever_graded(c, aid), "handed_in": repo.handed_in(c, aid)}
 
 
+def audience_of(c, user, aid: int) -> tuple[dict, set[int]] | None:
+    """(the assignment, the ids of its students this teacher covers) for one of the teacher's assignments, else None: the
+    tutor's insights count an assignment's hints-only questions over these students only (Task 51, SA-T24)."""
+    m = _mine(c, user, aid, archived=True)
+    if not m:
+        return None
+    a, co, sc = m
+    return a, {s["id"] for s in repo.audience(c, co["id"], _today(), aid) if covers(sc, s)}
+
+
 def _groups_of(c, co: dict, sc: list) -> list[dict]:
     """The targets a teacher may choose: the groups (and subgroups) their units reach, named."""
     course = repo.course_groups(c, co["id"])

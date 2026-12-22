@@ -167,6 +167,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/admin/ai": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/admin/audit": {
   "access": [
    "admin",
@@ -592,6 +601,13 @@
   "slow": false
  },
  "GET /api/courses/{id:int}/syllabus": {
+  "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/courses/{id:int}/tutor/insights": {
   "access": "any",
   "audit_read": null,
   "demo": false,
@@ -2709,7 +2725,7 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": true
  },
  "POST /api/courses/{id:int}/posts": {
   "access": [
@@ -3952,6 +3968,16 @@
   "demo": false,
   "perm": null,
   "slow": false
+ },
+ "PUT /api/admin/ai": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "stepup": true
  },
  "PUT /api/admin/classwork": {
   "access": [

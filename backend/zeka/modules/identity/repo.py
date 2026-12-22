@@ -366,6 +366,8 @@ LEDGER_OWN = "user_id = :uid AND kind NOT IN ('draft', 'work') AND instr(IFNULL(
 INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("users", "id"): ("id = :uid", "anonymise"),
     ("academy_progress", "user_id"): ("user_id = :uid", D),
+    ("ai_events", "user_id"): ("user_id = :uid", D),         # Task 51: the person's tutor events (stems, never the text)
+    ("ai_usage", "user_id"): ("user_id = :uid", "anonymise"),   # Task 51: the counts stay, summed into person 0 (ERASE_FIRST)
     ("activation_codes", "user_id"): ("user_id = :uid", D),
     ("api_tokens", "created_by"): (None, K),
     ("assignments", "created_by"): (None, K),
@@ -620,6 +622,13 @@ ERASE_FIRST = (
     # Task 50 (CW-43): the similarity hints of the person's works go with their derived terms (submission_texts)
     "DELETE FROM submission_flags WHERE submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
     "DELETE FROM submission_flags WHERE other_submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
+    # Task 51 (F19): the AI helpers' counts lose the person and keep their sums (the budget and the dashboard read them)
+    "INSERT INTO ai_usage(day,user_id,course_id,channel,provider,questions,tokens_in,tokens_out,cost_micro) SELECT day,0,course_id,channel,"
+    "provider,SUM(questions),SUM(tokens_in),SUM(tokens_out),SUM(cost_micro) FROM ai_usage WHERE user_id = :uid "
+    "GROUP BY day,course_id,channel,provider ON CONFLICT(day,user_id,course_id,channel,provider) DO UPDATE SET "
+    "questions=questions+excluded.questions, tokens_in=tokens_in+excluded.tokens_in, tokens_out=tokens_out+excluded.tokens_out, "
+    "cost_micro=cost_micro+excluded.cost_micro",
+    "DELETE FROM ai_usage WHERE user_id = :uid",
 )
 # The users row stays (the kept records point at it) without what identifies or reaches the person; the student number
 # stays as the link to the state register (an owner's decision, docs/privacy/data-inventory.md).

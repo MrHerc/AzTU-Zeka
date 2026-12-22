@@ -1,0 +1,6 @@
+{
+ "{course}: tutorda materiallarda cavabı olmayan suallar artıb": "{course}: больше вопросов тьютору, на которые нет ответа в материалах",
+ "Keçən həftə {n} sual, ondan əvvəlki həftə {prev}. Mövzular «Tutor müşahidələri» səhifəsindədir.": "На прошлой неделе вопросов: {n}, неделей раньше: {prev}. Темы — на странице «Наблюдения тьютора».",
+ "AI xidmətinin açarı olan config.json məlumat qovluğundadır (ZEKA_DATA): ehtiyat nüsxəyə düşür": "config.json с ключом сервиса ИИ лежит в папке данных (ZEKA_DATA): он попадает в резервные копии",
+ "AI xidmətinin açarı olan config.json başqa istifadəçilərə açıqdır: icazəni 600 edin": "config.json с ключом сервиса ИИ доступен другим пользователям: установите права 600"
+}

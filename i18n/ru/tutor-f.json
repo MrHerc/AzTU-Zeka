@@ -1,0 +1,13 @@
+{
+ "vaxt bitdi": "истекло время ожидания",
+ "şəbəkə xətası": "ошибка сети",
+ "ünvan icazəli deyil": "адрес не разрешён",
+ "protokol icazəli deyil": "протокол не разрешён",
+ "xidmət xəta qaytardı": "сервис вернул ошибку",
+ "cavab çox böyükdür": "слишком большой ответ",
+ "cavabın forması tanınmadı": "формат ответа не распознан",
+ "xarici xidmət bağlıdır": "внешний сервис закрыт",
+ "Bu fənn üzrə gündəlik limit bitib": "Дневной лимит по этой дисциплине исчерпан",
+ "Bu fənn üzrə bugünkü sual limitiniz bitib. Digər fənlərin tutoru işləyir; limit sabah yenilənir.": "Ваш лимит вопросов по этой дисциплине на сегодня исчерпан. Тьюторы других дисциплин работают; лимит обновится завтра.",
+ "tələbənin gündəlik sual limiti: bu fənn üzrə {n}, bütün fənlər üzrə {d}": "дневной лимит вопросов студента: {n} по этой дисциплине, {d} по всем дисциплинам"
+}

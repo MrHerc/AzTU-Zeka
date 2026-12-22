@@ -283,3 +283,56 @@ def seed(c, t0) -> dict[str, int]:
     radar.snapshot_history(c)
     radar.summarize(c)                 # the dashboard's Radar line until the first radar.summary run (Task 42)
     return picks
+
+
+# ---------------------------------------------------------------- the tutor's insights (Task 51, T-30)
+_NO_SOURCE = (("Tranzistorlu gücləndirici necə işləyir?", 7), ("Diodlu düzləndirici sxemi nədir?", 6), ("Lazer şüası necə yaranır?", 3))
+
+
+def tutor_events(c, t0: datetime) -> int:
+    """Synthetic tutor events of ELM-2105 for its teachers' anonymous insights (T-30), after the demo's assignments: the
+    cohort's questions over eight weeks (never today), two topics no material answers (asked by 7 and 6 students; a
+    third by 3 stays below the five-student threshold), ratings, a practice question most get wrong with the same
+    option, questions refused during an exam and the hints-only questions of two open assignments (the demo only)."""
+    from ..modules.ai import service as ai
+    rng = random.Random(51)
+    co = row(c, "SELECT id FROM courses WHERE code='ELM-2105'")
+    if not co:
+        return 0
+    cid = co["id"]
+    pool = [r["user_id"] for r in rows(c, "SELECT e.user_id FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.course_id=? "
+                                          "AND u.role='student' AND u.synthetic=1 ORDER BY e.user_id", (cid,))]
+    if len(pool) < 30:
+        return 0
+    cohort = rng.sample(pool, 30)
+    topics = [h["heading"] for h in rows(c, "SELECT DISTINCT heading FROM chunks WHERE course_id=? ORDER BY id", (cid,))
+              if not h["heading"].startswith(("Nümunə", "Giriş"))]
+    weights = [max(1, 12 - i) for i in range(len(topics))]
+
+    def at(days: int, hour: int | None = None) -> str:
+        return iso(datetime.combine((t0 - timedelta(days=days)).date(), time(hour if hour is not None else rng.randint(9, 22), rng.randint(0, 59))))
+
+    items: list[tuple] = []
+    for uid in cohort:
+        for _ in range(rng.randint(2, 9)):
+            topic = rng.choices(topics, weights)[0]
+            items.append((at(rng.randint(1, 55)), cid, uid, "ask", topic, engine.terms(topic)[:8], None, None))
+    for question, n in _NO_SOURCE:
+        for uid in rng.sample(cohort, n):
+            items.append((at(rng.randint(1, 40)), cid, uid, "no_source", None, engine.terms(question)[:8], None, None))
+    for i, uid in enumerate(cohort[:18]):
+        for j in range(rng.randint(1, 3)):
+            items.append((at(rng.randint(1, 50)), cid, uid, "rating", None, None, f"demo-{i}-{j}", "1" if rng.random() < 0.8 else "-1"))
+    q = row(c, "SELECT id FROM questions WHERE course_id=? AND topic='Zaman sabiti' AND qtype='mcq' AND status='approved' ORDER BY id", (cid,))
+    if q:
+        for k, uid in enumerate(cohort[:8]):
+            items.append((at(rng.randint(2, 30)), cid, uid, "practice", "Zaman sabiti", None, str(q["id"]),
+                          "wrong:B" if k < 5 else "wrong:A" if k == 5 else "correct"))
+    for k, uid in enumerate(cohort[10:14]):
+        items.append((at(21, 10 + k), cid, uid, "blocked", None, None, None, "exam_open"))
+    for title, n, days in (("Ev tapşırığı: Üçfazalı dövrələr", 6, (1, 2)), ("Laboratoriya işi 2: Gərginlik rezonansı", 5, (4, 9)),
+                           ("Hesablama işi: Kirxhof qanunları", 3, (7, 12))):
+        a = row(c, "SELECT id FROM assignments WHERE course_id=? AND title=? AND published_at IS NOT NULL", (cid, title))
+        for uid in (cohort[20:20 + n] if a else []):
+            items.append((at(rng.randint(*days)), cid, uid, "assignment_hint", None, None, str(a["id"]), None))
+    return ai.seed_events(c, items)

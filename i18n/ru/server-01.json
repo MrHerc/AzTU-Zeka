@@ -45,7 +45,7 @@
  "Bakı": "Баку",
  "Təhsildə süni intellekt": "Искусственный интеллект в образовании",
  "Nüsxə sayı": "Количество экземпляров",
- "Dəstəklənməyən fayl növü. Demo versiyada: .docx, .pptx, .txt, .md": "Неподдерживаемый тип файла. В демо-версии: .docx, .pptx, .txt, .md",
+ "Dəstəklənməyən fayl növü. Material faylı: .docx, .pptx, .pdf, .txt, .md": "Неподдерживаемый тип файла. Файл материала: .docx, .pptx, .pdf, .txt, .md",
  "Demo AI mühərriki (oflayn)": "Демо-движок ИИ (офлайн)",
  "LLM konfiqurasiya edilməyib": "LLM не настроен",
  "QR: mətn çox uzundur": "QR: текст слишком длинный",

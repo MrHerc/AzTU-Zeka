@@ -45,7 +45,7 @@
  "Bakı": "Baku",
  "Təhsildə süni intellekt": "Artificial intelligence in education",
  "Nüsxə sayı": "Number of copies",
- "Dəstəklənməyən fayl növü. Demo versiyada: .docx, .pptx, .txt, .md": "Unsupported file type. In the demo version: .docx, .pptx, .txt, .md",
+ "Dəstəklənməyən fayl növü. Material faylı: .docx, .pptx, .pdf, .txt, .md": "Unsupported file type. A material file: .docx, .pptx, .pdf, .txt, .md",
  "Demo AI mühərriki (oflayn)": "Demo AI engine (offline)",
  "LLM konfiqurasiya edilməyib": "LLM is not configured",
  "QR: mətn çox uzundur": "QR: text is too long",

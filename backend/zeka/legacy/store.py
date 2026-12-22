@@ -300,7 +300,7 @@ def demo_pdf(lines: list[str]) -> bytes:
 
 # ---------------------------------------------------------------- materials
 def add_material(c, course_id, title, filename, text, user_id, created_at=None, file_id=None, replaces_id=None) -> dict:
-    parts = engine.chunk_markdown(text)
+    parts = engine.chunk_doc(text)
     if not parts:
         raise ValueError("Materialda mətn tapılmadı")
     terms = engine.glossary(text)
@@ -312,16 +312,30 @@ def add_material(c, course_id, title, filename, text, user_id, created_at=None, 
     mid = cur.lastrowid
     _add_chunks(c, mid, course_id, title, parts)
     return {"id": mid, "chunks": len(parts), "terms": len(terms), "chars": len(text),
-            "headings": [h for h, _ in parts], "glossary": [t for t, _ in terms][:12]}
+            "headings": [p["heading"] for p in parts], "glossary": [t for t, _ in terms][:12]}
 
 
 def _add_chunks(c, mid, course_id, title, parts):
-    for seq, (heading, body) in enumerate(parts):
-        cid = c.execute("INSERT INTO chunks(material_id,course_id,seq,heading,text) VALUES(?,?,?,?,?)",
-                        (mid, course_id, seq, heading, body)).lastrowid
-        engine.INDEX["chunks"].add(*_chunk_entry({"id": cid, "text": body, "course_id": course_id, "material_id": mid,
-                                                  "heading": heading, "material": title}))
+    """``parts``: engine.chunk_doc's sections, with their page, section path and anchor (Task 51, T-10)."""
+    for seq, p in enumerate(parts):
+        cid = c.execute("INSERT INTO chunks(material_id,course_id,seq,heading,text,page,section,anchor) VALUES(?,?,?,?,?,?,?,?)",
+                        (mid, course_id, seq, p["heading"], p["text"], p["page"], p["section"], p["anchor"])).lastrowid
+        engine.INDEX["chunks"].add(*_chunk_entry({"id": cid, "course_id": course_id, "material_id": mid, "material": title, **p}))
         log_index(c, "chunks", [cid])
+
+
+def fill_chunk_locs(c):
+    """The page, section path and anchor of the sections written before Task 51 (0510), in place: an id never changes, so
+    a chat's citation, a question's source and a FAQ topic still point at the same row (T-10, F2). Once per row."""
+    todo = rows(c, "SELECT ch.id, ch.material_id, ch.heading, m.title FROM chunks ch JOIN materials m ON m.id=ch.material_id "
+                   "WHERE ch.anchor IS NULL ORDER BY ch.material_id, ch.seq, ch.id")
+    taken: dict[int, set] = {}
+    for ch in todo:
+        if ch["material_id"] not in taken:
+            taken[ch["material_id"]] = {r["anchor"] for r in rows(c, "SELECT anchor FROM chunks WHERE material_id=? AND anchor IS NOT NULL",
+                                                                  (ch["material_id"],))}
+        loc = engine.locate(ch["title"], ch["heading"], None, taken[ch["material_id"]])
+        c.execute("UPDATE chunks SET page=?, section=?, anchor=? WHERE id=?", (loc["page"], loc["section"], loc["anchor"], ch["id"]))
 
 
 def drop_chunks(c, material_id):
@@ -343,12 +357,17 @@ def delete_material(c, material_id):
     c.execute("UPDATE materials SET replaces_id=? WHERE replaces_id=?", (m["replaces_id"] if m else None, material_id))
     prev = row(c, "SELECT * FROM materials WHERE id=?", (m["replaces_id"],)) if m and m["replaces_id"] else None
     if prev and not row(c, "SELECT 1 FROM materials WHERE replaces_id=?", (prev["id"],)):
-        _add_chunks(c, prev["id"], prev["course_id"], prev["title"], engine.chunk_markdown(prev["text"]))   # current again (Checkpoint C, L1)
+        _add_chunks(c, prev["id"], prev["course_id"], prev["title"], engine.chunk_doc(prev["text"]))   # current again (Checkpoint C, L1)
 
 
 def _chunk_entry(ch) -> tuple:
     return (ch["id"], ch["text"], {"course_id": ch["course_id"], "material_id": ch["material_id"], "heading": ch["heading"],
-                                   "material": ch["material"], "text": ch["text"]}, ch["heading"])
+                                   "material": ch["material"], "text": ch["text"], "page": ch.get("page"),
+                                   "section": ch.get("section"), "anchor": ch.get("anchor")}, ch["heading"])
+
+
+def _terms_entry(co) -> tuple:
+    return (co["id"], co["tutor_terms"] or "", {}, "")
 
 
 def _kb_entry(kb) -> tuple:
@@ -364,6 +383,7 @@ _ENTRY_SQL = {
     "chunks": ("SELECT ch.*, m.title AS material FROM chunks ch JOIN materials m ON m.id=ch.material_id WHERE ch.id=?", _chunk_entry),
     "campus": ("SELECT * FROM campus_kb WHERE id=? AND status='published'", _kb_entry),        # a draft is never searched (Task 32)
     "questions": ("SELECT id, course_id, text, topic, status FROM questions WHERE id=? AND purpose='practice'", _question_entry),   # never an exam's (Task 26)
+    "tutor_terms": ("SELECT id, tutor_terms FROM courses WHERE id=?", _terms_entry),     # a course head's synonyms (Task 51, T-12)
 }
 
 
@@ -407,13 +427,15 @@ def sync_indexes(c):
 def build_indexes(c):
     """Full build at process start (or after a demo reset); later changes arrive through sync_indexes()."""
     seq = c.execute("SELECT MAX(seq) FROM index_changes").fetchone()[0] or 0   # changes after this are applied again: harmless
-    fresh = {k: engine.BM25() for k in engine.INDEX}
+    fresh = {k: type(v)() for k, v in engine.INDEX.items()}
     for ch in rows(c, "SELECT ch.*, m.title AS material FROM chunks ch JOIN materials m ON m.id=ch.material_id"):
         fresh["chunks"].add(*_chunk_entry(ch))
     for kb in rows(c, "SELECT * FROM campus_kb WHERE status='published'"):
         fresh["campus"].add(*_kb_entry(kb))
     for q in rows(c, "SELECT id, course_id, text, topic, status FROM questions WHERE purpose='practice'"):
         fresh["questions"].add(*_question_entry(q))
+    for co in rows(c, "SELECT id, tutor_terms FROM courses WHERE tutor_terms IS NOT NULL AND tutor_terms != ''"):
+        fresh["tutor_terms"].add(*_terms_entry(co))
     engine.INDEX.update(fresh)
     engine.INDEX_SEQ[0] = seq
 
@@ -1233,6 +1255,7 @@ def init(reset: bool = False):
         security.attach_database(DB_PATH)          # rate limits count across worker processes from now on
         from ..modules.syllabus import frameworks  # Bloom and EQF are built in, in prod too (Task 24)
         frameworks.ensure_builtin(c)
+        fill_chunk_locs(c)                         # Task 51 (T-10): the sections written before 0510 get their place
         from ..modules.syllabus import service as syllabus   # a syllabus published before 0251 is sealed once (SA-4)
         syllabus.seal_published(c)
         syllabus.withdraw_superseded(c)                      # a version a later one replaced before the program (SYL-R3)
@@ -1254,6 +1277,12 @@ def init(reset: bool = False):
             seed_classwork(c, seeded)
             seed_messaging(c, seeded)
             seed_integrity(c)
+            from . import radar_seed                     # Task 51 (T-30): the tutor insights' synthetic cohort
+            radar_seed.tutor_events(c, seeded["at"])
+        from ..modules.ai import service as ai     # Task 51: the counts of the seeded chats; the AI mode audited in prod (SA-T02)
+        if seeded:
+            ai.backfill(c)
+        ai.audit_mode(c)
         from ..modules.integrity import service as integrity
         integrity.sink_roots(c)                     # the start's roots, once committed (prod: the genesis root outside)
         purge_expired(c)
@@ -1278,10 +1307,13 @@ def purge_expired(c, batched: bool = True) -> int:
     shows (identity.privacy.retention, Task 40), a bad stored value included (Checkpoint F, SF-F8). ``batched=False``
     is one DELETE in the caller's open transaction, so a request commits or rolls back as a whole (Checkpoint F, R1)."""
     from ..modules.identity import privacy             # privacy reads the settings through this module
+    from ..modules.ai import service as ai             # Task 51 (SA-T08): the tutor events follow the chats' period
     days = privacy.retention(c)["chats_days"]
     args = (iso(now() - timedelta(days=days)),)
     if not batched:
+        ai.purge(c, args[0], batched=False)
         return c.execute("DELETE FROM messages WHERE created_at<?", args).rowcount
+    ai.purge(c, args[0])
     return purge(c, "messages", "created_at<?", args)
 
 
@@ -1325,6 +1357,8 @@ def reseed():
         seed_classwork(c, seeded_demo)
         seed_messaging(c, seeded_demo)
         seed_integrity(c)
+        from . import radar_seed
+        radar_seed.tutor_events(c, seeded_demo["at"])
     except BaseException:
         c.rollback()
         c.close()

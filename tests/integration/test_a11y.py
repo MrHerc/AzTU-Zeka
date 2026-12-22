@@ -33,7 +33,8 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "teacher-grading", "class-stream", "student-stream", "dept-classes", "dept-class", "rubric-grading", "rubric-assignment",
            "journal-grades", "journal-standing", "journal-debts", "journal-lesson",
            "office-hours-teacher", "office-hours-student", "staff-office-hours",
-           "inbox", "inbox-conversation", "inbox-new", "class-channel", "message-reports", "message-report")
+           "inbox", "inbox-conversation", "inbox-new", "class-channel", "message-reports", "message-report",
+           "tutor-chat", "teacher-tutor-insights", "admin-ai")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -236,6 +237,24 @@ def _messaging(app_db, course: int, group: int) -> dict:
     return {"dm": dm, "channel": ch, "report": report, "teacher_name": teacher.user["full_name"].split()[0]}
 
 
+def _tutor(app_db, course: int):
+    """Task 51 (T-34): the tutor's chat with a stored answer's code block and formulas, an explanation with its check
+    question and a hints-only answer about the demo's open assignment, so each new element is in the page axe reads."""
+    c = store.connect()
+    try:
+        uid = store.row(c, "SELECT id FROM users WHERE username='aysel'")["id"]
+        c.execute("INSERT INTO messages(user_id,course_id,channel,role,content,cites,meta,created_at) VALUES(?,?,'tutor','assistant',?,'[]',?,?)",
+                  (uid, course, "Kod:\n\n```python\nprint(\"Om\")\n```\n\nDüstur: $I = \\frac{U}{R}$\n\n$$P = I^2 R$$",
+                   '{"mode": "explain"}', store.iso(store.now())))
+        c.commit()
+    finally:
+        c.close()
+    s = app_db.client("student")
+    assert s.post("/api/consent", {"ai": True}).status == 200
+    for text in ("Om qanunu nədir?", "Ulduz və üçbucaq birləşmələrində xətt və faza gərginlikləri arasındakı əlaqəni necə çıxarım?"):
+        assert s.post(f"/api/tutor/{course}/ask", {"message": text, "mode": "explain"}).status == 200
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -264,6 +283,7 @@ def seen(app_db):
     more.update(_messaging(app_db, more["cw_course"], more["cw_group"]))
     _admin_request(app_db)
     _integrity()
+    _tutor(app_db, course)
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr

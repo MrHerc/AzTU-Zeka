@@ -10,7 +10,7 @@ from zeka.core import clock, jobs
 from zeka.legacy import periodic, store  # noqa: F401  periodic registers the jobs
 from zeka.modules.classwork import service as classwork
 
-EXPECTED = ["admin_requests.expire", "attendance.barred", "audit.export", "classwork.digest", "classwork.files",
+EXPECTED = ["admin_requests.expire", "ai.digest", "ai.usage_roll", "attendance.barred", "audit.export", "classwork.digest", "classwork.files",
             "classwork.publish", "classwork.remind", "classwork.similarity", "corrections.expire", "exam.autosubmit",
             "integrity.alerts", "integrity.check", "integrity.root", "lessons.generate", "messaging.digest", "messaging.files",
             "messaging.notify", "notify.fanout", "ops.check",

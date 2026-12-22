@@ -120,7 +120,7 @@ class Frame:
         self.msgs: dict[tuple, list] = {}
         for m in rows(c, "SELECT user_id, course_id, role, meta, created_at FROM messages WHERE channel='tutor' ORDER BY id"):
             if m["course_id"] in self.courses and m["user_id"] in self.ai:
-                self.msgs.setdefault((m["user_id"], m["course_id"]), []).append((_dt(m["created_at"]), m["role"], J(m["meta"], {}) or {}))
+                self.msgs.setdefault((m["user_id"], m["course_id"]), []).append((_dt(m["created_at"]), m["role"], tutor_meta(m["meta"])))
         self._cohort: dict = {}
 
     def cohort(self, cid: int, as_of: datetime) -> dict:
@@ -563,12 +563,22 @@ def plan_progress(plan: dict) -> dict:
     return {"done": done, "total": len(steps), "percent": round(100 * done / len(steps)) if steps else 0}
 
 
+# Task 51 (SA-T09): what Radar reads of a tutor turn. The tutor's integrity signals (an open assignment, a text that tried
+# to instruct the model, a block) are never a student's risk or a teacher's support step: they are not read here.
+RADAR_META = ("mode", "topic", "no_source", "graded", "correct")
+
+
+def tutor_meta(raw) -> dict:
+    m = J(raw, {}) or {}
+    return {k: m[k] for k in RADAR_META if k in m} if isinstance(m, dict) else {}
+
+
 def auto_progress(c, iv: dict, plan: dict) -> bool:
     """Tick plan steps from real activity since the plan was sent. Returns True when something changed."""
     since = iv["created_at"]
     msgs = rows(c, "SELECT role, meta, created_at FROM messages WHERE user_id=? AND course_id=? AND channel='tutor' AND created_at>=? ORDER BY id",
                 (iv["student_id"], iv["course_id"], since))
-    metas = [(J(m["meta"], {}) or {}, m["created_at"]) for m in msgs if m["role"] == "assistant"]
+    metas = [(tutor_meta(m["meta"]), m["created_at"]) for m in msgs if m["role"] == "assistant"]
     asked = any(m["role"] == "user" for m in msgs)
     att = rows(c, "SELECT a.status FROM attendance a JOIN lessons l ON l.id=a.lesson_id WHERE a.user_id=? AND l.course_id=? "
                   "AND (l.day || 'T' || l.start)>? AND l.day<=? ORDER BY l.day, l.start", (iv["student_id"], iv["course_id"], since[:16], now().date().isoformat()))

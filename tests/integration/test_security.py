@@ -69,7 +69,8 @@ def test_students_and_teachers_only_reach_their_own_courses(app_db, admin):
     # a course the demo teacher does not teach
     other = next(co for co in admin.get("/api/courses").json if co["teacher"] != app_db.client("teacher").get("/api/me").json["full_name"])
     assert app_db.client("teacher").get(f"/api/courses/{other['id']}").status == 403
-    assert app_db.client("teacher").post(f"/api/tutor/{other['id']}/ask", {"message": "Salam"}).status == 403
+    # Task 51 (SA-T10): another course's tutor answers like a course that does not exist
+    assert app_db.client("teacher").post(f"/api/tutor/{other['id']}/ask", {"message": "Salam"}).status == 404
     assert app_db.client("student").get("/api/courses/999").status == 404
 
 
@@ -223,5 +224,33 @@ def test_rate_limit_rows_of_clients_that_never_come_back_are_swept(tmp_path, mon
     c = sqlite3.connect(path)
     try:
         assert c.execute("SELECT COUNT(*) FROM rate_hits").fetchone()[0] == 1
+    finally:
+        c.close()
+
+
+def test_a_limiter_s_kept_connection_never_writes_to_a_file_made_anew(tmp_path, monkeypatch):
+    """SA-T41: a named limiter keeps its connection for the next hit, per process and database file; a database made
+    anew at the same path (a reset) is counted from nothing, never through the old file's connection."""
+    from pathlib import Path
+
+    from zeka.core import security
+    schema = (Path(__file__).resolve().parents[2] / "backend" / "migrations" / "0070_shared_state.sql").read_text()
+    path = tmp_path / "limits.db"
+
+    def make():
+        c = sqlite3.connect(path)
+        c.executescript(schema)
+        c.close()
+    make()
+    monkeypatch.setattr(security, "_SHARED_DB", [str(path)])
+    lim = security.RateLimiter(2, 60, name="kept-test")
+    assert lim.hit("k") and lim.hit("k") and not lim.hit("k")
+    assert any(k and k[1] == str(path) for k, _ in security._KEPT), "the connection is kept"
+    path.unlink()
+    make()
+    assert lim.hit("k"), "the new file counts from nothing"
+    c = sqlite3.connect(path)
+    try:
+        assert c.execute("SELECT COUNT(*) FROM rate_hits WHERE name='kept-test'").fetchone()[0] == 1
     finally:
         c.close()
