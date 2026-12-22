@@ -1,0 +1,30 @@
+{"q": "Bu gün nə etməliyəm?", "lang": "az", "intent": "today"}
+{"q": "Bu gün hansı dərslərim var?", "lang": "az", "intent": "today"}
+{"q": "indi ne edim", "lang": "az", "intent": "today"}
+{"q": "Sabah nə var?", "lang": "az", "intent": "tomorrow"}
+{"q": "Sabahkı dərslərim hansılardır?", "lang": "az", "intent": "tomorrow"}
+{"q": "Bu həftə nə var?", "lang": "az", "intent": "week"}
+{"q": "Həftəmi göstər", "lang": "az", "intent": "week"}
+{"q": "Son vaxtlarım hansılardır?", "lang": "az", "intent": "deadlines"}
+{"q": "Tapşırıqları nə vaxta qədər təhvil verməliyəm?", "lang": "az", "intent": "deadlines"}
+{"q": "Nəyi gecikdirmişəm?", "lang": "az", "intent": "late"}
+{"q": "Vaxtı keçmiş işlərim varmı?", "lang": "az", "intent": "late"}
+{"q": "Xəbərdarlıqlarım var?", "lang": "az", "intent": "warnings"}
+{"q": "Neçə qayıb edə bilərəm ki, imtahana buraxılım?", "lang": "az", "intent": "warnings"}
+{"q": "2x+3=7 tənliyini həll et", "lang": "az", "intent": null}
+{"q": "Esseni yaz, son vaxt sabahdır", "lang": "az", "intent": null}
+{"q": "Om qanunu nədir?", "lang": "az", "intent": null}
+{"q": "What should I do today?", "lang": "en", "intent": "today"}
+{"q": "What do I have tomorrow?", "lang": "en", "intent": "tomorrow"}
+{"q": "What's on this week?", "lang": "en", "intent": "week"}
+{"q": "Which deadlines are coming up?", "lang": "en", "intent": "deadlines"}
+{"q": "What is overdue?", "lang": "en", "intent": "late"}
+{"q": "Am I at risk because of my attendance?", "lang": "en", "intent": "warnings"}
+{"q": "Write my essay about the French revolution", "lang": "en", "intent": null}
+{"q": "Where is the library?", "lang": "en", "intent": null}
+{"q": "Что мне делать сегодня?", "lang": "ru", "intent": "today"}
+{"q": "Что у меня завтра?", "lang": "ru", "intent": "tomorrow"}
+{"q": "Что у меня на этой неделе?", "lang": "ru", "intent": "week"}
+{"q": "Какие у меня дедлайны?", "lang": "ru", "intent": "deadlines"}
+{"q": "Что я просрочил?", "lang": "ru", "intent": "late"}
+{"q": "Есть ли у меня предупреждения?", "lang": "ru", "intent": "warnings"}

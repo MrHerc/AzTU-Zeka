@@ -3534,6 +3534,15 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/planner/ask": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": true
+ },
  "POST /api/planner/blocks": {
   "access": [
    "student"

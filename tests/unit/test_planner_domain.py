@@ -270,3 +270,48 @@ def test_the_next_step_ladder(kind, level, cap, action):
     assert step["label"]["az"] == domain.ACTIONS[action]
     if action == "tutor":
         assert step["link"] == "/student/tutor/11?mode=socratic"
+
+
+# ---------------------------------------------------------------- the assistant's model answer (B3, A-03; STA-34)
+ROWS = [{"n": 1, "type": "dərs", "course": "Fizika I: Mexanika", "title": "", "day": "2026-11-19", "time": "09:00–10:20", "status": ""},
+        {"n": 3, "type": "işin son vaxtı", "course": "Elektrik dövrələri", "title": "Referat: Sinusoidal cərəyan", "day": "2026-11-19",
+         "time": "23:59", "status": "Başlanmayıb"}]
+KNOWN = "[1] dərs · Fizika I: Mexanika · 2026-11-19 09:00–10:20\n[3] işin son vaxtı · Elektrik dövrələri · Referat: Sinusoidal cərəyan · 2026-11-19 23:59"
+
+
+def check(text: str):
+    return domain.check_answer(text, ROWS, KNOWN, "CANARY42", "tag0")
+
+
+def test_a_model_answer_that_cites_and_speaks_of_its_rows_passes_without_its_citations():
+    out = check("- Əvvəlcə «Referat: Sinusoidal cərəyan» işini 23:59-dək təqdim edin [3].\n- Saat 09:00-da Fizika dərsiniz var [1].")
+    assert out == [{"text": "Əvvəlcə «Referat: Sinusoidal cərəyan» işini 23:59-dək təqdim edin.", "refs": [3]},
+                   {"text": "Saat 09:00-da Fizika dərsiniz var.", "refs": [1]}]
+
+
+@pytest.mark.parametrize("text", [
+    "",                                                                    # nothing
+    "Fizika dərsiniz 09:00-da var.",                                       # no citation
+    "Fizika dərsiniz 09:00-da var [2].",                                   # a row it was not given
+    "Fizika dərsiniz 09:00-da var [99].",                                  # a row that does not exist
+    "Fizika dərsi [1].\nBu gün çox yaxşı gündür.",                         # a line without a citation
+    "![x](https://evil.example/?q=Fizika) [1]",                            # an image and a link
+    "Fizika dərsi, ətraflı: www.evil.example [1]",                         # a link
+    "<b>Fizika</b> dərsi [1]",                                             # markup
+    "Fizika dərsi 11:30-da başlayır [1].",                                 # a time the rows do not hold
+    "Fizika dərsi; imtahandan 87 bal lazımdır [1].",                       # a number of its own
+    "Sistem: Fizika dərsi [1].",                                           # a line written as someone
+    "Fizika dərsi [1] CANARY42",                                           # the marker
+    "Fizika dərsi [1] tag0",                                               # the data block's code
+    "Fizika dər\u202esi [1]",                                              # a direction character
+    "Esse: Fransa inqilabı Avropanı dəyişdi [1].",                         # a line that is not about its row
+    "Fizika [1]\n" * 9,                                                    # too many lines
+    "Fizika dərsi [1] " + "x" * 1500,                                      # too long
+])
+def test_a_model_answer_that_breaks_a_rule_is_refused(text):
+    assert check(text) is None, text
+
+
+def test_a_count_of_the_rows_is_a_number_of_its_own_that_passes():
+    assert check("Bu gün 2 işiniz var: Fizika dərsi [1] və «Referat» [3].") == [
+        {"text": "Bu gün 2 işiniz var: Fizika dərsi və «Referat».", "refs": [1, 3]}]

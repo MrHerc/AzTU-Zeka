@@ -222,8 +222,9 @@ LIMITS = {
     "msg_search": RateLimiter(30, 60),      # searches per person per minute
     "msg_people": RateLimiter(30, 60),      # people searches per person per minute
     "planner_write": RateLimiter(60, 60),   # Task 54 (STA-03): a student's planner writes (blocks, skips, preferences) per minute
+    "planner_ask": RateLimiter(20, 60),     # Task 54 (STA-33): questions to the student assistant per minute (in memory: no write)
 }
-MEMORY_ONLY = ("msg_poll", "msg_search", "msg_people")
+MEMORY_ONLY = ("msg_poll", "msg_search", "msg_people", "planner_ask")
 for _name, _lim in LIMITS.items():
     _lim.name = None if _name in MEMORY_ONLY else _name
 

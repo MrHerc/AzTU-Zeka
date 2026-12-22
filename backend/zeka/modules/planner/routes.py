@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import functools
 
-from ...core.i18n import lit3, localize
-from ...core.web import Response, json_resp
+from ...core.i18n import E, lit3, localize
+from ...core.security import LIMITS
+from ...core.web import HTTPError, Response, json_resp
 from ...legacy import common
-from . import service
+from ..exam import service as exam
+from . import chat, domain, service
 
 STUDENT = ("student",)
 TYPED = frozenset({"title", "place"})     # what a teacher typed: shown as written in every language
@@ -87,3 +89,24 @@ def planner_prefs(req):
 @R("PUT", "/api/planner/prefs")
 def planner_prefs_put(req):
     return service.put_prefs(req.db, req.user, req.json())
+
+
+@R("POST", "/api/planner/ask", slow=True)
+def planner_ask(req):
+    """The assistant (B3, STA-33's order): the body, an exam in progress (refused like the tutor and the conversations),
+    the per-minute limit (in memory: a question writes nothing), then the offline rules and, only when everything allows
+    it, a model (``chat.ask``). The question is kept nowhere (STA-35)."""
+    body = req.json()
+    for k in body:
+        if k != "question":
+            raise HTTPError(400, E("Yanlış dəyər: {field}", field=str(k)[:40]))
+    question = body.text("question")
+    if not question:
+        raise HTTPError(400, "Sual boşdur")
+    if len(question) > domain.ASK_MAX:
+        raise HTTPError(400, E("Sual ən çox {n} simvol ola bilər", n=domain.ASK_MAX))
+    if exam.taking(req.db, [req.user["id"]]):
+        raise HTTPError(403, "İmtahan davam edərkən köməkçi bağlıdır.", code="exam")
+    if not LIMITS["planner_ask"].hit(f"u{req.user['id']}"):
+        raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
+    return chat.ask(req.db, req.user, question, req.lang)

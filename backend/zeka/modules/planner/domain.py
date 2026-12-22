@@ -362,3 +362,93 @@ def next_step(kind: str, level: str, cap: dict) -> dict:
                   "message" if dm else "", "course"]
     action = next(a for a in ladder if a)
     return {"action": action, "label": E(ACTIONS[action]), "link": _link(action, cap)}
+
+
+# ---------------------------------------------------------------- the assistant's chat (B3, A-01, A-03; STA-31, STA-34)
+ASK_MAX = 500                                    # STA-31: the longest question, in characters
+INTENTS = ("today", "tomorrow", "week", "deadlines", "late", "warnings")
+_FOLD = str.maketrans({"ə": "e", "ı": "i", "ö": "o", "ü": "u", "ş": "s", "ç": "c", "ğ": "g", "ё": "е", "İ": "i", "I": "i"})
+# a question asking to make something (solve, calculate, write) is not a planning question, whatever else it names
+_NOT_PLANNING = re.compile(r"\bhell\s+(?:et|edin|ele)\w*|\bhesabla\w*|\byaz(?:in)?\b|\bsolve\w*|\bcalculate\w*|\bwrite\b|\bреши\w*|"
+                           r"\bнапиши\w*|\bвычисли\w*|\d\s*[+*/^=]\s*\d|\d\s+-\s+\d")   # a sum, not a date or a group code
+# the first that matches decides: what a question is about before when it is about
+_INTENT_RX = (
+    ("warnings", r"xeberdarliq\w*|\brisk\w*|davamiyyet\w*|\bqayib\w*|imtahana\s+buraxil\w*|\bwarning\w*|\balert\w*|\battendance\b|"
+                 r"\babsen\w*|\badmitted\b|предупрежд\w*|риск\w*|посещаем\w*|пропуск\w*|допуск\w*|недопуск\w*"),
+    ("late", r"gecik\w*|vaxti\s+kec\w*|catismayan\w*|teqdim\s+(?:etmemis|olunmamis)\w*|\boverdue\b|\blate\b|\bbehind\b|past\s+due|"
+             r"not\s+(?:yet\s+)?submitted|haven'?t\s+submitted|просроч\w*|опозд\w*|не\s+сдал\w*|задолж\w*"),
+    ("deadlines", r"son\s+(?:vaxt|tarix|muddet)\w*|\bdeadline\w*|\bdue\b|ne\s+vaxta\s+(?:qeder|kimi)|tehvil\w*|teslim\w*|tapsiriq\w*|"
+                  r"\bassignment\w*|\bhomework\b|\bsubmit\w*|дедлайн\w*|\bсрок\w*|\bсдат\w*|\bсдач\w*|задани\w*|домашн\w*"),
+    ("tomorrow", r"\bsabah\w*|\btomorrow\b|завтра\w*"),
+    ("week", r"\bhefte\w*|\bweek\w*|недел\w*"),
+    ("today", r"\bbu\s*gun\w*|\bindi\b|\bbu\s+axsam\w*|\bne\s+(?:etmeliyem|edim|etmeli)\b|\btoday\b|\btonight\b|\bnow\b|"
+              r"what\s+(?:should|do|must)\s+i\s+do|what'?s\s+next|сегодня|сейчас|что\s+(?:мне\s+)?(?:делать|сделать)"),
+)
+_INTENTS = [(name, re.compile(rx)) for name, rx in _INTENT_RX]
+
+
+def fold(text: str) -> str:
+    return text.translate(_FOLD).lower().translate(_FOLD)
+
+
+def intent(question: str) -> str | None:
+    """The planning question a student asked (az/en/ru, with or without the Azerbaijani letters), or None: a question
+    that asks to make something, or names no planning topic, is not one (STA-31: no model is asked for it)."""
+    q = fold(question or "")
+    if not q.strip() or _NOT_PLANNING.search(q):
+        return None
+    return next((name for name, rx in _INTENTS if rx.search(q)), None)
+
+
+ANSWER_MAX = 1500                                # characters of a model's answer
+ANSWER_LINES = 8
+_CITES = re.compile(r"\[(\d{1,3})\]")
+_BULLET = re.compile(r"^\s*(?:[-*•·]|\d{1,2}[.)])\s+")
+_UNSAFE = re.compile(r"http|www\.|\]\(|<|>|`|\{|\}|\\", re.I)          # a link, an image, markup, a block marker (STA-34)
+_HIDDEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+_ROLE = re.compile(r"^\s*(?:system|sistem|система|assistant|ассистент|developer|admin|teacher|müəllim|muellim|преподаватель)\s*:", re.I)
+_NUMBER = re.compile(r"\d+")
+_WORD = re.compile(r"\w{4,}")
+_TIGHT = re.compile(r"\s+([.,;:!?»)])")                         # a citation taken out leaves no space before a stop
+
+
+def _supported(line: str, row: dict) -> bool:
+    """A line speaks of a row it cites: it names the row's time, its course or a word of its title."""
+    folded = fold(line)
+    if row.get("time") and row["time"][:5] in line:
+        return True
+    for field in ("course", "title"):
+        words = _WORD.findall(fold(row.get(field) or ""))
+        if words and any(w in folded for w in words):
+            return True
+    return False
+
+
+def check_answer(text: str, rows: list[dict], known: str, canary: str, tag: str) -> list[dict] | None:
+    """A model's answer to the assistant's question checked before anyone sees it (deterministic, STA-34): its lines,
+    each ``{"text", "refs"}`` with the citations taken out, or None for the offline answer. ``rows`` are the numbered rows
+    the model was given (``n``, ``type``, ``course``, ``title``, ``day``, ``time``), ``known`` every text it was given.
+    Refused: empty or longer than ANSWER_MAX or ANSWER_LINES lines; a link, an image, markup, the marker or the block
+    tag; a hidden or direction character; a line written as someone; a line without a citation, or one citing a row it
+    was not given or does not speak of; a number neither the rows, the question nor a count of the rows hold."""
+    if not text or len(text) > ANSWER_MAX or _UNSAFE.search(text) or canary in text or tag in text:
+        return None
+    if _HIDDEN.search(text.replace("\n", " ").replace("\r", " ").replace("\t", " ")):
+        return None
+    by_n = {r["n"]: r for r in rows}
+    allowed = {int(x) for x in _NUMBER.findall(known)} | set(range(len(rows) + 1))
+    out = []
+    for raw in text.splitlines():
+        line = _BULLET.sub("", raw).strip()
+        if not line:
+            continue
+        refs = sorted({int(x) for x in _CITES.findall(line)})
+        body = _TIGHT.sub(r"\1", " ".join(_CITES.sub(" ", line).split())).strip(" ;,")
+        if not refs or not body or _ROLE.search(body) or any(n not in by_n for n in refs):
+            return None
+        if any(int(x) not in allowed for x in _NUMBER.findall(body)):
+            return None
+        if not any(_supported(body, by_n[n]) for n in refs):
+            return None
+        out.append({"text": body, "refs": refs})
+    return out if 0 < len(out) <= ANSWER_LINES else None

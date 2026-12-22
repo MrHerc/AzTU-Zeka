@@ -175,7 +175,7 @@ function aiView(d) {
       <div class="card-b stack">
         <div><div class="row between small"><span>${t("Büdcə")}</span><b id="ai-pct">${pct == null ? t("Büdcə təyin edilməyib") : t("{p}% istifadə olunub", { p: pct })}</b></div>
           ${progress(Math.min(100, pct || 0), pct >= 100 ? "coral" : pct >= 80 ? "amber" : "green", t("Büdcənin istifadəsi"))}</div>
-        <div class="review-grid">${[[t("Tutora suallar"), u.questions.tutor], [t("Kampus köməkçisinə suallar"), u.questions.campus], [t("Model çağırışları"), u.calls],
+        <div class="review-grid">${[[t("Tutora suallar"), u.questions.tutor], [t("Kampus köməkçisinə suallar"), u.questions.campus], [t("Tələbə köməkçisinin model sualları"), u.questions.planner ?? 0], [t("Model çağırışları"), u.calls],
           [t("Tokenlər"), u.tokens], [t("Xərc, AZN"), money(u.cost)]].map(([k, v]) => html`<div>${k}</div><div class="small"><b>${v}</b></div>`)}</div>
         ${u.providers.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Provayderlər üzrə")}"><table class="table"><thead><tr><th>${t("Provayder")}</th><th>${t("Çağırış")}</th><th>${t("Token")}</th><th>${t("Xərc, AZN")}</th></tr></thead>
           <tbody>${u.providers.map((x) => html`<tr><td>${x.provider}</td><td>${x.calls}</td><td>${x.tokens_in + x.tokens_out}</td><td>${money(x.cost)}</td></tr>`)}</tbody></table></div>` : ""}
