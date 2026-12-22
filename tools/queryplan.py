@@ -19,7 +19,10 @@ department head's counts) over ``bulk_classwork``'s tables, then the classroom's
 ``jobs``: classwork.remind, .digest, .publish, .similarity, .files, push.send, the retention of hints and work files); and
 messaging (Task 52, scenario ``messaging``: the inbox, a conversation's pages and polls, the search, the badge, a message,
 a report opened and decided, office hours and their statistics, as each role that uses them) over ``bulk_messaging``'s
-200 000 messages, then its jobs (messaging.notify, .digest, .files, the purge, the office-hours reminders). Records each SQL statement the handlers run and prints, as
+200 000 messages, then its jobs (messaging.notify, .digest, .files, the purge, the office-hours reminders); and the
+teaching documents (Task 53, scenario ``content``: the lists, a document, its versions, figure, links and review, as the
+teacher, the department head and a student) over ``bulk_content``'s 2 000 documents and 20 000 versions, then their
+clean-up job. Records each SQL statement the handlers run and prints, as
 JSON, every statement whose EXPLAIN QUERY PLAN scans a table that has more than --min-rows rows, by scenario, and the
 slowest routes. Exit 1 when a read, mixed or exam route scans one; the leader's routes are reported, not failed: the
 dashboard counts every course's rows and the Radar page reads every student's records by design (docs/perf/task42.md).
@@ -125,6 +128,7 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
     yield from _classwork(other, tt["classwork"])
     yield from _messaging(other, tt["messaging"])
     yield from _tutor(tt["tutor"], other)
+    yield from _content(tt["content"], other)
     yield from _screens(tt)
 
 
@@ -745,6 +749,132 @@ def _tutor(tutor: dict, student: str):         # student: a session id
     yield "tutor", "GET", "/api/admin/ai", _sid(back, "tutor: administrator"), None
 
 
+def bulk_content(data: Path, cw: dict, n: int = 2000, versions: int = 10) -> dict:
+    """Task 53 (C-41, SA-C44): ``n`` teaching documents of ``versions`` versions each: 60 of the demo teacher's first
+    course (whole lab works citing its material, one figure), 5 of its earlier offerings (what a copy starts from), 200
+    submitted ones of the review queue in the department head's department and the rest over the load courses, in every
+    state; a published one's material, notes, figures and assignment links. The course gets the demo's syllabus text."""
+    import hashlib
+
+    from zeka.modules.content import domain
+    t = "2026-10-01T09:00:00"
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        cid, png = cw["course"], b"\x89PNG\r\n\x1a\n" + bytes(64)
+        teacher, code = db.execute("SELECT u.id, co.code FROM users u JOIN courses co ON co.teacher_id=u.id WHERE co.id=?", (cid,)).fetchone()
+        head = db.execute("SELECT id FROM users WHERE username='kafedra'").fetchone()[0]
+        old = [r[0] for r in db.execute("SELECT id FROM courses WHERE code=? AND id<>? AND teacher_id=? ORDER BY id LIMIT 5", (code, cid, teacher))]
+        queue = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'QP-%' ORDER BY id LIMIT 200")]
+        rest = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'LT-%' ORDER BY id")]
+        syl = json.loads((ROOT / "content" / "teaching-docs.json").read_text(encoding="utf-8"))["syllabus"]["data"]
+        svid = db.execute("INSERT INTO syllabus_versions(course_id,version,status,data,author_id,created_at,tags,verify_code) VALUES(?,"
+                          "(SELECT COALESCE(MAX(version),0)+1 FROM syllabus_versions WHERE course_id=?),'published',?,?,?,'{}',"
+                          "upper(hex(randomblob(6))))", (cid, cid, json.dumps(syl, ensure_ascii=False), teacher, t)).lastrowid
+        (data / "uploads").mkdir(exist_ok=True)
+        (data / "uploads" / "qp-figure.bin").write_bytes(png)
+        chunk = db.execute("SELECT ch.id, m.title, ch.heading FROM chunks ch JOIN materials m ON m.id=ch.material_id WHERE m.course_id=? "
+                           "AND m.doc_id IS NULL ORDER BY ch.id LIMIT 1", (cid,)).fetchone()
+
+        def work(fid: int | None) -> dict:
+            """A lab work that passes the gate; without a figure two short sections (the load courses' documents)."""
+            full = domain.template("lab_work", [2], syl)
+            if fid is None:
+                full["sections"] = full["sections"][:2]
+            for s in full["sections"]:
+                s["blocks"].append({**domain.block(set(), "text", "teacher", text="Yük mətni"), "cite": {"chunk_id": chunk[0], "material": chunk[1],
+                                                                                                         "section": chunk[2]}})
+            if fid is not None:
+                full["sections"][1]["blocks"].append(domain.block(set(), "figure", "teacher", file_id=fid, caption="Qurğu", alt="Qurğunun sxemi",
+                                                                  rights="own", credit="", source="", licence="", permission=False))
+            for b in domain.blocks_of(full).values():
+                b["checked"] = b["origin"] in domain.MARKED
+            return full
+
+        places = [cid] * 60 + old + queue
+        states = ("saved", "published", "submitted", "returned", "retracted")
+        docs: list[dict] = []
+        for i in range(n):
+            own = i < 60 + len(old)
+            course = places[i] if i < len(places) else rest[i % len(rest)]
+            state = "submitted" if not own and i < len(places) else states[i % len(states)]
+            fid = db.execute("INSERT INTO files(owner_id,filename,mime,size,sha256,path,created_at,purpose) VALUES(?,?,'image/png',72,?,?,?,'content')",
+                             (teacher, f"şəkil{i}.png", f"{i:064x}", "qp-figure.bin", t)).lastrowid
+            w = work(fid if own else None)
+            text, title = domain.canonical(w), f"Laboratoriya işi № {i % 99 + 1}. Yük {i}"
+            meta = {"title": title, "kind": "lab_work", "weeks": [2], "lab_no": i % 99 + 1, "authors": [teacher], "reviewers": [], "city": None,
+                    "year": None, "syllabus_version_id": svid, "author_names": ["Yük müəllimi"]}
+            did = db.execute("INSERT INTO content_docs(course_id,kind,title,weeks,lab_no,created_by,authors,syllabus_version_id,work,rev,work_by,"
+                             "work_at,created_at) VALUES(?,'lab_work',?,'[2]',?,?,?,?,?,1,?,?,?)",
+                             (course, title, i % 99 + 1, teacher, f"[{teacher}]", svid, text, teacher, t, t)).lastrowid
+            dig = hashlib.sha256(domain.canonical({"data": w, "meta": meta}).encode()).hexdigest()
+            db.executemany("INSERT INTO content_versions(doc_id,version,status,reason,data,meta,digest,author_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                           [(did, k + 1, state if k == versions - 1 else "saved", "submit" if k == versions - 1 and state != "saved" else "manual",
+                             text, domain.canonical(meta), dig, teacher, t) for k in range(versions)])
+            vid = db.execute("SELECT id FROM content_versions WHERE doc_id=? AND version=?", (did, versions)).fetchone()[0]
+            db.execute("INSERT INTO content_figures(doc_id,file_id,added_by,added_at) VALUES(?,?,?,?)", (did, fid, teacher, t))
+            if state != "saved":
+                db.execute("INSERT INTO content_steps(version_id,action,user_id,at) VALUES(?,'submit',?,?)", (vid, teacher, t))
+                db.execute("INSERT INTO content_notes(doc_id,version_id,section,text,author_id,created_at) VALUES(?,?,?,'Yük qeydi',?,?)",
+                           (did, vid, w["sections"][0]["id"], head, t))
+            if state == "published":
+                md = domain.to_markdown(title, w)
+                mid = db.execute("INSERT INTO materials(course_id,title,filename,text,chunk_count,term_count,uploaded_by,created_at,doc_id) "
+                                 "VALUES(?,?,?,?,1,0,?,?,?)", (course, title, f"tədris-sənədi-{did}.md", md, teacher, t, did)).lastrowid
+                db.execute("INSERT INTO chunks(material_id,course_id,seq,heading,text,anchor) VALUES(?,?,0,'1. İşin məqsədi',?,?)",
+                           (mid, course, md[:1000], f"qp-{did}"))
+                db.execute("UPDATE content_docs SET material_id=? WHERE id=?", (mid, did))
+            docs.append({"id": did, "vid": vid, "state": state, "file": fid, "section": w["sections"][0]["id"], "course": course})
+        first = {st: next(d for d in docs if d["state"] == st and d["course"] == cid) for st in states}
+        work_ids = [r[0] for r in db.execute("SELECT id FROM assignments WHERE published_at IS NOT NULL ORDER BY id LIMIT 1200")]
+        db.executemany("INSERT INTO content_links(doc_id,version_id,kind,ref_id,created_by,at) VALUES(?,?,?,?,?,?)",
+                       [(first["published"]["id"], first["published"]["vid"], "assignment", cw["assignment"], teacher, t)]
+                       + [(d["id"], d["vid"], "assignment", a, teacher, t) for d, a in zip(docs, work_ids, strict=False) if a != cw["assignment"]])
+        db.commit()
+        return {"course": cid, "assignment": cw["assignment"], "first": first, "copy": next(d["id"] for d in docs if d["course"] in old), "docs": len(docs)}
+    finally:
+        db.close()
+
+
+def _content(ct: dict, student: str):
+    """Task 53 (C-41, SA-C44): the teaching documents as the teacher (the lists, a document, its versions, sources, copies,
+    figure and links, then a document's own life: a save, a draft, a submission, a publication, a retraction), as the
+    department head (the queue's pages, a document, a note, an approval) and as a student (the print, its figure, the lab
+    work of an assignment)."""
+    api, cid, f = "/api/teaching-docs", ct["course"], ct["first"]
+    pub, sub, own = f["published"], f["submitted"], f["saved"]
+    back, _ = yield "content", "POST", "/api/auth/demo", "", {"role": "teacher"}
+    teacher = _sid(back, "content: demo login")
+    for path in (f"{api}/courses", f"{api}/courses/{cid}", f"{api}/{pub['id']}", f"{api}/{pub['id']}/versions/{pub['vid']}",
+                 f"{api}/{pub['id']}/compare?a={pub['vid'] - 1}&b={pub['vid']}", f"{api}/{pub['id']}/notes", f"{api}/{pub['id']}/sources?q=qanun",
+                 f"{api}/courses/{cid}/copy-sources", f"{api}/files/{pub['file']}", f"{api}/assignment/{ct['assignment']}", f"/teaching-doc/{own['id']}"):
+        yield "content", "GET", path, teacher, None
+    yield "content", "POST", f"{api}/courses/{cid}/copy", teacher, {"from": ct["copy"]}
+    _, raw = yield "content", "POST", f"{api}/courses/{cid}/docs", teacher, {"kind": "lab_work", "weeks": [2], "lab_no": 5}
+    new = json.loads(raw)
+    yield "content", "POST", f"{api}/{new['doc']['id']}/draft", teacher, {"rev": new["rev"]}
+    _, raw = yield "content", "GET", f"{api}/{own['id']}", teacher, None
+    doc = json.loads(raw)
+    _, raw = yield "content", "PUT", f"{api}/{own['id']}", teacher, {"rev": doc["rev"], "sections": doc["sections"]}
+    yield "content", "POST", f"{api}/{own['id']}/versions", teacher, {"rev": json.loads(raw)["rev"]}
+    _, raw = yield "content", "GET", f"{api}/{own['id']}", teacher, None
+    step = f"{api}/{own['id']}/versions/{{}}/{{}}"
+    _, raw = yield "content", "POST", step.format(json.loads(raw)["versions"][0]["id"], "submit"), teacher, {}
+    vid = json.loads(raw)["versions"][0]["id"]
+    back, _ = yield "content", "POST", "/api/auth/demo", "", {"role": "dept_head"}
+    head = _sid(back, "content: department head")
+    for path in (f"{api}/queue", f"{api}/queue?page=2", f"{api}/courses", f"{api}/courses/{cid}", f"{api}/{sub['id']}", f"{api}/{sub['id']}/notes",
+                 f"{api}/files/{sub['file']}", f"/teaching-doc/{sub['id']}"):
+        yield "content", "GET", path, head, None
+    yield "content", "POST", f"{api}/{sub['id']}/notes", head, {"version": sub["vid"], "section": sub["section"], "text": "Ölçü vahidini yazın"}
+    yield "content", "POST", step.format(vid, "approve"), head, {"protocol_no": "7", "protocol_date": "2026-10-01"}
+    yield "content", "POST", step.format(vid, "publish"), teacher, {}
+    yield "content", "POST", f"{api}/{own['id']}/questions", teacher, {"count": 2}
+    yield "content", "POST", f"{api}/{own['id']}/assignment", teacher, {"due_at": "2027-01-10T23:59", "component": "Sərbəst iş 2", "max_score": 5}
+    for path in (f"/teaching-doc/{own['id']}", f"{api}/files/{own['file']}", f"{api}/assignment/{ct['assignment']}", f"/api/courses/{cid}"):
+        yield "content", "GET", path, student, None
+    yield "content", "POST", step.format(vid, "retract"), teacher, {"note": "Yük"}
+
+
 def _pct(ms: list[float], p: float) -> float:
     s = sorted(ms)
     return round(s[min(len(s) - 1, int(p * len(s)))], 1)
@@ -771,6 +901,7 @@ def main(argv=None) -> int:
         tt["classwork"] = bulk_classwork(data)
         tt["messaging"] = bulk_messaging(data, tt["classwork"])
         tt["tutor"] = bulk_tutor(data, tt["classwork"])
+        tt["content"] = bulk_content(data, tt["classwork"])
         security.LIMITS["login"] = security.RateLimiter(1000, 60)    # one client signs in as every role here
         seen: list[str] = []
         origin: dict[str, str] = {}                      # statement -> the scenario that first ran it
@@ -855,6 +986,8 @@ def main(argv=None) -> int:
                       "messaging_timing": [r for r in timing if r["scenario"] == "messaging"],
                       "tutor_rows": {t: sizes[t] for t in ("ai_events", "ai_usage")},
                       "tutor_routes": sorted({r["route"] for r in timing if r["scenario"] == "tutor"}),
+                      "content_rows": {t: n for t, n in sorted(sizes.items()) if t.startswith("content_")},
+                      "content_timing": [r for r in timing if r["scenario"] == "content"],
                       "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))

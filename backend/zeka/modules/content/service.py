@@ -94,9 +94,8 @@ def _meta(d: dict) -> dict:
             "reviewers": J(d["reviewers"], []), "city": d["city"], "year": d["year"], "syllabus_version_id": d["syllabus_version_id"]}
 
 
-def _doc_out(c, d: dict, current_syllabus: int | None) -> dict:
+def _doc_out(d: dict, current_syllabus: int | None, named: dict[int, str]) -> dict:
     authors = J(d["authors"], [])
-    named = repo.names(c, authors)
     return {"id": d["id"], "course_id": d["course_id"], "kind": d["kind"], "title": d["title"], "weeks": J(d["weeks"], []),
             "lab_no": d["lab_no"], "created_by": d["created_by"], "authors": [{"id": a, "full_name": named.get(a)} for a in authors],
             "reviewers": J(d["reviewers"], []), "city": d["city"], "year": d["year"], "rev": d["rev"], "work_at": d["work_at"],
@@ -144,8 +143,9 @@ def course_docs(c, user, cid: int) -> dict:
     pub = _current_syllabus(c, cid)
     teacher = user["role"] == "teacher"
     docs = repo.course_docs(c, cid, reviewed_only=not teacher)
+    named = repo.names(c, sorted({a for d in docs for a in J(d["authors"], [])}))       # one read, however many documents
     out: dict = {"course": {"id": co["id"], "code": co["code"], "name": co["name"]},
-                 "docs": [_doc_out(c, d, pub["id"] if pub else None) | {"open_notes": d["open_notes"]} for d in docs]}
+                 "docs": [_doc_out(d, pub["id"] if pub else None, named) | {"open_notes": d["open_notes"]} for d in docs]}
     if teacher:
         stale = repo.source_changed(c, cid, qa.FAQ_FILE)
         for d in out["docs"]:
@@ -168,7 +168,7 @@ def view(c, user, did: int) -> dict:
     versions = repo.versions(c, did, ctx["role"] != "teacher")
     live = repo.live_head(c, did)
     notes = repo.open_notes(c, did)
-    out: dict = {"doc": _doc_out(c, d, pub["id"] if pub else None) | _copied_from(d, user),
+    out: dict = {"doc": _doc_out(d, pub["id"] if pub else None, repo.names(c, J(d["authors"], []))) | _copied_from(d, user),
                  "course": {"id": co["id"], "code": co["code"], "name": co["name"]},
                  "can_edit": ctx["edit"], "is_head": ctx["head"], "open_notes": notes, "live_id": live["id"] if live else None,
                  "actions": actions(ctx, versions, live["id"] if live else None)}
