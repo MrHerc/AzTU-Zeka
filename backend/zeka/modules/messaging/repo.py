@@ -372,7 +372,7 @@ def add_notice(c, cid: int, mid: int, author: int, mentions: str | None, teacher
 def notice_head(c):
     """The class conversation whose notice waits longest, and its newest notice: (conversation_id, upto)."""
     return row(c, "SELECT n.conversation_id, (SELECT MAX(id) FROM channel_notices WHERE conversation_id = n.conversation_id) AS upto "
-                  "FROM channel_notices n ORDER BY n.id LIMIT 1")
+                  "FROM channel_notices n WHERE n.id = (SELECT MIN(id) FROM channel_notices)")
 
 
 def notices(c, cid: int, upto: int) -> list[dict]:
@@ -632,14 +632,15 @@ def conversation_rows(c, cid: int, authors: list[int]) -> list[dict]:
                    f"WHERE m.conversation_id = :cid AND m.author_id IN ({marks}) ORDER BY m.id", {**args, "cid": cid})
 
 
-def totals(c, at: str) -> dict:
-    """The university's totals of messaging (the administrator's counts, MSA-33): numbers only."""
+def totals(c, at: str, since: str) -> dict:
+    """The university's totals of messaging (the administrator's counts, MSA-33): numbers only. The messages are those
+    written since ``since`` (the time index; a count of every message would walk the whole table, SC-01)."""
     one = row(c, "SELECT (SELECT COUNT(*) FROM conversations WHERE kind = 'direct') AS direct, "
                  "(SELECT COUNT(*) FROM conversations WHERE kind = 'channel') AS channels, "
-                 "(SELECT COUNT(*) FROM conversation_messages) AS messages, "
+                 "(SELECT COUNT(*) FROM conversation_messages WHERE created_at >= :since) AS messages_30d, "
                  "(SELECT COUNT(*) FROM message_reports WHERE status IN ('open', 'reviewing')) AS open_reports, "
                  "(SELECT COUNT(*) FROM messaging_restrictions WHERE until > :at) AS restrictions, "
-                 "(SELECT COALESCE(SUM(size), 0) FROM files WHERE purpose = 'message') AS stored_bytes", {"at": at})
+                 "(SELECT COALESCE(SUM(size), 0) FROM files WHERE purpose = 'message') AS stored_bytes", {"at": at, "since": since})
     return dict(one)
 
 

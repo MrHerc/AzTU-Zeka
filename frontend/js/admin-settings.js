@@ -43,8 +43,8 @@ const card = (section, icon, title, body) => html`<div class="card" data-section
   <button class="btn btn-sm btn-primary" data-save="${section}">${t("Saxla")}</button></div><div class="card-b stack">${body}</div></div>`;
 
 // Task 52 (MSG-16, MSA-33): the university's totals of messaging, numbers only
-const totals = (n) => n ? html`<p class="small muted" style="margin:0">${t("Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB",
-  { a: n.direct, b: n.channels, m: n.messages, r: n.open_reports, mb: Math.round(n.stored_bytes / 1048576) })}</p>` : "";
+const totals = (n) => n ? html`<p class="small muted" style="margin:0">${t("Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · son 30 gündə mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB",
+  { a: n.direct, b: n.channels, m: n.messages_30d, r: n.open_reports, mb: Math.round(n.stored_bytes / 1048576) })}</p>` : "";
 
 function view(s, n) {
   const u = s.university, g = s.grading, a = s.attendance, cal = s.calendar, o = s.sso;

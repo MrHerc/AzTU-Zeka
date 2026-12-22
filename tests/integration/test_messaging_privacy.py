@@ -48,7 +48,7 @@ def job(fn, *args):
 def test_the_administrator_sees_the_university_s_totals_only(app_db, k):
     r = app_db.client("admin").get("/api/admin/messaging")
     assert r.status == 200
-    assert set(r.json) == {"direct", "channels", "messages", "open_reports", "restrictions", "stored_bytes"}
+    assert set(r.json) == {"direct", "channels", "messages_30d", "open_reports", "restrictions", "stored_bytes"}
     assert all(type(v) is int for v in r.json.values())
     for role in ("student", "teacher", "leader", "office"):
         assert app_db.client(role).get("/api/admin/messaging").status == 403

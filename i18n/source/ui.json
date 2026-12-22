@@ -478,7 +478,7 @@
  "Sorğunu ləğv et": "admin-requests.js:82",
  "Sorğu bağlanacaq və təsdiqlənə bilməyəcək.": "admin-requests.js:82",
  "Ləğv edildi": "admin-requests.js:83",
- "Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB": "admin-settings.js:46",
+ "Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · son 30 gündə mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB": "admin-settings.js:46",
  "Universitet profili": "admin-settings.js:52",
  "Ad (ingiliscə)": "admin-settings.js:52",
  "Qısa ad": "admin-settings.js:53",

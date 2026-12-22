@@ -1,5 +1,4 @@
 {
- "Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB": "Direct conversations: {a} · class chats: {b} · messages: {m} · open reports: {r} · files: {mb} MB",
  "Mesajlar və şikayətlər, gün": "Messages and reports, days",
  "Mesajlaşma": "Messaging",
  "Mesajlaşma açıqdır (bağlananda yazmaq dayanır, oxumaq davam edir)": "Messaging is on (when off, writing stops and reading goes on)",
@@ -35,5 +34,6 @@
  "{name} sizə yazdı": "{name} wrote to you",
  "Mesaj yazmaq hüququnuz {date} tarixinədək məhdudlaşdırılıb": "Your right to write messages is restricted until {date}",
  "{code}: sinif söhbətində yeni mesaj": "{code}: new message in the class chat",
- "{code}: sinif söhbətində sizi qeyd etdilər": "{code}: you were mentioned in the class chat"
+ "{code}: sinif söhbətində sizi qeyd etdilər": "{code}: you were mentioned in the class chat",
+ "Birbaşa söhbətlər: {a} · sinif söhbətləri: {b} · son 30 gündə mesajlar: {m} · açıq şikayətlər: {r} · fayllar: {mb} MB": "Direct conversations: {a} · class chats: {b} · messages in the last 30 days: {m} · open reports: {r} · files: {mb} MB"
 }

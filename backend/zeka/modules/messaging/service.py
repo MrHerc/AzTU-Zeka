@@ -1031,7 +1031,8 @@ def erase(c, uid: int) -> int:
 # ---------------------------------------------------------------- the administrator, ops (MSG-16, MSA-11, MSA-33)
 def totals(c) -> dict:
     """The university's totals only (MSA-33): no person, pair, course or group."""
-    return {k: int(v) for k, v in repo.totals(c, iso(now())).items()}
+    t = now()
+    return {k: int(v) for k, v in repo.totals(c, iso(t), iso(t - timedelta(days=30))).items()}
 
 
 def unseen(c) -> int:
