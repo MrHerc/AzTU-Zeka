@@ -12,7 +12,7 @@ const STATUS = () => ({ saved: [t("Qaralama"), "b-gray"], submitted: [t("Təsdiq
 export const statusBadge = (s) => { const [l, c] = STATUS()[s || "saved"] || [s, "b-gray"]; return html`<span class="badge ${c}">${l}</span>`; };
 // a published version a newer one took the place of keeps its status: the live one tells them apart
 export const versionBadge = (v, live) => statusBadge(v.status === "published" && live && v.id !== live ? "replaced" : v.status);
-export const REASON = () => ({ auto: t("avtomatik"), manual: t("əl ilə saxlanıb"), generate: t("qaralamadan əvvəl"), restore: t("qayıdışdan əvvəl"),
+export const REASON = () => ({ auto: t("avtomatik"), manual: t("əl ilə saxlanılıb"), generate: t("qaralamadan əvvəl"), restore: t("qayıdışdan əvvəl"),
   submit: t("təsdiq üçün") });
 export const BLOCK = () => ({ text: t("Mətn"), table: t("Məlumat cədvəli"), formula: t("Düstur"), figure: t("Şəkil"), questions: t("Nəzarət sualları"),
   rubric: t("Rubrika"), gap: t("Boşluq"), outcomes: t("Təlim nəticələri") });
@@ -88,8 +88,10 @@ export const checkCount = (checks) => {
 export function checkList(items, jumps = false) {
   if (!items.length) return html`<p class="small muted" style="margin:0" data-clean>${ic("check", 14)} ${t("Yoxlama problem tapmadı")}</p>`;
   const sorted = [...items].sort((a, b) => (a.level === "block" ? 0 : 1) - (b.level === "block" ? 0 : 1));
-  return html`<ul class="syl-checks">${sorted.map((x) => html`<li data-check="${x.id}"><span class="badge ${x.level === "block" ? "b-red" : "b-amber"}">${x.level === "block" ? t("Problem") : t("Xəbərdarlıq")}</span>
-      ${jumps && x.where ? html`<button type="button" class="syl-jump" data-jump="${x.where}">${x.text}</button>` : html`<span>${x.text}</span>`}</li>`)}</ul>
+  return html`<ul class="syl-checks">${sorted.map((x, i) => html`<li data-check="${x.id}"><span class="badge ${x.level === "block" ? "b-red" : "b-amber"}">${x.level === "block" ? t("Problem") : t("Xəbərdarlıq")}</span>
+      ${jumps && x.where ? html`<button type="button" class="syl-jump" id="cj-${i}" data-jump="${x.where}">${x.text}</button>` : html`<span>${x.text}</span>`}
+      ${jumps && x.section ? html`<button type="button" class="btn btn-sm" id="cb-${x.section.key}" data-back="${x.section.key}">${t("Bölməni qaytar")}</button>` : ""}
+      ${jumps && x.id === "syllabus" ? html`<button type="button" class="btn btn-sm" id="td-adopt" data-adopt>${t("Yeni sillabusa uyğunlaşdır")}</button>` : ""}</li>`)}</ul>
     <div class="tiny muted">${blocking(items) ? t("Bu problemlər düzəlməyincə sənəd təsdiqə göndərilmir və dərc olunmur.") : t("Xəbərdarlıqlar saxlamağa və təsdiqə mane olmur.")}</div>`;
 }
 export const noteItem = (n, resolve, jump = false) => html`<div class="list-item syl-li" data-note="${n.id}"><div class="grow">
@@ -97,7 +99,7 @@ export const noteItem = (n, resolve, jump = false) => html`<div class="list-item
       ${n.resolved_at ? html` <span class="badge b-green">${t("Həll olunub")}</span>` : ""}</div>
     <div class="small syl-pre">${n.text}</div>
     <div class="tiny muted">${n.author || "—"}${SEP}${fmtDateTime(n.created_at)}${n.resolved_at ? html`${SEP}${t("həll edən: {who}, {d}", { who: n.resolver || "—", d: fmtDateTime(n.resolved_at) })}` : ""}</div></div>
-    ${resolve && !n.resolved_at ? html`<button type="button" class="btn btn-sm" data-resolve="${n.id}">${ic("check", 13)} ${t("Həll olundu")}</button>` : ""}</div>`;
+    ${resolve && !n.resolved_at ? html`<button type="button" class="btn btn-sm" id="nr-${n.id}" data-resolve="${n.id}">${ic("check", 13)} ${t("Həll olundu")}</button>` : ""}</div>`;
 export const notesList = (n, jump = false) => (n.items.length ? html`<div class="list">${n.items.map((x) => noteItem(x, n.can_resolve, jump))}</div>` : html`<p class="small muted" style="margin:0">${t("Rəy qeydi yoxdur")}</p>`);
 
 // a document's name with its kind, weeks and number, as every list writes it

@@ -289,7 +289,7 @@ def set_meta(c, user, did: int, body) -> dict:
     _limit("content_save", user)
     ctx = _locked(c, user, did)
     if body.get("meta_rev") != _title_page(ctx["doc"]):
-        raise HTTPError(409, "Titul vərəqini başqası dəyişib: pəncərəni bağlayıb yenidən açın", code="stale")
+        raise HTTPError(409, "Titul səhifəsini başqası dəyişib: pəncərəni bağlayıb yenidən açın", code="stale")
     if meta["authors"] != J(ctx["doc"]["authors"], []) and not ctx["head"]:
         raise HTTPError(403, "Müəllif siyahısını fənnin rəhbər müəllimi seçir", code="not_head")
     repo.write_meta(c, did, meta, domain.canonical(meta["authors"]), domain.canonical(meta["reviewers"]))

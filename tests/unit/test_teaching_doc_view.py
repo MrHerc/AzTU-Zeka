@@ -62,3 +62,35 @@ def test_the_comparison_the_checklist_and_the_notes_are_escaped():
     clean(out)
     assert out.count("<del>") == out.count("<ins>") == 1 and out.count("data-resolve") == 1
     assert "data-jump" in out
+
+
+def test_the_checklist_offers_what_mends_a_finding():
+    """COR-2, COR-11: a missing required section comes back with one press, a newer syllabus is taken over with one."""
+    lost = {"id": "missing", "level": "block", "where": "sections", "text": "Yoxdur", "section": {"key": "w1.text", "title": "Əsas mətn", "level": 2, "after": "s1"}}
+    changed = {"id": "syllabus", "level": "warning", "where": "meta", "text": "Yenidir"}
+    out = drawn(f"v.checkList({json.dumps([lost, changed])}, true)")
+    clean(out)
+    assert out.count('data-back="w1.text"') == out.count("data-adopt") == 1
+    assert "data-back" not in (read := drawn(f"v.checkList({json.dumps([lost, changed])})")) and "data-adopt" not in read
+
+
+def test_a_published_table_is_read_as_a_table():
+    """WALK-C-3: the material reader (core.js md) showed «| № | … |---|---|» as one line of text."""
+    from zeka.legacy import engine
+    from zeka.modules.content import domain
+    work = {"sections": [{"id": "s", "key": None, "title": "Ölçmə", "level": 1, "blocks": [
+        {"id": "b", "type": "table", "caption": "Nəticələr", "header": True, "rows": [["№", "U | V"], ["1", X], ["2", "**9**"]]},
+        {"id": "c", "type": "table", "caption": "", "header": False, "rows": [["a", "b"]]}]}]}
+    text = "\n".join(c["text"] for c in engine.chunk_doc(domain.to_markdown("Sənəd", work)))
+    out = node(MD_STUBS + f"""
+const {{ md }} = await import({json.dumps((JS / "core.js").as_uri())});
+console.log(JSON.stringify(md({json.dumps(text)}).__html));
+""")
+    clean(out)
+    assert out.count("<table") == 2 and out.count("<tr>") == 4 and out.count('<th scope="col">') == 2 and "---" not in out
+    assert '<th scope="col">U | V</th>' in out and "<strong>9</strong>" in out and "<p>Cədvəl 1. Nəticələr</p>" in out
+    assert out.count('tabindex="0" role="region" aria-label=') == 2
+    assert "<table" not in node(MD_STUBS + f"""
+const {{ md }} = await import({json.dumps((JS / "core.js").as_uri())});
+console.log(JSON.stringify(md("| bir sətir |\\nadi mətn |a|").__html));
+""")

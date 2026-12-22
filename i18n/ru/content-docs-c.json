@@ -62,10 +62,19 @@
   "few": "Не более {n} вопросов за раз",
   "many": "Не более {n} вопросов за раз"
  },
- "Bu fəndə sizin dərs dediyiniz tələbə yoxdur: tapşırığı tələbələrin vahid müəllimi yaradır": "У вас нет студентов в этой дисциплине: задание создаёт преподаватель их учебной единицы",
+ "Bu fəndə sizin dərs dediyiniz tələbə yoxdur: tapşırığı həmin tələbələrə dərs deyən müəllim yaradır": "У вас нет студентов в этой дисциплине: задание создаёт преподаватель их учебной единицы",
  "Sənəddə düzəldilməli problemlər var": "В документе есть проблемы, которые нужно исправить",
  "Tədris sənədinin dərc olunmuş mətni dəyişdirilib: sənəd #{id}": "Опубликованный текст учебного документа изменён: документ #{id}",
  "Sənədi kafedraya fənnin rəhbər müəllimi təqdim edir": "Документ представляет на кафедру ведущий преподаватель дисциплины",
  "Təqdimatı fənnin rəhbər müəllimi geri çəkir": "Представление отзывает ведущий преподаватель дисциплины",
- "Sənədi fənnin rəhbər müəllimi dərc edir": "Документ публикует ведущий преподаватель дисциплины"
+ "Sənədi fənnin rəhbər müəllimi dərc edir": "Документ публикует ведущий преподаватель дисциплины",
+ "Dəyər {lo} ilə {hi} arasında olmalıdır": "Значение должно быть от {lo} до {hi}",
+ "Həftələrin sayı əvvəlki sənəddəki kimi olmalıdır: {n}": "Число недель должно быть таким же, как в прежнем документе: {n}",
+ "{no}. {title}: materialda yoxdur, müəllim yazmalıdır": "{no}. {title}: в материале этого нет, текст должен написать преподаватель",
+ "{no}. {title}: avtomatik yazılmış blok təsdiqlənməyib": "{no}. {title}: автоматически написанный блок не подтверждён",
+ "Dərc olunmuş versiyadan fərqi yoxdur": "Отличий от опубликованной версии нет",
+ "Sənədin vəziyyəti artıq dəyişib: səhifəni yeniləyin": "Состояние документа уже изменилось: обновите страницу",
+ "Titul səhifəsini başqası dəyişib: pəncərəni bağlayıb yenidən açın": "Титульный лист изменил другой человек: закройте окно и откройте его снова",
+ "Sənəd artıq fənnin dərc olunmuş sillabusu üzrədir": "Документ уже соответствует опубликованному силлабусу дисциплины",
+ "Yeni sillabusda bu sənədin həftəsi yoxdur: yeni sənəd yaradın": "В новом силлабусе нет недели этого документа: создайте новый документ"
 }

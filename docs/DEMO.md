@@ -252,7 +252,7 @@ laboratoriya işi № 1, yarımçıq konspekt və təsdiq gözləyən laboratori
 |---|---|---|
 | 1 | Müəllim (Səbinə Kazımova) | **Tədris materialları** → «Fizika I»: üç sənəd üç vəziyyətdədir. Konspekti açın: işarəli hissələr təsdiq gözləyir, boş yerlər müəllimin mətnini istəyir, sağdakı siyahı təqdimetməyə nəyin mane olduğunu deyir. |
 | 2 | Müəllim | **Yeni sənəd** → laboratoriya işi → həftə. «Materialdan qaralama»: mətn fənnin materialındandır, hər abzasın mənbəsi var. Boş yerə öz mətninizi yazın, işarəli hissələri təsdiqləyin. «Blok əlavə et» ilə düstur (LaTeX) və şəkil əlavə edin: şəklin alt mətni və hüququ məcburidir. |
-| 3 | Müəllim | **Təsdiqə göndər**. Göndərilən versiya dəyişmir. Siyahıda «Göndərilib» görünür. |
+| 3 | Müəllim | **Təsdiqə göndər**. Göndərilən versiya dəyişmir. Siyahıda «Təsdiq gözləyir» görünür. |
 | 4 | Kafedra müdiri (Vüsal Məmmədzadə) | **Materialların təsdiqi**: növbədə «Laboratoriya işi № 2» gözləyir. Açın, bölməyə qeyd yazın, **Geri qaytar** səbəb istəyir. Müdir mətni dəyişmir. |
 | 5 | Müəllim | Qeydi həll edin, düzəldin, yenidən göndərin. Müdir **Əvvəlki göndərişlə müqayisə et** ilə fərqi görür və protokolun nömrəsi, tarixi ilə təsdiqləyir. |
 | 6 | Müəllim | **Sənədi dərc et**. Sənəd fənnin materialı olur: AI tutor ona istinad edir. «Tapşırığa bağla» rubrikanı tapşırığa köçürür, «Test studiyasına sual göndər» sualları qaralama kimi göndərir. |

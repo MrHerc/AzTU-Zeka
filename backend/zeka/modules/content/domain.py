@@ -705,8 +705,8 @@ def _moved(title: str, key: str, old: int, new: int, topics: tuple[dict, dict]) 
     """A week's section title on another week: «Mövzu 3. …» becomes «Mövzu 5. …», and a topic written as the earlier
     syllabus had it becomes the new one's; the teacher's own words stay."""
     was, now = topics[0].get(old, ""), topics[1].get(new, "")
-    if key.startswith("w") and title.startswith(f"Mövzu {old}."):
-        title = f"Mövzu {new}." + title.removeprefix(f"Mövzu {old}.")
+    if key.startswith("w"):
+        title = re.sub(r"^(Mövzu )(\d+)(?=\.)", lambda m: f"{m[1]}{new if int(m[2]) == old else m[2]}", title)
     if was and title.endswith(was):
         title = title.removesuffix(was) + now
     return title.strip()[:TITLE_MAX]

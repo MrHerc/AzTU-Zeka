@@ -376,6 +376,7 @@ button { font: inherit; color: inherit; }
 .md pre code { background: none; padding: 0; color: inherit; }
 .md .formula { margin: 8px 0; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--blue); font-family: "Cambria Math", Cambria, "Times New Roman", serif; font-size: 16px; }
 .md strong { font-weight: 680; }
+.md .table-wrap { margin: 8px 0; } .md .table th { text-transform: none; letter-spacing: 0; }      /* a unit is not upper-cased: «h, m» */
 .cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px; border-radius: 6px; border: 0; font-size: 10.5px; font-weight: 750;
   background: var(--blue-50); color: var(--blue-700); cursor: pointer; vertical-align: 1px; }
 .cite:hover { background: var(--blue-700); color: #fff; }

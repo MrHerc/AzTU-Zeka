@@ -55,7 +55,7 @@ python tools/eval_content.py tests/eval/content_az.jsonl    # teaching documents
 python tools/ttbench.py --units 1250 [--groups 300 --teachers 90 --rooms 60 --iters 50000]   # timetable solver timings (Task 48, docs/perf/timetable.md)
 python backend/manage.py jobs run                  # also one chunk of the oldest queued timetable builder run (job timetable.work, every 30 s; pages /admin/timetable/build, /dept/timetable, /office/timetable, /teacher/availability) and, daily, timetable.health
 
-python tools/i18n.py lint                 # user-visible strings not wrapped for translation (72 known: official documents are Azerbaijani)
+python tools/i18n.py lint                 # user-visible strings not wrapped for translation (73 known: official documents are Azerbaijani)
 python tools/i18n.py extract              # refresh i18n/source/*, write untranslated keys to i18n/todo/*.json
 python tools/i18n.py build                # i18n/{en,ru}/*.json -> frontend/locales/*.json + backend/zeka/core/locales/*.json
 python tools/i18n.py stats                # coverage per language (must stay 100%)
@@ -423,7 +423,12 @@ rather than share it between, say, a load type and a tip label.
   version in the path and check in the order 404, 403, 400, 409, 429. A published version is the course's one material of
   the document (`flow`): `INSERT INTO materials` has two writers (a test counts them), and any material published in one
   course moves the search's term weights in all of them: re-run `tools/eval_tutor.py` after a change of the demo's texts.
-  Versions and steps are guarded by triggers (`contentfix.move` walks the chain in tests). The model is asked only by
+  Versions and steps are guarded by triggers (`contentfix.move` walks the chain in tests). A version is written of the
+  text its page saw (`rev`), the title page over the one its form was opened with (`meta_rev`), a submission as an
+  automatic version (it never meets the 50 kept by hand); a department head, the queue, the lists and every notice show
+  the title of the newest version past `saved` (`seen_meta`), never the working one; live is `repo.LIVE` (a retracted
+  newer edition leaves nothing live). «Yeni sillabusa uyğunlaşdır» (`adopt`) and a copy to other weeks rewrite the
+  outcomes and the week keys. A refused autosave marks its place and moves nobody (`markInvalid` in the editor). The model is asked only by
   «AI ilə yaz», one section a call, outside the write lock (`assist_until` claims the document). `content_docs.authors` is
   a JSON list: triggers copy it to `content_authors` (0532) for the person's export. The demo's documents are FİZ-1103's
   (teacher `sebine`, seeded after the ledger's genesis by `store.seed_content`; `kafedra` holds a grant on that course):

@@ -1,12 +1,16 @@
 // Teaching documents in a real browser (Task 53, C-30..C-33; SA-C22, SA-C24), driven by tests/integration/test_content_page.py:
-//   node tests/e2e/content.js <base url> '{"course": <a course the demo teacher heads, its syllabus published>, "word": "<a word of its material>", "other": "<another teacher's session>"}'
+//   node tests/e2e/content.js <base url> '{"course": <a course the demo teacher heads, its syllabus published>, "word": "<a word of its material>", "other": "<another teacher's session>",
+//     "due": "<a time to come>", "old": <the teacher's document on an earlier syllabus>, "next": <a later offering of the course>, "bare": <a course without a syllabus>}'
 // The teacher makes a lab work, fills it from the material, edits a marked block (its mark changes), confirms another, moves
 // a block by the keyboard; the text is there after a reload; two windows: the older one gets the 409 choice, keeps its text
 // as a version and compares it. Without a connection the text waits in this tab only: restored after a reload, gone after a
 // save and after signing out, never offered to another teacher. The document goes to the department head, who writes a note
 // and returns it; the teacher resolves it, sends it again; the head compares, approves with the protocol; the teacher
 // publishes and links it to an assignment; the student reads the published one, a draft is a 404. A hostile text runs
-// nowhere. 390 px: no sideways scroll. Prints one JSON line.
+// nowhere. 390 px: no sideways scroll. The review of 2026-12-22: a refused save moves nobody (LA-01), the focus stays through
+// an autosave (LA-02) and under no bar on a phone (LA-03), the page waits for a draft (COR-13), a deleted required section
+// comes back (COR-2), a refused step keeps its dialog (LA-07), an unchanged text is not sent (WALK-C-12), a copy asks its
+// weeks (COR-5), a newer syllabus is taken over (COR-11). Prints one JSON line.
 const { chromium } = require("playwright");
 
 const [base, more] = process.argv.slice(2);
@@ -31,10 +35,11 @@ function watch(p, role) {
   p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/i.test(m.text())) errors.push(`${role} console ${m.text()}`); });
   p.on("response", (q) => { if (q.url().includes("/api/") && q.status() >= 500) errors.push(`${role} http ${q.status()} ${q.url().replace(base, "")}`); });
 }
-async function signIn(role, user, viewport = { width: 1360, height: 900 }) {
+async function signIn(role, user, viewport = { width: 1360, height: 900 }, lang = "az") {
   const ctx = await browser.newContext({ viewport });
-  await ctx.addInitScript(() => { try { localStorage.setItem("zeka-lang", "az"); localStorage.setItem("zeka-theme", "light"); } catch { /* defaults */ } });
+  await ctx.addInitScript((lg) => { try { localStorage.setItem("zeka-lang", lg); localStorage.setItem("zeka-theme", "light"); } catch { /* defaults */ } }, lang);
   await login(ctx, role, user);
+  if (lang !== "az") await ctx.request.put(base + "/api/me/prefs", { data: { lang } });
   const p = await ctx.newPage();
   watch(p, role);
   return { ctx, p };
@@ -122,6 +127,54 @@ async function main() {
   const waits = p.locator("#td-mid [data-op=confirm]"), n = await waits.count();
   await waits.last().click();
   out.confirmed = await until(async () => (await waits.count()) === n - 1);
+
+  // LA-01: a refused save marks its place and goes nowhere, whatever section the teacher writes in by now
+  const doc = async (d = id) => (await T.ctx.request.get(`${base}/api/teaching-docs/${d}`)).json();
+  await p.click('[data-add="formula"]');
+  await p.locator("[data-f=tex]").last().fill("\\href{x}{y}");
+  const last = (await doc()).sections.at(-1).id;
+  await p.click(`.td-secs [data-sec="${last}"]`);
+  await p.click('[data-add="text"]');
+  const typed = p.locator('#td-mid [data-f="text"]').last();
+  for (let i = 0; i < 30; i++) { await p.keyboard.type("söz "); await sleep(450); }               // past the first refusal and the retry
+  out.refused_stay = await p.evaluate((s) => [document.querySelector(".td-secs .active").dataset.sec === s, document.activeElement.dataset.f, !!document.querySelector("#td-refused [data-jump]")], last);
+  out.refused_text = (await typed.inputValue()) === "söz ".repeat(30);
+  await p.click("#td-refused [data-jump]");
+  out.refused_place = await p.evaluate((s) => [document.querySelector(".td-secs .active").dataset.sec === s, document.activeElement.dataset.f, document.activeElement.getAttribute("aria-invalid"),
+    document.activeElement.getAttribute("aria-describedby") === document.querySelector("#td-bad").id], theory);
+  await p.locator("[data-f=tex]").last().fill("I = U");
+  await saved(p);
+  out.refused_gone = await p.locator("#td-bad").count();
+  // LA-02: the focus on a control of the head stays through the save and the redrawing after it
+  await p.locator("#td-title").press("End"); await p.keyboard.type(" ");
+  await p.focus("#td-print");
+  const read = p.waitForResponse((x) => x.url().endsWith(`/api/teaching-docs/${id}`) && x.request().method() === "GET", { timeout: 15000 });
+  await read; await sleep(300);
+  out.focus_kept = await p.evaluate(() => document.activeElement.id);
+  // COR-14: the title page is written over the one its form was opened with
+  await p.click("#td-meta"); await p.fill("#tm-city", "Bakı"); await press(p, "Saxla");
+  out.meta = await calm(p) && (await doc()).doc.city;
+  // COR-13: the whole page waits for a draft
+  const fill = (await doc()).drafts, sid = Object.keys(fill)[0];
+  await p.click(`.td-secs [data-sec="${sid}"]`);
+  await p.route("**/draft", async (x) => { await sleep(1200); await x.continue(); });
+  await p.click("#td-fill");
+  await until(() => p.$eval("#td-mid", (n) => n.getAttribute("aria-busy")));
+  out.busy = await p.$eval("#td-sec-add", (n) => { const c = n.closest(".td-work").inert; n.focus(); return [c, document.activeElement === n]; });
+  await until(async () => !(await p.$eval("#td-mid", (n) => n.getAttribute("aria-busy"))));
+  await p.unroute("**/draft"); if (await p.$(".modal-back")) { await press(p, "Bağla"); await calm(p); }
+  // COR-2: a required section deleted and brought back
+  const order = (await doc()).sections.map((s) => s.key), safety = (await doc()).sections.find((s) => s.key === "safety").id;
+  await p.click(`.td-secs [data-sec="${safety}"]`);
+  await p.click('[data-op="sec-del"]'); if (await p.$(".modal-back")) { await press(p, "Bölməni sil"); await calm(p); }
+  await p.click("#td-tab-checks");
+  await p.waitForSelector('[data-back="safety"]', { timeout: 15000 });
+  await p.click('[data-back="safety"]');
+  out.back_focus = await p.evaluate(() => document.activeElement.id);
+  await saved(p);
+  out.back = JSON.stringify((await doc()).sections.map((s) => s.key)) === JSON.stringify(order);
+  await p.click("#td-tab-sources");
+  await p.click(`.td-secs [data-sec="${theory}"]`);
 
   // D-21: two windows of one document
   const p2 = await T.ctx.newPage(); watch(p2, "teacher2");
@@ -211,9 +264,15 @@ async function main() {
 
   // the publication and what follows it
   await open(p, `/teacher/doc/${id}`, "[data-step=publish]");
-  await p.click("[data-step=publish]"); await press(p, "Sənədi dərc et");
+  // LA-07: a refused step keeps its dialog and what was typed in it
+  await p.route("**/publish", (x) => x.fulfill({ status: 429, json: { error: "Bir az sonra yenidən cəhd edin" } }));
+  await p.click("[data-step=publish]"); await p.fill("#tn-note", "Birinci nəşr"); await press(p, "Sənədi dərc et");
+  out.kept_dialog = [await until(() => p.$eval("#tn-err", (x) => x.textContent)), await p.inputValue("#tn-note"), await p.evaluate(() => document.activeElement.id)];
+  await p.unroute("**/publish");
+  await press(p, "Sənədi dərc et");
   out.published = !!(await until(() => p.$("[data-live].notice")));
   await calm(p);
+  out.unchanged = await p.$eval("#td-step-submit", (x) => [x.disabled, document.querySelector("#td-why").textContent]);
   const Q = await signIn("student"), s = Q.p;
   await open(s, `/student/course/${X.course}`, "[data-mat]");
   out.official = await s.locator(`a[href="/teaching-doc/${id}"]`).count();
@@ -226,6 +285,31 @@ async function main() {
   out.assignment = await until(async () => /teacher\/assignment\/\d+/.test(await p.evaluate(() => location.hash)));
   out.assignment_link = await until(() => p.$eval(`a[href^="/teaching-doc/${id}"]`, (a) => a.textContent.trim()));
 
+  // COR-11, COR-5, WALK-C-13: a newer syllabus, a copy for other weeks, a course without a syllabus
+  await open(p, `/teacher/doc/${X.old}`, "#td-mid [data-section]");
+  await p.click("#td-tab-checks"); await p.click("#td-adopt");
+  out.adopted = await until(async () => !(await p.$("#td-adopt"))) && !(await doc(X.old)).checks.some((c) => c.id === "syllabus");
+  await open(p, `/teacher/docs/${X.next}`, "#td-copy");
+  await p.click("#td-copy"); await p.waitForSelector('[name="tdc-w"]');
+  await p.check(`[name="tdc"][value="${id}"]`);
+  out.copy_weeks = await p.$$eval('[name="tdc-w"]:checked', (xs) => xs.map((x) => Number(x.value)));
+  await p.uncheck('[name="tdc-w"]:checked'); await p.check('[name="tdc-w"][value="3"]'); await p.fill("#tdc-no", "7"); await press(p, "Sənədi köçür");
+  await p.waitForSelector("#td-mid [data-section]");
+  const copy = (await doc(Number((await p.evaluate(() => location.hash)).match(/doc\/(\d+)/)[1]))).doc;
+  out.copy = [copy.weeks, copy.lab_no];
+  await calm(p);
+  await open(p, `/teacher/docs/${X.bare}`, "#td-new");
+  out.bare = [await p.isDisabled("#td-new"), await p.locator("#td-why a").count(), await p.locator(".empty").innerText()];
+  // LA-06: the words the page puts into the document are Azerbaijani in every language of the page
+  const E = await signIn("teacher", null, undefined, "en"), e = E.p;
+  await open(e, `/teacher/doc/${d2.doc.id}`, "#td-mid [data-section]");
+  out.english = await e.$eval("#td-sec-add", (x) => x.textContent.trim());
+  await e.click("#td-sec-add"); await e.click('[data-add="rubric"]');
+  await until(() => e.$eval("#td-save", (x) => x.dataset.state !== "saved")); await saved(e);
+  const made = (await doc(d2.doc.id)).sections.find((x) => x.title === "Yeni bölmə");
+  out.document_words = made && made.blocks[0].criteria[0].levels.map((x) => x.title);
+  await login(E.ctx, "teacher"); await E.ctx.request.put(base + "/api/me/prefs", { data: { lang: "az" } });
+
   // 390 px: nothing scrolls sideways; the sheet opens and Escape shuts it
   const M = await signIn("teacher", null, { width: 390, height: 844 }), m = M.p;
   out.wide = {};
@@ -235,6 +319,19 @@ async function main() {
   await m.selectOption("#td-pick", theory);
   out.phone_blocks = await m.locator("#td-mid .td-block").count();
   out.wide.section = await wide(m);
+  // LA-03 (WCAG 2.4.11): no control the focus comes to is hidden by the bars
+  out.hidden = await m.evaluate(async () => {
+    const bad = [];
+    document.documentElement.style.scrollBehavior = "auto";
+    for (const n of document.querySelectorAll("#td-sec-add, #td-mid :is(button, input, select, summary):not(:disabled):not([hidden])")) {
+      n.focus();
+      if (document.activeElement !== n) continue;
+      await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+      const r = n.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!x || !(n.contains(x) || x.contains(n))) bad.push(`${n.id || n.dataset.op || n.dataset.add || n.tagName} ${Math.round(r.top)}-${Math.round(r.bottom)} ${x && (x.id || x.className || x.tagName)}`);
+    }
+    return bad;
+  });
   await m.click("#td-tab-checks");
   out.sheet = await m.locator("#td-panel").isVisible(); out.wide.sheet = await wide(m);
   await m.keyboard.press("Escape");

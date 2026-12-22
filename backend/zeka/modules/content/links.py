@@ -90,7 +90,7 @@ def assignment(c, user, did: int, body) -> dict:
                    "due_at": body.get("due_at"), "max_score": maximum, "component": body.get("component"), "late_rule": "mark",
                    "rubric": scaled, "draft": True, **({"week": weeks[0]} if weeks else {})}
         out = _classwork(*classwork.create(c, user, cid, payload, gate=gate),
-                         missing=S_("Bu fəndə sizin dərs dediyiniz tələbə yoxdur: tapşırığı tələbələrin vahid müəllimi yaradır"))
+                         missing=S_("Bu fəndə sizin dərs dediyiniz tələbə yoxdur: tapşırığı həmin tələbələrə dərs deyən müəllim yaradır"))
     repo.add_link(c, did, live["id"], "assignment", out["id"], user["id"], iso(now()))
     audit(c, user["id"], "content_link", "content_doc", f"#{did} · v{live['version']} → assignment #{out['id']}")
     return {"assignment": out, "rubric": scaled, "scaled": abs(float(maximum) - rubric["max_score"]) > 0.005, "doc_id": did}

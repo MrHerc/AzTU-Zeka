@@ -56,6 +56,7 @@
   /* the side panel is a bottom sheet: its tabs stay in reach, a tab opens and shuts it */
   .td-side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; max-height: 70vh; border-radius: 14px 14px 0 0; box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom); }
   .td-side:not(.open) .td-panel { display: none; } .td-side:not(.open) .td-tab { border-bottom-color: transparent; } .td-close { display: inline-grid; }
+  html:has(.td-side) { scroll-padding: 80px 0 140px; }                /* a focused control never stops under the bars (WCAG 2.4.11) */
   .page:has(.td-side) { padding-bottom: 170px; } body:has(.td-side) .fab-feedback { display: none; }
   .td-rev { grid-template-columns: minmax(0, 1fr); }
 }

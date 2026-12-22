@@ -41,22 +41,23 @@ const NEW = {
   questions: () => ({ items: [{ text: "", answer: "" }] }),
   rubric: () => ({ max_score: 10, criteria: [newCrit(10)] }),
 };
-const newCrit = (points) => ({ title: "", text: "", levels: [{ title: t("Tam"), points, text: "" }, { title: t("Yoxdur"), points: 0, text: "" }] });
+// words of the document itself: it is Azerbaijani whatever the page's language is (D-6)
+const newCrit = (points) => ({ title: "", text: "", levels: [{ title: "Tam", points, text: "" }, { title: "Yoxdur", points: 0, text: "" }] });
 const PANELS = () => [["sources", t("Mənbələr"), "book"], ["checks", t("Yoxlama siyahısı"), "check"], ["notes", t("Rəy qeydləri"), "message"], ["versions", t("Versiyalar"), "layers"]];
 
 function editor(el, first, q) {
   let v = first, sections = clone(v.sections), rev = v.rev;
-  let cur = (sections[0] || {}).id, panel = q.notes ? "notes" : "sources", busy = false;
+  let cur = (sections[0] || {}).id, panel = q.notes ? "notes" : "sources", busy = null, bad = null;      // busy: the request the page waits for; bad: the place of a refused save
   let dirty = false, stale = false, closed = false, saving = null, timer = null, checker = null, failed = false;
   let notes = null, found = null, query = "";
   const did = v.doc.id, uid = S.user.id, base = URL_OF(did), keep = `${PRE}${uid}:${did}:`;
 
   mount(el, html`<div id="td-head"></div><div id="td-status" tabindex="-1" role="group" aria-label="${t("Sənədin vəziyyəti")}"></div>
-    <div class="sr-only" role="status" aria-live="polite" id="td-live"></div>
+    <div id="td-refused"></div><div class="sr-only" role="status" aria-live="polite" id="td-live"></div>
     <div class="td-work"><div class="td-left card" id="td-left"></div><div class="td-mid" id="td-mid" tabindex="-1" role="group" aria-label="${t("Seçilmiş bölmə")}"></div>
       <aside class="td-side card" id="td-side" aria-label="${t("Redaktor paneli")}"><div class="td-tabs" role="tablist" aria-label="${t("Redaktor paneli")}">${PANELS().map(([k, l, i]) => html`<button type="button" role="tab" class="td-tab" id="td-tab-${k}" data-panel="${k}" aria-controls="td-panel" title="${l}">${ic(i, 16)}<span>${l}</span></button>`)}</div>
         <div class="td-panel" id="td-panel" role="tabpanel" tabindex="0"></div></aside></div>`);
-  const mid = $("#td-mid", el), side = $("#td-side", el);
+  const mid = $("#td-mid", el), side = $("#td-side", el), area = $(".td-work", el);
   const say = (text) => { $("#td-live", el).textContent = text; };
   const section = () => sections.find((s) => s.id === cur) || sections[0];
   const blockOf = (n) => { const id = n.closest("[data-b]").dataset.b; return section().blocks.find((b) => b.id === id); };
@@ -64,8 +65,8 @@ function editor(el, first, q) {
 
   // ---------------------------------------------------------------- saving
   const state = (kind, text) => { const n = $("#td-save", el); if (n) { n.dataset.state = kind; n.className = `badge ${{ saved: "b-green", bad: "b-red" }[kind] || "b-gray"}`; n.textContent = text; } };
-  const plan = (ms) => { if (!timer && !closed && !stale) timer = setTimeout(() => { timer = null; save(); }, ms); };
-  const touch = () => { dirty = true; if (!failed) state("wait", t("Saxlanılmamış dəyişiklik")); plan(failed ? RETRY_AFTER : SAVE_AFTER); };
+  const plan = (ms) => { if (!timer && !closed && !stale) timer = setTimeout(() => { timer = null; if (busy) plan(500); else save(); }, ms); };
+  const touch = () => { dirty = true; if (v.unchanged) { v.unchanged = false; drawHead(); } if (!failed) state("wait", t("Saxlanılmamış dəyişiklik")); plan(failed ? RETRY_AFTER : SAVE_AFTER); };
   const stash = () => store((s) => { forget(keep); s.setItem(keep + rev, JSON.stringify(sections)); });
   // the server's own fields of each block and section: the text on the page stays the one being typed
   const adopt = (r) => {
@@ -105,10 +106,10 @@ function editor(el, first, q) {
       dirty = true;
       if (closed === "logout") return false;
       stash();
-      if (closed) { toast(t("Son dəyişikliklər saxlanmadı: sənədi bu pəncərədə açdıqda bərpa edə bilərsiniz."), "err"); return false; }
-      if (err.status === 409 && err.data && err.data.code === "stale") { stale = true; state("bad", t("Saxlanmayıb")); staleDialog(); return false; }
-      if (!failed) { failed = true; say(`${t("Saxlanmayıb")}: ${err.message}`); }
-      state("bad", `${t("Saxlanmayıb")}: ${err.message}`);
+      if (closed) { toast(t("Son dəyişikliklər saxlanılmadı: sənədi bu pəncərədə açdıqda bərpa edə bilərsiniz."), "err"); return false; }
+      if (err.status === 409 && err.data && err.data.code === "stale") { stale = true; state("bad", t("Saxlanılmayıb")); staleDialog(); return false; }
+      if (failed !== err.message) { failed = err.message; say(`${t("Saxlanılmayıb")}: ${err.message}`); }
+      state("bad", `${t("Saxlanılmayıb")}: ${err.message}`);
       if (err.status === 400 && err.data && err.data.where) markInvalid(err.data.where, err.message); else plan(RETRY_AFTER);
       return false;
     }
@@ -128,7 +129,7 @@ function editor(el, first, q) {
     if (asking) return;
     asking = true;
     modal({ title: t("Sənədi başqası dəyişib"), size: "sm", dismissable: false, onClose: () => { asking = false; },
-      body: html`<p>${t("Bu pəncərədəki mətn saxlanmayıb, çünki sənədin daha yeni nüsxəsi var. Yeni nüsxəni açın və ya öz mətninizi ayrıca versiya kimi saxlayın: sonra ikisini müqayisə edə bilərsiniz.")}</p>`,
+      body: html`<p>${t("Bu pəncərədəki mətn saxlanılmayıb, çünki sənədin daha yeni nüsxəsi var. Yeni nüsxəni açın və ya öz mətninizi ayrıca versiya kimi saxlayın: sonra ikisini müqayisə edə bilərsiniz.")}</p>`,
       actions: [{ label: t("Yenidən yüklə"), onClick: () => { discard(); reload(); } },
         { label: t("Mənim mətnimi ayrıca versiya kimi saxla"), cls: "btn-primary", onClick: async () => {
           await api.post(`${base}/versions`, { sections });
@@ -144,19 +145,26 @@ function editor(el, first, q) {
   page = { stop: () => { stop(); closed = "logout"; dirty = false; }, leave: () => { const last = dirty || saving ? save() : null; stop(); return last; } };
 
   // a request on the saved text: the last keystrokes are saved first and the page waits for the answer
-  async function act(fn) {
+  async function act(fn, raise = false) {
     if (busy) return undefined;
-    busy = true;
-    mid.inert = true; mid.setAttribute("aria-busy", "true");
+    const at = document.activeElement;
+    let free;
+    busy = new Promise((res) => { free = res; });
+    area.inert = true; mid.setAttribute("aria-busy", "true");             // the answer takes the place of every section (COR-13)
     try { return (await save()) ? await fn() : undefined; }
     catch (err) {
       if (err.status === 409 && err.data && err.data.code === "stale") { stale = true; staleDialog(); }
       else if (err.status === 409 && err.data && Array.isArray(err.data.checks)) { v.checks = err.data.checks; openPanel("checks"); toast(err.message, "err"); }
+      else if (raise) throw err;
       else toast(err.message, "err");
       return undefined;
     } finally {
-      busy = false; mid.inert = false; mid.removeAttribute("aria-busy");
-      if (document.activeElement === document.body && el.isConnected) mid.focus({ preventScroll: true });       // the pressed button was drawn again
+      busy = null; free(); area.inert = false; mid.removeAttribute("aria-busy");
+      if (document.activeElement === document.body && el.isConnected) {       // the pressed button, drawn again or not, else its place
+        const n = at.isConnected ? at : document.getElementById(at.id || "-");
+        n?.focus({ preventScroll: true });
+        if (document.activeElement === document.body) (side.contains(at) ? $("#td-panel", el) : mid).focus({ preventScroll: true });
+      }
     }
   }
 
@@ -167,28 +175,30 @@ function editor(el, first, q) {
   let backNote = null;
   function drawHead() {
     const blocks = blocking(v.checks), w = waiting(), back = returned(), submit = step("submit"), live = v.live_id;
+    const why = blocks ? t("Təsdiqə göndərmək üçün yoxlama siyahısındakı problemləri düzəldin.") : v.unchanged ? t("Mətn dərc olunmuş versiya ilə eynidir: dəyişiklik etdikdən sonra təsdiqə göndərə bilərsiniz.") : "";
     const old = $("#td-save", el), was = old && [old.dataset.state, old.textContent];
-    const focus = document.activeElement && document.activeElement.id;
+    const focus = document.activeElement && document.activeElement.id, inHead = ["#td-head", "#td-status"].some((x) => $(x, el).contains(document.activeElement));
     mount($("#td-head", el), pageHead(v.doc.title, html`${v.course.code}${SEP}${about(v.doc)}`, html`<span class="badge b-gray" id="td-save"></span>
-        <button class="btn" id="td-meta">${ic("edit", 15)} ${t("Titul səhifəsi")}</button><a class="btn" href="/teaching-doc/${did}" target="_blank" rel="noopener">${ic("printer", 15)} ${t("Çap görünüşü")}</a>
+        <button class="btn" id="td-meta">${ic("edit", 15)} ${t("Titul səhifəsi")}</button><a class="btn" id="td-print" href="/teaching-doc/${did}" target="_blank" rel="noopener">${ic("printer", 15)} ${t("Çap görünüşü")}</a>
         <button class="btn" id="td-draft">${ic("wand", 15)} ${t("Materialdan qaralama")}</button>`, crumbs([v.course.name, `/teacher/docs/${v.course.id}`], [v.doc.title])));
     if (was) state(...was); else state("saved", t("Saxlanıldı: {time}", { time: fmtTime(v.doc.work_at) }));
     mount($("#td-status", el), html`${offer()}
       ${back ? html`<div class="notice warn mb" data-returned>${ic("alert", 16)}<div class="grow"><b>${t("Versiya {n} geri qaytarılıb", { n: back.version })}</b><div class="syl-pre" id="td-back">${backNote || ""}</div>
         <div class="tiny muted">${t("Düzəldib yenidən təsdiqə göndərin.")}</div></div></div>` : ""}
-      ${w ? html`<div class="notice info mb">${ic("info", 16)}<div>${w.status === "submitted" ? t("Versiya {n} kafedra müdirinin təsdiqini gözləyir. Burada yazdığınız mətn növbəti versiyaya düşür.", { n: w.version })
+      ${w ? html`<div class="notice info mb">${ic("info", 16)}<div>${w.status === "submitted" ? t("Versiya {n} kafedra müdirinin təsdiqini gözləyir. Burada yazdığınız mətn növbəti versiyaya daxil edilir.", { n: w.version })
         : t("Versiya {n} təsdiqlənib: fənnin rəhbər müəllimi onu dərc edə bilər.", { n: w.version })}</div></div>` : ""}
       ${live ? html`<div class="notice ok mb" data-live>${ic("check", 16)}<div class="grow stack sm"><div>${t("Dərc olunmuş versiya dəyişmir. Burada yazdığınız mətn yeni versiyanın qaralamasıdır.")}</div>
-        <div class="row wrap"><a class="btn btn-sm" href="/teaching-doc/${did}?v=${live}" target="_blank" rel="noopener">${ic("eye", 14)} ${t("Rəsmi görünüş")}</a>
+        <div class="row wrap"><a class="btn btn-sm" id="td-official" href="/teaching-doc/${did}?v=${live}" target="_blank" rel="noopener">${ic("eye", 14)} ${t("Rəsmi görünüş")}</a>
           ${v.doc.kind === "lab_work" ? html`<button class="btn btn-sm" id="td-assign">${ic("file", 14)} ${t("Tapşırığa bağla")}</button>` : ""}
           <button class="btn btn-sm" id="td-quiz">${ic("quiz", 14)} ${t("Test studiyasına sual göndər")}</button><button class="btn btn-sm" id="td-next">${ic("edit", 14)} ${t("Yeni versiya üzərində işlə")}</button></div></div></div>` : ""}
       <div class="row between wrap mb"><div class="row wrap">${statusBadge(v.doc.status)}<span class="row wrap" id="td-count">${checkCount(v.checks)}</span></div>
         <div class="row wrap">${v.versions.every((x) => x.status === "saved") ? html`<button class="btn btn-ghost" id="td-delete">${ic("trash", 15)} ${t("Sənədi sil")}</button>` : ""}
-          ${step("retract") ? html`<button class="btn" data-step="retract">${t("Dərcdən çıxar")}</button>` : ""}${step("withdraw") ? html`<button class="btn" data-step="withdraw">${t("Təsdiqdən geri götür")}</button>` : ""}
-          ${step("publish") ? html`<button class="btn btn-primary" data-step="publish">${ic("check", 15)} ${t("Sənədi dərc et")}</button>` : ""}
-          ${submit ? html`<button class="btn btn-primary" data-step="submit" ${blocks ? "disabled" : ""} aria-describedby="td-why">${ic("send", 15)} ${t("Təsdiqə göndər")}</button>` : ""}</div></div>
-      <p class="small syl-why" id="td-why" ${submit && blocks ? "" : "hidden"}>${t("Təsdiqə göndərmək üçün yoxlama siyahısındakı problemləri düzəldin.")}</p>`);
+          ${step("retract") ? html`<button class="btn" id="td-step-retract" data-step="retract">${t("Dərcdən çıxar")}</button>` : ""}${step("withdraw") ? html`<button class="btn" id="td-step-withdraw" data-step="withdraw">${t("Təsdiqdən geri götür")}</button>` : ""}
+          ${step("publish") ? html`<button class="btn btn-primary" id="td-step-publish" data-step="publish">${ic("check", 15)} ${t("Sənədi dərc et")}</button>` : ""}
+          ${submit ? html`<button class="btn btn-primary" id="td-step-submit" data-step="submit" ${why ? "disabled" : ""} aria-describedby="td-why">${ic("send", 15)} ${t("Təsdiqə göndər")}</button>` : ""}</div></div>
+      <p class="small syl-why" id="td-why" ${submit && why ? "" : "hidden"}>${why}</p>`);
     if (focus && document.activeElement && document.activeElement.id !== focus) { const n = document.getElementById(focus); if (n && el.contains(n)) n.focus({ preventScroll: true }); }
+    if (inHead && document.activeElement === document.body) $("#td-status", el).focus({ preventScroll: true });          // its button is gone or closed now
     if (back && backNote === null) {
       backNote = "";
       api.get(`${base}/versions/${back.id}`).then((x) => { backNote = x.note || ""; const n = $("#td-back", el); if (n) n.textContent = backNote; }).catch(() => {});
@@ -196,7 +206,7 @@ function editor(el, first, q) {
   }
   // text this tab could not save: the same revision comes back into the page, an older one only as a version of its own
   const kept = () => { const k = keysOf(keep)[0]; if (!k || dirty) return null; const list = store((s) => JSON.parse(s.getItem(k))); return Array.isArray(list) ? { same: Number(k.slice(keep.length)) === rev, list } : null; };
-  const offer = () => { const k = kept(); return k ? html`<div class="notice warn mb" id="td-kept">${ic("alert", 16)}<div class="grow stack sm"><div>${t("Bu pəncərədə saxlanmamış mətn qalıb.")}</div>
+  const offer = () => { const k = kept(); return k ? html`<div class="notice warn mb" id="td-kept">${ic("alert", 16)}<div class="grow stack sm"><div>${t("Bu pəncərədə saxlanılmamış mətn qalıb.")}</div>
       <div class="row wrap"><button class="btn btn-sm btn-primary" id="td-restore">${k.same ? t("Mətni bərpa et") : t("Ayrıca versiya kimi saxla")}</button><button class="btn btn-sm" id="td-drop">${t("Mətni sil")}</button></div></div></div>` : ""; };
 
   // ---------------------------------------------------------------- the section list
@@ -219,7 +229,7 @@ function editor(el, first, q) {
     const s = section();
     if (!s) return mount(mid, html`<div class="card">${empty("file", t("Sənəddə bölmə yoxdur"), t("«Bölmə əlavə et» ilə başlayın."))}</div>`);
     const i = sections.indexOf(s);
-    return mount(mid, html`<div class="card" data-section="${s.id}"><div class="card-b stack">
+    mount(mid, html`<div class="card" data-section="${s.id}"><div class="card-b stack">
         <div class="td-sec-h"><div class="field grow"><label class="label" for="td-title">${t("Bölmənin başlığı")}</label><input class="input" id="td-title" maxlength="200" value="${s.title}"></div>
           <div class="field"><label class="label" for="td-level">${t("Başlığın dərəcəsi")}</label><select class="select" id="td-level"><option value="1" ${s.level === 1 ? "selected" : ""}>${t("Bölmə")}</option><option value="2" ${s.level === 2 ? "selected" : ""}>${t("Yarımbölmə")}</option></select></div></div>
         <div class="row between wrap"><div class="row wrap" id="td-tools">${tools()}</div><div class="row">${mover("sec", i, sections.length, label(s))}
@@ -228,6 +238,7 @@ function editor(el, first, q) {
       ${s.blocks.length ? "" : html`<p class="small muted" data-empty>${t("Bölmə boşdur: blok əlavə edin və ya materialdan doldurun.")}</p>`}
       <div class="card"><div class="card-b row wrap" role="group" aria-label="${t("Blok əlavə et")}"><span class="small muted">${t("Blok əlavə et")}:</span>
         ${["text", "table", "formula", "figure", "questions", "rubric"].map((k) => html`<button type="button" class="btn btn-sm" data-add="${k}">${ic("plus", 13)} ${BLOCK()[k]}</button>`)}<input type="file" id="td-file" accept="${IMAGES}" hidden></div></div>`);
+    return paintBad();
   }
   const mover = (op, i, n, name) => html`<button type="button" class="btn btn-ghost btn-icon" data-op="${op}-up" ${i === 0 ? "disabled" : ""} aria-label="${t("Yuxarı apar: {name}", { name })}">${ic("chevron", 15)}</button>
     <button type="button" class="btn btn-ghost btn-icon" data-op="${op}-down" ${i === n - 1 ? "disabled" : ""} aria-label="${t("Aşağı apar: {name}", { name })}">${ic("chevron", 15)}</button>`;
@@ -249,18 +260,18 @@ function editor(el, first, q) {
     if (b.type === "gap") return html`${readBlock(b)}<div><button type="button" class="btn btn-sm" data-op="gap-text">${ic("edit", 14)} ${t("Mətni özüm yazıram")}</button></div>`;
     if (b.type === "outcomes") return html`${readBlock(b)}<div class="tiny muted">${t("Təlim nəticələri sillabusdan götürülür və burada dəyişmir.")}</div>`;
     if (b.type === "formula") return html`<div class="field"><label class="label" for="f-${b.id}-tex">${t("Düstur (LaTeX)")}</label><textarea class="textarea td-tex" id="f-${b.id}-tex" rows="2" maxlength="2000" data-f="tex" spellcheck="false">${b.tex}</textarea></div>
-      <div data-live role="img" aria-label="${t("Düsturun önizləməsi")}">${formula(b.tex)}</div>${input(b, "caption", t("Düsturun izahı"), b.caption, 500)}`;
+      <div data-live role="img" aria-label="${t("Düsturun önizləməsi")}">${formula(b.tex)}</div>${input(b, "caption", t("Düsturun izahı"), b.caption, 300)}`;
     if (b.type === "figure") return html`<div class="td-fig-edit"><img src="/api/teaching-docs/files/${Number(b.file_id)}" alt="${b.alt || ""}"><button type="button" class="btn btn-sm" data-op="figure-new">${ic("upload", 14)} ${t("Şəkli əvəz et")}</button></div>
-      <div class="form-grid">${input(b, "caption", t("Şəklin adı"), b.caption, 500)}${input(b, "alt", t("Alternativ mətn (şəkli görməyənlər üçün)"), b.alt, 500)}</div>
+      <div class="form-grid">${input(b, "caption", t("Şəklin adı"), b.caption, 300)}${input(b, "alt", t("Alternativ mətn (şəkli görməyənlər üçün)"), b.alt, 500)}</div>
       <div class="field"><label class="label" for="f-${b.id}-rights">${t("Şəkil kimindir?")}</label><select class="select" id="f-${b.id}-rights" data-f="rights" data-again><option value="">${t("Seçin")}</option>${Object.entries(RIGHTS()).map(([k, l]) => html`<option value="${k}" ${b.rights === k ? "selected" : ""}>${l}</option>`)}</select></div>
-      ${b.rights === "third" ? html`<div class="form-grid">${input(b, "credit", t("Şəklin müəllifi"), b.credit, 200)}${input(b, "source", t("Götürüldüyü yer"), b.source, 500)}${input(b, "licence", t("İstifadə şərti (lisenziya)"), b.licence, 200)}</div>
+      ${b.rights === "third" ? html`<div class="form-grid">${input(b, "credit", t("Şəklin müəllifi"), b.credit, 120)}${input(b, "source", t("Götürüldüyü yer"), b.source, 500)}${input(b, "licence", t("İstifadə şərti (lisenziya)"), b.licence, 120)}</div>
         <label class="check"><input type="checkbox" data-f="permission" ${b.permission ? "checked" : ""}> ${t("Bu şəkli dərs materialında istifadə etməyə icazəm var")}</label>` : ""}`;
     if (b.type === "questions") return html`<ol class="td-items">${b.items.map((x, i) => html`<li class="stack sm"><div class="row top"><textarea class="textarea grow" rows="2" maxlength="1000" data-f="items.${i}.text" aria-label="${t("Sual {n}", { n: i + 1 })}">${x.text}</textarea>${drop(`q-del:${i}`, t("Sualı sil: {n}", { n: i + 1 }))}</div>
         <textarea class="textarea" rows="1" maxlength="2000" data-f="items.${i}.answer" aria-label="${t("Cavab nümunəsi {n}", { n: i + 1 })}" placeholder="${t("Cavab nümunəsi (istəyə görə)")}">${x.answer}</textarea></li>`)}</ol>
       ${b.items.length < 50 ? html`<div><button type="button" class="btn btn-sm" data-op="q-add">${ic("plus", 13)} ${t("Sual əlavə et")}</button></div>` : ""}`;
     if (b.type === "table") {
       const cols = b.rows[0].length;
-      return html`${input(b, "caption", t("Cədvəlin adı"), b.caption, 500)}<label class="check small"><input type="checkbox" data-f="header" data-again ${b.header ? "checked" : ""}> ${t("Birinci sətir başlıqdır")}</label>
+      return html`${input(b, "caption", t("Cədvəlin adı"), b.caption, 300)}<label class="check small"><input type="checkbox" data-f="header" data-again ${b.header ? "checked" : ""}> ${t("Birinci sətir başlıqdır")}</label>
       <div class="table-wrap cls-wrap" tabindex="0" role="region" aria-label="${b.caption || t("Məlumat cədvəli")}"><table class="td-grid"><tbody>${b.rows.map((r, i) => html`<tr class="${b.header && !i ? "head" : ""}">${r.map((x, j) => html`<td><textarea class="textarea" rows="1" maxlength="1000" data-f="rows.${i}.${j}" aria-label="${t("Sətir {r}, sütun {c}", { r: i + 1, c: j + 1 })}">${x}</textarea></td>`)}
           <td>${b.rows.length > 1 ? drop(`row-del:${i}`, t("Sətri sil: {n}", { n: i + 1 })) : ""}</td></tr>`)}
         ${cols > 1 ? html`<tr>${b.rows[0].map((x, j) => html`<td>${drop(`col-del:${j}`, t("Sütunu sil: {n}", { n: j + 1 }))}</td>`)}<td></td></tr>` : ""}</tbody></table></div>
@@ -298,40 +309,49 @@ function editor(el, first, q) {
   const sourcesPanel = () => html`<form class="row" id="td-find" role="search"><label class="sr-only" for="td-q">${t("Fənnin materiallarında axtarış")}</label><input class="input grow" id="td-q" type="search" maxlength="200" value="${query}" placeholder="${t("Fənnin materiallarında axtarış")}">
       <button class="btn btn-icon" type="submit" aria-label="${t("Axtar")}">${ic("search", 16)}</button></form>
     <div aria-live="polite">${!found ? html`<p class="tiny muted">${t("Tapılan hissə seçilmiş bölməyə mənbəsi ilə birlikdə əlavə olunur.")}</p>` : found.length ? html`<ul class="td-found">${found.map((x) => html`<li class="stack sm" data-chunk="${x.chunk_id}">${citeLine(x)}<div class="small td-snip">${x.text}</div>
-      ${x.flag ? html`<span class="badge b-amber">${FLAG()[x.flag]}</span>` : ""}<div><button type="button" class="btn btn-sm" data-quote="${x.chunk_id}">${ic("plus", 13)} ${t("Bölməyə əlavə et")}</button></div></li>`)}</ul>`
+      ${x.flag ? html`<span class="badge b-amber">${FLAG()[x.flag]}</span>` : ""}<div><button type="button" class="btn btn-sm" id="sq-${x.chunk_id}" data-quote="${x.chunk_id}">${ic("plus", 13)} ${t("Bölməyə əlavə et")}</button></div></li>`)}</ul>`
       : html`<p class="small muted">${t("Materiallarda uyğun hissə tapılmadı")}</p>`}</div>`;
   const versionsPanel = () => html`<div><button type="button" class="btn btn-sm" id="td-keep">${ic("check", 14)} ${t("Versiya saxla")}</button></div>
     ${v.versions.length ? html`<ul class="td-vers">${v.versions.map((x) => html`<li class="stack sm" data-version="${x.id}"><div class="row wrap"><b class="small">${t("Versiya {n}", { n: x.version })}</b>${versionBadge(x, v.live_id)}</div>
       <div class="tiny muted">${fmtDateTime(x.created_at)}${SEP}${x.author || "—"}${x.status === "saved" && REASON()[x.reason] ? html`${SEP}${REASON()[x.reason]}` : ""}${x.protocol_no ? html`${SEP}${t("protokol № {n}, {d}", { n: x.protocol_no, d: fmtDate(x.protocol_date) })}` : ""}</div>
-      <div class="row wrap"><button type="button" class="btn btn-sm" data-compare="${x.id}">${t("Müqayisə et")}</button><button type="button" class="btn btn-sm" data-restore="${x.id}">${t("Bu versiyaya qayıt")}</button>
-        <a class="btn btn-sm" href="/teaching-doc/${did}?v=${x.id}" target="_blank" rel="noopener" aria-label="${t("Çap görünüşü: versiya {n}", { n: x.version })}">${ic("printer", 14)}</a></div></li>`)}</ul>` : html`<p class="small muted">${t("Versiya yoxdur")}</p>`}`;
+      <div class="row wrap"><button type="button" class="btn btn-sm" id="vc-${x.id}" data-compare="${x.id}">${t("Müqayisə et")}</button><button type="button" class="btn btn-sm" id="vr-${x.id}" data-restore="${x.id}">${t("Bu versiyaya qayıt")}</button>
+        <a class="btn btn-sm" id="vp-${x.id}" href="/teaching-doc/${did}?v=${x.id}" target="_blank" rel="noopener" aria-label="${t("Çap görünüşü: versiya {n}", { n: x.version })}">${ic("printer", 14)}</a></div></li>`)}</ul>` : html`<p class="small muted">${t("Versiya yoxdur")}</p>`}`;
 
   // ---------------------------------------------------------------- «where»: a block or a section by its id, a refused save's by its place
   const FIELD = "input:not([hidden]), textarea, select, button";
-  function jump(where) {
-    const parts = String(where || "").split(".");
-    if (parts[0] === "meta") { metaForm(); return null; }
-    if (parts[0] === "notes") { openPanel("notes"); return null; }
+  const place = (where) => {
+    const [root, at, kind, bid, ...path] = String(where || "").split(".");
     const pick = (list, x) => list && (list.find((y) => y.id === x) || (/^\d+$/.test(x || "") ? list[Number(x)] : undefined));
-    const s = pick(sections, parts[1]), b = s && parts[2] === "blocks" ? pick(s.blocks, parts[3]) : null;
-    if (!s) { $("#td-sec-add", el).focus(); return null; }
-    side.classList.remove("open");
-    if (s.id !== cur) show(s.id);
+    const s = root === "sections" ? pick(sections, at) : undefined;
+    return { root, s, b: s && kind === "blocks" ? pick(s.blocks, bid) : null, path: path.join(".") };
+  };
+  const nodeOf = ({ b, path }) => {
     const box = b && mid.querySelector(`[data-b="${CSS.escape(b.id)}"]`);
-    const path = parts.slice(4).join(".");
-    const n = box ? (path && box.querySelector(`[data-f="${CSS.escape(path)}"]`)) || box.querySelector("[data-op=confirm]") || box.querySelector("[data-f]") || box.querySelector(FIELD) : $("#td-title", mid);
-    (box || n).scrollIntoView({ block: "center", behavior: REDUCED ? "auto" : "smooth" });
-    n.focus({ preventScroll: true });
-    return n;
+    return box ? (path && box.querySelector(`[data-f="${CSS.escape(path)}"]`)) || box.querySelector("[data-op=confirm]") || box.querySelector("[data-f]") || box.querySelector(FIELD) : $("#td-title", mid);
+  };
+  function jump(where) {
+    const at = place(where);
+    if (at.root === "meta") return metaForm();
+    if (at.root === "notes") return openPanel("notes");
+    if (!at.s) return $("#td-sec-add", el).focus();
+    side.classList.remove("open");
+    if (at.s.id !== cur) show(at.s.id);
+    const n = nodeOf(at);
+    (n.closest("[data-b]") || n).scrollIntoView({ block: "center", behavior: REDUCED ? "auto" : "smooth" });
+    return n.focus({ preventScroll: true });
   }
-  const clearInvalid = () => { $$("[aria-invalid]", mid).forEach((x) => { x.removeAttribute("aria-invalid"); x.removeAttribute("aria-describedby"); }); $("#td-bad", mid)?.remove(); };
-  function markInvalid(where, message) {
-    clearInvalid();
-    const active = document.activeElement, n = jump(where);
-    if (!n) return;
-    n.setAttribute("aria-invalid", "true"); n.setAttribute("aria-describedby", "td-bad");
-    n.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "syl-err", id: "td-bad", textContent: message }));
-    if (active && active !== n && mid.contains(active)) active.focus({ preventScroll: true });          // the field being typed in keeps the focus
+  // a refused save names its place and goes nowhere: the person may be typing in another section (LA-01)
+  const unmark = () => { $$("[aria-invalid]", mid).forEach((x) => { x.removeAttribute("aria-invalid"); x.removeAttribute("aria-describedby"); }); $("#td-bad", el)?.remove(); };
+  const clearInvalid = () => { bad = null; unmark(); };
+  const markInvalid = (where, message) => { bad = { where, message }; paintBad(); };
+  function paintBad() {
+    unmark();
+    if (!bad) return;
+    const at = place(bad.where), n = at.s && at.s.id === cur ? nodeOf(at) : null;
+    const note = Object.assign(document.createElement("div"), { className: n ? "syl-err" : "notice warn mb", id: "td-bad" });
+    if (n) { note.textContent = bad.message; n.setAttribute("aria-invalid", "true"); n.setAttribute("aria-describedby", "td-bad"); n.insertAdjacentElement("afterend", note); return; }
+    mount(note, html`${ic("alert", 16)}<div class="grow stack sm"><div>${t("Saxlanılmayıb")}: ${bad.message}</div>${at.s ? html`<div><button type="button" class="btn btn-sm" data-jump="${bad.where}">${t("Yerinə keç: {title}", { title: label(at.s) })}</button></div>` : ""}</div>`);
+    $("#td-refused", el).append(note);
   }
 
   // ---------------------------------------------------------------- what the fields and buttons do
@@ -413,6 +433,7 @@ function editor(el, first, q) {
     state("wait", t("Şəkil yüklənir…"));
     try {
       const f = await sendFile(file, () => {}, "/api/teaching-docs/files").promise;
+      await busy;                                                       // an answer that takes the place of every section comes first
       if (closed) return;
       if (at !== cur) show(at);
       if (b) { b.file_id = f.id; redraw(b, "[data-op=figure-new]"); touch(); } else add("figure", { file_id: f.id, caption: "", alt: "", rights: "", credit: "", source: "", licence: "", permission: false });
@@ -420,7 +441,7 @@ function editor(el, first, q) {
   });
   on(el, "click", "[data-sec]", (e, n) => show(n.dataset.sec));
   on(el, "change", "#td-pick", (e, n) => show(n.value));
-  on(el, "click", "#td-sec-add", () => { const s = { id: newId(), key: null, title: t("Yeni bölmə"), level: 1, blocks: [] }; const i = sections.indexOf(section()); sections.splice(i + 1, 0, s); touch(); show(s.id); const n = $("#td-title", mid); n.focus(); n.select(); });
+  on(el, "click", "#td-sec-add", () => { const s = { id: newId(), key: null, title: "Yeni bölmə", level: 1, blocks: [] }; const i = sections.indexOf(section()); sections.splice(i + 1, 0, s); touch(); show(s.id); const n = $("#td-title", mid); n.focus(); n.select(); });
 
   // ---------------------------------------------------------------- drafting: from the material (offline) or with the model
   const reportBox = (r) => {
@@ -459,7 +480,18 @@ function editor(el, first, q) {
   const shutSheet = () => { side.classList.remove("open"); $(`#td-tab-${panel}`, side).focus(); };
   on(side, "click", "#td-close", shutSheet);
   side.addEventListener("keydown", (e) => { if (e.key === "Escape" && side.classList.contains("open")) shutSheet(); });
-  on(side, "click", "[data-jump]", (e, b) => jump(b.dataset.jump));
+  on(el, "click", "[data-jump]", (e, b) => jump(b.dataset.jump));
+  // a required section that was deleted comes back empty, with its key and in its place (COR-2)
+  on(side, "click", "[data-back]", (e, b) => {
+    const x = v.checks.find((y) => y.section && y.section.key === b.dataset.back);
+    if (!x) return;
+    const { key, title, level, after } = x.section, s = { id: newId(), key, title, level, blocks: [] };
+    sections.splice(sections.findIndex((y) => y.id === after) + 1, 0, s);
+    v.checks = v.checks.filter((y) => y !== x);
+    touch(); drawPanel(); jump(`sections.${s.id}`);
+    say(t("Bölmə qaytarıldı: {title}", { title }));
+  });
+  on(side, "click", "[data-adopt]", () => act(async () => { load(await api.post(`${base}/syllabus`, { rev })); toast(t("Sənəd yeni sillabusa uyğunlaşdırıldı"), "ok"); }));
   on(side, "submit", "#td-find", async (e) => {
     e.preventDefault();
     query = $("#td-q", side).value.trim();
@@ -470,7 +502,7 @@ function editor(el, first, q) {
     toast(t("Hissə «{title}» bölməsinə əlavə olundu", { title: label(section()) }), "ok");
   }));
   on(side, "click", "[data-resolve]", async (e, b) => { try { notes = await api.post(`${base}/notes/${b.dataset.resolve}/resolve`); drawPanel(); $("#td-panel", el).focus(); toast(t("Qeyd həll olundu"), "ok"); refresh(); } catch (err) { toast(err.message, "err"); } });
-  on(side, "click", "#td-keep", () => act(async () => { const r = await api.post(`${base}/versions`); toast(r.created ? t("Versiya {n} saxlanıldı", { n: r.version.version }) : t("Mətn dəyişməyib: versiya {n} artıq var", { n: r.version.version }), "ok"); await refresh(); }));
+  on(side, "click", "#td-keep", () => act(async () => { const r = await api.post(`${base}/versions`, { rev }); toast(r.created ? t("Versiya {n} saxlanıldı", { n: r.version.version }) : t("Mətn dəyişməyib: versiya {n} artıq var", { n: r.version.version }), "ok"); await refresh(); }));
   on(side, "click", "[data-restore]", async (e, b) => {
     const x = v.versions.find((y) => y.id === Number(b.dataset.restore));
     if (await confirmBox(t("Bu versiyaya qayıt"), t("İş nüsxəsinin mətni versiya {n} ilə əvəz olunsun? İndiki mətn ayrıca versiya kimi saxlanılır.", { n: x.version }), t("Bu versiyaya qayıt"))) await act(async () => { take(await api.post(`${base}/versions/${x.id}/restore`, { rev })); toast(t("Versiya {n} bərpa olundu", { n: x.version }), "ok"); });
@@ -481,19 +513,19 @@ function editor(el, first, q) {
   const load = (r) => { v = r; backNote = null; take({ ...r, work_at: r.doc.work_at }); drawHead(); drawPanel(); };
   const ASK = {
     withdraw: () => confirmBox(t("Təsdiqdən geri götür"), t("Kafedra müdirinin növbəsindən çıxarılsın?"), t("Təsdiqdən geri götür")),
-    submit: () => confirmBox(t("Təsdiqə göndər"), t("Sənəd kafedra müdirinin növbəsinə düşür. Göndərilən versiya dəyişmir."), t("Təsdiqə göndər")),
+    submit: () => confirmBox(t("Təsdiqə göndər"), t("Sənəd kafedra müdirinin növbəsinə göndərilir. Göndərilən versiya dəyişmir."), t("Təsdiqə göndər")),
   };
   const DONE = () => ({ submit: t("Sənəd təsdiqə göndərildi"), withdraw: t("Sənəd geri götürüldü"), publish: t("Sənəd dərc olundu"), retract: t("Sənəd dərcdən çıxarıldı") });
-  const run = (name, body) => act(async () => {
-    const vid = name === "submit" ? (await api.post(`${base}/versions`)).version.id : step(name).version_id;
+  const run = (name, body, raise) => act(async () => {
+    const vid = name === "submit" ? (await api.post(`${base}/versions`, { rev, submit: true })).version.id : step(name).version_id;
     load(await api.post(`${base}/versions/${vid}/${name}`, body));
     toast(DONE()[name], "ok");
     $("#td-status", el).focus({ preventScroll: true });
-  });
+  }, raise);
   on(el, "click", "[data-step]", async (e, b) => {
     const name = b.dataset.step;
     if (ASK[name]) { if (await ASK[name]()) await run(name, {}); return; }
-    noteModal(name, (body) => run(name, body));
+    noteModal(name, (body) => run(name, body, true));
   });
   on(el, "click", "#td-next", () => { const n = $("#td-title", mid); if (n) { n.scrollIntoView({ block: "center" }); n.focus({ preventScroll: true }); } });
   on(el, "click", "#td-assign", () => assignModal(v));
@@ -504,7 +536,7 @@ function editor(el, first, q) {
   });
   on(el, "click", "#td-restore", async () => {
     const k = kept();
-    if (!k) return;
+    if (!k || busy) return;
     if (k.same) { sections = k.list; cur = (section() || {}).id; dirty = true; drawHead(); drawLeft(); drawMid(); await save(); return; }
     try { await api.post(`${base}/versions`, { sections: k.list }); forget(keep); toast(t("Mətniniz ayrıca versiya kimi saxlanıldı"), "ok"); await refresh(); openPanel("versions"); } catch (err) { toast(err.message, "err"); }
   });
@@ -515,8 +547,8 @@ function editor(el, first, q) {
   function metaForm() {
     const d = v.doc, chosen = new Set(d.authors.map((a) => a.id));
     const people = v.teachers.concat(d.authors.filter((a) => !v.teachers.some((x) => x.id === a.id)));
-    const row = (r = {}) => html`<div class="td-rev" data-rev><input class="input" maxlength="200" data-r="name" value="${r.name || ""}" aria-label="${t("Rəyçinin adı, soyadı")}" placeholder="${t("Ad, soyad")}"><input class="input" maxlength="200" data-r="degree" value="${r.degree || ""}" aria-label="${t("Rəyçinin elmi dərəcəsi")}" placeholder="${t("Elmi dərəcə")}">
-      <input class="input" maxlength="200" data-r="place" value="${r.place || ""}" aria-label="${t("Rəyçinin iş yeri")}" placeholder="${t("İş yeri")}"><button type="button" class="btn btn-ghost btn-icon" data-rev-del aria-label="${t("Rəyçini sil")}">${ic("x", 14)}</button></div>`;
+    const row = (r = {}) => html`<div class="td-rev" data-rev><input class="input" maxlength="120" data-r="name" value="${r.name || ""}" aria-label="${t("Rəyçinin adı, soyadı")}" placeholder="${t("Ad, soyad")}"><input class="input" maxlength="120" data-r="degree" value="${r.degree || ""}" aria-label="${t("Rəyçinin elmi dərəcəsi")}" placeholder="${t("Elmi dərəcə")}">
+      <input class="input" maxlength="120" data-r="place" value="${r.place || ""}" aria-label="${t("Rəyçinin iş yeri")}" placeholder="${t("İş yeri")}"><button type="button" class="btn btn-ghost btn-icon" data-rev-del aria-label="${t("Rəyçini sil")}">${ic("x", 14)}</button></div>`;
     modal({ title: t("Titul səhifəsi"), size: "lg", body: html`<div class="stack"><div class="field"><label class="label" for="tm-title">${t("Sənədin adı")}</label><input class="input" id="tm-title" maxlength="200" value="${d.title}"></div>
         <fieldset class="field"><legend class="label">${t("Müəlliflər")}</legend>${people.map((x) => html`<label class="check small"><input type="checkbox" name="tm-a" value="${x.id}" ${chosen.has(x.id) ? "checked" : ""} ${v.is_head ? "" : "disabled"}> ${x.full_name || "—"}</label>`)}
           ${v.is_head ? "" : html`<div class="tiny muted">${t("Müəllif siyahısını fənnin rəhbər müəllimi seçir.")}</div>`}</fieldset>
@@ -534,9 +566,13 @@ function editor(el, first, q) {
         const authors = [...d.authors.map((a) => a.id).filter((x) => picked.includes(x)), ...picked.filter((x) => !chosen.has(x))];       // the title page keeps its order
         const reviewers = $$("[data-rev]", w).map((r) => Object.fromEntries($$("[data-r]", r).map((n) => [n.dataset.r, n.value.trim()]))).filter((r) => r.name || r.degree || r.place);
         try {
-          const r = await api.put(`${base}/meta`, { title: $("#tm-title", w).value, authors, reviewers, city: $("#tm-city", w).value, year: Number($("#tm-year", w).value) || null });
+          const r = await api.put(`${base}/meta`, { title: $("#tm-title", w).value, authors, reviewers, city: $("#tm-city", w).value, year: Number($("#tm-year", w).value) || null, meta_rev: d.meta_rev });
           v = { ...r, sections: undefined }; drawHead(); drawPanel(); toast(t("Titul səhifəsi saxlanıldı"), "ok"); return true;
-        } catch (err) { $("#tm-err", w).textContent = err.message; return false; }
+        } catch (err) {
+          $("#tm-err", w).textContent = err.message;
+          if (err.status === 409) api.get(base).then((r) => { v.doc = r.doc; drawHead(); }).catch(() => {});             // opened again, it shows the other person's
+          return false;
+        }
       } }] });
   }
 
@@ -555,8 +591,8 @@ export function noteModal(name, done) {
     actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: TEXT[0], cls: name === "retract" ? "btn-danger" : "btn-primary", onClick: async (w) => {
       const note = $("#tn-note", w).value.trim();
       if (name !== "publish" && note.length < 3) { $("#tn-err", w).textContent = t("Ən azı 3 simvol yazın"); $("#tn-note", w).focus(); return false; }
-      await done(note ? { note } : {});
-      return true;
+      try { await done(note ? { note } : {}); return true; }
+      catch (err) { $("#tn-err", w).textContent = err.message; $("#tn-note", w).focus(); return false; }
     } }] });
 }
 

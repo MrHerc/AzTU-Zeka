@@ -82,7 +82,8 @@ marşrutu yoxdur, çapda «DEMO» yoxdur. Boş prod bazasında sənəd və demo 
 
 - Bir fəndə dərc olunan material bütün fənlərin axtarış çəkisini dəyişir, deməli, tutorun «mənbə yoxdur» həddini də.
   Bu, proqramdan əvvəl də belə idi.
-- Blokun təsdiqi saxlama limitinə düşür: dəqiqədə 30 (SA-C36). Çox sürətli təsdiqdə müəllim 429 ala bilər.
+- Blokun təsdiqinin öz limiti var: dəqiqədə 120 (`content_confirm`). Avtomatik saxlamanın limitinə (dəqiqədə 30,
+  SA-C36) toxunmur. Hamısını birdən təsdiqləyən düymə yoxdur: hər hissəni müəllim özü oxuyur (D-11, SA-C13).
 - İstinad sətrində materialın adı iki dəfə görünə bilər. Yalnız görünüş məsələsidir.
 - Silinən müəllifin qaralaması dərhal gedir. Şəkil faylları isə növbəti `content.clean` ilə gedir (saatda bir,
   yükləmə bir gündən köhnədirsə). SA-C43 «birlikdə» deyir: fərq budur.
@@ -93,3 +94,14 @@ marşrutu yoxdur, çapda «DEMO» yoxdur. Boş prod bazasında sənəd və demo 
 - Gəzinti Chromium-da aparılıb. Safari və Firefox yoxlanmayıb. Ekran oxuyucusu ilə əl yoxlaması olmayıb.
 - Titul səhifəsinin rəsmi forması universitetlə, xarici xidmət haqqında təsdiq mətni hüquqşünasla razılaşdırılmayıb.
 - Keyfiyyət demo materiallarında ölçülüb. Zəif materialda sənədin çox hissəsi boşluq qalacaq.
+
+## 9. Rəydən sonrakı düzəlişlər (2026-12-22)
+
+Rəydə təsdiqlənən bütün tapıntılar düzəldilib. Server tərəfin testləri `tests/integration/test_content_review.py`,
+`tests/unit/test_content_domain.py`, `test_content_draft.py`, `test_content_print.py` və `test_ai_content.py`
+fayllarındadır, ekranların testləri `tests/integration/test_content_page.py` (Chromium) və
+`tests/unit/test_teaching_doc_view.py` fayllarında. §1-dəki rəqəmlər rəydən əvvəlki vəziyyətdir: indi 485 marşrut və 73
+`lint` tapıntısı var (yeni tapıntı sənədin öz sözüdür: «Yeni bölmə», LA-06).
+
+- `domain.to_markdown` dəyişib. Əvvəlki kodla dərc olunmuş sənədin materialı bütövlük yoxlamasında fərqli görünər. Bu
+  proqram hələ heç yerdə işlədilmədiyi üçün belə sənəd yalnız sınaq bazalarında ola bilər.

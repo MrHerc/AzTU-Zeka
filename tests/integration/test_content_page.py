@@ -14,7 +14,7 @@ from urllib.request import HTTPCookieProcessor
 
 import pytest
 
-from tests.integration.contentfix import COURSE, login, publish_syllabus
+from tests.integration.contentfix import COURSE, SYLLABUS, login, publish_syllabus
 from zeka.legacy import store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,10 +69,18 @@ browser = pytest.mark.skipif(not _playwright(), reason="node with Playwright is 
 @pytest.fixture(scope="module")
 def seen(app_db):
     publish_syllabus(COURSE)
+    lead = login(app_db, "teacher", "rauf")
+    old = lead.post(f"/api/teaching-docs/courses/{COURSE}/docs", {"kind": "lab_work", "weeks": [4], "lab_no": 9}).json["doc"]["id"]
+    publish_syllabus(COURSE, {**SYLLABUS, "aim": "Yeni nəşr"})
+    r = app_db.client("admin").post("/api/directory/courses", {"code": "ELM-2105", "name": "Elektrik dövrələrinin nəzəriyyəsi", "credits": 6,
+                                                               "teacher_id": lead.user["id"]})
+    assert r.status in (200, 201), r.text
+    publish_syllabus(r.json["id"])
+    bare = next(x["id"] for x in lead.get("/api/teaching-docs/courses").json["items"] if not x["syllabus"])
     jar = next(h.cookiejar for h in login(app_db, "teacher", "leyla").opener.handlers if isinstance(h, HTTPCookieProcessor))
     n0 = len(app_db.errors)
     out = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, json.dumps({
-        "course": COURSE, "word": "gərginlik", "other": next(k.value for k in jar if k.name == "zeka_sid"), "due": (store.now() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M")})],
+        "old": old, "next": r.json["id"], "bare": bare, "course": COURSE, "word": "gərginlik", "other": next(k.value for k in jar if k.name == "zeka_sid"), "due": (store.now() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M")})],
         capture_output=True, text=True, encoding="utf-8", timeout=900)
     assert not app_db.errors[n0:], "the server logged an exception during the browser run:\n" + "\n".join(app_db.errors[n0:])
     assert out.stdout.strip(), out.stderr
@@ -107,7 +115,7 @@ def test_another_window_s_save_is_a_choice(seen):
 
 @browser
 def test_a_text_without_a_connection_waits_in_the_tab_only(seen):
-    assert seen["offline"].startswith("Saxlanmayıb") and len(seen["offline_keys"]) == 1 and seen["offline_local"] == 0
+    assert seen["offline"].startswith("Saxlanılmayıb") and len(seen["offline_keys"]) == 1 and seen["offline_local"] == 0
     assert re.fullmatch(rf"zeka-doc:\d+:{seen['id']}:\d+", seen["offline_keys"][0])
     assert seen["restored_saved"] and seen["restored"]
     assert seen["before_logout"] == 1 and seen["after_logout"] == [] and seen["other_offer"] == 0
@@ -133,3 +141,44 @@ def test_a_phone_never_scrolls_sideways_and_the_sheet_opens(seen):
 def test_no_text_runs(seen):
     assert "<img" not in seen["preview"] and "href" not in seen["preview"] and "<strong>qalın</strong>" in seen["preview"]
     assert seen["xss"] == [True, True, True, True]
+
+
+@browser
+def test_a_refused_save_moves_nobody(seen):
+    """LA-01: the words typed in another section went into the refused formula."""
+    assert seen["refused_stay"] == [True, "text", True] and seen["refused_text"]
+    assert seen["refused_place"] == [True, "tex", "true", True] and seen["refused_gone"] == 0
+
+
+@browser
+def test_the_focus_stays_through_an_autosave(seen):
+    """LA-02; COR-14: the title page is saved over the one the form was opened with."""
+    assert seen["focus_kept"] == "td-print" and seen["meta"] == "Bakı"
+
+
+@browser
+def test_the_page_waits_for_a_draft_and_a_deleted_section_comes_back(seen):
+    """COR-13, COR-2."""
+    assert seen["busy"] == [True, False]
+    assert seen["back"] and seen["back_focus"] == "td-title"
+
+
+@browser
+def test_a_refused_step_keeps_its_dialog_and_an_unchanged_text_is_not_sent(seen):
+    """LA-07, WALK-C-12."""
+    assert seen["kept_dialog"] == ["Bir az sonra yenidən cəhd edin", "Birinci nəşr", "tn-note"]
+    assert seen["unchanged"][0] is True and seen["unchanged"][1].startswith("Mətn dərc olunmuş versiya ilə eynidir")
+
+
+@browser
+def test_a_newer_syllabus_a_copy_and_a_course_without_one(seen):
+    """COR-11, COR-5, WALK-C-13."""
+    assert seen["adopted"] and len(seen["copy_weeks"]) == 1 and seen["copy"] == [[3], 7]
+    assert seen["bare"][:2] == [True, 1] and "Əvvəlcə fənnin sillabusu dərc olunmalıdır" in seen["bare"][2]
+
+
+@browser
+def test_the_document_s_words_are_azerbaijani_and_no_bar_hides_the_focus(seen):
+    """LA-06, LA-03."""
+    assert seen["english"] == "Add a section" and seen["document_words"] == ["Tam", "Yoxdur"]
+    assert seen["hidden"] == []

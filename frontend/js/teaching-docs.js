@@ -37,19 +37,19 @@ const coursePage = async (el, p) => {
   let r;
   try { r = await api.get(`/api/teaching-docs/courses/${p.cid}`); } catch (err) { return mount(el, failed(err.message)); }
   const teacher = !isHead();
-  mount(el, html`${pageHead(r.course.name, r.course.code, r.can_create ? html`<button class="btn" id="td-copy">${ic("copy", 15)} ${t("Əvvəlki semestrdən köçür")}</button>
-      <button class="btn btn-primary" id="td-new" ${r.syllabus ? "" : 'disabled'} aria-describedby="td-why">${ic("plus", 15)} ${t("Yeni sənəd")}</button>` : "", crumbs([r.course.name]))}
+  mount(el, html`${pageHead(r.course.name, r.course.code, teacher ? html`<button class="btn" id="td-copy" ${r.syllabus ? "" : "disabled"} aria-describedby="td-why">${ic("copy", 15)} ${t("Əvvəlki semestrdən köçür")}</button>
+      <button class="btn btn-primary" id="td-new" ${r.syllabus ? "" : "disabled"} aria-describedby="td-why">${ic("plus", 15)} ${t("Yeni sənəd")}</button>` : "", crumbs([r.course.name]))}
     <div id="td-why">${teacher && !r.syllabus ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${t("Fənnin sillabusu dərc olunmayıb: sənəd onun həftələri və təlim nəticələri üzrə qurulur.")}
       <a href="#/teacher/syllabus?course=${r.course.id}">${t("Sillabusu aç")}</a></div></div>` : ""}</div>
     <div class="card">${r.docs.length ? html`<div class="table-wrap cls-wrap" tabindex="0" role="region" aria-label="${t("Fənnin sənədləri")}"><table class="table td-list"><thead><tr><th>${t("Sənəd")}</th><th>${t("Həftə")}</th>
-        <th>${t("Müəlliflər")}</th><th>${t("Status")}</th><th>${t("Son dəyişiklik")}</th></tr></thead><tbody>
+        <th>${t("Müəlliflər")}</th><th>${t("Status")}</th>${teacher ? html`<th>${t("Son dəyişiklik")}</th>` : ""}</tr></thead><tbody>
       ${r.docs.map((d) => html`<tr data-doc="${d.id}"><th scope="row"><a href="#${docPath(d.id)}">${d.title}</a><div class="tiny muted">${[KIND()[d.kind], d.lab_no ? t("№ {n}", { n: d.lab_no }) : ""].filter(Boolean).join(SEP)}</div></th>
         <td class="small">${weeksText(d.weeks)}</td><td class="small">${d.authors.map((a) => a.full_name).filter(Boolean).join(", ") || "—"}</td>
         <td><div class="row wrap">${statusBadge(d.status)}${d.published && d.status !== "published" ? html`<span class="badge b-green">${t("Dərc olunmuş versiyası var")}</span>` : ""}
           ${d.syllabus_changed ? html`<span class="badge b-amber">${t("sillabus dəyişib")}</span>` : ""}${d.source_changed ? html`<span class="badge b-amber">${t("mənbə dəyişib")}</span>` : ""}
           ${d.open_notes ? html`<span class="badge b-blue">${t("{n} açıq qeyd", { n: d.open_notes })}</span>` : ""}</div></td>
-        <td class="small nowrap">${fmtDateTime(d.work_at)}</td></tr>`)}</tbody></table></div>`
-      : html`<div class="card-b">${empty("file", t("Hələ sənəd yoxdur"), teacher ? t("«Yeni sənəd» ilə başlayın: bölmələr sillabusdan qurulur, mətni materiallarınızdan doldurmaq olar.") : t("Təsdiqə göndərilmiş sənəd burada görünür."))}</div>`}</div>`);
+        ${teacher ? html`<td class="small nowrap">${fmtDateTime(d.work_at)}</td>` : ""}</tr>`)}</tbody></table></div>`
+      : html`<div class="card-b">${empty("file", t("Hələ sənəd yoxdur"), teacher && !r.syllabus ? t("Əvvəlcə fənnin sillabusu dərc olunmalıdır.") : teacher ? t("«Yeni sənəd» ilə başlayın: bölmələr sillabusdan qurulur, mətni materiallarınızdan doldurmaq olar.") : t("Təsdiqə göndərilmiş sənəd burada görünür."))}</div>`}</div>`);
   $("#td-new", el)?.addEventListener("click", () => createForm(r, "lab_work"));
   $("#td-copy", el)?.addEventListener("click", () => copyForm(r));
 };
@@ -62,20 +62,21 @@ route("/teaching-doc/:id", (el, p) => {
   if (/^\d+$/.test(p.id)) location.replace(`/teaching-doc/${p.id}`);
 });
 
+const weekName = (w) => `${t("Həftə {n}", { n: w.week })}${w.topic ? `: ${w.topic}` : ""}`;
+
 // «Yeni sənəd»: the kind, then only its own fields. A refusal names its field («weeks», «lab_no», «title»).
 function createForm(r, kind) {
   const weeks = r.syllabus ? r.syllabus.weeks : [];
   if (!weeks.length) return toast(t("Fənnin sillabusu dərc olunmayıb: sənəd onun həftələri və təlim nəticələri üzrə qurulur."), "err");
-  const name = (w) => `${t("Həftə {n}", { n: w.week })}${w.topic ? `: ${w.topic}` : ""}`;
   const firstLab = (weeks.find((w) => w.lab) || weeks[0]).week;
   modal({ title: t("Yeni sənəd"), size: "lg", body: html`<form class="stack" id="tdn" novalidate>
       <fieldset class="field td-kinds"><legend class="label">${t("Sənədin növü")}</legend><div class="chips">${Object.entries(KIND()).map(([k, l]) => html`<label class="check"><input type="radio" name="tdn-kind" value="${k}" ${k === kind ? "checked" : ""}> ${l}</label>`)}</div></fieldset>
       <div class="form-grid" data-for="lab_work"><div class="field"><label class="label" for="tdn-week">${t("Həftə")}</label>
-          <select class="select" id="tdn-week">${weeks.map((w) => html`<option value="${w.week}" ${w.week === firstLab ? "selected" : ""}>${name(w)}</option>`)}</select></div>
+          <select class="select" id="tdn-week">${weeks.map((w) => html`<option value="${w.week}" ${w.week === firstLab ? "selected" : ""}>${weekName(w)}</option>`)}</select></div>
         <div class="field"><label class="label" for="tdn-no">${t("Laboratoriya işinin nömrəsi")}</label><input class="input" id="tdn-no" type="number" min="1" max="99" value="1"></div></div>
       <fieldset class="field" data-for="lecture_notes guide"><legend class="label">${t("Həftələr")}</legend>
         <div class="row wrap"><button type="button" class="btn btn-sm" data-all="1">${t("Hamısını seç")}</button><button type="button" class="btn btn-sm" data-all="">${t("Seçimi təmizlə")}</button></div>
-        <div class="td-weeks">${weeks.map((w) => html`<label class="check small"><input type="checkbox" name="tdn-w" value="${w.week}"> ${name(w)}</label>`)}</div></fieldset>
+        <div class="td-weeks">${weeks.map((w) => html`<label class="check small"><input type="checkbox" name="tdn-w" value="${w.week}"> ${weekName(w)}</label>`)}</div></fieldset>
       <div class="field" data-for="guide"><label class="label" for="tdn-title">${t("Vəsaitin adı")}</label><input class="input" id="tdn-title" maxlength="200" value="${r.course.name}"></div>
       <div class="syl-err" role="alert" id="tdn-err"></div></form>`,
     onMount: (w) => {
@@ -102,14 +103,32 @@ function createForm(r, kind) {
 // «Əvvəlki semestrdən köçür» (C-28): the caller's own documents of the same course code
 async function copyForm(r) {
   let list;
+  const weeks = r.syllabus.weeks, of = (w) => list.find((x) => x.id === Number($('[name="tdc"]:checked', w).value));
   try { list = (await api.get(`/api/teaching-docs/courses/${r.course.id}/copy-sources`)).items; } catch (err) { return toast(err.message, "err"); }
   if (!list.length) return toast(t("Bu fənnin əvvəlki semestrlərində sizin sənədiniz yoxdur"), "warn");
   modal({ title: t("Əvvəlki semestrdən köçür"), size: "lg", body: html`<div class="stack"><p class="small muted" style="margin:0">${t("Mətn, cədvəllər və şəkillər köçürülür; təlim nəticələri yeni sillabusdan götürülür, mənbəli hissələr yenidən təsdiq gözləyir.")}</p>
       <div class="list" role="radiogroup" aria-label="${t("Sənədlər")}">${list.map((d, i) => html`<label class="list-item check"><input type="radio" name="tdc" value="${d.id}" ${i ? "" : "checked"}><span class="grow"><b class="small">${d.title}</b>
-        <span class="tiny muted" style="display:block">${[about(d), d.term].filter(Boolean).join(SEP)}</span></span></label>`)}</div><div class="syl-err" role="alert" id="tdc-err"></div></div>`,
+        <span class="tiny muted" style="display:block">${[about(d), d.term].filter(Boolean).join(SEP)}</span></span></label>`)}</div>
+      <fieldset class="field"><legend class="label">${t("Yeni sillabusun həftələri")}</legend><div class="td-weeks">${weeks.map((x) => html`<label class="check small"><input type="checkbox" name="tdc-w" value="${x.week}"> ${weekName(x)}</label>`)}</div></fieldset>
+      <div class="field" id="tdc-lab"><label class="label" for="tdc-no">${t("Laboratoriya işinin nömrəsi")}</label><input class="input" id="tdc-no" type="number" min="1" max="99"></div>
+      <div class="syl-err" role="alert" id="tdc-err"></div></div>`,
+    onMount: (w) => {
+      const show = () => {                                      // the earlier document's own weeks and number, until the teacher chooses others
+        const d = of(w);
+        w.querySelectorAll('[name="tdc-w"]').forEach((x) => { x.checked = d.weeks.includes(Number(x.value)); });
+        $("#tdc-lab", w).hidden = d.kind !== "lab_work"; $("#tdc-no", w).value = d.lab_no || "";
+      };
+      on(w, "change", '[name="tdc"]', show); show();
+    },
     actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Sənədi köçür"), cls: "btn-primary", onClick: async (w) => {
-      try { const v = await api.post(`/api/teaching-docs/courses/${r.course.id}/copy`, { from: Number($('[name="tdc"]:checked', w).value) }); toast(t("Sənəd köçürüldü"), "ok"); go(`/teacher/doc/${v.doc.id}`); }
-      catch (err) { $("#tdc-err", w).textContent = err.message; return false; }
+      const d = of(w);
+      try { const v = await api.post(`/api/teaching-docs/courses/${r.course.id}/copy`, { from: d.id, weeks: [...w.querySelectorAll('[name="tdc-w"]:checked')].map((x) => Number(x.value)), ...(d.kind === "lab_work" ? { lab_no: Number($("#tdc-no", w).value) } : {}) }); toast(t("Sənəd köçürüldü"), "ok"); go(`/teacher/doc/${v.doc.id}`); }
+      catch (err) {
+        $("#tdc-err", w).textContent = err.message;
+        const at = { weeks: '[name="tdc-w"]', lab_no: "#tdc-no" }[err.data && err.data.where];
+        if (at) $(at, w).focus();
+        return false;
+      }
     } }] });
 }
 
