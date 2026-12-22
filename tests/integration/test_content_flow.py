@@ -561,6 +561,36 @@ def test_students_hear_of_a_publication_once_a_day(head, kafedra, aysel):
     assert len([n for n in notices(aysel.user["id"], since) if n["link"] == f"/teaching-doc/{did}"]) == 1
 
 
+@pytest.mark.parametrize("note", ("", "Düzəliş"))
+def test_a_document_back_after_a_retraction_is_in_the_notices_without_a_second_message(head, kafedra, aysel, monkeypatch, note):
+    """RB-2: the retraction withdrew the notices the once-a-day rule read, and a republication without a note told nobody."""
+    from datetime import timedelta
+
+    from zeka.modules.content import flow
+    sent = []
+    monkeypatch.setattr(flow, "notify", lambda c, ids, *a, **kw: (sent.append((aysel.user["id"] in ids, kw["email"], kw["push"])), store.notify(c, ids, *a, **kw)))
+    did, vid = published(head, kafedra)
+    mine = lambda: len([n for n in notices(aysel.user["id"]) if n["link"] == f"/teaching-doc/{did}"])  # noqa: E731
+    messages = lambda: [x[1:] for x in sent if x[0]]                                                    # noqa: E731
+    assert mine() == 1 and messages() == [(True, True)]
+
+    def again():
+        nonlocal vid
+        assert step(head, did, vid, "retract", {"note": "Səhv var"}).status == 200 and mine() == 0
+        doc = fresh(head, did)
+        doc["sections"][0]["blocks"].append({"type": "text", "text": "Düzəldilmiş mətn."})
+        assert head.put(f"{API}/{did}", {"rev": doc["rev"], "sections": doc["sections"]}).status == 200
+        vid = submitted(head, did)
+        assert step(kafedra, did, vid, "approve", PROTOCOL).status == 200
+        assert step(head, did, vid, "publish", {"note": note} if note else {}).status == 200
+    again()
+    again()
+    assert mine() == 1 and messages() == [(True, True), (False, False), (False, False)]
+    monkeypatch.setattr(flow, "TOLD_EVERY", timedelta(seconds=-5))              # a day later
+    again()
+    assert mine() == 1 and messages()[-1] == (True, True)
+
+
 # ---------------------------------------------------------------- C-26: a lab work as an assignment
 def test_a_published_lab_work_becomes_a_draft_assignment_with_its_rubric_scaled(head, kafedra, aysel):
     draft = ready(head)

@@ -1,0 +1,4 @@
+{
+ "{value} iki fərqli vahidi göstərir: mənbənin identifikatoru kimi «{a}», kod kimi «{b}». Vahidi başqa vahiddə olmayan identifikator və ya kodla yazın": "{value} names two different units: “{a}” by the source's identifier and “{b}” by code. Name the unit by an identifier or a code that no other unit has",
+ "Qrupun fakültəsi ixtisasının fakültəsindən fərqlidir: {value}": "The group's faculty is not its specialty's faculty: {value}"
+}

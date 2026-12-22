@@ -118,7 +118,8 @@ every request runs `store.sync_indexes()` (one indexed `MAX(seq)` when nothing c
 chunk; Socratic mode must not give final answers; the LLM path falls back to the offline engine on any failure.
 
 **Documents.** `backend/zeka/legacy/docs.py` renders official documents as server-side HTML with an inline SVG QR (`backend/zeka/legacy/qr.py`, own encoder);
-`/verify/{code}` is the public verification page. One-time view keys for `/doc`, `/syllabus`, `/api/files` are rows in
+`/verify/{code}` is the public verification page. A stored payload has a version: `r_services._stored` gives a
+version 1 the defaults it was printed with; a version 2 never holds an invented value (a new document is refused by name). One-time view keys for `/doc`, `/syllabus`, `/api/files` are rows in
 `doc_keys`, taken with `DELETE … RETURNING` so exactly one request in any worker can use a key.
 
 **Frontend.** `frontend/index.html` loads `frontend/js/main.js`, which imports every feature module; each module registers hash

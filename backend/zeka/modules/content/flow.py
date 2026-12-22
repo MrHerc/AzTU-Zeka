@@ -12,7 +12,7 @@ it read (a second click: 409). The gate runs on the stored version at submission
 A publication makes the version the course's one material of the document (F5, D-38): ``to_markdown`` of the version's
 text (never the working copy), the earlier material removed and the new one added without ``replaces_id`` in the same
 transaction, both logged for every worker's index; a retraction removes it. Notices (``content``, F18): never the
-actor's own; a student hears of a first publication or one with a change note, at most once a day a document (SA-C37);
+actor's own; a student hears of a first publication, one with a change note or one after a retraction, at most once a day a document (SA-C37);
 no notice holds a note's or a reason's text.
 """
 from __future__ import annotations
@@ -112,10 +112,11 @@ def _own(c, ctx: dict, v: dict, user) -> bool:
     return user["id"] in {d["created_by"], ctx["course"]["teacher_id"], v["author_id"], *J(d["authors"], []), *J(v["meta"], {}).get("authors", [])}
 
 
-def _tell(c, user, ctx: dict, who, title: dict, link: str, body=""):
+def _tell(c, user, ctx: dict, who, title: dict, link: str, body="", quiet: bool = False):
+    """``quiet``: in the portal only, no e-mail and no push."""
     ids = sorted({x for x in who if x and x != user["id"]})
     if ids:
-        notify(c, ids, "content", title, body, link)
+        notify(c, ids, "content", title, body, link, email=not quiet, push=not quiet)
 
 
 def _title(v: dict) -> str:
@@ -269,7 +270,7 @@ def give_back(c, user, did: int, vid: int, body) -> dict:
 def publish(c, user, did: int, vid: int, body) -> dict:
     """D-32: the head teacher publishes an approved version: it becomes the course's material of the document (the
     earlier one removed), its students and units' teachers are told. ``note``: what changed (a later publication tells
-    the students only with one)."""
+    the students with one or after a retraction)."""
     ctx = service.reach(c, user, did)
     _head(ctx, S_("Sənədi fənnin rəhbər müəllimi dərc edir"))
     v = service._readable_version(c, ctx, vid)
@@ -284,6 +285,7 @@ def publish(c, user, did: int, vid: int, body) -> dict:
     _head(ctx, S_("Sənədi fənnin rəhbər müəllimi dərc edir"))
     _current(c, did, v)
     first = not any(x["status"] in ("published", "retracted") for x in repo.versions(c, did, True))
+    back = not first and repo.live_head(c, did) is None              # after a retraction, which withdrew the students' notices
     at = iso(now())
     if not repo.set_status(c, vid, "approved", "published"):
         raise _stale()
@@ -298,15 +300,17 @@ def publish(c, user, did: int, vid: int, body) -> dict:
     except ValueError:
         raise HTTPError(409, "Sənəddə dərc olunacaq mətn yoxdur", code="empty") from None
     repo.set_material(c, did, mid)
-    repo.add_step(c, vid, "publish", user["id"], at, note)
+    students = repo.students(c, cid, now().date().isoformat())
+    lately = repo.told(c, did, iso(now() - TOLD_EVERY))
+    tell = bool(students) and (first or back or bool(note)) and not lately
+    repo.add_step(c, vid, "publish", user["id"], at, note, tell)
     audit(c, user["id"], "content_publish", "content_doc", f"#{did} · v{v['version']} · material #{mid} · sha256 {v['digest']}")
     link = f"/teaching-doc/{did}"
     _tell(c, user, ctx, [*_editors(ctx), *repo.unit_teachers(c, cid)], T3("Tədris sənədi dərc olundu: {course} · {title}", **_named(ctx, v)), link)
-    students = repo.students(c, cid, now().date().isoformat())
-    if (first or note) and not repo.told(c, students, link, iso(now() - TOLD_EVERY)):
+    if tell or back:                                   # told already today: only the withdrawn notice comes back, in the portal
         _tell(c, user, ctx, students,
               (T3("Yeni tədris materialı: {course} · {title}", **_named(ctx, v)) if first
-               else T3("Tədris materialı yeniləndi: {course} · {title}", **_named(ctx, v))), link)
+               else T3("Tədris materialı yeniləndi: {course} · {title}", **_named(ctx, v))), link, quiet=lately)
     return service.view(c, user, did) | {"material_id": mid}
 
 

@@ -334,8 +334,8 @@ def set_status(c, vid: int, old: str, new: str, **once) -> bool:
                      (new, *once.values(), vid, old)).rowcount == 1
 
 
-def add_step(c, vid: int, action: str, uid: int, at: str, note: str | None = None):
-    c.execute("INSERT INTO content_steps(version_id, action, user_id, at, note) VALUES(?,?,?,?,?)", (vid, action, uid, at, note or None))
+def add_step(c, vid: int, action: str, uid: int, at: str, note: str | None = None, told: bool = False):
+    c.execute("INSERT INTO content_steps(version_id, action, user_id, at, note, told) VALUES(?,?,?,?,?,?)", (vid, action, uid, at, note or None, int(told)))
 
 
 def steps(c, vid: int) -> list[dict]:
@@ -378,13 +378,10 @@ def unit_teachers(c, cid: int) -> list[int]:
                                              "AND teacher_id IS NOT NULL", (cid,))]
 
 
-def told(c, uids: list[int], link: str, since: str) -> bool:
-    """One of these students was told of the document's publication since then (SA-C37: at most once a day)."""
-    if not uids:
-        return False
-    marks = ",".join("?" * len(uids))
-    return row(c, f"SELECT 1 FROM notifications WHERE user_id IN ({marks}) AND kind = 'content' AND link = ? AND created_at >= ? LIMIT 1",  # nosec B608
-               [*uids, link, since]) is not None
+def told(c, did: int, since: str) -> bool:
+    """The students were told of a publication of the document since then (SA-C37: at most once a day)."""
+    return row(c, "SELECT 1 FROM content_steps s JOIN content_versions v ON v.id = s.version_id "
+                  "WHERE v.doc_id = ? AND s.told = 1 AND s.at >= ? LIMIT 1", (did, since)) is not None
 
 
 def unread_notice(c, uid: int, link: str) -> bool:

@@ -117,6 +117,34 @@ def test_a_new_real_database_publishes_no_demo_rule(prod):
     assert prod["published"] == (0, 17)
 
 
+def test_an_earlier_real_database_unpublishes_only_the_samples_nobody_saved(prod):
+    """RB-3: one made before the fix kept 17 published samples and the demo's faculty and specialty."""
+    seed = json.loads((ROOT / "content" / "seed.json").read_text(encoding="utf-8"))
+    c = store.connect()
+    try:
+        c.execute("UPDATE campus_kb SET status='published'")
+        store.set_setting(c, "faculty", seed["faculty"])
+        store.set_setting(c, "specialty", {**seed["specialty"], "name": "Universitetin öz ixtisası"})
+        own = c.execute("INSERT INTO campus_kb(heading,text,source,status) VALUES('Öz qaydamız','Mətn','Universitet nizamnaməsi','published')").lastrowid
+        c.commit()
+    finally:
+        c.close()
+    saved, admin = q("SELECT id FROM campus_kb WHERE source LIKE '%(demo)%' ORDER BY id")[0]["id"], prod["who"]["academic_office"]
+    a = admin.get(f"/api/kb/{saved}").json
+    a = a.get("article", a)
+    r = admin.put(f"/api/kb/{saved}", {k: a[k] for k in ("heading", "text", "request", "action_label", "source", "source_ref", "review_at")} | {"status": "published"})
+    assert r.status == 200, r.text
+    try:
+        for _ in range(2):
+            store.init()
+            assert {x["id"] for x in q("SELECT id FROM campus_kb WHERE status='published'")} == {saved, own}
+        assert not q("SELECT 1 FROM settings WHERE key='faculty'") and q("SELECT 1 FROM settings WHERE key='specialty'")
+    finally:
+        run("DELETE FROM campus_kb WHERE id=?", (own,))
+        run("UPDATE campus_kb SET status='draft'")
+        run("DELETE FROM settings WHERE key='specialty'")
+
+
 def issue(prod, kind: str, data: dict):
     s, office = prod["who"]["student"], prod["who"]["academic_office"]
     r = s.post("/api/requests", {"type_code": kind, "data": data})

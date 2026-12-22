@@ -313,7 +313,8 @@ route("/admin/directory", async (el, p, q) => {
       mount(pick, html`<option value="">${t("Yüklənir…")}</option>`);
       try {
         const list = await api.all(`/api/directory/${{ faculty: "faculties", department: "departments", course: "courses" }[type]}?active=1`);
-        if (s.value === type) mount(pick, html`<option value="">${t("Seçin")}</option>${list.map((x) => html`<option value="${x.id}">${x.code ? `${x.code} · ` : ""}${x.name}</option>`)}`);
+        const term = type === "course" ? Object.fromEntries((await api.all("/api/directory/terms")).map((x) => [x.id, x.code])) : {};      // two terms' offerings of a course share its code
+        if (s.value === type) mount(pick, html`<option value="">${t("Seçin")}</option>${list.map((x) => html`<option value="${x.id}">${[x.code, term[x.term_id], x.name].filter(Boolean).join(" · ")}</option>`)}`);
       } catch (err) { toast(err.message, "err"); }
     });
     on(m.el, "click", "[data-revoke]", (ev, b) => act(async () => { await api.del(`/api/admin/users/${u.id}/roles/${b.dataset.revoke}`); show(); }));

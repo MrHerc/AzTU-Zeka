@@ -453,14 +453,14 @@ def _keep_refusal(req) -> None:
 
 # ---------------------------------------------------------------- dean's office scope (Task 13, slice 2)
 OFFICE_SCOPE = ("{col} IN (SELECT s.id FROM users s JOIN study_groups sg ON sg.id=s.group_id WHERE sg.faculty_id IN "
-                "(SELECT scope_id FROM role_grants WHERE user_id=? AND role='office' AND scope_type='faculty'))")
+                "(SELECT scope_id FROM role_grants WHERE user_id=? AND role=? AND scope_type='faculty'))")
 
 
 def scope_sql(u, col: str) -> tuple[str, tuple]:
     """A WHERE condition limiting ``col`` (a student id) to the students ``u`` serves, applied before any LIMIT."""
     if u["role"] != "office":
         return "1=1", ()
-    return OFFICE_SCOPE.format(col=col), (u["id"],)
+    return OFFICE_SCOPE.format(col=col), (u["id"], "office")
 
 
 def serves(c, u, student_id) -> bool:
@@ -505,19 +505,21 @@ def waiting(c, u) -> int:
     """How many open requests wait for this session's role, in its scope, at the step they are on (the menu's badge)."""
     role = u["role"]
     where, args = scope_sql(u, "r.student_id")
+    if role == "academic_office" and u.get("primary_role", role) != role and not row(
+            c, "SELECT 1 FROM role_grants WHERE user_id=? AND role=? AND scope_type IS NULL", (u["id"], role)):
+        where, args = OFFICE_SCOPE.format(col="r.student_id"), (u["id"], role)          # its granted faculties, as ``covers``
     sql = ("FROM requests r JOIN request_types t ON t.code=r.type_code WHERE r.status IN ('submitted','in_progress') AND "  # nosec B608
            "COALESCE(json_extract(t.step_roles, '$[' || MIN(r.step, json_array_length(t.step_roles)-1) || ']'), 'office')=? AND " + where)
-    if role == "office" or role == "academic_office" and (u.get("primary_role", role) == role or row(
-            c, "SELECT 1 FROM role_grants WHERE user_id=? AND role=? AND scope_type IS NULL", (u["id"], role))):
+    if role in ("office", "academic_office"):
         return row(c, "SELECT COUNT(*) n " + sql, (role, *args))["n"]
-    seen: dict = {}             # shortcut: one scope check per student and course in Python, as _queue; SQL when queues reach thousands
+    seen: dict = {}                              # a department head's scope is the course's: one check each, not one a student
     n = 0
     for r in rows(c, "SELECT r.student_id, r.data " + sql, (role, *args)):
         data = J(r["data"], {}) or {}
-        key = (r["student_id"], data.get("course"))
-        if key not in seen:
-            seen[key] = covers(c, u, role, r["student_id"], data)
-        n += seen[key]
+        course = data.get("course")
+        if course not in seen:
+            seen[course] = covers(c, u, role, r["student_id"], data)
+        n += seen[course]
     return n
 
 

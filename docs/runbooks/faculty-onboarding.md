@@ -32,6 +32,7 @@ cari ballar (`grades`) → yekun qiymətlər (`results`) → status əmrləri (`
 Fakültə, kafedra və ixtisas hər faylda iki cür göstərilə bilər: mənbə sistemindəki identifikatoru (`sourcedId`) və ya kodu.
 Qrup yalnız adı ilə göstərilir. İdxaldan sonra «Struktur və reyestr» bölməsində fakültənin ingiliscə adı, ixtisasın
 ingiliscə adı və təhsil müddəti doldurulur: bunlar olmadan ingiliscə arayış hazırlanmır (sistem çatışmayan sahənin adını yazır).
+Faylda olmayan və ya boş qalan ixtiyari sütun ixtisasın Zəka-da doldurulmuş dəyərini dəyişmir.
 
 Qaydalar:
 - Yazan idxal dərs saatlarından kənar işlədilir (axşam və ya həftə sonu).

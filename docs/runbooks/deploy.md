@@ -35,6 +35,8 @@ docker compose -f infra/compose.yml exec app python backend/manage.py create-adm
 Bilik bazası: yeni bazada kampus köməkçisinin nümunə məqalələri qaralamadır (`content/campus_kb.md`, mənbəyi «(demo)» yazılıb).
 Tədris hissəsi «Bilik bazası» bölməsində (`/admin/kb`) hər məqaləni universitetin öz qaydası ilə yoxlayır, mətnini və mənbəyini
 düzəldir, sonra dərc edir. Dərc olunmayan məqalədən cavab verilmir: köməkçi sualı dəstəyə yönəldir.
+Əvvəlki versiyada yaradılmış bazada bu nümunələr yeni versiyanın ilk başlanğıcında qaralamaya çevrilir; bir dəfə də olsa
+«Bilik bazası»nda saxlanmış məqalə olduğu kimi qalır.
 
 Ssh ilə backup üçün `infra/secrets/ssh/`-ə `id_ed25519` (600) və `known_hosts` qoyulur (sahibi 10001). Bu açarlar və backup açarı yalnız `backup` servisinə qoşulur (`docker compose run --rm backup`), veb konteyneri onları görmür.
 

@@ -1,0 +1,4 @@
+{
+ "{value} iki fərqli vahidi göstərir: mənbənin identifikatoru kimi «{a}», kod kimi «{b}». Vahidi başqa vahiddə olmayan identifikator və ya kodla yazın": "{value} указывает на два разных подразделения: «{a}» по идентификатору источника и «{b}» по коду. Укажите подразделение идентификатором или кодом, которого нет у другого",
+ "Qrupun fakültəsi ixtisasının fakültəsindən fərqlidir: {value}": "Факультет группы не совпадает с факультетом её специальности: {value}"
+}

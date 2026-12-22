@@ -171,8 +171,12 @@ def reset_totp(c, uid: int):
 
 # ---------------------------------------------------------------- roles (Task 13)
 def scope_name(c, scope_type: str | None, scope_id) -> str | None:
-    """The faculty, department or course of a grant by its name: an administrator approves what they can read (STAFF-5)."""
-    table = {"faculty": "faculties", "department": "departments", "course": "courses"}.get(scope_type or "")
+    """The faculty, department or course of a grant by its name: an administrator approves what they can read (STAFF-5); a
+    course with its code and term, or two terms' offerings read the same (RS-3)."""
+    if scope_type == "course":
+        co = row(c, "SELECT co.code, t.code term, co.name FROM courses co LEFT JOIN academic_terms t ON t.id=co.term_id WHERE co.id=?", (scope_id,))
+        return " · ".join(x for x in co.values() if x) if co else None
+    table = {"faculty": "faculties", "department": "departments"}.get(scope_type or "")
     r = row(c, f"SELECT name FROM {table} WHERE id=?", (scope_id,)) if table else None  # nosec B608 - constants
     return r["name"] if r else None
 

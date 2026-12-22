@@ -721,8 +721,14 @@ def verify_page(req):
 
 
 def _stored(d: dict) -> tuple[dict, dict]:
-    """The document as it was issued: its fields from the stored payload; status and revocation stay the registry's."""
+    """The document as it was issued: its fields from the stored payload; status and revocation stay the registry's. A
+    payload of version 1 was printed with these values where the registry had none (RB-1): it still reads the same."""
     p = json.loads(d["payload"])
+    if p["v"] == 1:
+        h, en = p["holder"], p["data"].get("lang") == "İngilis dili"
+        h["year"], h["admission_year"] = h.get("year") or 2, h.get("admission_year") or 2025
+        if not h.get("funding") or en and h["funding"] not in docs.FUND_EN:
+            h["funding"] = "Dövlət sifarişi"
     return {**d, **{k: p[k] for k in ("kind", "title", "reg_no", "verify_code", "issued_at")},
             "data": json.dumps(p["data"], ensure_ascii=False)}, p
 

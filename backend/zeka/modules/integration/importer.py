@@ -16,6 +16,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
+from itertools import combinations
 
 from ...core.i18n import E, S_, T3, Lit
 from ...legacy.store import audit, iso, now, setting
@@ -60,6 +61,7 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
                                  "credits", "score"), "id"),
     "status_events": ("student_status_events", ("student_id", "kind", "order_no", "order_date", "effective_date", "to_group_id"), "id"),
 }
+OPTIONAL = {"specialties": ("name_en", "degree", "years", "department_id")}   # not stated by the file (None): Zəka's value stays (RB-4)
 BIG = ("attendance",)                                # too many rows to read whole: only the file's own links and lessons are read
 UNIT_LINKS = ("classes", "teaching_load")           # these also carry the unit's groups
 STAMPED = ("faculties", "departments", "specialties", "academic_terms", "courses", "teaching_units", "rooms", "attendance_opening")
@@ -167,9 +169,18 @@ class Context:
         hit = self.table("users", ("role",)).get(uid)
         return hit["role"] if hit else None
 
-    def unit(self, entity: str, ref: str | None) -> int | None:
-        """A faculty, department or specialty as a file may name it: this source's id of it, else its code (STAFF-6)."""
-        return self.linked(entity, ref) or self.by(entity, "code").get(ref) if ref else None
+    def unit(self, entity: str, ref: str | None, what: str) -> tuple[int | None, dict | None]:
+        """A faculty, department or specialty as a file may name it: this source's id of it or its code (STAFF-6); or why
+        not. A text that is one unit's id and another's code names neither (RB-5)."""
+        if not ref:
+            return None, None
+        linked, coded = self.linked(entity, ref), self.by(entity, "code").get(ref)
+        if linked and coded and linked != coded:
+            names = self.table(entity, ("name",))
+            return None, E("{value} iki fərqli vahidi göstərir: mənbənin identifikatoru kimi «{a}», kod kimi «{b}». Vahidi "
+                           "başqa vahiddə olmayan identifikator və ya kodla yazın", value=Lit(ref), a=Lit(names[linked]["name"]), b=Lit(names[coded]["name"]))
+        hit = linked or coded
+        return hit, None if hit else _missing(what, ref)
 
     def linked(self, link: str, sid: str | None) -> int | None:
         if link not in self.links:                     # a reference to another kind's rows, read once
@@ -237,9 +248,9 @@ def _resolve(kind: str, ctx: Context, n: int, sid: str, v: dict) -> tuple[Item |
         group_id = ctx.by("study_groups", "name").get(group) if group else None
         if group and not group_id:
             return None, _missing("Qrup", group)
-        department_id = ctx.unit("departments", dep)
-        if dep and not department_id:
-            return None, _missing("Kafedra", dep)
+        department_id, problem = ctx.unit("departments", dep, "Kafedra")
+        if problem:
+            return None, problem
         return Item(n, "users", sid, {**v, "group_id": group_id, "department_id": department_id},
                     natural=ctx.by("users", "username").get(v["username"])), None
     if kind == "orgs":
@@ -252,21 +263,20 @@ def _resolve(kind: str, ctx: Context, n: int, sid: str, v: dict) -> tuple[Item |
         return Item(n, entity, sid, v, natural=ctx.by(entity, "code").get(v["code"])), None
     if kind == "specialties":
         fac, dep = v.pop("_faculty"), v.pop("_department")
-        faculty_id, department_id = ctx.unit("faculties", fac), ctx.unit("departments", dep)
-        if not faculty_id:
-            return None, _missing("Fakültə", fac)
-        if dep and not department_id:
-            return None, _missing("Kafedra", dep)
+        (faculty_id, problem), (department_id, other) = ctx.unit("faculties", fac, "Fakültə"), ctx.unit("departments", dep, "Kafedra")
+        if not faculty_id or other:
+            return None, problem or other or _missing("Fakültə", fac)
         return Item(n, "specialties", sid, {**v, "faculty_id": faculty_id, "department_id": department_id},
                     natural=ctx.by("specialties", "code").get(v["code"])), None
     if kind == "groups":
         spec, fac = v.pop("_specialty"), v.pop("_faculty")
-        specialty_id, faculty_id = ctx.unit("specialties", spec), ctx.unit("faculties", fac)
-        if not specialty_id:
-            return None, _missing("İxtisas", spec)
-        if fac and not faculty_id:
-            return None, _missing("Fakültə", fac)
-        faculty_id = faculty_id or ctx.table("specialties", ("faculty_id",))[specialty_id]["faculty_id"]
+        (specialty_id, problem), (faculty_id, other) = ctx.unit("specialties", spec, "İxtisas"), ctx.unit("faculties", fac, "Fakültə")
+        if not specialty_id or other:
+            return None, problem or other or _missing("İxtisas", spec)
+        own = ctx.table("specialties", ("faculty_id",))[specialty_id]["faculty_id"]
+        if faculty_id and own and faculty_id != own:                 # RS-2: the certificate and the dean's scope would disagree
+            return None, E("Qrupun fakültəsi ixtisasının fakültəsindən fərqlidir: {value}", value=Lit(str(fac)))
+        faculty_id = faculty_id or own
         return Item(n, "groups", sid, {**v, "faculty_id": faculty_id, "specialty_id": specialty_id},
                     natural=ctx.by("study_groups", "name").get(v["name"])), None
     if kind == "terms":
@@ -275,9 +285,13 @@ def _resolve(kind: str, ctx: Context, n: int, sid: str, v: dict) -> tuple[Item |
         out = {k: v[k] for k in ("code", "name", "credits")}
         for col, ref, link, what in (("department_id", "_department", "departments", "Kafedra"), ("term_id", "_term", "terms", "Semestr"),
                                      ("teacher_id", "_teacher", "users", "Müəllim")):
-            out[col] = ctx.unit(link, v[ref]) if link == "departments" else ctx.linked(link, v[ref]) if v[ref] else None
-            if v[ref] and not out[col]:
-                return None, _missing(what, v[ref])
+            if link == "departments":
+                out[col], problem = ctx.unit(link, v[ref], what)
+            else:
+                out[col] = ctx.linked(link, v[ref]) if v[ref] else None
+                problem = _missing(what, v[ref]) if v[ref] and not out[col] else None
+            if problem:
+                return None, problem
         if out["teacher_id"] and ctx.role(out["teacher_id"]) != "teacher":
             return None, E("«{field}» sahəsində müəllim seçin", field="teacherSourcedId")
         return Item(n, "courses", sid, out), None
@@ -603,6 +617,21 @@ def _new(it: Item) -> dict:
     return {**it.values, **({"groups": it.groups} if it.link in UNIT_LINKS else {})}
 
 
+def _unstated(it: Item) -> dict:
+    """The optional columns the file does not state, as None: masked on both sides of every comparison, never written."""
+    return {k: None for k in OPTIONAL.get(it.link, ()) if it.values[k] is None}
+
+
+def _same_since(it: Item, cur: dict, link: dict) -> bool:
+    """The row is as the last import of it left it, but for the optional columns that import did not state; and none of
+    those holds a value of Zəka's own that this file states otherwise (a degree left out was written as a bachelor's)."""
+    optional = OPTIONAL.get(it.link, ())
+    for left_out in (x for n in range(len(optional) + 1) for x in combinations(optional, n)):
+        if domain.row_hash({**cur, **dict.fromkeys(left_out)}) == link["source_hash"]:
+            return all(it.values[k] in (None, cur[k]) or (k, cur[k]) == ("degree", "bachelor") for k in left_out)
+    return False
+
+
 def _unit_links(ctx: Context, items: list[Item]) -> dict[int, dict | None]:
     """X21: a Forma №3 unit is keyed on its anchor cell, with its content (teacher, subject, groups, ordinal) as an alias.
     It finds its row by its content first (a row inserted above moves every anchor), then by its anchor (a corrected
@@ -642,6 +671,7 @@ def _classify(ctx: Context, items: list[Item], prefer: bool, conflicts: list, er
             if it.action == "missing":
                 errors.append({"row": it.row, "reason": _missing("Tədris vahidi", it.source_id)})
             continue
+        whole, cur = cur, {**cur, **_unstated(it)}
         new_hash, cur_hash = domain.row_hash(_new(it)), domain.row_hash(cur)
         it.extra["cur_hash"] = cur_hash
         if it.link == "teaching_load" and link and link["source_hash"] != cur_hash:     # an older key of the same row
@@ -649,7 +679,7 @@ def _classify(ctx: Context, items: list[Item], prefer: bool, conflicts: list, er
             link = next((x for x in own if x and x["row_id"] == link["row_id"] and x["source_hash"] == cur_hash), link)
         if new_hash == cur_hash:
             it.action = "unchanged" if link and link["source_hash"] == new_hash else "relink"
-        elif link and cur_hash == link["source_hash"]:
+        elif link and _same_since(it, whole, link):
             it.action = "update"
         elif not link and all(cur[k] in (None, []) for k in cur if cur[k] != _new(it).get(k)):
             it.action = "update"                       # a row never imported: filling its empty fields overwrites nothing
@@ -676,7 +706,7 @@ def _now_hash(c, it: Item) -> str | None:
     r = repo.one(c, table, cols, it.row_id, key)
     if r is None:
         return None
-    return domain.row_hash({**r, **({"groups": repo.groups_of(c, it.row_id)} if it.link in UNIT_LINKS else {})})
+    return domain.row_hash({**r, **_unstated(it), **({"groups": repo.groups_of(c, it.row_id)} if it.link in UNIT_LINKS else {})})
 
 
 # the old system's journal records and orders are written by the journal and the registry themselves (Task 38)
@@ -785,6 +815,8 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
         dated = {"email_changed_at": t, "email_changed_by": user_id} if it.link == "users" and it.extra.get("email_changed") else {}
         if it.action == "insert":
             extra: dict = {"synthetic": 0, **dated} if table == "users" else {"created_at": t, "updated_at": t} if table in STAMPED else {}
+            if it.link == "specialties":
+                extra["degree"] = values["degree"] or "bachelor"
             rid = writer(c, ctx, it, values, user_id, t) if writer else repo.insert(c, table, {**values, **extra})
             new_ids[(it.link, it.source_id)] = rid
         else:
@@ -801,7 +833,8 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             if it.action in ("update", "overwrite") and writer:
                 writer(c, ctx, it, values, user_id, t)
             elif it.action in ("update", "overwrite"):
-                repo.update(c, table, rid, {**values, **dated, **({"updated_at": t} if table in STAMPED else {})}, key)
+                stated = {k: v for k, v in values.items() if k not in _unstated(it)}
+                repo.update(c, table, rid, {**stated, **dated, **({"updated_at": t} if table in STAMPED else {})}, key)
             if it.action == "overwrite":
                 audit(c, user_id, "import_overwrite", it.link, f"#{rid} · {ctx.source}:{it.source_id} · {', '.join(it.extra['fields'])}")
         it.row_id = rid

@@ -1,6 +1,7 @@
 """The translation catalogue (tools/i18n.py): complete, consistent and in sync with the built locale files."""
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -48,3 +49,12 @@ def test_built_locale_files_are_in_sync(tool, tmp_path, monkeypatch):
             built = json.loads((tmp_path / sub / f"{lang}.json").read_text(encoding="utf-8"))
             committed = json.loads((ROOT / sub / f"{lang}.json").read_text(encoding="utf-8"))
             assert built == committed, f"{sub}/{lang}.json is stale — run: python tools/i18n.py build"
+
+
+SAMPLE = {"en": re.compile(r"\b(pilot|demo|synthetic)\b", re.I), "ru": re.compile(r"\b(пилот(а|у|ом|е|ы|ов)?|демо|синтетическ\w*)\b", re.I)}
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_no_translation_speaks_of_a_pilot_its_source_does_not(tool, lang):
+    """RF-3: «Progress of the pilot» stayed after the Azerbaijani text dropped it."""
+    assert not [(k, v) for k, v in tool.load_tr(lang).items() if SAMPLE[lang].search(str(v)) and not re.search(r"pilot|demo|sintetik", k, re.I)]

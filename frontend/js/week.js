@@ -225,7 +225,7 @@ async function exportForm() {
       ${active ? html`<button class="btn btn-sm btn-ghost" id="wk-off">${t("Lenti söndür")}</button>` : ""}</div>
     <label class="check"><input type="checkbox" id="wk-extra" ${extra ? "checked" : ""}> ${t("Son tarixləri, imtahan vaxtlarını və hazırlıq bloklarını da göndər")}</label>
     <p class="tiny muted" style="margin:0">${t("Seçdiyiniz təqvim xidməti bu məlumatları görür. Ballar və xəbərdarlıqlar lentə heç vaxt daxil edilmir.")}</p>`);
-    mount($("#wk-cal-note", el), extra && active ? html`<div class="notice warn">${ic("alert", 17)}<div class="grow">${t("Bu ünvanı bilən hər kəs son tarixləri da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.")}</div>
+    mount($("#wk-cal-note", el), extra && active ? html`<div class="notice warn">${ic("alert", 17)}<div class="grow">${t("Bu ünvanı bilən hər kəs son tarixləri də görəcək; əmin deyilsinizsə, ünvanı yeniləyin.")}</div>
         <button class="btn btn-sm" id="wk-renew">${t("Yenilə")}</button></div>`
       : stopped ? html`<div class="notice info">${ic("info", 17)}<div class="grow">${t("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.")}</div></div>` : "");
   };

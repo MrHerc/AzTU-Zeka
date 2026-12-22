@@ -143,7 +143,7 @@ def test_the_feed_is_shown_once_and_its_extras_are_explained(seen, lang):
     """STA-21: turning the extras on names who sees them, with «Yenilə» beside; off again, the feed is what it was;
     STA-44: the address is gone after a reload."""
     w = got(seen, lang)
-    assert label("Bu ünvanı bilən hər kəs son tarixləri da görəcək; əmin deyilsinizsə, ünvanı yeniləyin.", lang) in w["shared"]
+    assert label("Bu ünvanı bilən hər kəs son tarixləri də görəcək; əmin deyilsinizsə, ünvanı yeniləyin.", lang) in w["shared"]
     assert label("Yenilə", lang) in w["shared"] and w["fullHolds"] and w["same"], w
     assert w["stopped"] == label("Təqvim xidmətinin artıq götürdüyü hadisələr onun özündə qala bilər.", lang)
     assert w["region"] == ["polite", "", False] and w["regionStays"], "LA-10: the region is there first, its text changes"

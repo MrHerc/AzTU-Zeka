@@ -154,6 +154,7 @@ export function closeNav() {
   $$(".main, .bottom-nav", app).forEach((x) => { x.inert = false; });
   if (navOpener && navOpener.isConnected) navOpener.focus({ preventScroll: true });
 }
+window.matchMedia("(max-width: 980px)").addEventListener("change", (e) => { if (!e.matches) closeNav(); });      // a turned tablet has no layer (RF-2)
 
 function syncCollapsedTitles(app) {
   const c = app.classList.contains("sb-collapsed");

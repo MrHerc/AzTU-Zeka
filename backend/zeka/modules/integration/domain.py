@@ -221,10 +221,11 @@ DEGREE = {"bachelor": "bachelor", "bakalavriat": "bachelor", "bakalavr": "bachel
 
 
 def _specialty(x: dict) -> tuple[dict, dict | None]:
-    out: dict = {"degree": _lookup(DEGREE, x.get("degree") or "bachelor"), "_faculty": x.get("faculty") or None,
+    """A degree, English name, length or department the file does not state stays None (RB-4: the importer keeps Zəka's)."""
+    out: dict = {"degree": _lookup(DEGREE, x["degree"]) if x.get("degree") else None, "_faculty": x.get("faculty") or None,
                  "_department": x.get("department") or None}
     for name, kind, v in (("code", "code", x.get("identifier")), ("name", "text", x.get("name")), ("name_en", "text?", x.get("nameEn") or None),
-                          ("degree", "degree", out["degree"] or x.get("degree"))):
+                          *([("degree", "degree", out["degree"] or x["degree"])] if x.get("degree") else [])):
         out[name], problem = _field(kind, name, v)
         if problem:
             return {}, problem

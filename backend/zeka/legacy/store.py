@@ -474,7 +474,7 @@ def holder(c, uid: int) -> dict:
     h = row(c, "SELECT u.*, g.name grp, g.year gyear, f.name f_name, f.name_en f_en, f.code f_code, sp.name sp_name, sp.name_en sp_en, "
                "sp.degree sp_degree, sp.years sp_years FROM users u LEFT JOIN study_groups g ON g.id=u.group_id "
                "LEFT JOIN specialties sp ON sp.id=g.specialty_id LEFT JOIN departments d ON d.id=u.department_id "
-               "LEFT JOIN faculties f ON f.id=COALESCE(sp.faculty_id, g.faculty_id, d.faculty_id) WHERE u.id=?", (uid,))
+               "LEFT JOIN faculties f ON f.id=COALESCE(g.faculty_id, sp.faculty_id, d.faculty_id) WHERE u.id=?", (uid,))
     if not h:
         return {}
     h["group"], admitted, today = h["grp"], h["gyear"], now()
@@ -514,7 +514,7 @@ def issue_document(c, kind, holder_id, title, data, issued_by, prefix, request_i
         code = f"{code[:4]}-{code[4:]}"
         if not row(c, "SELECT 1 FROM documents WHERE verify_code=?", (code,)):
             break
-    payload = canonical({"v": 1, "kind": kind, "title": title, "reg_no": reg_no, "verify_code": code, "issued_at": iso(when),
+    payload = canonical({"v": 2, "kind": kind, "title": title, "reg_no": reg_no, "verify_code": code, "issued_at": iso(when),
                          "data": data, **_snapshot(c, holder_id, issued_by, data)})
     digest = hashlib.sha256(payload.encode()).hexdigest()
     did = c.execute("INSERT INTO documents(kind,request_id,holder_id,title,reg_no,verify_code,data,hash,issued_by,issued_at,status,payload)"
@@ -591,6 +591,17 @@ def demo_term_start(today: date) -> date:
 
 def _load(name):
     return json.loads((CONTENT / name).read_text(encoding="utf-8"))
+
+
+def unpublish_samples(c):
+    """RB-3: a real database made before 2026-12-22 published the demo's sample rules and kept its faculty and specialty as
+    settings. An article once saved on the screen has its date and version rows: the university's own, never touched."""
+    c.execute("UPDATE campus_kb SET status='draft' WHERE status='published' AND source LIKE '%(demo)%' AND updated_at IS NULL "
+              "AND updated_by IS NULL AND NOT EXISTS (SELECT 1 FROM campus_kb_versions v WHERE v.kb_id=campus_kb.id)")
+    s = _load("seed.json")
+    for k in ("faculty", "specialty"):
+        if setting(c, k) == s[k]:
+            c.execute("DELETE FROM settings WHERE key=?", (k,))
 
 
 def seed_catalog(c, s: dict | None = None):
@@ -1323,7 +1334,9 @@ def init(reset: bool = False):
         if config.prod():
             if not row(c, "SELECT 1 FROM settings WHERE key='university'"):
                 seed_catalog(c)        # product content only: accounts come from manage.py create-admin and imports
-                c.commit()
+            else:
+                unpublish_samples(c)
+            c.commit()
         elif not row(c, "SELECT 1 FROM users LIMIT 1"):
             seeded = seed(c)
             c.execute(f"PRAGMA user_version={LEGACY_SCHEMA_VERSION}")

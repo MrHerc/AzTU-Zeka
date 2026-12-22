@@ -43,7 +43,7 @@ export async function teacherExams(tgt, c) {
         <div class="field"><label class="label" for="ex-end">${t("Son")}</label><input class="input" id="ex-end" type="time" value="12:00"></div>
         <div class="field"><label class="label" for="ex-dur">${t("Müddət, dəq.")}</label><input class="input" id="ex-dur" type="number" min="5" value="90"></div></div>
       <div class="field"><label class="label" for="ex-plan">${t("Plan: hər sətirdə «çətinlik; mövzu; say» (boş xana istənilən dəyər deməkdir)")}</label>
-        <textarea class="input" id="ex-plan" rows="3" placeholder="Asan;;10&#10;Orta;Om qanunu;5"></textarea></div>
+        <textarea class="input" id="ex-plan" rows="3" placeholder="${`${t("Asan")};;10\n${t("Orta çətinlik")};Om qanunu;5`}"></textarea></div>
       <div class="field"><label class="label" for="ex-prot">${t("Qoruma")}</label><select class="input" id="ex-prot">
         <option value="open">${t("Adi brauzer (portal)")}</option><option value="seb">${t("Safe Exam Browser məcburidir")}</option></select></div>
       <div class="field"><label class="label" for="ex-cidrs">${t("Şəbəkə siyahısı: imtahan otağının ünvan blokları, vergüllə (boş: hər yerdən)")}</label>

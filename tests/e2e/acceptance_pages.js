@@ -62,7 +62,24 @@ const CHECKS = {
     await p.goBack(); await settled(p);
     const back = { ...(await state()), hash: await p.evaluate(() => location.hash) };
     await ctx.close();
-    return { opened, escaped, back };
+    const tablet = await page("student", { view: { viewport: { width: 820, height: 1180 } } });        // RF-2: turned while the menu is open
+    await open(tablet.p, "/student/courses");
+    await tablet.p.click("#burger");
+    await tablet.p.setViewportSize({ width: 1180, height: 820 }); await sleep(200);
+    const turned = await tablet.p.evaluate(() => ({ open: document.querySelector("#app").classList.contains("nav-open"), inert: document.querySelector(".main").inert }));
+    await tablet.ctx.close();
+    return { opened, escaped, back, turned };
+  },
+  // the role's scope picker tells two terms' offerings of a course apart
+  "RF-5": async () => {
+    const { ctx, p } = await page("admin");
+    await open(p, "/admin/directory");
+    await p.click("[data-tab='users']"); await p.waitForSelector("[data-account]"); await p.click("[data-account]");
+    await p.selectOption("#acc-scope-type", "course");
+    await p.waitForFunction(() => document.querySelectorAll("#acc-scope-id option").length > 2);
+    const got = await p.evaluate(() => [...document.querySelectorAll("#acc-scope-id option")].map((o) => o.textContent).filter((x) => x.startsWith("ELM-2105 ")));
+    await ctx.close();
+    return got;
   },
   // the page hint never lies over the tutor's question box, and is away while it is used
   "DAY-6": async () => {

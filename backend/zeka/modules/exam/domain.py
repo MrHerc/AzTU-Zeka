@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from decimal import ROUND_HALF_UP, Decimal
 
-from ...core.i18n import E
+from ...core.i18n import E, canon
 
 KINDS = ("main", "retake", "individual")          # əsas | təkrar imtahan | fərdi vaxt
 PROTECTION = ("open", "seb")
@@ -68,6 +68,12 @@ def exam_input(body, zone: tzinfo | None) -> tuple[dict, dict | None]:
             "duration_min": duration, "plan": plan, "protection": protection, "allowed_cidrs": cidrs}, None
 
 
+def _level(shown) -> str | None:
+    """A difficulty as the question bank stores it, typed as the bank shows it in any of the languages (RB-6)."""
+    level = canon(str(shown or "").strip()[:40], ("Asan", "Orta çətinlik", "Çətin"))
+    return ("Orta" if level == "Orta çətinlik" else level) or None
+
+
 def plan_input(plan) -> tuple[list[dict], dict | None]:
     """[{difficulty or None, topic or None, count}]: how many exam questions of which kind a form holds."""
     if not isinstance(plan, list) or not 1 <= len(plan) <= 20:
@@ -77,7 +83,7 @@ def plan_input(plan) -> tuple[list[dict], dict | None]:
         count = p.get("count") if isinstance(p, dict) else None
         if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 100:
             return [], E("Plan bəndinin sual sayı 1 ilə 100 arasında olmalıdır")
-        out.append({"difficulty": (str(p.get("difficulty")).strip()[:40] or None) if p.get("difficulty") else None,
+        out.append({"difficulty": _level(p.get("difficulty")),
                     "topic": (str(p.get("topic")).strip()[:200] or None) if p.get("topic") else None, "count": count})
     return out, None
 

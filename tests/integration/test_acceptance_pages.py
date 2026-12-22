@@ -29,6 +29,8 @@ def seen(app_db):
     given = {"work": work, "news": q("SELECT id FROM news WHERE status='published' AND important=1 ORDER BY id")[0]["id"],
              "docs": q("SELECT course_id FROM content_docs WHERE kind='lab_work'")[0]["course_id"]}
     execute("UPDATE courses SET teacher_id=? WHERE id=?", (uid("rauf"), given["docs"]))       # another teacher's course: the demo signs in one
+    execute("INSERT INTO courses(code,name,term_id,credits,active) SELECT code, name, (SELECT id FROM academic_terms t WHERE t.id<>c.term_id ORDER BY id LIMIT 1), "
+            "credits, 1 FROM courses c WHERE c.code='ELM-2105'")
     run = subprocess.run([node, str(SCRIPT), app_db.url, json.dumps(given)], capture_output=True, text=True, timeout=900)
     assert run.stdout.strip(), run.stderr
     out = json.loads(run.stdout.strip().splitlines()[-1])
@@ -37,7 +39,7 @@ def seen(app_db):
 
 
 def got(seen, key):
-    assert "error" not in seen[key], seen[key]["error"]
+    assert "error" not in seen[key], seen[key]
     return seen[key]
 
 
@@ -51,6 +53,12 @@ def test_the_phone_menu_takes_the_focus_and_closes_with_escape_and_back(seen):
     assert s["opened"] == {"open": True, "inert": True, "focus": "sb-close"}, s
     assert s["escaped"] == {"open": False, "inert": False, "focus": "bn-menu"}, s
     assert s["back"] == {"open": False, "inert": False, "hash": "#/student/courses"}, s
+    assert s["turned"] == {"open": False, "inert": False}, s
+
+
+def test_the_scope_picker_names_a_course_s_term(seen):
+    s = got(seen, "RF-5")
+    assert len(s) == 2 and len(set(s)) == 2, s
 
 
 def test_the_page_hint_leaves_the_tutor_s_question_box_free(seen):
