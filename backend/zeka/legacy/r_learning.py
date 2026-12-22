@@ -149,6 +149,8 @@ def course_detail(req):
     policy = syllabus.tutor_policy(c, co["id"])
     out["tutor_allowed"] = list(policy[0]) if policy else None   # S6: the modes the published syllabus's AI policy allows
     out["tutor_rules"] = co["tutor_rules"] or ""
+    if u["role"] != "student":
+        out["tutor_terms"] = co["tutor_terms"] or ""          # T-12: the head's own synonym lines (the teacher's tutor tab)
     out["materials_list"] = rows(c, "SELECT m.id, m.title, m.filename, m.chunk_count, m.term_count, m.created_at, LENGTH(m.text) chars, "
                                     "m.file_id, m.replaces_id, NOT " + CURRENT + " replaced, u.full_name uploaded_by FROM materials m "
                                     "LEFT JOIN users u ON u.id=m.uploaded_by WHERE course_id=? ORDER BY m.id", (co["id"],))

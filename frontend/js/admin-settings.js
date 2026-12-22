@@ -1,7 +1,7 @@
 // University settings (Task 17): profile, grading scheme, attendance rules, journal cut-over, lesson times and holidays,
 // document register, sessions, single sign-on, activation codes. Each card saves one section; the server checks it.
 // List values are edited one item per line: "Name | max | attendance", "A 91", "10 9", "09:00-10:20", "2026-01-01".
-import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin } from "./core.js";
+import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin, progress, infoTip } from "./core.js";
 import { HOME } from "./shell.js";
 
 const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -121,5 +121,74 @@ route("/admin/settings", async (el) => {
       draw(s);
       toast(t("Saxlanıldı"), "ok");
     } catch (err) { b.classList.remove("loading"); if (!(await secondAdmin(err))) toast(err.message, "err"); }   // Task 49: SSO by two administrators
+  });
+});
+
+// ---------------------------------------------------------------- AI (Task 51, T-33; SA-T06)
+// The provider is the operator's (config.json / env): shown, never edited here, and never its key or full address. The
+// administrator opens or closes the model and sets the limits, the budget and the prices; every change is audited.
+const AI_NUM = [["course_daily", () => t("Bir fənn üzrə tələbənin gündəlik sualı"), 1, () => t("5–500")],
+  ["teacher_daily", () => t("Müəllimin gündəlik model çağırışı"), 1, () => t("0–2000; sonra oflayn mühərrik")],
+  ["monthly_budget", () => t("Aylıq büdcə, AZN"), 0.01, () => t("0: büdcə yoxdur")],
+  ["monthly_tokens", () => t("Aylıq token həddi"), 1, () => t("0: hədd yoxdur")],
+  ["daily_share", () => t("Bir günün payı, %"), 1, () => t("Aylıq büdcənin bir gündə işlənə bilən hissəsi")],
+  ["price_in", () => t("Qiymət: 1 mln giriş tokeni, AZN"), 0.0001, () => ""],
+  ["price_out", () => t("Qiymət: 1 mln çıxış tokeni, AZN"), 0.0001, () => ""],
+  ["max_tokens", () => t("Cavabın ən çox tokeni"), 1, () => t("100–2000")]];
+
+function aiView(d) {
+  const p = d.provider, u = d.usage, s = d.settings;
+  const money = (x) => (Math.round(x * 100) / 100).toLocaleString(S.lang === "az" ? "az-Latn-AZ" : S.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = u.budget_pct;
+  return html`<div class="grid g-2">
+    <div class="card" data-ai="provider"><div class="card-h"><h3>${ic("cpu", 17)} ${t("AI provayderi")}</h3>
+      ${d.effective ? html`<span class="badge b-green">${t("Model istifadə olunur")}</span>` : html`<span class="badge b-navy">${t("Oflayn mühərrik")}</span>`}</div>
+      <div class="card-b stack">
+        ${d.reason_text ? html`<div class="notice info" role="status">${ic("info", 15)}<div class="small">${d.reason_text}</div></div>` : ""}
+        <div class="review-grid">${[[t("Provayder"), p.name || "—"], [t("Model"), p.model || "—"], [t("Server (host)"), p.host || "—"],
+          [t("Yerləşmə"), !p.configured ? "—" : p.local ? t("Universitetin öz serveri") : t("Xarici xidmət")],
+          [t("Operatorun icazəsi"), p.operator_open ? t("Açıq") : t("Bağlı")]].map(([k, v]) => html`<div>${k}</div><div class="small">${v}</div>`)}</div>
+        <p class="small muted" style="margin:0">${t("Provayder, ünvan və açar yalnız serverdə (config.json və ya mühit dəyişənləri) dəyişir. Açar heç vaxt göstərilmir.")}</p>
+        <div><button class="btn btn-sm" id="ai-test">${ic("bolt", 14)} ${t("Bağlantını yoxla")}</button></div></div></div>
+    <div class="card" data-ai="usage"><div class="card-h"><h3>${ic("chart", 17)} ${t("Bu ayın istifadəsi")}</h3><span class="small muted">${u.month}</span></div>
+      <div class="card-b stack">
+        <div><div class="row between small"><span>${t("Büdcə")}</span><b id="ai-pct">${pct == null ? t("Büdcə təyin edilməyib") : t("{p}% istifadə olunub", { p: pct })}</b></div>
+          ${progress(Math.min(100, pct || 0), pct >= 100 ? "coral" : pct >= 80 ? "amber" : "green", t("Büdcənin istifadəsi"))}</div>
+        <div class="review-grid">${[[t("Tutora suallar"), u.questions.tutor], [t("Kampus köməkçisinə suallar"), u.questions.campus], [t("Model çağırışları"), u.calls],
+          [t("Tokenlər"), u.tokens], [t("Xərc, AZN"), money(u.cost)]].map(([k, v]) => html`<div>${k}</div><div class="small"><b>${v}</b></div>`)}</div>
+        ${u.providers.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Provayderlər üzrə")}"><table class="table"><thead><tr><th>${t("Provayder")}</th><th>${t("Çağırış")}</th><th>${t("Token")}</th><th>${t("Xərc, AZN")}</th></tr></thead>
+          <tbody>${u.providers.map((x) => html`<tr><td>${x.provider}</td><td>${x.calls}</td><td>${x.tokens_in + x.tokens_out}</td><td>${money(x.cost)}</td></tr>`)}</tbody></table></div>` : ""}
+        ${u.courses.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Fənlər üzrə")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Sual")}</th><th>${t("Çağırış")}</th><th>${t("Xərc, AZN")}</th></tr></thead>
+          <tbody>${u.courses.map((x) => html`<tr><td class="small">${x.code || "—"} ${x.name || ""}</td><td>${x.questions}</td><td>${x.calls}</td><td>${money(x.cost)}</td></tr>`)}</tbody></table></div>`
+          : html`<p class="small muted" style="margin:0">${t("Bu ay tutora sual verilməyib.")}</p>`}
+        <p class="tiny muted" style="margin:0">${t("Saylar adsızdır: şəxs üzrə istifadə və söhbətlərin mətni burada göstərilmir.")}</p></div></div>
+    <div class="card" data-ai="settings"><div class="card-h"><h3>${ic("sliders", 17)} ${t("Limitlər və büdcə")}</h3>
+      <button class="btn btn-sm btn-primary" id="ai-save">${t("Saxla")}</button></div><div class="card-b stack">
+      <label class="row switch-row"><span class="switch"><input type="checkbox" id="ai-on" aria-describedby="ai-on-d" ${s.llm_enabled ? "checked" : ""}><span></span></span>
+        <div><b class="small">${t("AI modelindən istifadə")}</b><div class="tiny muted" id="ai-on-d">${t("Bağlı olduqda tutor oflayn mühərriklə işləyir. Büdcə bitdikdə model özü bağlanır.")}</div></div></label>
+      <div class="grid g-2">${AI_NUM.map(([k, label, step, hint]) => html`<div class="field"><label class="label" for="ai-${k}">${label()}</label>
+        <input class="input" id="ai-${k}" data-k="${k}" type="number" min="0" step="${step}" value="${s[k]}">${hint() ? html`<span class="tiny muted">${hint()}</span>` : ""}</div>`)}</div>
+      <p class="small muted" style="margin:0">${t("Tələbənin gündəlik ümumi limiti «İdarəetmə» səhifəsindədir.")} ${infoTip(t("Xarici xidmət yalnız qiymət və büdcə (və ya token həddi) ilə açılır: büdcə dolmayan model açılmır."))}</p></div></div>
+  </div>`;
+}
+
+route("/admin/ai", async (el) => {
+  const head = pageHead(t("AI tutor və model"), t("Modelin istifadəsi, limitlər, büdcə və bu ayın istifadəsi. Tələbə söhbətləri burada görünmür."), "",
+    [[t("Əsas"), HOME[S.user.role]], [t("AI tutor və model")]]);
+  mount(el, loading());
+  let d;
+  try { d = await api.get("/api/admin/ai"); } catch (err) { mount(el, failed(err.message)); return; }
+  const draw = () => mount(el, html`${head}${aiView(d)}`);
+  draw();
+  on(el, "click", "#ai-save", async (e, b) => {
+    const body = { llm_enabled: $("#ai-on", el).checked };
+    for (const [k] of AI_NUM) body[k] = Number($(`#ai-${k}`, el).value);
+    b.classList.add("loading");
+    try { d = await api.put("/api/admin/ai", body); draw(); toast(t("Saxlanıldı"), "ok"); }
+    catch (err) { b.classList.remove("loading"); toast(err.message, "err"); }
+  });
+  on(el, "click", "#ai-test", async (e, b) => {
+    b.disabled = true;
+    try { const r = await api.post("/api/admin/test-llm"); toast(r.message, r.ok ? "ok" : "err"); } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
   });
 });

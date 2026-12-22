@@ -341,3 +341,37 @@ Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. D və E pa
   tutordan yönləndirilmiş sual».
 - **Açıq qalan.** Fayl əlavəsinin mətni tapşırıqla tutuşdurulmur. Uyğunluq leksikdir: lüğətdə olmayan sözlərlə
   tamamilə başqa cür yazılmış tapşırıq tutulmaya bilər (Sokratik və izah rejimi onsuz da son cavab vermir).
+
+## 9. Paket D: icra qeydləri (2026-12-22)
+
+Kodda planla fərqlənən və ya planın açıq buraxdığı yerlər. E paketi bunlara söykənir.
+
+- **Analitika (`ai.service.insights`, `GET /api/courses/{id}/tutor/insights?weeks=1..26`).** Pəncərə bu günün
+  başlanğıcında bitir (bugünkü hadisə sayılmır, SA-T30). Pəncərədə sual verən fərqli tələbə 5-dən azdırsa cavab yalnız
+  `{few: true, weeks, from, to, k}` (müəllimə üstəlik `forwarded`) olur. Mövzu sətri tələbə sayı ilə sıralanır; reytinq
+  payı 5 fərqli qiymətləndirən olanda. Mənbəsiz «termin qrupları»: 5 tələbənin soruşduğu kök və onunla birlikdə 5
+  tələbənin soruşduğu ən çox 3 kök; ekranda lüğətin sözü (`engine.term_label`), yoxdursa kök + «…». Yanlış təsəvvür:
+  ≥5 tələbə cavab verib, ən azı yarısı səhv; ən çox seçilən səhv variant və müəllimin öz sualının mətni (tələbə mətni
+  deyil). Tapşırıq sətri yalnız müəllimə və yalnız `classwork.service.audience_of` (yeni bir funksiya: tapşırıq və
+  müəllimin əhatəsindəki tələbə id-ləri) ilə: auditoriya ≥5 və soruşan ≥5; qalanı `other`. Kafedra müdiri, dekanlıq
+  və tədris hissəsi yalnız `hints.total` görür, yönləndirilmiş suallar onlara verilmir (forum məxfiliyi).
+- **Giriş.** Marşrutda rol siyahısı yoxdur: müəllim `course_access` ilə; `office`, `dept_head`, `academic_office`
+  `syllabus.service.covers` ilə; qalan hər kəs (admin, rəhbərlik, tələbə) olmayan fənnin 404-ü ilə, bayt-bayt.
+- **Köhnə `course_insights` silindi.** `teacher_home` və rəhbərlik paneli eyni servisin xülasəsini oxuyur
+  (`full=False`, tapşırıq və sual mətni yoxdur); fənn səhifəsinin cavabında `insights` artıq yoxdur. Az tələbəli
+  fəndə rəhbərlik cədvəlində mənbəsiz pay «—».
+- **Demo.** `radar_seed.tutor_events` (yalnız demo toxumunda, `store.init` və `reset`): ELM-2105-in 30 sintetik
+  tələbəsi üçün 8 həftəlik hadisələr; 7 və 6 tələbəli iki mənbəsiz mövzu, 3 tələbəli üçüncüsü görünmür; «Zaman
+  sabiti» məşq sualında B variantı; 4 bloklanan cəhd; iki açıq tapşırığın sətri, üçüncüsü (3 tələbə) `other`-də.
+- **Göstərici.** `frontend/js/math.js` (təmiz, idxalsız): `tex(src, block)` → MathML və ya `null` (mətn kimi qalır).
+  Element ağ siyahısı `TAGS`, girişdən heç bir atribut yoxdur, dərinlik ≤20, uzunluq ≤2000, mətndə ≤50 düstur.
+  `core.md`: `$…$`, `$$…$$` (qiymət kimi `$5 və $10` düstur deyil), kod bloku dil etiketi `[a-z0-9+#.-]{1,20}` və
+  «Kopyala» (`textContent`, sənəd səviyyəsində bir dinləyici).
+- **Söhbət ekranı.** `chat.openMaterial(mid, {anchor, chunk})` material pəncərəsini bölməyə sürüşdürüb fokuslayır
+  (`data-*` bərabərliyi, selektor qurulmur); fənn səhifəsinin material pəncərəsi də ondan keçir. Telefonda mənbə
+  vərəqi yalnız `[n]`-ə toxunanda açılır (avtomatik açılış cavabı örtürdü). Bağlı vəziyyət `history.blocked.reason`
+  və 423 kodundan; 423/429-dan sonra sual mətn qutusunda qalır.
+- **Admin «AI tutor və model» (`/admin/ai`).** Provayder yalnız oxunur, açar sahəsi yoxdur; dəyişiklik audit
+  siyahısında «AI ayarları dəyişdi».
+- **Ölçü.** `tools/queryplan.py`-də `tutor` ssenarisi: 30 000 hadisə, 4 800 sayğac sətri; analitika, müəllim paneli
+  və admin AI səhifəsi tam skan göstərmir.

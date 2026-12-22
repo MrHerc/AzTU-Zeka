@@ -1,5 +1,6 @@
 // Core helpers for the Zəka SPA (no external dependencies)
 import { t, tl, LANG, L10N, locale } from "./i18n.js";
+import { tex } from "./math.js";
 
 export { t, tl, LANG };
 export const S = { user: null, app: null, theme: localStorage.getItem("zeka-theme") || "light", lang: LANG };
@@ -454,31 +455,59 @@ export function icon(name, size = 18, extra = "") {
 export const ic = (name, size) => raw(icon(name, size));
 
 // ---------------------------------------------------------------- markdown (light)
-function inline(s) {
-  let x = esc(s);
+// Task 51 (T-31, SA-T31): $…$ and $$…$$ are formulas (math.js: MathML, nothing of the input as markup); a ```lang block is
+// code with its language's label (only [a-z0-9+#.-], else none) and a «Kopyala» button that copies the code's own text.
+const INLINE_TEX = /(`[^`\n]*`)|\$(?=\S)([^$\n]{1,2000}?)(?<=\S)\$(?!\d)/g;
+const CODE_LANG = /^[a-z0-9+#.-]{1,20}$/;
+const MATH_MAX = 50;                    // formulas of one text; the rest stay as written
+function inline(s, held) {
+  let x = esc(held ? s.replace(INLINE_TEX, (m, code, f) => {
+    if (code) return code;
+    const h = held.math(f, false);
+    return h ? `\u0001${held.push(h)}\u0001` : m;
+  }) : s);
   x = x.replace(/`([^`]+)`/g, "<code>$1</code>");
   x = x.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   x = x.replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
   x = x.replace(/\[(\d{1,2})\]/g, (m, n) => `<button class="cite" data-cite="${n}" title="${esc(t("Mənbə {n}", { n }))}">${n}</button>`);
-  return x;
+  return held ? x.replace(/\u0001(\d+)\u0001/g, (m, k) => held.html[+k]) : x;
+}
+function codeBlock(code, lang) {
+  const name = lang ? t("Kod: {lang}", { lang }) : t("Kod");
+  return `<div class="code-block"><div class="code-head"><span class="code-lang">${esc(lang || t("Kod"))}</span>`
+    + `<button type="button" class="code-copy" data-code-copy aria-label="${esc(t("Kodu kopyala"))}">${icon("copy", 13)} ${esc(t("Kopyala"))}</button></div>`
+    + `<pre tabindex="0" role="region" aria-label="${esc(name)}"><code>${esc(code)}</code></pre></div>`;
+}
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("click", async (e) => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-code-copy]") : null;
+    if (!b) return;
+    const code = b.closest(".code-block")?.querySelector("code");
+    try { await navigator.clipboard.writeText(code ? code.textContent : ""); toast(t("Kopyalandı"), "ok"); } catch { toast(t("Kopyalamaq mümkün olmadı"), "err"); }
+  });
 }
 export function md(src) {
   const blocks = [];
-  const text = String(src ?? "").replace(/```(\w+)?\n([\s\S]*?)```/g, (_, lg, code) => {
-    blocks.push(`<pre><code>${esc(code.replace(/\n$/, ""))}</code></pre>`);
-    return `\n\u0000${blocks.length - 1}\u0000\n`;
-  });
+  let formulas = 0;
+  const held = { html: [], push(h) { return this.html.push(h) - 1; }, math: (f, block) => (++formulas <= MATH_MAX ? tex(f, block) : null) };
+  const hold = (h) => `\n\u0000${blocks.push(h) - 1}\u0000\n`;
+  const text = String(src ?? "")
+    .replace(/```([^\n`]*)\n([\s\S]*?)```/g, (_, lg, code) => {
+      const lang = String(lg).trim().toLowerCase();
+      return hold(codeBlock(code.replace(/\n$/, ""), CODE_LANG.test(lang) ? lang : ""));
+    })
+    .replace(/\$\$([^$]{1,2000}?)\$\$/g, (m, f) => { const h = held.math(f, true); return h ? hold(`<div class="formula-block" tabindex="0" role="region" aria-label="${esc(t("Düstur"))}">${h}</div>`) : m; });
   const out = [];
   let list = null, para = [];
-  const fp = () => { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
-  const fl = () => { if (list) { out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i)}</li>`).join("")}</${list.t}>`); list = null; } };
+  const fp = () => { if (para.length) { out.push(`<p>${inline(para.join(" "), held)}</p>`); para = []; } };
+  const fl = () => { if (list) { out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i, held)}</li>`).join("")}</${list.t}>`); list = null; } };
   for (const rawLine of text.split("\n")) {
     const l = rawLine.trimEnd();
     let m;
     if ((m = l.match(/^\u0000(\d+)\u0000$/))) { fp(); fl(); out.push(blocks[+m[1]]); continue; }
     if (!l.trim()) { fp(); fl(); continue; }
-    if ((m = l.match(/^#{1,4}\s+(.*)/))) { fp(); fl(); out.push(`<h4>${inline(m[1])}</h4>`); continue; }
-    if ((m = l.match(/^>\s?(.*)/))) { fp(); fl(); out.push(`<div class="formula">${inline(m[1])}</div>`); continue; }
+    if ((m = l.match(/^#{1,4}\s+(.*)/))) { fp(); fl(); out.push(`<h4>${inline(m[1], held)}</h4>`); continue; }
+    if ((m = l.match(/^>\s?(.*)/))) { fp(); fl(); out.push(`<div class="formula">${inline(m[1], held)}</div>`); continue; }
     if ((m = l.match(/^\s*[-*]\s+(.*)/))) { fp(); if (!list || list.t !== "ul") { fl(); list = { t: "ul", items: [] }; } list.items.push(m[1]); continue; }
     if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { fp(); if (!list || list.t !== "ol") { fl(); list = { t: "ol", items: [] }; } list.items.push(m[1]); continue; }
     fl(); para.push(l);

@@ -107,6 +107,10 @@ const SCREENS = X ? [
   ["journal-debts", "office", "/#/journal?view=debts"],
   // a held lesson the department head may still mark: each unselected mark is a radio with aria-checked="false", never ""
   ["journal-lesson", "dept_head", `/#/journal/lesson/${X.lesson}`, null, async (p) => { await p.waitForSelector('[role="radio"]'); }],
+  // Task 51 (T-34): the tutor's chat (code block, formulas, a check question, hints only), the course's insights, the AI page
+  ["tutor-chat", "student", `/#/student/tutor/${course}`, null, async (p) => { await p.waitForSelector("#cs .msg.ai .code-block"); await p.waitForSelector("#cs .hint-only"); }],
+  ["teacher-tutor-insights", "teacher", `/#/teacher/course/${course}?tab=insights`, null, async (p) => { await p.waitForSelector("#tab [data-tour=ins-stats]"); }],
+  ["admin-ai", "admin", "/#/admin/ai", null, async (p) => { await p.waitForSelector("#ai-save"); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

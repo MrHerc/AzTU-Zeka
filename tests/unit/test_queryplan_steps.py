@@ -17,7 +17,7 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
     tt = {"term": 1, "version": 2, "group": 3, "teacher": 4, "room": 5, "placement": {"id": 6, "weekday": 1, "period": 2, "room_id": 5},
           "programme": 8, "course": 9, "department": 10, "work_role": "DD-WRL-001", "verify": "ABCDEFGHJKMN", "qp_course": 11,
           "integrity": {"student": 11, "actor": 12, "day": "2026-09-01", "request": "ab" * 16},
-          "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14}}
+          "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14}, "tutor": {"course": 11}}
     steps, answer, seen = queryplan._routes("zeka_sid=student", [7], (3, ["zeka_sid=entry"], "zeka_sid=proctor"), tt, "zeka_sid=other"), None, []
     while True:
         try:
@@ -71,5 +71,8 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         "/api/me/work", "/api/me/work?days=N", "/api/me/work?status=returned", "/api/courses/N/posts", "/api/courses/N/assignments",
         "/api/assignments/N", "/api/assignments/N/comments")] + [
         ("classwork", "POST", "/api/auth/demo", ""), ("classwork", "GET", "/api/classes/department", "zeka_sid=leader"),   # the head
-        ("classwork", "GET", "/api/classes/department/N", "zeka_sid=leader")]
+        ("classwork", "GET", "/api/classes/department/N", "zeka_sid=leader")] + [
+        ("tutor", "POST", "/api/auth/demo", "")] + [("tutor", "GET", x, "zeka_sid=leader") for x in (               # Task 51: the teacher
+        "/api/courses/N/tutor/insights", "/api/courses/N/tutor/insights?weeks=N", "/api/teacher/home")] + [
+        ("tutor", "POST", "/api/auth/demo", ""), ("tutor", "GET", "/api/admin/ai", "zeka_sid=leader")]                  # the administrator
     assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"
