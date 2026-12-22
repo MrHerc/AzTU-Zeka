@@ -44,8 +44,9 @@ jobs:
   test:
     name: Tests (Python ${{ matrix.python }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Linux takes about 10 minutes; Windows about twice that (process start, file system), so it gets more room
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 20 }}
+    # Only a hung run is cut: Linux takes 13 to 20 minutes by the runner it gets; Windows about twice that (process start,
+    # file system), so it gets more room
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 75 || 35 }}
     strategy:
       fail-fast: false
       matrix:
