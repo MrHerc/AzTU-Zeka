@@ -8,6 +8,7 @@ import pytest
 
 from tests.integration.classfix import assignment, build_class, q, run, student, teacher, uid
 from zeka.legacy import store
+from zeka.modules.directory import repo as directory_repo
 from zeka.modules.directory import service as directory
 from zeka.modules.identity import repo as identity_repo
 
@@ -614,6 +615,24 @@ def test_a_document_s_term_is_the_registry_s_not_the_profile_s_text(app_db):
         assert store.holder(c, who)["term"] == "16.11.2026 – 28.11.2026", "the one the student studies in"
         c.execute("UPDATE academic_terms SET exam_end='2026-11-01' WHERE id IN (?,?)", (t["id"], short))
         assert store.holder(c, who)["term"] is None, "between terms there is no current one"
+    finally:
+        c.rollback()
+        c.close()
+
+
+@pytest.mark.parametrize("begin, end, day, stated", [
+    (None, None, "2026-12-20", True), (None, "2026-12-26", "2027-01-10", True), (None, "2026-12-01", "2027-01-10", False),
+    (None, "2026-12-01", "2026-11-30", True), (None, "2026-12-01", "2026-12-01", False), ("2026-12-20", None, "2026-12-01", False),
+    ("2026-12-20", None, "2026-12-20", True), (None, None, "2027-01-26", False)])
+def test_a_term_is_stated_on_the_days_the_enrolment_holds(app_db, begin, end, day, stated):
+    """An enrolment ending with the teaching holds through the exams; one not begun or ended that day does not."""
+    c = store.connect()
+    try:
+        tid = c.execute("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,updated_at) "
+                        "VALUES('ENR','ENR','2026-09-15','2026-12-26','2027-01-04','2027-01-25',1,'2026-01-01','2026-01-01')").lastrowid
+        cid = c.execute("INSERT INTO courses(code,name,term_id) VALUES('ENR','ENR',?)", (tid,)).lastrowid
+        c.execute("INSERT INTO enrollments(user_id,course_id,begin_date,end_date) VALUES(-1,?,?,?)", (cid, begin, end))
+        assert bool(directory_repo.student_term(c, -1, day)) is stated
     finally:
         c.rollback()
         c.close()
