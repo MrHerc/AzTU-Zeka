@@ -35,9 +35,11 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - `tutor`, Task 51: miqrasiyalar 0510–0519, portlar 5500–5509; run `wf_ad43d0d5-00d`, tapşırıq `w0ohkwskh`. **Bitdi: PASS (ACC-T1 düzəlişi `9abf88d`), iş budağına birləşdi (aşağıda).**
 >   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`. **Bitdi: PASS, main-ə birləşdi (aşağıda).**
 >   - `cleanup`: test sırası, universitet yük testindəki 503-lər, `--fail-on-errors`; portlar 5540–5549; run `wf_bdb4cdcb-a39`, tapşırıq `wm2si94wt`. **Bitdi (2026-12-22 01:05 Bakı): ayrıca yoxlandı, working branch-ə və main-ə birləşdi (`839c705`).**
-> - **2-ci dalğa (tutor `main`-ə düşəndən sonra, onun AI qatı üzərində; tutor iş budağındadır, `main` tam dəstdən sonra):**
->   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539;
->   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549.
+> - **Tutor və mesajlaşma `main`-dədir: `386cdf0` (2026-12-22). Birləşmədən sonra tam dəst brauzerlə: 4035 keçdi, 0 düşdü.**
+> - **2-ci dalğa (işləyir, baza `386cdf0`, eyni skript):**
+>   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539, portlar 5560–5569; run `wf_ec6651f1-1f1`, tapşırıq `wh3h399nq`;
+>   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549, portlar 5580–5589; run `wf_d8bbdcd7-a95`, tapşırıq `wr971umze`.
+>   - Hər biri bitəndə: `acceptance.md` PASS → iş budağına birləşdir, tam dəst (brauzerlə), `main`-ə push; FAIL → Opus düzəliş + ayrıca yoxlama.
 > - **Sonda:** hər proqramı `main`-ə birləşdir (birləşdirmədən sonra tam test dəsti), sonra ümumi brauzer qəbulu.
 
 > **Mesajlaşma proqramı (Task 52, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-messaging` (worktree `.claude/worktrees/messaging`), baza `9aee4f5`. B1–B5 bitib.
