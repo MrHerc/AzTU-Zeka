@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $Work = 'C:\zeka-smoke'; $Clone = "$Work\Zeka"; $Base = "http://127.0.0.1:$Port"
 $script:failed = @()
 
+# PowerShell ignores case: 'git' is this function too, git.exe is the program itself
 function Git { $ErrorActionPreference = 'Continue'; & git.exe -c safe.directory=* @args 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE) { throw "git $args" } }
 function Status([string]$url, [hashtable]$more = @{}) {
     try { [int](Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 -Uri $url @more).StatusCode }
@@ -31,12 +32,12 @@ Git -C "$Work\origin.git" update-ref refs/heads/main HEAD | Out-Null
 Git clone -q --branch main "$Work\origin.git" $Clone | Out-Null
 # GitHub's image turns git's ownership check off for the whole machine; the owner's computer has it on
 $ErrorActionPreference = 'Continue'
-git config --system --unset-all safe.directory; git config --global --unset-all safe.directory
+git.exe config --system --unset-all safe.directory; git.exe config --global --unset-all safe.directory
 $ErrorActionPreference = 'Stop'
 # a clone made in an administrator's window belongs to somebody else than the task's user: git refuses it by default
 icacls $Clone /setowner 'NT AUTHORITY\LOCAL SERVICE' /Q | Out-Null
 icacls "$Clone\.git" /setowner 'NT AUTHORITY\LOCAL SERVICE' /Q | Out-Null
-$ErrorActionPreference = 'Continue'; git -C $Clone status 2>&1 | Out-Null; $refused = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'; git.exe -C $Clone status 2>&1 | Out-Null; $refused = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
 Check 'git refuses the foreign clone (the test means something)' ($refused -ne 0)
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "$Clone\infra\windows\zeka-server.ps1" -Domain zeka.example.az -Port $Port -Install
