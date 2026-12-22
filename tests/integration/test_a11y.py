@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 import manage
+from tests.integration.classfix import assignment, due
 from tests.sylhelp import aligned
 from zeka.legacy import store
 
@@ -34,7 +35,9 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "journal-grades", "journal-standing", "journal-debts", "journal-lesson",
            "office-hours-teacher", "office-hours-student", "staff-office-hours",
            "inbox", "inbox-conversation", "inbox-new", "class-channel", "message-reports", "message-report",
-           "tutor-chat", "teacher-tutor-insights", "admin-ai", "quiz-start", "quiz-answers")
+           "tutor-chat", "teacher-tutor-insights", "admin-ai", "quiz-start", "quiz-answers",
+           "student-home", "student-week", "student-week-deadlines", "student-week-warnings", "student-week-move", "student-week-settings",
+           "student-week-export")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -255,6 +258,28 @@ def _tutor(app_db, course: int):
         assert s.post(f"/api/tutor/{course}/ask", {"message": text, "mode": "explain"}).status == 200
 
 
+def _week(app_db, course: int):
+    """Task 54 (U-08): an accepted block, an attendance warning beside the overdue work's, a muted kind and a calendar
+    feed with its extras on, so that every part of «Mənim həftəm» is in the pages axe reads."""
+    s, api, now = app_db.client("student"), "/api/planner", store.now()
+    assignment(app_db.client("teacher"), course, title="Həftənin hesabatı", due_at=due(2))
+    items = [x for d in s.get(f"{api}/week").json["days"] for x in d["items"]]
+    own = next(x for x in items if x["type"] == "suggestion" and x["title"] == "Həftənin hesabatı")
+    assert s.post(f"{api}/blocks", {k: own[k] for k in ("kind", "ref", "day", "start")}).status == 201
+    c = store.connect()
+    try:
+        t = store.iso(now)
+        c.execute("INSERT OR REPLACE INTO planner_warnings(student_id,course_id,kind,level,facts,first_at,updated_at,level_since) "
+                  "VALUES(?,?,'attendance','critical',?,?,?,?)", (s.user["id"], course, json.dumps({
+                      "planned_hours": 60, "missed_hours": 14, "unexcused_hours": 12, "excused_hours": 2, "allowed_hours": 15,
+                      "limit_percent": 25, "per_lesson": 2, "left": 0}), t, t, t))
+        c.commit()
+    finally:
+        c.close()
+    assert s.put(f"{api}/prefs", {"mute": ["score"], "feed_extra": True}).status == 200
+    assert s.post("/api/me/calendar").status == 200
+
+
 @pytest.fixture(scope="module")
 def seen(app_db):
     course = app_db.client("teacher").get("/api/courses").json[0]["id"]
@@ -285,6 +310,7 @@ def seen(app_db):
     _admin_request(app_db)
     _integrity()
     _tutor(app_db, course)
+    _week(app_db, more["cw_course"])
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(course), json.dumps(more)],
                          capture_output=True, text=True, timeout=1200)
     assert run.stdout.strip(), run.stderr

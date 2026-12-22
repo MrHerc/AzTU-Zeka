@@ -1,5 +1,5 @@
-// "My work" (Task 50, CW-13): the student's assignments in all their courses by state, this week's deadlines on the home
-// page and the schedule, and an assignment's page: the teacher's text and files, the work handed in version by version
+// "My work" (Task 50, CW-13): the student's assignments in all their courses by state, the week's deadlines on
+// the schedule, and an assignment's page: the teacher's text and files, the work handed in version by version
 // (a text and up to ten files, each uploaded raw with its progress, one at a time, cancel and retry), the score and the
 // feedback once returned, and the private comment thread. User text is always text: never markup, never Markdown (SA-42).
 import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, failed, fmtDateTime, fmtDate, fmtSize, progress, num, t, $, LANG, S,
@@ -260,15 +260,7 @@ async function thread(box, a) {
   });
 }
 
-// ---------------------------------------------------------------- the home page's card and the schedule's deadlines
-export async function weekDeadlinesCard(box) {
-  let w;
-  try { w = await api.get("/api/me/work?days=7"); } catch { return box.remove(); }
-  const open = w.items.filter((x) => x.tab === "todo" || x.tab === "missing").slice(0, 5);
-  mount(box, html`<div class="card"><div class="card-h"><h3>${ic("clock", 17)} ${t("Bu həftənin son tarixləri")}</h3><a class="small" href="#/student/work">${t("Hamısı")} ${ic("arrow", 13)}</a></div>
-    <div class="card-b list">${open.length ? open.map(workRow) : empty("check", t("Bu həftə təhvil veriləsi iş yoxdur"), t("Bütün tapşırıqlarınız «İşlərim» səhifəsindədir."))}</div></div>`);
-}
-
+// ---------------------------------------------------------------- the schedule's deadlines
 export async function scheduleDeadlines(el, days) {
   if (!days.length) return;
   const first = days[0].date;

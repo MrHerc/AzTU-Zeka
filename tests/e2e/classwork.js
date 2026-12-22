@@ -52,8 +52,8 @@ async function view(name) {
   const out = {};
   try {
     await p.goto(base + "/#/student");
-    await p.waitForSelector("#work-week .card", { timeout: 15000 });
-    out.homeCard = await p.$$eval("#work-week .work-row b", (xs, t) => xs.some((x) => x.textContent.trim() === t), X.title);
+    await p.waitForSelector("#today-card .wk-list", { timeout: 15000 });
+    out.homeCard = await p.$$eval("#today-card .wk-line b", (xs, t) => xs.some((x) => x.textContent.trim() === t), X.title);
     out.menu = await p.$$eval(name.startsWith("390") ? ".bottom-nav a, #nav .nav-item" : "#nav .nav-item", (xs) => xs.map((x) => x.dataset.path).includes("/student/work"));
     if (name.startsWith("390")) out.bottom = await p.$$eval(".bottom-nav a", (xs) => xs.map((x) => x.dataset.path).includes("/student/work"));
     out.homeWide = await wide(p);

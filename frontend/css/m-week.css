@@ -1,0 +1,34 @@
+/* «Mənim həftəm» (Task 54, U-01…U-05): the seven days, the deadline list, the warnings, the assistant's panel, and the
+   home page's «Bu gün» card. The days are lists: seven columns on a wide screen, one under another elsewhere. */
+.wk-grid { display: grid; gap: 10px; }
+.wk-day { padding: 12px; min-width: 0; } .wk-day.today { border-color: var(--coral); }
+.wk-dh { font-size: 13.5px; font-weight: 700; margin: 0 0 8px; } .wk-dh .muted { font-weight: 500; }
+.wk-none { margin: 0; }
+.wk-h { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 12px 0 4px; } .wk-h:first-child { margin-top: 0; }
+.wk-list, .wk-lines { list-style: none; margin: 0; padding: 0; }
+.wk-lines { display: grid; gap: 6px; font-size: 13.5px; overflow-wrap: anywhere; }
+.wk-list b, .wk-list .muted, .wk-item, .wk-warn { overflow-wrap: anywhere; }
+.wk-when { flex: none; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wk-line { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); } .wk-line:last-child { border-bottom: 0; }
+.wk-line .wk-when { min-width: 92px; } .wk-line.past { color: var(--muted); }
+.wk-item { display: flex; gap: 12px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.wk-item .wk-when { width: 88px; }
+.wk-item.lesson { background: var(--surface-2); } .wk-item.block { border-left: 4px solid var(--blue-700); } .wk-item.suggestion { border: 1.5px dashed var(--muted); }
+.wk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.wk-dl .wk-when { width: 118px; } .wk-state { flex: none; text-align: right; }
+.wk-day .grow, .wk-line .grow, .wk-dl .grow { min-width: 0; }
+#wk-body section h3.h3, #wk-body > .row h2.h3 { font-size: 15px; font-weight: 680; margin: 0 0 6px; }
+.wk-warn .card-h { flex-wrap: wrap; }
+.wk-dl2 { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; margin: 8px 0; } .wk-dl2 dd { margin: 0; font-weight: 600; }
+.wk-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.wk-err { color: var(--red); font-size: 13px; margin: 0; } .wk-err:empty { display: none; }
+.wk-ref { display: inline-block; min-width: 24px; min-height: 24px; text-align: center; font-weight: 650; }
+@media (min-width: 1200px) {
+  .wk-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: start; }
+  .wk-day { padding: 10px 8px; } .wk-dh .muted { display: block; } .wk-day .badge { padding: 1px 6px; font-size: 11px; } .wk-day .wk-acts svg { display: none; }
+  .wk-item { flex-direction: column; gap: 3px; padding: 7px 8px; font-size: 12.5px; } .wk-item .wk-when { width: auto; }
+  .wk-day .wk-acts { flex-direction: column; align-items: stretch; } .wk-day .btn-sm { padding: 5px 6px; justify-content: center; white-space: normal; }
+}
+@media (max-width: 640px) {
+  .wk-dl { flex-wrap: wrap; } .wk-dl .grow { flex-basis: 60%; } .wk-state { text-align: left; }
+}

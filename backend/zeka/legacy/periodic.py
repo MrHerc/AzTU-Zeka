@@ -43,8 +43,12 @@ from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed
 day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
 ``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
 (hourly: message uploads never sent), ``messaging.notify`` (every 30 s: a class conversation's members told of its new
-messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging. ``retention.purge`` also drops
-the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
+messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging;
+Task 54 ``planner.warnings`` (every 10 minutes: the attendance and score warnings of the courses with new ledger events,
+then the attendance notices due), ``planner.sweep`` (daily at 04:30: every course of the term in progress) and
+``planner.digest`` (every 15 minutes from 08:00 to noon: the morning digest a student asked for) from the planner. ``retention.purge`` also drops
+the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50), and the
+planner's old study blocks, skips and settled warnings (Task 54, STA-42).
 """
 from __future__ import annotations
 
@@ -89,6 +93,8 @@ def retention_purge(c) -> str:
     planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
     hints, work_files = _classwork.purge_old(c, keep["classwork_years"])     # Task 50 (CW-50): hints after a year, files by the setting
     messaging = _messaging.purge(c, keep["messaging_days"])     # Task 52 (MSG-15): messages, deleted texts, report copies
+    from ..modules.planner import service as planner          # Task 54 (STA-42): study blocks, skips, settled warnings
+    planned_week = planner.purge(c)
     gone = (t - KEEP_CLOSURES).date().isoformat()                       # Task 52 (OH-03): a closed day's reason and a cancel's
     closures = purge(c, "office_closures", "day<?", (gone,))
     c.execute("UPDATE office_bookings SET cancel_reason=NULL WHERE status='cancelled' AND day<? AND cancel_reason IS NOT NULL", (gone,))
@@ -102,7 +108,7 @@ def retention_purge(c) -> str:
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
             f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · similarity hints {hints}"
             f" · work files {work_files} · closed office days {closures} · notifications {notes} · audit {logged} · events {events}"
-            f" · password links {links} · alert mail counters {counters} · messaging: {messaging}")
+            f" · password links {links} · alert mail counters {counters} · messaging: {messaging} · planner: {planned_week}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence
@@ -334,3 +340,4 @@ jobs.periodic("integrity.alerts", timedelta(hours=1), integrity_alerts)
 jobs.periodic("audit.export", timedelta(seconds=30), audit_export)
 from ..modules.integration import webhooks as _webhooks  # noqa: E402,F401  (Task 37: webhooks.send, attendance.barred)
 from ..modules.exam import service as _exam  # noqa: E402,F401  registers exam.autosubmit (Task 26)
+from ..modules.planner import warnings as _planner  # noqa: E402,F401  planner.warnings, planner.sweep, planner.digest (Task 54)

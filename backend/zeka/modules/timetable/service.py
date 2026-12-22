@@ -212,6 +212,44 @@ def export_rows(c, term_id: int | None, version_id: int | None) -> list[dict]:
     return sorted(out, key=lambda x: (x["group"], x["day"], x["pair"] or 0, x["start"], x["course"] or "", x["unit_id"] or 0))
 
 
+def my_lessons(c, user, first: date, last: date) -> list[dict]:
+    """A student's own classes between two days (Task 54, TT-01), in ``week_of``'s form: the lessons of the units they
+    attend (their group and subgroup, an enrolment in force on the day; a cancelled lesson is not a class), and for a row
+    with no lesson that day the active row itself, when the day is in its weeks, its term's teaching days and on or after
+    its version's effective date (a row without a unit: every week, as ``week_of``). Two queries for any span: the 2nd
+    subgroup's lab is not the 1st subgroup's busy time, as it is in ``week_of`` (a course's every row). The lessons are
+    read for whole weeks, the ones moved out of them too: a moved lesson leaves its old hour free, whatever the span."""
+    if user.get("role") != "student":
+        return []
+    a, b = first.isoformat(), last.isoformat()
+    les = repo.student_lessons(c, user["id"], (first - timedelta(days=first.weekday())).isoformat(),
+                               (last + timedelta(days=6 - last.weekday())).isoformat(), slots=True)
+    held = {(x["timetable_id"], _week(x["slot_day"] or x["day"])) for x in les if x["timetable_id"]}     # a moved lesson holds its slot's week
+    out = [{**{k: x[k] for k in ("course_id", "course", "day", "start", "end", "kind", "room", "room_id")},
+            "id": x["timetable_id"] or -x["id"], "lesson_id": x["id"], "weekday": date.fromisoformat(x["day"]).isoweekday()}
+           for x in les if x["status"] != "cancelled" and a <= x["day"] <= b]
+    rs = repo.student_rows(c, user["id"])
+    d = first
+    while d <= last:
+        day = d.isoformat()
+        for r in rs:
+            if r["weekday"] != d.isoweekday() or (r["id"], _week(day)) in held or (r["effective_from"] and day < r["effective_from"]) \
+                    or (r["begin_date"] and r["begin_date"] > day) or (r["end_date"] and r["end_date"] <= day):
+                continue
+            if r["unit_id"] and not (r["teaching_start"] and r["teaching_start"] <= day <= r["teaching_end"]
+                                     and domain.in_weeks(r["weeks"] or "all", domain.week_no(d, date.fromisoformat(r["teaching_start"])))):
+                continue
+            out.append({**{k: r[k] for k in ("id", "course_id", "course", "start", "end", "kind", "room", "room_id", "weekday")},
+                        "lesson_id": None, "day": day})
+        d += timedelta(days=1)
+    return sorted(out, key=lambda x: (x["day"], x["start"], x["id"]))
+
+
+def my_week(c, user, monday: date) -> list[dict]:
+    """A student's own classes in the week from ``monday`` (Task 54, TT-01): ``my_lessons`` of those seven days."""
+    return my_lessons(c, user, monday, monday + timedelta(days=6))
+
+
 def week_of(c, course_ids: list[int], monday: date) -> list[dict]:
     """The classes of these courses in the week from ``monday`` as they are held (Task 48 review, UX9): a row's lessons
     of that week where it has them (a publication moves a row only from its effective date, so a row's time and its
@@ -363,6 +401,9 @@ def new_feed(c, user) -> str:
     token = secrets.token_urlsafe(24)
     repo.set_feed(c, user["id"], _hash(token), iso(now()))
     audit(c, user["id"], "calendar_feed", "user", "new")
+    # Task 54 (STA-20): a feed made in a stolen session would read on after it; its owner hears of every new one
+    notify(c, user["id"], "security", T3("Yeni təqvim lenti yaradıldı"),
+           T3("Bunu siz etməmisinizsə, lenti söndürün: əvvəlki ünvan artıq işləmir."), "/student/week" if user.get("role") == "student" else "/profile")
     return token
 
 
@@ -388,7 +429,9 @@ def feed_events(c, token: str) -> tuple[dict, list[dict]] | None:
     first, last = (today - timedelta(days=FEED_PAST)).isoformat(), (today + timedelta(days=FEED_AHEAD)).isoformat()
     from ..qa import office_hours                              # bookings of office hours on both calendars (Task 34)
     if u["role"] == "student":
-        return u, repo.student_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
+        from ..planner import service as planner              # Task 54 (F-01): deadlines, exams, blocks once the student asked
+        return u, (repo.student_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
+                   + planner.calendar_events(c, u, first, last))
     if u["role"] in ("teacher", "dept_head"):
         return u, repo.teacher_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
     return u, []

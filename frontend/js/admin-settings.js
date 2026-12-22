@@ -33,6 +33,7 @@ const READ = {
     .map((k) => [k, num($(`[name=p-${k}]`, w).value)])),
   messaging: (w) => ({ ...Object.fromEntries(["enabled", "student_dm", "read_receipts"].map((k) => [k, $(`[name=m-${k}]`, w).checked])),
     edit_minutes: num($("[name=m-edit_minutes]", w).value) }),
+  planner: (w) => ({ notices: $("[name=pl-notices]", w).checked, model: $("[name=pl-model]", w).checked }),
 };
 
 const field = (name, label, value, type = "text", extra = "") => html`<div class="field"><label class="label" for="${name}">${label}</label>
@@ -98,6 +99,9 @@ function view(s, n) {
       <label class="check"><input type="checkbox" name="m-read_receipts" ${s.messaging.read_receipts ? "checked" : ""}> ${t("Şəxsi yazışmada «oxundu» göstərilir")}</label>
       ${field("m-edit_minutes", t("Mesajın redaktə müddəti, dəqiqə (0–60)"), s.messaging.edit_minutes, "number")}
       ${totals(n)}`)}
+    ${card("planner", "calendar", t("Tələbə köməkçisi"), html`
+      <label class="check"><input type="checkbox" name="pl-notices" ${s.planner.notices ? "checked" : ""}> ${t("Davamiyyət xəbərdarlığı və səhər xülasəsi bildirişlə göndərilir (bağlandıqda səhifə işləyir, bildiriş getmir)")}</label>
+      <label class="check"><input type="checkbox" name="pl-model" ${s.planner.model ? "checked" : ""}> ${t("Köməkçi yerli AI modelindən istifadə edə bilər (razılıq mətni planlayıcını əhatə edəndən sonra)")}</label>`)}
   </div>`;
 }
 
@@ -171,7 +175,7 @@ function aiView(d) {
       <div class="card-b stack">
         <div><div class="row between small"><span>${t("Büdcə")}</span><b id="ai-pct">${pct == null ? t("Büdcə təyin edilməyib") : t("{p}% istifadə olunub", { p: pct })}</b></div>
           ${progress(Math.min(100, pct || 0), pct >= 100 ? "coral" : pct >= 80 ? "amber" : "green", t("Büdcənin istifadəsi"))}</div>
-        <div class="review-grid">${[[t("Tutora suallar"), u.questions.tutor], [t("Kampus köməkçisinə suallar"), u.questions.campus], [t("Model çağırışları"), u.calls],
+        <div class="review-grid">${[[t("Tutora suallar"), u.questions.tutor], [t("Kampus köməkçisinə suallar"), u.questions.campus], [t("Tələbə köməkçisinin model sualları"), u.questions.planner ?? 0], [t("Model çağırışları"), u.calls],
           [t("Tokenlər"), u.tokens], [t("Xərc, AZN"), money(u.cost)]].map(([k, v]) => html`<div>${k}</div><div class="small"><b>${v}</b></div>`)}</div>
         ${u.providers.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Provayderlər üzrə")}"><table class="table"><thead><tr><th>${t("Provayder")}</th><th>${t("Çağırış")}</th><th>${t("Token")}</th><th>${t("Xərc, AZN")}</th></tr></thead>
           <tbody>${u.providers.map((x) => html`<tr><td>${x.provider}</td><td>${x.calls}</td><td>${x.tokens_in + x.tokens_out}</td><td>${money(x.cost)}</td></tr>`)}</tbody></table></div>` : ""}

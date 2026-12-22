@@ -42,6 +42,19 @@ def exams_of(c, cid: int, statuses: tuple[str, ...] | None = None) -> list[dict]
     return rows(c, f"SELECT {EXAM_PUBLIC} FROM exams WHERE course_id=?{extra} ORDER BY opens_at DESC", (cid, *(statuses or ())))  # nosec B608
 
 
+def dates_of_student(c, uid: int, course_ids: list[int], statuses: tuple[str, ...]) -> list[dict]:
+    """The exams of these courses in these states that this student is on the roster of (any status), or whose roster
+    has nobody yet, with the student's roster status (Task 54, STA-06): the course index and the roster's key."""
+    if not course_ids:
+        return []
+    marks, smarks = ",".join("?" * len(course_ids)), ",".join("?" * len(statuses))
+    return rows(c, "SELECT e.id, e.course_id, e.kind, e.title, e.opens_at, e.closes_at, e.status, co.name AS course, r.status AS roster "  # nosec B608
+                   "FROM exams e JOIN courses co ON co.id = e.course_id LEFT JOIN exam_roster r ON r.exam_id = e.id AND r.student_id = ? "
+                   f"WHERE e.course_id IN ({marks}) AND e.status IN ({smarks}) AND (r.student_id IS NOT NULL "
+                   "OR NOT EXISTS (SELECT 1 FROM exam_roster x WHERE x.exam_id = e.id)) ORDER BY e.opens_at, e.id",
+                (uid, *course_ids, *statuses))
+
+
 def dates_of(c, course_ids: list[int], statuses: tuple[str, ...], frm: str | None, to: str | None) -> list[dict]:
     """The exams of these courses in these states, opening within [frm, to] (days, both optional), as dates."""
     if not course_ids:

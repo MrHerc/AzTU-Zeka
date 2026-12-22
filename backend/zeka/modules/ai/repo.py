@@ -39,10 +39,14 @@ def own():
 
 
 # ---------------------------------------------------------------- usage
+ASKED = "('tutor','campus','planner')"      # the channels of a person's questions (a model call's rows carry a provider)
+
+
 def asked(c, day: str, uid: int) -> int:
-    """The questions a person asked the tutor and the campus assistant on a day."""
+    """The questions a person asked the tutor, the campus assistant and the planner's model on a day (Task 54, AI-01:
+    one daily limit for all three; the planner counts only a question a model answers, STA-33)."""
     return row(c, "SELECT COALESCE(SUM(questions),0) n FROM ai_usage WHERE day=? AND user_id=? AND provider='' "
-                  "AND channel IN ('tutor','campus')", (day, uid))["n"]
+                  f"AND channel IN {ASKED}", (day, uid))["n"]  # nosec B608 - a constant
 
 
 def asked_course(c, day: str, uid: int, cid: int) -> int:
@@ -83,8 +87,8 @@ def month_courses(c, first: str, after: str, limit: int = 50) -> list[dict]:
 
 
 def month_questions(c, first: str, after: str) -> dict:
-    out = {"tutor": 0, "campus": 0}
-    for r in rows(c, "SELECT channel, SUM(questions) n FROM ai_usage WHERE day>=? AND day<? AND provider='' AND channel IN ('tutor','campus') "
+    out = {"tutor": 0, "campus": 0, "planner": 0}
+    for r in rows(c, f"SELECT channel, SUM(questions) n FROM ai_usage WHERE day>=? AND day<? AND provider='' AND channel IN {ASKED} "  # nosec B608
                      "GROUP BY channel", (first, after)):
         out[r["channel"]] = r["n"]
     return out

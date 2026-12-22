@@ -1382,6 +1382,43 @@ def my_work(c, user, status: str, course_id: int | None, frm: str | None, to: st
             "exams": exam.dates_for(c, ids, frm, to)}
 
 
+# ---------------------------------------------------------------- for the student's planner (Task 54, PL-02)
+PLANNER_KEYS = ("id", "course_id", "course", "course_code", "title", "due_at", "max_score", "late_rule", "week")
+
+
+def planner_work(c, user) -> dict:
+    """«Mənim həftəm»'s classwork in three queries: every published assignment for the student today with its state as
+    the student sees it (``student_state``), whether the latest hand-in was late and when it was handed in, built from
+    an explicit list of keys: a score, feedback, rubric marks, their reason or who graded never leave (final-plan
+    §1.10); the courses the student is in the audience of with their credits; the graded tests (no due time). The
+    exams are not here: ``exam.service.dates_for_student`` reads the student's roster (STA-06)."""
+    day, t_now = _today(), iso(now())
+    items = []
+    for w in repo.work_of(c, user["id"], day):
+        sub = _sub_of_work(w)
+        due = domain.effective_due(w["due_at"], w["group_due"], w["student_due"], w["revision_due"])
+        items.append({**{k: w[k] for k in PLANNER_KEYS}, "due_at": due, "state": domain.student_state(sub, due, t_now),
+                      "late": int(domain.late(sub, due)), "submitted_at": sub.get("submitted_at") if sub else None})
+    courses = [{k: x[k] for k in ("id", "name", "code", "credits")} for x in repo.enrolled_courses(c, user["id"], day)]
+    tests = repo.graded_quizzes(c, user["id"], [x["id"] for x in courses])
+    return {"items": items, "courses": courses, "tests": tests}
+
+
+def returned_scores(c, course_id: int) -> dict[int, list[tuple[int, float]]]:
+    """Each student's returned work of a course as percents of its maximum, in the order it was returned (Task 54, W-02):
+    a work counts only as ``domain.student_view`` shows its score (returned, not sent back for revision: STA-09), of a
+    published, active assignment; never the score itself, the feedback or who graded it. {student: [(assignment, %)]}"""
+    out: dict[int, list[tuple[int, float]]] = {}
+    for r in repo.returned_of_course(c, course_id):
+        out.setdefault(r["student_id"], []).append((r["assignment_id"], round(100 * r["score"] / r["max_score"], 1)))
+    return out
+
+
+def reminder_tiers() -> list[tuple[str, timedelta]]:
+    """The reminder tiers before a due time (48 h, 24 h, 2 h): the planner's urgency marks are these (final-plan §1.11)."""
+    return [(name, gap) for name, gap in domain.TIERS if gap]
+
+
 def days_ahead(n: int) -> list[str]:
     today = now().date()
     return [today.isoformat(), (today + timedelta(days=n)).isoformat()]

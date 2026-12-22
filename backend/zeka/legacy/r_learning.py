@@ -266,7 +266,11 @@ def schedule(req):
     t = now()
     off = 1 if req.query.get("week") == "1" else 0          # this week or the next (a moved lesson shows from the next)
     monday = t.date() - timedelta(days=t.isoweekday() - 1) + timedelta(weeks=off)
-    tt = week_timetable(c, cs, off)
+    if u["role"] == "student":              # Task 54 (TT-02): their own group's and subgroup's classes, as «Mənim həftəm»
+        from ..modules.timetable import service as timetable
+        tt = [x for x in timetable.my_week(c, u, monday) if x["course_id"] in cs]
+    else:
+        tt = week_timetable(c, cs, off)
     days = []
     for i in range(5):
         d = monday + timedelta(days=i)
@@ -362,13 +366,6 @@ def student_home(req):
         for d in J(a["details"], []):
             if not d.get("correct") and d.get("topic"):
                 weak.setdefault(d["topic"], {"topic": d["topic"], "course_id": a["course_id"], "n": 0})["n"] += 1
-    today = []
-    by_id = {k["id"]: k for k in cs}
-    for x in week_timetable(c, by_id):
-        co = by_id[x["course_id"]]
-        if x["weekday"] == t.isoweekday():
-            state = "done" if x["end"] < t.strftime("%H:%M") else "now" if x["start"] <= t.strftime("%H:%M") <= x["end"] else "next"
-            today.append({**x, "course": co["name"], "color": co["color"], "teacher": co["teacher"], "state": state, "course_id": co["id"]})
     reqs = rows(c, "SELECT r.id, r.status, r.created_at, r.updated_at, t.name type_name, t.icon FROM requests r JOIN request_types t ON t.code=r.type_code "
                    "WHERE r.student_id=? ORDER BY r.id DESC LIMIT 4", (u["id"],))
     news = rows(c, "SELECT id, kind, title, summary, cover, published_at, event_start, pinned, important FROM news WHERE status='published' "
@@ -376,7 +373,7 @@ def student_home(req):
     unexcused = row(c, "SELECT COUNT(*) n FROM attendance a WHERE a.user_id=? AND a.status='absent'", (u["id"],))["n"]
     qz = [q for q in student_quizzes(req) if q["can_start"]][:4]
     return {
-        "user": {"full_name": u["full_name"]}, "courses": cs, "today": today, "requests": reqs, "news": news, "quizzes": qz,
+        "user": {"full_name": u["full_name"]}, "courses": cs, "requests": reqs, "news": news, "quizzes": qz,
         "weak_topics": sorted(weak.values(), key=lambda w: -w["n"])[:3], "unexcused": unexcused,
         "stats": {"tutor_week": row(c, "SELECT COUNT(*) n FROM messages WHERE user_id=? AND role='user' AND created_at>=?", (u["id"], week_ago))["n"],
                   "quizzes_done": len(attempts),

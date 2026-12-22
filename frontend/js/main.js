@@ -33,6 +33,7 @@ import "./timetable-build.js";
 import "./journal.js";
 import "./records.js";
 import "./integrity.js";
+import "./week.js";
 import { privacyCard } from "./privacy.js";
 import { demoButton } from "./demo.js";
 import { syncPush } from "./push.js";

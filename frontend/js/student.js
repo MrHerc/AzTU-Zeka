@@ -6,7 +6,8 @@ import { studentPlanCard } from "./radar.js";
 import { studentAssignments } from "./assignments.js";
 import { studentStream } from "./classes.js";
 import { studentExams } from "./exams.js";
-import { weekDeadlinesCard, scheduleDeadlines } from "./work.js";
+import { scheduleDeadlines } from "./work.js";
+import { todayCard } from "./week.js";
 
 const LET = "ABCD";
 // Lesson kind codes map to a tone; labels come localized from the server.
@@ -29,8 +30,9 @@ export function lessonRow(x) {
 // ---------------------------------------------------------------- dashboard
 route("/student", async (el) => {
   mount(el, loading());
-  let d;
-  try { d = await api.get("/api/student/home"); } catch (e) { return mount(el, failed(e.message)); }
+  let d, day, warn;
+  const extra = (u) => api.get(u).catch(() => null);        // the week's parts: without them the page still opens
+  try { [d, day, warn] = await Promise.all([api.get("/api/student/home"), extra("/api/planner/today"), extra("/api/planner/warnings")]); } catch (e) { return mount(el, failed(e.message)); }
   const first = d.user.full_name.split(" ")[0];
   mount(el, html`
     <div class="hero slide-up" data-tour="hero">
@@ -44,7 +46,7 @@ route("/student", async (el) => {
       </form>
     </div>
     <div id="plan-slot"></div>
-    ${d.unexcused ? html`<div class="notice coral mt" data-tour="unexcused">${ic("calcheck", 18)}<div class="grow"><b>${t("{n} üzrsüz qayıbınız var.", { n: d.unexcused })}</b>
+    ${d.unexcused && !(warn && warn.items.some((x) => x.kind === "attendance")) ? html`<div class="notice coral mt" data-tour="unexcused">${ic("calcheck", 18)}<div class="grow"><b>${t("{n} üzrsüz qayıbınız var.", { n: d.unexcused })}</b>
       ${t("Təsdiqedici sənəd varsa, onu yükləyin — dekanlıq təsdiqlədikdə qayıb üzrlü sayılır.")}</div>
       <button class="btn btn-accent btn-sm" data-go="/student/attendance">${t("Davamiyyətə bax")}</button></div>` : ""}
     <div class="tile-grid mt" data-tour="quick-tiles">
@@ -56,10 +58,7 @@ route("/student", async (el) => {
     </div>
     <div class="grid g-12 mt">
       <div class="stack">
-        <div id="work-week"></div>
-        <div class="card" id="today-card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Bu gün")}</h3><a class="small" href="#/student/schedule">${t("Həftəlik cədvəl")} ${ic("arrow", 13)}</a></div>
-          <div class="card-b today-line">${d.today.length ? d.today.map(lessonRow)
-            : empty("calendar", t("Bu gün dərs yoxdur"), t("Həftənin digər günlərinə dərs cədvəlindən baxın."), { label: t("Dərs cədvəli"), go: "/student/schedule", icon: "calendar", cls: "btn" })}</div></div>
+        <div class="card" id="today-card">${todayCard(day, warn)}</div>
         <div class="card" data-tour="courses"><div class="card-h"><h3>${ic("book", 17)} ${t("Fənlərim")}</h3><a class="small" href="#/student/courses">${t("Hamısı")} ${ic("arrow", 13)}</a></div>
           <div class="card-b">${d.courses.length ? html`<div class="grid g-3">${d.courses.map((c) => courseMiniCard(c))}</div>`
             : empty("book", t("Bu semestr üçün fənn yoxdur"), t("Qeydiyyat tamamlandıqda fənləriniz burada görünəcək."))}</div></div>
@@ -101,7 +100,6 @@ route("/student", async (el) => {
     go(`/student/tutor/${$("#qc", el).value}${q ? "?q=" + encodeURIComponent(q) : ""}`);
   });
   achievementsTeaser(3).then((h) => { const box = $("#ach-teaser", el); if (box && h) mount(box, h); else if (box) box.remove(); });
-  weekDeadlinesCard($("#work-week", el));
   studentPlanCard($("#plan-slot", el));
 });
 
@@ -448,7 +446,7 @@ export { isoDay };
 registerTour("student.home", { route: "/student", roles: ["student"], title: t("Əsas səhifə"), group: t("Əsas"), icon: "home", go: "/student", steps: [
   { sel: "[data-tour=hero]", title: t("Sürətli sual"), text: t("Fənni seçin, sualınızı yazın və birbaşa AI tutora keçin.") },
   { sel: "[data-tour=quick-tiles]", title: t("Sürətli xidmətlər"), text: t("Ən çox istifadə olunan e-xidmətlər: arayış, qayıbın üzrlü hesab edilməsi, icazə.") },
-  { sel: "#today-card", title: t("Bu gün"), text: t("Bugünkü dərsləriniz. Həftəlik cədvələ bir toxunuşla keçin.") },
+  { sel: "#today-card", title: t("Bu gün"), text: t("Bugünkü dərslər, 48 saat ərzindəki son vaxtlar, növbəti hazırlıq bloku və xəbərdarlıqlar.") },
   { sel: "[data-tour=ai-tip]", title: t("AI tövsiyəsi"), text: t("Test nəticələrinizə əsasən təkrarlamalı olduğunuz mövzular burada görünür.") },
 ] });
 registerTour("student.courses", { route: "/student/courses", roles: ["student"], title: t("Fənlərim"), group: t("Təhsil"), icon: "book", go: "/student/courses", steps: [

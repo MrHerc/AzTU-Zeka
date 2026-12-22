@@ -388,12 +388,15 @@ def after(req, ok):
 # Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
 TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
                  "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/assignments/", "/api/courses/", "/api/integration/",
-                 "/api/messaging/")
+                 "/api/messaging/", "/api/planner/")
 UNTRACED_CODES = frozenset({"step_up_required"})
 # Task 52 (MSA-07): of a refused message write only a reach for what is not the caller's (404) or a role's refusal (a 403
 # without a reason) is traced; an everyday refusal with its reason (not taught, wait for a reply) or a bad body is not:
 # its path names a conversation, and the audit is read by the administrator and the leadership
-TRACED_ONLY = {"/api/messaging/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code)}
+TRACED_ONLY = {"/api/messaging/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code),
+               # Task 54 (STA-05): the same for the student's planner: a block placed in the past or over a class is
+               # everyday, not an attempt, and the audit would hold the student's day
+               "/api/planner/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code)}
 # the audit is append-only: one person's refusals are traced up to LIMITS["refusal_trace"] a minute across the workers (a
 # loop of 403s does not grow it without end); the first ones name the attempt, the rest add nothing an auditor needs
 

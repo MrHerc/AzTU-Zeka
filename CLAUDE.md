@@ -40,7 +40,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 4040 tests, about 30 min; uses a temp database, never touches data/
+python -m pytest -q                               # 4500 tests, about 30 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -393,6 +393,26 @@ rather than share it between, say, a load type and a tip label.
   answers the last message it gave as `last_id`; sending is reading (the author's unread count and own notices go);
   office-hours `cancel` reads the booking under the write lock.
 
+- **Student planner (Task 54, `modules/planner`, `0540`–`0542`; `docs/plans/student/`).** «Mənim həftəm» makes no academic
+  record: it reads the other modules through their services (`_sources`: a fixed number of queries) and writes only its
+  four `planner_*` tables. A suggestion is computed on every read, never stored; an accepted one is a `planner_blocks` row.
+  No answer holds a score, feedback or Radar's risk score. The rules are in `domain.py` and the page prints them: change
+  both together. Attendance and score warnings are the job `planner.warnings`' rows (`warnings.py`): it follows the grade
+  ledger by the setting `planner_seq`, computes a course before it takes the write lock and moves the pointer in that
+  course's own transaction; `work` is read live. A level is told once, 30 minutes after it was reached (`notify_at`,
+  `notified_level`), without a number. The page, the badge and the notice decide nothing: admission is the journal's.
+  `tenant.planner.notices=false` stops the notices and the digest, `model` (off) lets the assistant ask the university's
+  own model, never an external one; a question is kept nowhere. A write that merges into a stored row reads it after
+  `repo.lock` (`put_prefs`). Retention is `planner.service.purge` in `retention.purge`. The demo seeds two blocks for
+  `aysel` and every warning, told to nobody (`seed_demo`, from `store.seed_planner` after the integrity flows);
+  `radar_seed._limits` keeps the attendance stories of `s030` and `s109`: a planner test that expects no block deletes
+  `planner_blocks` first. Review fixes (2026-12-22): a past block still counts as an hour done, so `_sources` reads
+  every block up to the horizon; a block is `done` (handed in, ticked) or `closed` (nothing more to do there), and the
+  day's card and the assistant pass over both; an exam's `at` is its opening, then its closing while the window is open
+  (`exam_ahead`); `overdue` is a missing work or a revision past its own time. `timetable.my_lessons` reads whole weeks,
+  or a moved lesson leaves a class at its old time. The job skips a closed term's course, and `tell` holds a course's
+  notices while the ledger has an event of it the job has not read. Names from the catalogue (a course, a room, a
+  component) are plain parameters, a typed title is `Lit`, a support plan's title is an all-languages dict. Scale: `tools/queryplan.py` scenario `planner` (`docs/perf/planner.md`).
 - **AI tutor (Task 51, `docs/plans/tutor/`, `docs/runbooks/ai.md`).** `modules/ai` owns the provider, limits, usage,
   events and insights; `ai_events` is read and written only in `ai/repo.py` (students only, never a question's text).
   The ask flow's order (`r_learning.tutor_ask`) is the security amendments': course (another's is 404 byte for byte, like a

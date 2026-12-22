@@ -56,7 +56,7 @@ async function req(method, url, body, retried = false) {
   return data;
 }
 export const api = {
-  get: (u) => req("GET", u), post: (u, b = {}) => req("POST", u, b), put: (u, b = {}) => req("PUT", u, b), del: (u) => req("DELETE", u),
+  get: (u) => req("GET", u), post: (u, b = {}) => req("POST", u, b), put: (u, b = {}) => req("PUT", u, b), del: (u, b) => req("DELETE", u, b),
   // every item of a paged directory list (pages of 50): a picker must offer them all, not the first page
   all: async (u) => {
     const sep = u.includes("?") ? "&" : "?";

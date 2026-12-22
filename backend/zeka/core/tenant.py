@@ -47,6 +47,9 @@ DEFAULTS: dict = {
     # Task 52 (messaging, final plan §1.16): ``enabled`` is the incident switch (writes stop, reading goes on), whether a
     # student may start a conversation with a teacher, read receipts in direct conversations, the author's edit window
     "messaging": {"enabled": True, "student_dm": True, "read_receipts": True, "edit_minutes": 15},
+    # Task 54 (STA-40, STA-30): the student planner's switches: ``notices`` (an attendance warning's notice and the morning
+    # digest; the page works either way), ``model`` (the assistant may ask a local model: off until the owner decides)
+    "planner": {"notices": True, "model": False},
 }
 # the defaults of the timetable section a person can confirm (readiness shows the others as "standart, təsdiqlənməyib")
 TT_CONFIRM = ("term_dates", "lesson_times", "pattern", "shifts", "rooms", "limits", "travel", "fixed_slots", "weights",
@@ -93,7 +96,7 @@ def problem(section: str, v) -> dict | None:
     if section in WHOLE and set(v) != set(DEFAULTS[section]):
         return E("Ayarın bütün sahələri göndərilməlidir: yarımçıq dəyər saxlanmır")
     return {"grading": _grading, "attendance": _attendance, "journal": _journal, "calendar": _calendar,
-            "registry": _registry, "timetable": _timetable, "syllabus": _syllabus, "messaging": _messaging}[section]({**DEFAULTS[section], **v})
+            "registry": _registry, "timetable": _timetable, "syllabus": _syllabus, "messaging": _messaging, "planner": _planner}[section]({**DEFAULTS[section], **v})
 
 
 def _grading(g: dict) -> dict | None:
@@ -173,6 +176,19 @@ def _messaging(m: dict) -> dict | None:
     if not (all(type(m[k]) is bool for k in ("enabled", "student_dm", "read_receipts")) and _int(m["edit_minutes"], 0, 60)):
         return E("Mesajlaşma: açarlar bəli/xeyr, redaktə müddəti 0–60 dəqiqə olmalıdır")
     return None
+
+
+def _planner(p: dict) -> dict | None:
+    if not all(type(p[k]) is bool for k in ("notices", "model")):
+        return E("Tələbə köməkçisi: açarlar bəli/xeyr olmalıdır")
+    return None
+
+
+def student_may_write(c) -> bool:
+    """Whether a student may start a conversation with a teacher (the messaging section's switches): the planner's next
+    step offers «Müəllimə yaz» only then (Task 54, W-04)."""
+    m = load(c)["messaging"]
+    return bool(m["enabled"] and m["student_dm"])
 
 
 def _int(v, lo: int, hi: int) -> bool:

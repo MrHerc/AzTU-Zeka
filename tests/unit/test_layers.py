@@ -170,3 +170,36 @@ def test_messages_never_reach_the_ai_its_index_or_an_outside_service():
             if found:
                 bad[rel] = found
     assert not bad, bad
+
+
+def test_the_planner_s_tables_are_its_own_and_it_reads_the_others_through_their_services():
+    """Task 54 (STA-13 a, PL-02): only the planner's repo (and the privacy inventory) names a planner table, so no
+    academic decision reads a planner row; the planner reads every other module through its service, never a repo, the
+    tutor index or an LLM."""
+    import re
+    sql = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+(planner_\w+)\b")
+    bad = {}
+    for f in ZEKA.rglob("*.py"):
+        rel = f.relative_to(ZEKA).as_posix()
+        if rel not in ("modules/planner/repo.py", "modules/identity/repo.py"):
+            found = sorted(set(sql.findall(f.read_text(encoding="utf-8"))))
+            if found:
+                bad[rel] = found
+    assert not bad, bad
+    for f in (ZEKA / "modules" / "planner").glob("*.py"):
+        mods = _imports(f)
+        assert not [m for m in mods if m.endswith(".repo") and not m.startswith("zeka.modules.planner")], f.name
+        src = f.read_text(encoding="utf-8")
+        assert not any(x in src for x in ("llm_chat", "INDEX[", "log_index", "messaging")), f.name
+
+
+def test_the_planner_reaches_a_model_only_through_the_ai_service():
+    """Task 54 (A-04, STA-30, STA-32): the student assistant asks a model only through ``ai.service`` (its gate, its
+    reservation, its masking sender), never the provider, the AI's rules, the engine's ``llm_chat`` or the tutor."""
+    for f in (ZEKA / "modules" / "planner").glob("*.py"):
+        mods = _imports(f)
+        ai = sorted({m for m in mods if m.startswith("zeka.modules.ai.")})       # ``from ..ai import X`` names zeka.modules.ai.X
+        assert ai in ([], ["zeka.modules.ai.service"]), (f.name, ai)
+        assert not [m for m in mods if m in ("zeka.legacy.engine", "zeka.legacy.tutor") or m.endswith(".provider")], (f.name, mods)
+        assert "provider.chat" not in f.read_text(encoding="utf-8"), f.name
+    assert "zeka.modules.ai.service" in _imports(ZEKA / "modules" / "planner" / "chat.py")

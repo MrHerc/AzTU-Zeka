@@ -62,8 +62,9 @@ function listsHtml(d, open) {
 // ---------------------------------------------------------------- the page: list + conversation
 async function inboxPage(el, id, q) {
   if (q && /^\d+$/.test(q.to || "")) {                       // «Mesaj yaz» from office hours or a profile: open or find the conversation
-    try { const r = await api.post("/api/messaging/conversations", { user_id: +q.to }); return go(`/messages/${r.id}`); }
-    catch (err) { toast(err.message, "err"); return go("/messages"); }
+    // in this address's place, not after it: Back leads to the page the person came from
+    try { const r = await api.post("/api/messaging/conversations", { user_id: +q.to }); return location.replace(`#/messages/${r.id}`); }
+    catch (err) { toast(err.message, "err"); return location.replace("#/messages"); }
   }
   mount(el, loading());
   let d;

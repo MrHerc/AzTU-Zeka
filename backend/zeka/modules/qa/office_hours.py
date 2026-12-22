@@ -88,6 +88,11 @@ def hours_of(c, teacher_id: int) -> list[dict]:
             for h in repo.hours_of(c, teacher_id, _today().isoformat())]
 
 
+def with_hours(c, teacher_ids) -> set[int]:
+    """Of these teachers, those with an active range today or later (Task 54: the planner's «Qəbul saatına yazıl»)."""
+    return repo.with_hours(c, sorted(set(teacher_ids)), _today().isoformat()) if teacher_ids else set()
+
+
 def closed(c, user) -> list[dict]:
     t = _today()
     return repo.closures(c, user["id"], t.isoformat(), (t + timedelta(days=domain.ONE_OFF_AHEAD_DAYS)).isoformat())
@@ -222,6 +227,11 @@ def mine(c, user) -> list[dict]:
     t = _today()
     return [_view(b, user["id"]) for b in repo.bookings_for(c, user["id"], (t - timedelta(days=7)).isoformat(),
                                                             (t + timedelta(days=domain.BOOK_AHEAD_DAYS)).isoformat())]
+
+
+def booked_of(c, user, first: str, last: str) -> list[dict]:
+    """A person's booked meetings from ``first`` to ``last`` as their side reads them (Task 54: «Mənim həftəm»)."""
+    return [_view(b, user["id"]) for b in repo.bookings_for(c, user["id"], first, last) if b["status"] == "booked"]
 
 
 def calendar_events(c, uid: int, first: str, last: str) -> list[dict]:

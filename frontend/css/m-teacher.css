@@ -60,6 +60,8 @@
 .syl-diff { display: grid; gap: 2px; font-size: 13px; padding-left: 10px; border-left: 2px solid var(--border-2); }
 .syl-proto { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; margin: 0; min-width: 0; }
 .syl-proto legend { padding: 0 4px; }
-/* a phone's keyboard leaves little room: the page tour's hint never covers the field being typed into */
-@media (max-width: 720px) { body:has(textarea:focus, input:focus, select:focus) .tour-hint { display: none; } }
+/* a phone's keyboard leaves little room: the page tour's hint never covers the field being typed into nor comes back under
+   the finger on that form's button; the page scrolls clear of it, so its last control can be reached */
+@media (max-width: 720px) { body:has(textarea:focus, input:focus, select:focus, form:focus-within) .tour-hint { display: none; }
+  body:has(.tour-hint) .page { padding-bottom: 260px; } }
 #syl-mine p a { text-decoration: underline; text-underline-offset: 2px; }   /* a link in a sentence is told by more than its colour */

@@ -72,6 +72,14 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > - Yekun qəbul PASS (`acceptance.md`, ACC-T1 düzəlişi `9abf88d`). 2026-12-22-də mesajlaşmadan sonra iş budağına birləşdi. Demo: `docs/DEMO.md` §13.
 > - Birləşmədə iki proqram yan-yana qaldı: işlər (`ai.*` və `messaging.*`), marşrutlar, menyu (admin «AI tutor və model», tədris hissəsi «Mesaj şikayətləri»), a11y ekranları, sorğu planı ssenariləri (`messaging`, `tutor`). Miqrasiyalar toqquşmur: 0510–0513 və 0520–0524. `main`-ə push tam dəst keçəndən sonra.
 
+> **Tələbə köməkçisi (Task 54, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-student` (`.claude/worktrees/student`), B1–B5 push olunub.
+> - Planlar `docs/plans/student/`-dadır: `decisions.md`, `final-plan.md`, `security-amendments.md`, `acceptance.md`.
+> - Kod: `backend/zeka/modules/planner/`, ekran `frontend/js/week.js`. Miqrasiyalar 0540–0542. İşlər: `planner.warnings`, `planner.sweep`, `planner.digest`.
+> - Ölçülər `docs/perf/planner.md`-dədir. Demo: `docs/DEMO.md` §14 (`aysel`, `s030`, `s109`, `fidan`).
+> - Universitetin iki açarı var (`tenant.planner`): `notices` (susmaya görə açıq) və `model` (bağlı).
+> - Sahibin təsdiqini gözləyən mətn: «keçid üçün imtahandan N bal lazımdır» xəbərdarlığı (S3).
+> - Növbəti addım: rəy, təkzib, düzəliş və müstəqil qəbul, sonra `content` ilə birləşmə (ortaq fayllar: `core/tenant.py`, `core/security.py`, `legacy/store.py`, `legacy/periodic.py`, `tools/queryplan.py`, i18n).
+
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları

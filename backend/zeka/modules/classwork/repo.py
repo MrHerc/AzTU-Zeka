@@ -340,9 +340,18 @@ def work_of(c, uid: int, day: str, course_id: int | None = None) -> list[dict]:
                 {"uid": uid, "day": day, "course": course_id})
 
 
+def returned_of_course(c, course_id: int) -> list[dict]:
+    """The returned, not revised, scored work of a course's published active assignments, by student and return time."""
+    return rows(c, "SELECT s.student_id, s.assignment_id, s.score, a.max_score FROM assignments a "
+                   "JOIN submissions s ON s.assignment_id = a.id AND s.returned_at IS NOT NULL AND s.revision_at IS NULL AND s.score IS NOT NULL "
+                   "WHERE a.course_id = ? AND a.active = 1 AND a.published_at IS NOT NULL AND a.max_score > 0 "
+                   "ORDER BY s.student_id, s.returned_at, s.id", (course_id,))
+
+
 def enrolled_courses(c, uid: int, day: str) -> list[dict]:
     """The courses the student is in the audience of on ``day`` (no assignment: the whole course)."""
-    return rows(c, "SELECT co.id, co.name, co.code FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses co ON co.id = e.course_id "  # nosec B608
+    return rows(c, "SELECT co.id, co.name, co.code, co.credits FROM enrollments e JOIN users u ON u.id = e.user_id "  # nosec B608
+                "JOIN courses co ON co.id = e.course_id "
                 f"WHERE e.user_id = :uid AND {_audience('NULL')} ORDER BY co.name, co.id", {"uid": uid, "day": day})
 
 

@@ -260,6 +260,11 @@ def injection(text: str) -> bool:
     return domain.injection(text)
 
 
+def data_block(tag: str, name: str, text: str) -> str:
+    """For the student assistant (Task 54, STA-32): a data block of a model's message, in the tutor's form (SA-T14)."""
+    return domain.data_block(tag, name, text)
+
+
 def events_of(c, uid: int) -> list[dict]:
     return repo.events_of(c, uid)
 

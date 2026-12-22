@@ -83,6 +83,24 @@
   "perm": null,
   "slow": false
  },
+ "DELETE /api/planner/blocks/{id:int}": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "DELETE /api/planner/skips": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "DELETE /api/posts/{id:int}": {
   "access": [
    "dept_head",
@@ -1484,6 +1502,51 @@
    "dept_head",
    "leader",
    "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/planner/deadlines": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/planner/prefs": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/planner/today": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/planner/warnings": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/planner/week": {
+  "access": [
+   "student"
   ],
   "audit_read": null,
   "demo": false,
@@ -3471,6 +3534,24 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/planner/ask": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": true
+ },
+ "POST /api/planner/blocks": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/privacy/requests/{id:int}/decide": {
   "access": [
    "academic_office"
@@ -4217,6 +4298,33 @@
    "admin",
    "leader",
    "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/planner/blocks/{id:int}": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/planner/prefs": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/planner/skips": {
+  "access": [
+   "student"
   ],
   "audit_read": null,
   "demo": false,

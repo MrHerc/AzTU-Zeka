@@ -19,7 +19,12 @@ department head's counts) over ``bulk_classwork``'s tables, then the classroom's
 ``jobs``: classwork.remind, .digest, .publish, .similarity, .files, push.send, the retention of hints and work files); and
 messaging (Task 52, scenario ``messaging``: the inbox, a conversation's pages and polls, the search, the badge, a message,
 a report opened and decided, office hours and their statistics, as each role that uses them) over ``bulk_messaging``'s
-200 000 messages, then its jobs (messaging.notify, .digest, .files, the purge, the office-hours reminders). Records each SQL statement the handlers run and prints, as
+200 000 messages, then its jobs (messaging.notify, .digest, .files, the purge, the office-hours reminders); and the
+student's planner (Task 54, scenario ``planner``: every route of «Mənim həftəm» with its writes and the assistant's
+question, the badge and the calendar feed with everything in it, each GET sent --repeat times too) over ``bulk_planner``'s
+200 000 study blocks, 30 000 warnings and 10 000 preferences, then its jobs, timed (the report's ``planner_jobs``:
+planner.warnings over 200 changed courses with the longest hold of the write lock, planner.sweep, planner.digest for 200
+students, the retention). Records each SQL statement the handlers run and prints, as
 JSON, every statement whose EXPLAIN QUERY PLAN scans a table that has more than --min-rows rows, by scenario, and the
 slowest routes. Exit 1 when a read, mixed or exam route scans one; the leader's routes are reported, not failed: the
 dashboard counts every course's rows and the Radar page reads every student's records by design (docs/perf/task42.md).
@@ -125,6 +130,7 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
     yield from _classwork(other, tt["classwork"])
     yield from _messaging(other, tt["messaging"])
     yield from _tutor(tt["tutor"], other)
+    yield from _planner(other)
     yield from _screens(tt)
 
 
@@ -474,6 +480,68 @@ def bulk_integrity(db) -> dict:
     return {"actor": actor, "request": request, "student": student, "day": day}
 
 
+def _planner(student: str):
+    """Task 54 (S-01): every route of the student's planner, as the student of ``bulk_planner``'s blocks and warnings: the
+    weeks, today, the deadlines (all, one course's, the open ones), the warnings; a suggestion accepted, moved to its own
+    time and deleted, an item turned off and on, the preferences (the feed's extras on), the assistant's questions, the
+    badge and the calendar feed."""
+    _, raw = yield "planner", "GET", "/api/planner/week", student, None
+    for path in ("week?offset=1", "week?offset=-1", "today", "deadlines", "deadlines?course=1", "deadlines?open=1", "warnings", "prefs"):
+        yield "planner", "GET", f"/api/planner/{path}", student, None
+    yield "planner", "GET", "/api/badges", student, None
+    offered = [x for d in json.loads(raw)["days"] for x in d["items"] if x["type"] == "suggestion"]
+    if not offered:
+        raise SystemExit("planner: the week offers no study block to accept")
+    slot = {k: offered[-1][k] for k in ("kind", "ref", "day", "start")}
+    _, raw = yield "planner", "POST", "/api/planner/blocks", student, slot
+    bid = json.loads(raw)["id"]
+    yield "planner", "PUT", f"/api/planner/blocks/{bid}", student, {"day": slot["day"], "start": slot["start"]}
+    yield "planner", "DELETE", f"/api/planner/blocks/{bid}", student, None
+    item = {"kind": slot["kind"], "ref": slot["ref"]}
+    yield "planner", "PUT", "/api/planner/skips", student, item
+    yield "planner", "DELETE", "/api/planner/skips", student, item
+    yield "planner", "PUT", "/api/planner/prefs", student, {"feed_extra": True, "digest": True}
+    for question in ("Bu gün nə etməliyəm?", "Bu həftə nə var?", "Son vaxtlarım hansılardır?", "Xəbərdarlıqlarım var?"):
+        yield "planner", "POST", "/api/planner/ask", student, {"question": question}
+    _, raw = yield "planner", "POST", "/api/me/calendar", student, {}
+    yield "planner", "GET", "/ical/" + json.loads(raw)["url"].rsplit("/ical/", 1)[1], "", None
+
+
+def _planner_jobs(c, seen: list[str]) -> dict:
+    """The planner's jobs over ``bulk_planner``'s tables, in this process: each one's seconds, answer and
+    the longest hold of the write lock (from a transaction's BEGIN to its COMMIT)."""
+    from zeka.core import jobs
+    from zeka.modules.planner import service, warnings
+    held, began = [0.0], [0.0]
+
+    def trace(sql: str):
+        seen.append(sql)
+        if sql.startswith("BEGIN"):
+            began[0] = time.perf_counter()
+        elif sql.startswith("COMMIT") and began[0]:
+            held[0], began[0] = max(held[0], time.perf_counter() - began[0]), 0.0
+
+    c.set_trace_callback(trace)
+    exam_open, clock_now = warnings.exam.open_count, warnings.now
+    warnings.exam.open_count = lambda c: 0             # the exam scenario's open exam: 20 courses a run, no sweep, no digest
+    out: dict[str, dict] = {}
+    try:
+        for name, job in (("planner.warnings", warnings.run), ("planner.warnings again", warnings.run), ("planner.sweep", warnings.sweep),
+                          ("planner.digest", warnings.digest), ("retention.purge", service.purge)):
+            if name == "planner.digest":
+                warnings.now = lambda: clock_now().replace(hour=warnings.DIGEST_FROM + 1)
+            held[0], t = 0.0, time.perf_counter()
+            try:
+                answer = job(c)
+            except jobs.Wait as e:                     # the sweep gave the runner back after its 20 seconds
+                answer = str(e)
+            c.commit()
+            out[name] = {"seconds": round(time.perf_counter() - t, 2), "lock_ms": round(held[0] * 1000, 1), "answer": answer}
+    finally:
+        warnings.exam.open_count, warnings.now = exam_open, clock_now
+    return out
+
+
 def bulk_classwork(data: Path, n: int = 1500) -> dict:
     """Task 50 at university scale: three published assignments of the demo teacher's first course (every one of its
     students has handed in, graded, returned or not), the rest of ``n`` assignments, posts, extensions and comments
@@ -729,6 +797,74 @@ def bulk_tutor(data: Path, cw: dict, n: int = 30000) -> dict:
         db.close()
 
 
+def bulk_planner(data: Path, courses: int = 200, blocks: int = 200_000, people: int = 10_000) -> dict:
+    """Task 54 (S-01) at university scale: ``courses`` load courses (50 students each) put into the term in progress with 30
+    lessons, two a week, their attendance and two published scores each; a ledger event of each after the planner's
+    pointer, so the job's next run recomputes them all; ``blocks`` study blocks over the last 200 days and the next two
+    weeks, 3 000 skips, three warnings a student (some waiting to be told, some old 'ok' rows), ``people`` preferences,
+    200 of them asking for the digest; the scenario's student is on five of the courses. The tables' sizes (before the
+    jobs, whose retention deletes the old rows)."""
+    import random
+    from datetime import timedelta
+
+    from zeka.core import clock
+    rng = random.Random(54)
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        now = clock.now().astimezone(clock.zone()).replace(tzinfo=None)
+        today, t = now.date(), now.isoformat(timespec="seconds")
+        term, start = db.execute("SELECT id, teaching_start FROM academic_terms WHERE active=1 AND teaching_start<=? "
+                                 "ORDER BY teaching_start DESC, id DESC LIMIT 1", (today.isoformat(),)).fetchone()
+        ids = [r[0] for r in db.execute("SELECT id FROM courses WHERE code LIKE 'LT-%' ORDER BY id LIMIT ?", (courses,))]
+        db.executemany("UPDATE courses SET term_id=? WHERE id=?", [(term, cid) for cid in ids])
+        me = db.execute("SELECT id FROM users WHERE role='student' ORDER BY id LIMIT 1 OFFSET 1").fetchone()[0]
+        db.executemany("INSERT OR IGNORE INTO enrollments(user_id,course_id) VALUES(?,?)", [(me, cid) for cid in ids[:5]])
+        first = type(today).fromisoformat(start)
+        for i, cid in enumerate(ids):
+            roster = [r[0] for r in db.execute("SELECT user_id FROM enrollments WHERE course_id=?", (cid,))]
+            for k in range(30):
+                day = first + timedelta(days=7 * (k // 2) + (i + 2 * (k % 2)) % 5)
+                at = f"{9 + i % 7:02d}"
+                lid = db.execute("INSERT INTO lessons(course_id,day,start,end,kind,academic_hours,status) VALUES(?,?,?,?,'Mühazirə',2,'scheduled')",
+                                 (cid, day.isoformat(), f"{at}:00", f"{at}:50")).lastrowid
+                if day < today:
+                    db.executemany("INSERT INTO attendance(lesson_id,user_id,status,marked_at) VALUES(?,?,?,?)",
+                                   [(lid, s, "absent" if rng.random() < 0.04 + 0.02 * (s % 9) else "present", t) for s in roster])
+            db.executemany("INSERT OR IGNORE INTO grades(user_id,course_id,component,score,max,updated_at) VALUES(?,?,?,?,?,?)",
+                           [(s, cid, name, round(rng.uniform(0.3, 1) * top, 1), top, t) for s in roster
+                            for name, top in (("Sərbəst iş 1", 5.0), ("Laboratoriya / məşğələ", 10.0))])
+        head = db.execute("SELECT COALESCE(MAX(seq), 0) FROM grade_events").fetchone()[0]
+        db.executemany("INSERT INTO grade_events(seq,at,kind,course_id,kid,prev,mac) VALUES(?,?,'mark',?,'qp',?,?)",
+                       [(head + 1 + i, t, cid, f"qp-prev-{i}", f"qp-mac-{i}") for i, cid in enumerate(ids)])
+        db.execute("INSERT INTO settings(key,value) VALUES('planner_seq',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(head),))
+        students = [r[0] for r in db.execute("SELECT id FROM users WHERE username LIKE 'lt_s%' ORDER BY id LIMIT ?", (people,))]
+        each = -(-blocks // len(students))
+        db.executemany("INSERT INTO planner_blocks(student_id,kind,ref,day,start,end,created_at,updated_at) VALUES(?,'work',?,?,'18:00','19:00',?,?)",
+                       [(s, str(1 + n), (today + timedelta(days=14 - 11 * n - i % 11)).isoformat(), t, t) for i, s in enumerate(students) for n in range(each)])
+        old = (now - timedelta(days=400)).isoformat(timespec="seconds")
+        db.executemany("INSERT INTO planner_skips(student_id,kind,ref,created_at) VALUES(?,'work',?,?)",
+                       [(s, "1", old if i % 10 == 0 else t) for i, s in enumerate(students[:3000])])
+        base = [r[0] for r in db.execute("SELECT id FROM courses WHERE term_id=? AND code NOT LIKE 'LT-%' AND code NOT LIKE 'QP-%' ORDER BY id LIMIT 2", (term,))]
+        facts = (json.dumps({"planned_hours": 60, "missed_hours": 12, "unexcused_hours": 12, "excused_hours": 0, "allowed_hours": 15,
+                             "limit_percent": 25, "per_lesson": 2, "left": 1}), '{"pass_mark":51}')
+        month = (now - timedelta(days=40)).isoformat(timespec="seconds")
+        db.executemany("INSERT OR IGNORE INTO planner_warnings(student_id,course_id,kind,level,facts,first_at,updated_at,level_since,notified_level,notify_at) "
+                       "VALUES(?,?,?,?,?,?,?,?,NULL,?)",
+                       [(s, base[k // 2], ("attendance", "score")[k % 2], ("ok", "watch", "critical")[(i + k) % 3], facts[k % 2] if (i + k) % 3 else "{}", month, month, month,
+                         t if i < 600 and k == 0 and (i + k) % 3 else None) for i, s in enumerate(students) for k in range(3)])
+        db.executemany("INSERT OR IGNORE INTO planner_prefs(student_id,digest,digest_day,data,updated_at) VALUES(?,?,'','{\"mute\":[]}',?)",
+                       [(s, int(i < 200), t) for i, s in enumerate(students)])
+        db.executemany("INSERT OR IGNORE INTO planner_blocks(student_id,kind,ref,day,start,end,created_at,updated_at) VALUES(?,'work','1',?,?,?,?,?)",
+                       [(me, (today + timedelta(days=d)).isoformat(), "20:00", "21:00", t, t) for d in range(-10, 5)])
+        db.execute("INSERT OR IGNORE INTO planner_warnings(student_id,course_id,kind,level,facts,first_at,updated_at,level_since) "
+                   "VALUES(?,?,'attendance','watch',?,?,?,?)", (me, ids[0], facts[0], t, t, t))
+        db.commit()
+        return {x: db.execute(f'SELECT COUNT(*) FROM "{x}"').fetchone()[0]  # nosec B608 - constant names
+                for x in ("planner_blocks", "planner_skips", "planner_warnings", "planner_prefs")}
+    finally:
+        db.close()
+
+
 def _tutor(tutor: dict, student: str):         # student: a session id
     """Task 51: a student's question to the course's tutor and the chat's history (SA-T41: the question path and its
     limits, events and open assignments over 30 000 events), the course's tutor insights as its teacher (8 and 26
@@ -755,7 +891,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dataset", choices=sorted(loadtest.SIZES), default="university")
     ap.add_argument("--min-rows", type=int, default=1000)
     ap.add_argument("--port", type=int, default=0, help="the in-process server's port (default: a free one)")
-    ap.add_argument("--repeat", type=int, default=1, help="send each GET of the screens scenario this many times: p50/p95 per route")
+    ap.add_argument("--repeat", type=int, default=1, help="send each GET of the screens and planner scenarios this many times: p50/p95 per route")
     args = ap.parse_args(argv)
     os.environ.pop("ZEKA_TX_GUARD", None)              # it installs its own trace callback on every connection
     with tempfile.TemporaryDirectory(prefix="zeka-plan-") as tmp:
@@ -771,6 +907,7 @@ def main(argv=None) -> int:
         tt["classwork"] = bulk_classwork(data)
         tt["messaging"] = bulk_messaging(data, tt["classwork"])
         tt["tutor"] = bulk_tutor(data, tt["classwork"])
+        planner_rows = bulk_planner(data)
         security.LIMITS["login"] = security.RateLimiter(1000, 60)    # one client signs in as every role here
         seen: list[str] = []
         origin: dict[str, str] = {}                      # statement -> the scenario that first ran it
@@ -798,7 +935,7 @@ def main(argv=None) -> int:
                     break
                 first, t = len(seen), time.perf_counter()
                 status, back, raw = _send(port, method, path, cookie, body)
-                timing.append({"scenario": name, "route": f"{method} {re.sub(r'/[0-9]+', '/N', path)}",
+                timing.append({"scenario": name, "route": f"{method} {re.sub(r'/ical/.+', '/ical/KEY', re.sub(r'/[0-9]+', '/N', path))}",
                                "ms": round((time.perf_counter() - t) * 1000), "statements": len(seen) - first})
                 origin.update({sql: name for sql in seen[first:] if sql not in origin})
                 if timing[-1]["ms"] > 1000 and name != "leader":       # a slow route names what it ran
@@ -806,18 +943,19 @@ def main(argv=None) -> int:
                 if status not in (200, 201):                     # 201: a new message, conversation or report (Task 52)
                     raise SystemExit(f"{name}: {method} {path}: HTTP {status}: {raw[:300].decode('utf-8', 'replace')}")
                 answer = back, raw
-                if name.startswith("screens:") and method == "GET":
+                if name.startswith(("screens:", "planner")) and method == "GET":
                     ms = [timing[-1]["ms"]]
                     for _ in range(args.repeat - 1):
                         t = time.perf_counter()
                         _send(port, method, path, cookie, body)
                         ms.append((time.perf_counter() - t) * 1000)
-                    screens.append({"role": name.split(":", 1)[1], "route": timing[-1]["route"], "bytes": len(raw),
+                    screens.append({"role": name.split(":")[-1], "route": timing[-1]["route"], "bytes": len(raw),
                                     "statements": timing[-1]["statements"], "p50": _pct(ms, 0.5), "p95": _pct(ms, 0.95)})
             first = len(seen)
             c = store.connect()
             try:
                 _jobs(c)
+                planner_jobs = _planner_jobs(c, seen)
             finally:
                 c.close()
             origin.update({sql: "jobs" for sql in seen[first:] if sql not in origin})
@@ -855,6 +993,9 @@ def main(argv=None) -> int:
                       "messaging_timing": [r for r in timing if r["scenario"] == "messaging"],
                       "tutor_rows": {t: sizes[t] for t in ("ai_events", "ai_usage")},
                       "tutor_routes": sorted({r["route"] for r in timing if r["scenario"] == "tutor"}),
+                      "planner_rows": planner_rows,
+                      "planner_routes": sorted({r["route"] for r in timing if r["scenario"] == "planner"}),
+                      "planner_timing": [r for r in timing if r["scenario"] == "planner"], "planner_jobs": planner_jobs,
                       "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))
