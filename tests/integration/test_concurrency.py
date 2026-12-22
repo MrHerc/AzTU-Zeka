@@ -105,6 +105,48 @@ def test_workers_share_the_port_and_a_killed_worker_comes_back(tmp_path):
     assert proc.returncode == 0, err[-500:]
 
 
+def _at_once(*calls):
+    """Run the calls at the same moment, each in its own thread; their results in order."""
+    gate = threading.Barrier(len(calls))
+
+    def go(f):
+        gate.wait()
+        return f()
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return [x.result() for x in [pool.submit(go, f) for f in calls]]
+
+
+def test_two_clicks_at_once_never_end_in_an_error(app_db, student, teacher):
+    """Both requests read «not saved» and the second INSERT hit the primary key: a 500 (found by the load tool in CI)."""
+    news = student.get("/api/news").json["items"][0]["id"]
+    tools = teacher.get("/api/tools").json
+    course, tool = tools["courses"][0]["id"], tools["tools"][0]["key"]
+    for path, who, body in ((f"/api/news/{news}/save", student, {}), (f"/api/courses/{course}/tools", teacher, {"tool_key": tool})):
+        for _ in range(40):
+            got = _at_once(*[lambda: who.post(path, body).status] * 2)
+            assert got == [200, 200], (path, got)
+
+
+def test_two_people_never_both_take_the_last_place(app_db):
+    c = store.connect()
+    try:
+        names = [r["username"] for r in c.execute("SELECT username FROM users WHERE role='student' ORDER BY id LIMIT 4")]
+        people = [app_db.client() for _ in names]
+        for p, name in zip(people, names, strict=True):
+            assert p.post("/api/auth/demo", {"role": "student", "user": name}).status == 200
+        n = c.execute("INSERT INTO news(kind,title,summary,body,audience,published_at,event_start,event_end,capacity,registration,status,author_id) "
+                      "SELECT kind,'Bir yer',summary,body,'all',published_at,'2099-01-01T10:00:00','2099-01-01T11:00:00',1,1,'published',author_id "
+                      "FROM news LIMIT 1").lastrowid
+        c.commit()
+        for _ in range(25):
+            got = _at_once(*[lambda p=p: p.post(f"/api/news/{n}/rsvp").status for p in people])
+            assert sorted(got) == [200, 409, 409, 409], got
+            c.execute("DELETE FROM news_rsvp WHERE news_id=?", (n,))
+            c.commit()
+    finally:
+        c.close()
+
+
 @pytest.mark.slow
 def test_the_load_tool_runs(capsys):
     # Task 42: --fail-on-errors also fails on a 4xx here; the script once saved a teachers-only news item (404)

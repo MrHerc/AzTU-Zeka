@@ -171,7 +171,8 @@ class ApiClient:
             with self.opener.open(rq, timeout=30) as r:
                 return Response(r.status, r.read(), dict(r.headers))
         except urllib.error.HTTPError as e:
-            return Response(e.code, e.read(), dict(e.headers))
+            with e:                                     # Python 3.14 reports an unclosed error response
+                return Response(e.code, e.read(), dict(e.headers))
 
     def get(self, path, **kw):
         return self.request("GET", path, **kw)

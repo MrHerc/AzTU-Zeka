@@ -70,7 +70,8 @@ class Client:
             with self.opener.open(rq, timeout=60) as r:
                 return r.status, json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read() or b"{}")
+            with e:
+                return e.code, json.loads(e.read() or b"{}")
 
     def login(self, role: str) -> dict:
         status, out = self.call("POST", "/api/auth/demo", {"role": role})

@@ -6,7 +6,6 @@ computed on a request, and a hostile file costs the job nothing but its own chil
 import hashlib
 import io
 import json
-import os
 import subprocess
 import sys
 import zipfile
@@ -201,15 +200,15 @@ def test_hostile_files_cost_the_job_nothing(k):
         assert grown_mb < 64, f"the job process grew {grown_mb:.0f} MB"
     got = q("SELECT state, chars FROM submission_texts WHERE version_id=?", (vid,))[0]
     assert got == {"state": "done", "chars": 0}
-    if hasattr(os, "wait4"):                  # this one child's own peak (RUSAGE_CHILDREN mixes every earlier child)
-        p = subprocess.Popen([sys.executable, "-I", str(service.TEXTX), "docx"], stdin=subprocess.PIPE,  # nosec B603
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        assert p.stdin is not None
-        p.stdin.write(files["bomba.docx"])
-        p.stdin.close()
-        _, status, usage = os.wait4(p.pid, 0)
-        p.returncode = os.waitstatus_to_exitcode(status)
-        assert p.returncode != 0 and usage.ru_maxrss / kb < 400, (p.returncode, usage.ru_maxrss / kb)
+    if resource:                              # the extractor's own peak
+        # Measured by a small process between the two: Linux counts the memory of the process that starts a child in the
+        # child's peak, and this one holds hundreds of MB by now.
+        measure = ("import resource, subprocess, sys; p = subprocess.run(sys.argv[1:], stdout=-3, stderr=-3); "
+                   "print(p.returncode, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)")
+        out = subprocess.run([sys.executable, "-I", "-c", measure, sys.executable, "-I", str(service.TEXTX), "docx"],  # nosec B603
+                             input=files["bomba.docx"], stdout=subprocess.PIPE, check=True).stdout
+        code, peak = map(int, out.split())
+        assert code != 0 and peak / kb < 400, (code, peak / kb)
 
 
 def _blob(data: bytes) -> str:

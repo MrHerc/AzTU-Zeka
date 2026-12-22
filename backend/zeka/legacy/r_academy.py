@@ -148,12 +148,10 @@ def course_tool(req):
     key = req.json().text("tool_key")
     if not row(c, "SELECT 1 FROM tools WHERE key=?", (key,)):
         raise HTTPError(400, "Alət tapılmadı")
-    if row(c, "SELECT 1 FROM course_tools WHERE course_id=? AND tool_key=?", (co["id"], key)):
-        c.execute("DELETE FROM course_tools WHERE course_id=? AND tool_key=?", (co["id"], key))
-        on = False
-    else:
+    # the DELETE takes the write lock, so of two clicks at once the second sees what the first did
+    on = not c.execute("DELETE FROM course_tools WHERE course_id=? AND tool_key=?", (co["id"], key)).rowcount
+    if on:
         c.execute("INSERT INTO course_tools(course_id,tool_key,added_by,created_at) VALUES(?,?,?,?)", (co["id"], key, u["id"], iso(now())))
-        on = True
     return {"on": on, "tools": [r["tool_key"] for r in rows(c, "SELECT tool_key FROM course_tools WHERE course_id=?", (co["id"],))]}
 
 
