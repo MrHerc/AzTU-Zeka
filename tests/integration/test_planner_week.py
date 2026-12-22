@@ -17,7 +17,7 @@ import pytest
 
 from zeka.legacy import common, store
 
-from .classfix import assignment, build_class, due, enrol, q, run, student, typed_work, uid
+from .classfix import assignment, build_class, due, enrol, q, run, typed_work, uid
 
 API = "/api/planner"
 FORBIDDEN = {"score", "feedback", "rubric_marks", "score_reason", "graded_by", "graded_at", "risk_before", "level_before", "drivers",
