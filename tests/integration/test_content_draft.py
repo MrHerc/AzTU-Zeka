@@ -5,6 +5,7 @@ document's own material (D-8, F6, SA-C29), in the panel's search, its «Əlavə 
 draft writes is the material's, as written, under the citation of the section it came from; a topic the materials do
 not hold is a gap; the safety section takes only a material's safety passage (D-17, SA-C14); a block the teacher
 wrote, edited or confirmed stays (C-11); hidden characters never come through (SA-C19)."""
+import json
 import copy
 import urllib.parse
 
@@ -124,8 +125,8 @@ def test_every_sentence_of_a_draft_is_the_material_s_as_written_under_its_citati
         assert out["engine"] == "offline" and out["rev"] == doc["rev"] + 1 and out["report"]
         mine = [s for s in out["sections"] if s["blocks"] and s["blocks"][0]["type"] == "outcomes"]
         assert all(s["blocks"][0] == sec(doc, s["key"])["blocks"][0] for s in mine), "the syllabus outcomes stay as published"
-        v = q("SELECT reason, data FROM content_versions WHERE doc_id=? ORDER BY version", (doc["doc"]["id"],))
-        assert [x["reason"] for x in v][:1] == ["generate"], "the working copy is kept before a draft replaces it"
+        v = q("SELECT data FROM content_versions WHERE doc_id=? ORDER BY version", (doc["doc"]["id"],))
+        assert json.loads(v[0]["data"])["sections"] == doc["sections"], "the working copy is kept before a draft replaces it"
         assert q("SELECT assisted, llm FROM content_docs WHERE id=?", (doc["doc"]["id"],))[0] == {"assisted": 1, "llm": 0}
 
 
@@ -211,5 +212,61 @@ def test_hidden_characters_of_a_material_never_reach_a_draft(head, syllabus):
         text = " ".join(b.get("text", "") for s in out["sections"] for b in s["blocks"])
         assert "\u200b" not in text and "\u202e" not in text and "Om qanunu dövrə" in text
         assert head.put(f"{API}/{doc['doc']['id']}", {"rev": out["rev"], "sections": out["sections"]}).status == 200, "a clean copy saves"
+    finally:
+        drop_material(mid)
+
+
+# ---------------------------------------------------------------- the browser walk's findings (2026-12-22)
+def test_a_draft_quotes_a_section_from_its_start_and_in_order(head, syllabus):
+    """WALK-C-1: the sentences nearest the topic's words were picked: the note on a law came without the law."""
+    mid = material(COURSE, "Kirxhof mühazirəsi", "# Kirxhof mühazirəsi\n\n## Kirxhof qanunları\nHər düyündə cərəyanların cəbri cəmi sıfırdır. "
+                   "Hər qapalı konturda gərginliklərin cəbri cəmi EHQ-lərin cəminə bərabərdir. Bu iki ifadə Kirxhof qanunları adlanır. "
+                   "Kirxhof qanunları budaqlanmış dövrələrin təhlilində istifadə olunur.\n", head.user["id"])
+    try:
+        doc = new_doc(head, kind="lecture_notes", weeks=[2])
+        out = draft(head, doc, sec(doc, "w2.text")["id"]).json
+        text = next(b["text"] for b in sec(out, "w2.text")["blocks"] if b["type"] == "text" and b["cite"]["material"] == "Kirxhof mühazirəsi")
+        assert text.startswith("Hər düyündə cərəyanların cəbri cəmi sıfırdır. Hər qapalı konturda"), text
+    finally:
+        drop_material(mid)
+
+
+@pytest.mark.parametrize(("plain", "tex"), [
+    ("u_C(t) = U · (1 − e^(−t/τ))", "u_C(t) = U · (1 − e^{−t/τ})"), ("x_(n+1) = f(x_(n))", "x_{n+1} = f(x_{n})"),
+    ("a^((b+c)/d) + (e)", "a^{(b+c)/d} + (e)"), ("a^(b", "a^(b"), ("I = U / R", "I = U / R")])
+def test_a_power_in_round_brackets_is_one_group(plain, tex):
+    """WALK-C-6: «e^(−t/τ)» was drawn with only its bracket raised."""
+    from zeka.modules.content import draft as module
+    assert module._braced(plain) == tex
+
+
+def test_a_guide_s_glossary_has_the_terms_of_every_week(head):
+    """WALK-C-9: the first weeks' sections filled the search and only two lists of terms were read."""
+    from tests.integration.contentfix import publish_syllabus as publish
+    names = ("diod", "tranzistor", "triqqer", "sayğac", "dekoder", "multipleksor", "registr", "komparator", "oscillator", "rezonator",
+             "stabilizator", "modulyator", "detektor", "invertor", "transformator")
+    plan = [{"week": i, "topic": f"{n.capitalize()} qurğuları", "outcomes": ["N1"], "activity": ""} for i, n in enumerate(names, 1)]
+    mids = [material(COURSE, f"Mühazirə {n}", f"# Mühazirə {n}\n\n## {n.capitalize()} qurğuları\n{n.capitalize()} qurğuları sxemlərdə tətbiq olunur.\n\n"
+                     f"## Əsas anlayışlar\n**{n.capitalize()}** — elektrik siqnalını emal edən {n} elementidir.\n", head.user["id"]) for n in names]
+    try:
+        publish(COURSE, {**SYLLABUS, "plan": plan})
+        doc = new_doc(head, kind="guide", weeks=list(range(1, 16)))
+        out = draft(head, doc, sec(doc, "glossary")["id"]).json
+        text = "\n".join(b.get("text", "") for b in sec(out, "glossary")["blocks"])
+        assert [n for n in names if f"{n.capitalize()} — " not in text] == []
+    finally:
+        publish(COURSE, WITH_ABSENT)
+        for m in mids:
+            drop_material(m)
+
+
+def test_the_sources_panel_shows_text_not_markdown(head, syllabus):
+    """WALK-C-11."""
+    mid = material(COURSE, "Nişanlı qeydlər", "# Nişanlı qeydlər\n\n## Keçid prosesi\n**Keçid prosesi** — `RC` dövrəsində rejimin dəyişməsidir.\n\n"
+                   "> u = U\n", head.user["id"])
+    try:
+        items = head.get(f"{API}/{new_doc(head)['doc']['id']}/sources?q={urllib.parse.quote('keçid prosesi')}").json["items"]
+        text = next(x["text"] for x in items if x["material"] == "Nişanlı qeydlər")
+        assert text.startswith("Keçid prosesi — RC dövrəsində") and not set("*`>") & set(text), text
     finally:
         drop_material(mid)

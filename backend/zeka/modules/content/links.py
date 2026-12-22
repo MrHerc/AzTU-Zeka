@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 from ...core.i18n import E, S_
-from ...core.security import LIMITS
 from ...core.web import HTTPError
 from ...legacy import engine, questions
 from ...legacy.store import J, audit, iso, now
@@ -59,6 +58,8 @@ def assignment(c, user, did: int, body) -> dict:
     aid = body.integer("assignment_id", None, lo=1)
     if ctx["doc"]["kind"] != "lab_work":
         raise HTTPError(409, "Tapşırığa yalnız laboratoriya işi bağlanır", code="not_lab")
+    repo.lock(c)                                 # the live version, the assignment and its scores stay what is read here
+    ctx = service.reach(c, user, did)
     live = _live(c, ctx)
     data, meta = J(live["data"], {"sections": []}), J(live["meta"], {})
     rubric = _rubric(data)
@@ -74,12 +75,12 @@ def assignment(c, user, did: int, body) -> dict:
         maximum = a["max_score"]
     else:
         maximum = body.get("max_score")
-        if isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or not 0 < maximum <= 1000:
-            raise domain.Refused(E("Yanlış dəyər: {field}", field="max_score"), "max_score")
+        if isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or not 0.5 <= maximum <= 1000:
+            raise domain.Refused(E("Dəyər {lo} ilə {hi} arasında olmalıdır", lo="0,5", hi="1000"), "max_score")
     scaled = domain.scaled_rubric(rubric, float(maximum))
     if problem := classwork.rubric_problem(scaled, float(maximum)):
         raise domain.Refused(problem, "rubric")
-    gate = lambda: service._limit("content_step", user)       # noqa: E731 (classwork counts it for a valid assignment only)
+    gate = lambda: service._limit("content_step", user, conn=c)       # noqa: E731 (classwork counts it for a valid assignment only)
     if aid is not None:
         gate()
         out = _classwork(*classwork.edit(c, user, aid, {"rubric": scaled}), missing=service.GONE)
@@ -128,9 +129,11 @@ def send_questions(c, user, did: int, body) -> dict:
     chunks = [h for i in domain.cited_chunks(J(live["data"], {"sections": []})) if (h := repo.source_chunk(c, cid, i, qa.FAQ_FILE))]
     if not chunks:
         raise HTTPError(422, "Sənədin istinad etdiyi material hissələri fənnin materiallarında artıq yoxdur", code="no_sources")
-    if not LIMITS["ai"].hit(f"u{user['id']}"):
-        raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
+    service._limit("ai", user)
     glossary = [g for h in repo.source_chunks(c, cid, qa.FAQ_FILE) for g in engine.glossary(h["text"])]
+    repo.lock(c)
+    if _live(c, service.reach(c, user, did))["id"] != live["id"]:            # retracted or published again meanwhile
+        raise HTTPError(409, "Sənədin vəziyyəti artıq dəyişib: səhifəni yeniləyin", code="stale")
     made = questions.add_generated(c, user, ctx["course"], [{"id": h["id"], "heading": h["heading"] or "", "text": h["text"]} for h in chunks],
                                    glossary, count, types)
     at = iso(now())

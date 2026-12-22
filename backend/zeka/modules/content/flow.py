@@ -117,9 +117,14 @@ def _tell(c, user, ctx: dict, who, title: dict, link: str, body=""):
         notify(c, ids, "content", title, body, link)
 
 
-def _named(ctx: dict) -> dict:
-    """A notice's parameters: the course's code and the document's title, as written (SA-C37)."""
-    return {"course": Lit(ctx["course"]["code"]), "title": Lit(ctx["doc"]["title"])}
+def _title(v: dict) -> str:
+    return J(v["meta"], {}).get("title", "")
+
+
+def _named(ctx: dict, v: dict) -> dict:
+    """A notice's parameters: the course's code and the title the version was submitted with (SA-C37): never the working
+    copy's, which may be renamed since."""
+    return {"course": Lit(ctx["course"]["code"]), "title": Lit(_title(v))}
 
 
 def _editors(ctx: dict) -> list[int]:
@@ -145,21 +150,23 @@ def submit(c, user, did: int, vid: int, body) -> dict:
     v = service._readable_version(c, ctx, vid)
     authors(ctx)
 
-    def state(v):
+    def state(ctx, v):
         newest = repo.newest(c, did)
         if newest is None or newest["id"] != v["id"]:
             raise _stale(E("Yalnız son versiya təqdim olunur: əvvəlcə versiyanı saxlayın"))
         if v["status"] in ("submitted", "approved"):
             raise _stale(E("Bu versiya artıq təqdim olunub"))
+        if service.same_as_live(repo.live(c, did), J(v["data"], {}), service._meta(ctx["doc"])):
+            raise HTTPError(409, "Dərc olunmuş versiyadan fərqi yoxdur", code="unchanged")
         _gate(v)
-    state(v)
+    state(ctx, v)
     service._limit("content_step", user)
     repo.lock(c)
     ctx = service.reach(c, user, did)                  # SA-C05: the reach, the role and the authors again under the lock
     _head(ctx, S_("Sənədi kafedraya fənnin rəhbər müəllimi təqdim edir"))
     v = service._readable_version(c, ctx, vid)
     named = authors(ctx)
-    state(v)
+    state(ctx, v)
     d, at = ctx["doc"], iso(now())
     data = J(v["data"], {"sections": []})
     meta = service._meta(d) | {"author_names": list(named.values())}
@@ -172,7 +179,7 @@ def submit(c, user, did: int, vid: int, body) -> dict:
             repo.add_step(c, old, "withdraw", user["id"], at, "superseded")
     repo.add_step(c, new, "submit", user["id"], at, f"sha256:{dig}")
     audit(c, user["id"], "content_submit", "content_doc", f"#{did} · v{v['version']} → #{new} · sha256 {dig}")
-    _tell(c, user, ctx, syllabus.heads_of(c, ctx["course"]["id"]), T3("Tədris sənədi təsdiq gözləyir: {course} · {title}", **_named(ctx)),
+    _tell(c, user, ctx, syllabus.heads_of(c, ctx["course"]["id"]), T3("Tədris sənədi təsdiq gözləyir: {course} · {title}", **_named(ctx, {"meta": domain.canonical(meta)})),
           f"/dept/doc/{did}")
     return service.view(c, user, did)
 
@@ -203,12 +210,17 @@ def approve(c, user, did: int, vid: int, body) -> dict:
         raise HTTPError(403, "Sənədi kafedra müdiri təsdiqləyir")
     v = service._readable_version(c, ctx, vid)
     seal = _protocol(body)
-    own = _own(c, ctx, v, user)
-    if not seal and ctx["doc"]["kind"] == "guide":
-        raise domain.Refused(E("Metodik vəsait kafedra iclasının protokolu ilə təsdiqlənir: protokolun nömrəsini və tarixini yazın"), "protocol_no")
-    if not seal and own:
-        raise domain.Refused(E("Öz sənədinizi yalnız kafedra iclasının protokolu ilə təsdiqləyə bilərsiniz: protokolun nömrəsini və tarixini yazın"),
-                             "protocol_no")
+
+    def sealed(ctx: dict) -> bool:
+        """The protocol where it is required; whether the approver wrote, heads or is named on the document."""
+        own = _own(c, ctx, v, user)
+        if not seal and ctx["doc"]["kind"] == "guide":
+            raise domain.Refused(E("Metodik vəsait kafedra iclasının protokolu ilə təsdiqlənir: protokolun nömrəsini və tarixini yazın"), "protocol_no")
+        if not seal and own:
+            raise domain.Refused(E("Öz sənədinizi yalnız kafedra iclasının protokolu ilə təsdiqləyə bilərsiniz: protokolun nömrəsini və tarixini yazın"),
+                                 "protocol_no")
+        return own
+    sealed(ctx)
     if v["status"] != "submitted":
         raise _stale()
     _current(c, did, v)
@@ -216,6 +228,7 @@ def approve(c, user, did: int, vid: int, body) -> dict:
     service._limit("content_step", user)
     repo.lock(c)
     ctx = service.reach(c, user, did)
+    own = sealed(ctx)                                  # the course's head or its authors may have changed meanwhile
     _current(c, did, v)
     at = iso(now())
     if not repo.set_status(c, vid, "submitted", "approved", decided_by=user["id"], decided_at=at, **seal):
@@ -225,7 +238,7 @@ def approve(c, user, did: int, vid: int, body) -> dict:
           (f" · protocol {seal['protocol_no']} ({seal['protocol_date']})" if seal else ""))
     if own:
         audit(c, user["id"], "content_self_approve", "content_doc", f"#{did} · v{v['version']} · protocol {seal['protocol_no']} ({seal['protocol_date']})")
-    _tell(c, user, ctx, _editors(ctx), T3("Tədris sənədi kafedrada təsdiqləndi: {course} · {title}", **_named(ctx)), f"/teacher/doc/{did}")
+    _tell(c, user, ctx, _editors(ctx), T3("Tədris sənədi kafedrada təsdiqləndi: {course} · {title}", **_named(ctx, v)), f"/teacher/doc/{did}")
     return service.view(c, user, did)
 
 
@@ -248,7 +261,7 @@ def give_back(c, user, did: int, vid: int, body) -> dict:
         raise _stale()
     repo.add_step(c, vid, "return", user["id"], at, note)
     audit(c, user["id"], "content_return", "content_doc", f"#{did} · v{v['version']}")
-    _tell(c, user, ctx, _editors(ctx), T3("Tədris sənədi geri qaytarıldı: {course} · {title}", **_named(ctx)), f"/teacher/doc/{did}")
+    _tell(c, user, ctx, _editors(ctx), T3("Tədris sənədi geri qaytarıldı: {course} · {title}", **_named(ctx, v)), f"/teacher/doc/{did}")
     return service.view(c, user, did)
 
 
@@ -287,12 +300,12 @@ def publish(c, user, did: int, vid: int, body) -> dict:
     repo.add_step(c, vid, "publish", user["id"], at, note)
     audit(c, user["id"], "content_publish", "content_doc", f"#{did} · v{v['version']} · material #{mid} · sha256 {v['digest']}")
     link = f"/teaching-doc/{did}"
-    _tell(c, user, ctx, [*_editors(ctx), *repo.unit_teachers(c, cid)], T3("Tədris sənədi dərc olundu: {course} · {title}", **_named(ctx)), link)
+    _tell(c, user, ctx, [*_editors(ctx), *repo.unit_teachers(c, cid)], T3("Tədris sənədi dərc olundu: {course} · {title}", **_named(ctx, v)), link)
     students = repo.students(c, cid, now().date().isoformat())
     if (first or note) and not repo.told(c, students, link, iso(now() - TOLD_EVERY)):
         _tell(c, user, ctx, students,
-              (T3("Yeni tədris materialı: {course} · {title}", **_named(ctx)) if first
-               else T3("Tədris materialı yeniləndi: {course} · {title}", **_named(ctx))), link)
+              (T3("Yeni tədris materialı: {course} · {title}", **_named(ctx, v)) if first
+               else T3("Tədris materialı yeniləndi: {course} · {title}", **_named(ctx, v))), link)
     return service.view(c, user, did) | {"material_id": mid}
 
 
@@ -324,7 +337,7 @@ def retract(c, user, did: int, vid: int, body) -> dict:
     repo.add_step(c, vid, "retract", user["id"], at, note)
     audit(c, user["id"], "content_retract", "content_doc", f"#{did} · v{v['version']} · material #{mid}")
     _tell(c, user, ctx, [*_editors(ctx), *syllabus.heads_of(c, ctx["course"]["id"])],
-          T3("Tədris sənədi dərcdən çıxarıldı: {course} · {title}", **_named(ctx)), f"/teacher/doc/{did}")
+          T3("Tədris sənədi dərcdən çıxarıldı: {course} · {title}", **_named(ctx, v)), f"/teacher/doc/{did}")
     return service.view(c, user, did) | {"assignments": len(repo.linked(c, did, "assignment"))}
 
 
@@ -368,19 +381,23 @@ def add_note(c, user, did: int, body) -> dict:
     if section is None:
         raise service._gone()
     text = _text(body, "text", *NOTE_TEXT, E("Qeyd {lo}–{hi} simvol olmalıdır", lo=NOTE_TEXT[0], hi=NOTE_TEXT[1]))
-    if v["status"] == "withdrawn":
-        raise _stale(E("Qeyd geri götürülmüş versiyaya yazılmır"))
-    if repo.open_notes(c, did) >= OPEN_NOTES:
-        raise HTTPError(409, "Bu sənədin açıq qeydləri çoxdur: əvvəlcə müəllim onlara baxmalıdır", code="full")
+
+    def state(v: dict):
+        if v["status"] == "withdrawn":
+            raise _stale(E("Qeyd geri götürülmüş versiyaya yazılmır"))
+        if repo.open_notes(c, did) >= OPEN_NOTES:
+            raise HTTPError(409, "Bu sənədin açıq qeydləri çoxdur: əvvəlcə müəllim onlara baxmalıdır", code="full")
+    state(v)
     service._limit("content_note", user)
     repo.lock(c)
     ctx = service.reach(c, user, did)
+    state(service._readable_version(c, ctx, v["id"]))
     at = iso(now())
     nid = repo.add_note(c, did, vid, sid, text, user["id"], at)
     audit(c, user["id"], "content_note", "content_doc", f"#{did} · v{v['version']} · {sid} · note #{nid}")
     link = f"/teacher/doc/{did}?notes=1"
     who = [x for x in _editors(ctx) if x and x != user["id"] and not repo.unread_notice(c, x, link)]
-    _tell(c, user, ctx, who, T3("Tədris sənədinə rəy qeydi yazılıb: {course} · {title}", **_named(ctx)), link,
+    _tell(c, user, ctx, who, T3("Tədris sənədinə rəy qeydi yazılıb: {course} · {title}", **_named(ctx, v)), link,
           T3("Bölmə: {section}", section=Lit(section["title"])))
     return notes(c, user, did)
 
@@ -390,11 +407,10 @@ def resolve_note(c, user, did: int, nid: int) -> dict:
     ctx = service.reach(c, user, did)
     if repo.note(c, did, nid) is None:
         raise service._gone()
-    if not (ctx["role"] == "teacher" and ctx["head"]):
-        raise HTTPError(403, "Qeydi fənnin rəhbər müəllimi həll edir")
+    _head(ctx, S_("Qeydi fənnin rəhbər müəllimi həll edir"))
     service._limit("content_note", user)
     repo.lock(c)
-    service.reach(c, user, did)
+    _head(service.reach(c, user, did), S_("Qeydi fənnin rəhbər müəllimi həll edir"))
     if not repo.resolve_note(c, did, nid, user["id"], iso(now())):
         raise _stale(E("Bu qeyd artıq həll olunub"))
     audit(c, user["id"], "content_note_resolved", "content_doc", f"#{did} · note #{nid}")
@@ -410,7 +426,7 @@ def queue(c, user, page: int) -> dict:
     items = []
     for r in part:
         meta = J(r.pop("meta"), {})
-        items.append(r | {"authors": meta.get("author_names", []),
+        items.append(r | {"title": meta.get("title") or r["title"], "authors": meta.get("author_names", []),
                           "waiting_days": max(0, (today - date.fromisoformat(r["submitted_at"][:10])).days)})
     return {"items": items, "total": total, "page": page, "pages": max(1, -(-total // QUEUE_PAGE)), "page_size": QUEUE_PAGE}
 

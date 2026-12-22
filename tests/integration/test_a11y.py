@@ -128,7 +128,7 @@ def _docs(app_db, teacher) -> dict:
     doc = teacher.post(f"{base}/courses/{cid}/docs", {"kind": "lab_work", "weeks": [1], "lab_no": 1}).json
     did = doc["doc"]["id"]
     assert teacher.post(f"{base}/{did}/draft", {"rev": doc["rev"]}).status == 200
-    vid = teacher.post(f"{base}/{did}/versions", {}).json["version"]["id"]
+    vid = contentfix.keep(teacher, did).json["version"]["id"]
     contentfix.move(vid, "submitted")
     theory = next(x["id"] for x in doc["sections"] if x["key"] == "theory")
     assert app_db.client("dept_head").post(f"{base}/{did}/notes", {"version": vid, "section": theory, "text": "Ölçü vahidini göstərin"}).status == 201

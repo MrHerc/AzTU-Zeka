@@ -4059,6 +4059,16 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/teaching-docs/{id:int}/syllabus": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/teaching-docs/{id:int}/versions": {
   "access": [
    "teacher"

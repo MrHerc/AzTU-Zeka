@@ -41,8 +41,9 @@ def _gone():
     return HTTPError(404, GONE)
 
 
-def _limit(name: str, user, cost: int = 1):
-    if not LIMITS[name].hit(f"u{user['id']}", cost=cost):
+def _limit(name: str, user, cost: int = 1, conn=None):
+    """``conn``: the request's own connection once it holds the write lock (the count is part of its transaction)."""
+    if not LIMITS[name].hit(f"u{user['id']}", cost=cost, conn=conn):
         raise HTTPError(429, "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
 
 
@@ -94,14 +95,30 @@ def _meta(d: dict) -> dict:
             "reviewers": J(d["reviewers"], []), "city": d["city"], "year": d["year"], "syllabus_version_id": d["syllabus_version_id"]}
 
 
+def _title_page(d: dict) -> str:
+    """What «Titul vərəqi» was opened with (COR-14): a save over another one's change is refused by it."""
+    return domain.digest({}, {k: d[k] for k in ("title", "authors", "reviewers", "city", "year")})[:16]
+
+
 def _doc_out(d: dict, current_syllabus: int | None, named: dict[int, str]) -> dict:
     authors = J(d["authors"], [])
     return {"id": d["id"], "course_id": d["course_id"], "kind": d["kind"], "title": d["title"], "weeks": J(d["weeks"], []),
             "lab_no": d["lab_no"], "created_by": d["created_by"], "authors": [{"id": a, "full_name": named.get(a)} for a in authors],
-            "reviewers": J(d["reviewers"], []), "city": d["city"], "year": d["year"], "rev": d["rev"], "work_at": d["work_at"],
+            "reviewers": J(d["reviewers"], []), "city": d["city"], "year": d["year"], "rev": d["rev"], "work_at": d["work_at"], "meta_rev": _title_page(d),
             "llm": bool(d["llm"]), "assisted": bool(d["assisted"]), "created_at": d["created_at"], "status": d.get("status"),
             "syllabus_changed": current_syllabus is not None and d["syllabus_version_id"] != current_syllabus,
             "published": bool(d["material_id"])}
+
+
+def _seen_out(d: dict, current_syllabus: int | None) -> dict:
+    """A document as a department head sees it: the title page of its newest version past saved, as submitted; nothing of
+    the working copy, its revision and time included (SA-C04)."""
+    m = J(d["seen_meta"], {})
+    names = dict(zip(m.get("authors", []), m.get("author_names", []), strict=False))
+    seen = d | {k: m.get(k) for k in ("title", "lab_no", "city", "year", "syllabus_version_id")} | {
+        k: domain.canonical(m.get(k, [])) for k in ("weeks", "authors", "reviewers")}
+    out = _doc_out(seen, current_syllabus, names)
+    return {k: v for k, v in out.items() if k not in ("rev", "work_at", "meta_rev")}
 
 
 def _copied_from(d: dict, user) -> dict:
@@ -143,9 +160,10 @@ def course_docs(c, user, cid: int) -> dict:
     pub = _current_syllabus(c, cid)
     teacher = user["role"] == "teacher"
     docs = repo.course_docs(c, cid, reviewed_only=not teacher)
-    named = repo.names(c, sorted({a for d in docs for a in J(d["authors"], [])}))       # one read, however many documents
+    named = repo.names(c, sorted({a for d in docs for a in J(d["authors"], [])})) if teacher else {}     # one read, however many documents
+    svid = pub["id"] if pub else None
     out: dict = {"course": {"id": co["id"], "code": co["code"], "name": co["name"]},
-                 "docs": [_doc_out(d, pub["id"] if pub else None, named) | {"open_notes": d["open_notes"]} for d in docs]}
+                 "docs": [(_doc_out(d, svid, named) if teacher else _seen_out(d, svid)) | {"open_notes": d["open_notes"]} for d in docs]}
     if teacher:
         stale = repo.source_changed(c, cid, qa.FAQ_FILE)
         for d in out["docs"]:
@@ -166,12 +184,14 @@ def view(c, user, did: int) -> dict:
     d, co = ctx["doc"], ctx["course"]
     pub = _current_syllabus(c, co["id"])
     versions = repo.versions(c, did, ctx["role"] != "teacher")
-    live = repo.live_head(c, did)
+    live = repo.live(c, did) if ctx["head"] else repo.live_head(c, did)
     notes = repo.open_notes(c, did)
-    out: dict = {"doc": _doc_out(d, pub["id"] if pub else None, repo.names(c, J(d["authors"], []))) | _copied_from(d, user),
+    svid = pub["id"] if pub else None
+    shown = _doc_out(d, svid, repo.names(c, J(d["authors"], []))) if ctx["role"] == "teacher" else _seen_out(d, svid)
+    out: dict = {"doc": shown | _copied_from(d, user),
                  "course": {"id": co["id"], "code": co["code"], "name": co["name"]},
                  "can_edit": ctx["edit"], "is_head": ctx["head"], "open_notes": notes, "live_id": live["id"] if live else None,
-                 "actions": actions(ctx, versions, live["id"] if live else None)}
+                 "actions": actions(ctx, versions, live)}
     if ctx["role"] == "teacher":
         work = J(d["work"], {"sections": []})
         weeks = J(d["weeks"], [])
@@ -181,7 +201,8 @@ def view(c, user, did: int) -> dict:
                 "teachers": repo.course_teachers(c, co["id"]),
                 "model": may or why is not None,                 # «AI ilə yaz» is offered: a model answers, or says why not today
                 "drafts": {s["id"]: mode for s in work["sections"] if (mode := domain.draft_mode(s))},     # sections a draft fills, how
-                "checks": domain.gate(d["kind"], work, domain.required(d["kind"], weeks)) + domain.warnings(
+                "unchanged": ctx["head"] and same_as_live(live, J(d["work"], {}), _meta(d)),      # nothing new to submit (WALK-C-12)
+                "checks": domain.gate(d["kind"], work, _need(d)) + domain.warnings(
                     d["kind"], work, domain.outcomes_of(pub["data"], weeks) if pub else [], J(d["reviewers"], []),
                     out["doc"]["syllabus_changed"], alive, notes)}
     else:
@@ -189,7 +210,15 @@ def view(c, user, did: int) -> dict:
     return out
 
 
-def actions(ctx: dict, versions: list[dict], live_id: int | None) -> list[dict]:
+def same_as_live(live: dict | None, data: dict, meta: dict) -> bool:
+    """This text and title page are what is published now (the authors' names aside: a submission writes them)."""
+    if live is None:
+        return False
+    was = {k: v for k, v in J(live["meta"], {}).items() if k != "author_names"}
+    return live["data"] == domain.canonical(data) and was == {k: v for k, v in meta.items() if k != "author_names"}
+
+
+def actions(ctx: dict, versions: list[dict], live: dict | None) -> list[dict]:
     """The steps the reader may take now and on which version (the page's buttons; each step decides again): the head
     teacher submits the newest version unless it waits, withdraws a submitted one, publishes an approved one; a department
     head approves a submitted one and returns a submitted or approved one; either retracts the live one."""
@@ -207,8 +236,8 @@ def actions(ctx: dict, versions: list[dict], live_id: int | None) -> list[dict]:
         if waiting["status"] == "submitted":
             out.append({"action": "approve", "version_id": waiting["id"]})
         out.append({"action": "return", "version_id": waiting["id"]})
-    if live_id and (ctx["head"] or ctx["role"] == "dept_head"):
-        out.append({"action": "retract", "version_id": live_id})
+    if live and (ctx["head"] or ctx["role"] == "dept_head"):
+        out.append({"action": "retract", "version_id": live["id"]})
     return out
 
 
@@ -238,13 +267,15 @@ def create(c, user, cid: int, body) -> dict:
     at = iso(now())
     did = repo.add_doc(c, cid, clean["kind"], title, domain.canonical(clean["weeks"]), clean["lab_no"], user["id"],
                        domain.canonical([user["id"]]), pub["id"], domain.canonical(work), at)
+    _version(c, repo.doc_head(c, did), work, "auto", user["id"], at)       # the empty template stays: a deleted section comes back from it
     audit(c, user["id"], "content_create", "content_doc", f"#{did} · {clean['kind']} · course #{cid}")
     return view(c, user, did)
 
 
 def set_meta(c, user, did: int, body) -> dict:
     """The title page (SA-C08): authors are the course's teachers, chosen by its head; reviewers are a title-page field
-    (a name, a degree, a workplace; never an e-mail or a phone)."""
+    (a name, a degree, a workplace; never an e-mail or a phone). ``meta_rev``: the title page the form was opened with; one
+    changed since writes nothing (409)."""
     ctx = reach(c, user, did)
     _editor(ctx)
     meta = domain.meta_input(body, ai.HIDDEN)
@@ -257,6 +288,8 @@ def set_meta(c, user, did: int, body) -> dict:
         raise HTTPError(403, "Müəllif siyahısını fənnin rəhbər müəllimi seçir", code="not_head")
     _limit("content_save", user)
     ctx = _locked(c, user, did)
+    if body.get("meta_rev") != _title_page(ctx["doc"]):
+        raise HTTPError(409, "Titul vərəqini başqası dəyişib: pəncərəni bağlayıb yenidən açın", code="stale")
     if meta["authors"] != J(ctx["doc"]["authors"], []) and not ctx["head"]:
         raise HTTPError(403, "Müəllif siyahısını fənnin rəhbər müəllimi seçir", code="not_head")
     repo.write_meta(c, did, meta, domain.canonical(meta["authors"]), domain.canonical(meta["reviewers"]))
@@ -289,9 +322,10 @@ def copy_sources(c, user, cid: int) -> dict:
 
 def copy(c, user, cid: int, body) -> dict:
     """A new working copy of the caller's own earlier document (another offering of the same course code; any other id is
-    the 404 of a missing one): its text (the newest published version's, else its working copy) with every citation's
+    the 404 of a missing one): its text (its live version's, else its working copy) with every citation's
     passage dropped and its block marked again (F20), the new syllabus's outcomes, the same figures, the same disclosure
-    flags; no status, no protocol. ``weeks`` and ``lab_no`` default to the earlier document's."""
+    flags; no status, no protocol. ``weeks`` (as many as it had: its sections move to them in order) and ``lab_no`` default
+    to the earlier document's; a title the page made itself is made again for them."""
     co = _course(c, user, cid)
     src_id = body.integer("from", None, lo=1)
     src = repo.copy_doc(c, src_id) if src_id and user["role"] == "teacher" else None
@@ -305,6 +339,11 @@ def copy(c, user, cid: int, body) -> dict:
                                           "lab_no": body.get("lab_no", src["lab_no"])}, pub["data"])
     if problem or clean is None:
         raise domain.Refused(problem or E("Yanlış dəyər: {field}", field="weeks"), "weeks")
+    old_weeks, was = J(src["weeks"], []), syllabus.version_data(c, src["syllabus_version_id"]) or {}
+    work = domain.copied(J(src["text"], {"sections": []}), pub["data"], clean["weeks"], old_weeks, was)
+    title = src["title"]
+    if title == domain.default_title(src["kind"], old_weeks, domain.week_topics(was), src_co["name"], src["lab_no"]):      # never renamed
+        title = domain.default_title(src["kind"], clean["weeks"], domain.week_topics(pub["data"]), co["name"], clean["lab_no"])
     if repo.count_docs(c, cid) >= DOCS_MAX:
         raise HTTPError(409, E("Bir fəndə ən çox {n} sənəd ola bilər", n=DOCS_MAX), code="too_many")
     _limit("content_new", user)
@@ -313,13 +352,13 @@ def copy(c, user, cid: int, body) -> dict:
     if repo.count_docs(c, cid) >= DOCS_MAX:
         raise HTTPError(409, E("Bir fəndə ən çox {n} sənəd ola bilər", n=DOCS_MAX), code="too_many")
     held = repo.figure_files(c, src["id"])
-    work = domain.copied(J(src["text"], {"sections": []}), pub["data"], clean["weeks"])
     for sec in work["sections"]:              # SA-C09: a figure the earlier document does not hold never comes along
         sec["blocks"] = [b for b in sec["blocks"] if b["type"] != "figure" or b["file_id"] in held]
     at = iso(now())
-    did = repo.add_copy(c, cid, src, src["title"], domain.canonical(clean["weeks"]), clean["lab_no"], user["id"],
+    did = repo.add_copy(c, cid, src, title, domain.canonical(clean["weeks"]), clean["lab_no"], user["id"],
                         domain.canonical([user["id"]]), pub["id"], domain.canonical(work), at)
     repo.copy_figures(c, src["id"], did, domain.figure_ids(work), user["id"], at)
+    _version(c, repo.doc_head(c, did), work, "auto", user["id"], at)
     audit(c, user["id"], "content_copy", "content_doc", f"#{src['id']} → #{did} · course #{cid}")
     return view(c, user, did)
 
@@ -339,13 +378,17 @@ def _check_figures(c, user, did: int, work: dict):
 
 
 def _version(c, d: dict, data: dict, reason: str, uid: int, at: str) -> int | None:
-    """A version of ``data`` with the document's title page, unless the newest version holds exactly these (SA-C36)."""
+    """A version of ``data`` with the document's title page, unless the newest version holds exactly these (SA-C36); of
+    those nobody saved by hand the newest AUTO_KEEP stay."""
     meta = _meta(d)
     dig = domain.digest(data, meta)
     last = repo.newest(c, d["id"])
     if last and last["digest"] == dig:
         return None
-    return repo.add_version(c, d["id"], reason, domain.canonical(data), domain.canonical(meta), d["llm"], d["assisted"], dig, uid, at)
+    vid = repo.add_version(c, d["id"], reason, domain.canonical(data), domain.canonical(meta), d["llm"], d["assisted"], dig, uid, at)
+    if reason != "manual":
+        repo.prune_auto(c, d["id"], AUTO_KEEP)
+    return vid
 
 
 def _write(c, user, ctx: dict, rev: int, work: dict, new_files: list[int] | None = None) -> dict:
@@ -362,9 +405,11 @@ def _write(c, user, ctx: dict, rev: int, work: dict, new_files: list[int] | None
     vid = None
     if last is None or now() - datetime.fromisoformat(last["created_at"]) >= AUTO_EVERY:
         vid = _version(c, ctx["doc"], work, "auto", user["id"], at)
-        if vid:
-            repo.prune_auto(c, did, AUTO_KEEP)
     return {"rev": rev + 1, "work_at": at, "sections": work["sections"], "version_id": vid}
+
+
+def _need(d: dict) -> dict[str, str]:
+    return domain.required(d["kind"], J(d["weeks"], []))
 
 
 def _rev(body) -> int:
@@ -385,7 +430,7 @@ def save(c, user, did: int, body) -> dict:
     ctx = reach(c, user, did, work=True)
     _editor(ctx)
     rev = _rev(body)
-    work = domain.merge(body.get("sections"), J(ctx["doc"]["work"], {"sections": []}), ai.HIDDEN, ai.LATEX_OK)
+    work = domain.merge(body.get("sections"), J(ctx["doc"]["work"], {"sections": []}), ai.HIDDEN, ai.LATEX_OK, _need(ctx["doc"]))
     new_files = _check_figures(c, user, did, work)
     _stale(ctx, rev)
     _limit("content_save", user)
@@ -402,7 +447,7 @@ def confirm(c, user, did: int, bid: str, body) -> dict:
     if work is None:
         raise _gone()
     _stale(ctx, rev)
-    _limit("content_save", user)
+    _limit("content_confirm", user)          # its own allowance: confirming a draft never uses up the autosave's
     ctx = _locked(c, user, did)
     out = _write(c, user, ctx, rev, work)
     audit(c, user["id"], "content_confirm", "content_doc", f"#{did} · {bid}")
@@ -410,31 +455,62 @@ def confirm(c, user, did: int, bid: str, body) -> dict:
 
 
 def save_version(c, user, did: int, body) -> tuple[dict, bool]:
-    """«Versiya saxla»: the working copy as a version (at most MANUAL_MAX by hand); the same text twice makes none. With
-    ``sections`` («Mənim mətnimi ayrıca versiya kimi saxla», D-21): the text of a page whose save was refused as stale,
-    kept beside the working copy, which stays the other person's. Its blocks are merged with the working copy and the
-    newest version, so a block the other person removed keeps its origin and citation."""
+    """«Versiya saxla»: the working copy of the page's ``rev`` (another one's text: 409, SA-C06) as a version, at most
+    MANUAL_MAX by hand; the same text twice makes none. ``submit``: the page saves what it submits next: never by hand, so
+    the full list does not stop a submission. With ``sections`` («Mənim mətnimi ayrıca versiya kimi saxla», D-21): the
+    text of a page whose save was refused as stale, kept beside the working copy, which stays the other person's. Its
+    blocks are merged with the working copy and the newest version, so a block the other person removed keeps its origin
+    and citation."""
     ctx = reach(c, user, did, work=True)
     _editor(ctx)
-    mine = None
+    mine = rev = None
     if body.get("sections") is not None:
         last = repo.newest(c, did)
         base = [*(J(repo.version(c, did, last["id"])["data"], {"sections": []})["sections"] if last else []),
                 *J(ctx["doc"]["work"], {"sections": []})["sections"]]
-        mine = domain.merge(body.get("sections"), {"sections": base}, ai.HIDDEN, ai.LATEX_OK)
+        mine = domain.merge(body.get("sections"), {"sections": base}, ai.HIDDEN, ai.LATEX_OK, _need(ctx["doc"]))
         _check_figures(c, user, did, mine)
-    if repo.count_versions(c, did, "manual") >= MANUAL_MAX:
-        raise HTTPError(409, E("Əl ilə saxlanan versiyaların həddi ({n}) dolub", n=MANUAL_MAX), code="versions")
+    else:
+        rev = _rev(body)
+        _stale(ctx, rev)
     _limit("content_save", user)
     ctx = _locked(c, user, did, work=True)
-    if repo.count_versions(c, did, "manual") >= MANUAL_MAX:
-        raise HTTPError(409, E("Əl ilə saxlanan versiyaların həddi ({n}) dolub", n=MANUAL_MAX), code="versions")
+    if rev is not None:
+        _stale(ctx, rev)
     at = iso(now())
     if mine and (files := _check_figures(c, user, did, mine)):        # again under the lock: content.clean
         repo.bind_figures(c, did, files, user["id"], at)
-    vid = _version(c, ctx["doc"], mine or J(ctx["doc"]["work"], {"sections": []}), "manual", user["id"], at)
+    by_hand = body.get("submit") is not True
+    full = by_hand and repo.count_versions(c, did, "manual") >= MANUAL_MAX
+    vid = _version(c, ctx["doc"], mine or J(ctx["doc"]["work"], {"sections": []}), "manual" if by_hand else "auto", user["id"], at)
+    if vid and full:                                    # a new text only: the same one is already kept
+        raise HTTPError(409, E("Əl ilə saxlanan versiyaların həddi ({n}) dolub", n=MANUAL_MAX), code="versions")
     newest = repo.newest(c, did)
     return {"version": _versions_out(c, [newest])[0] if newest else None, "created": vid is not None}, vid is not None
+
+
+def adopt(c, user, did: int, body) -> dict:
+    """«Yeni sillabusa uyğunlaşdır» (COR-11): the document goes over to the course's syllabus published now: its outcomes as
+    that writes them, everything else as it is; the working copy kept as a version first."""
+    ctx = reach(c, user, did, work=True)
+    _editor(ctx)
+    rev = _rev(body)
+    _stale(ctx, rev)
+    _limit("content_save", user)
+    ctx = _locked(c, user, did, work=True)
+    d, pub = ctx["doc"], _current_syllabus(c, ctx["course"]["id"])
+    weeks = J(d["weeks"], [])
+    if pub is None or pub["id"] == d["syllabus_version_id"]:
+        raise HTTPError(409, "Sənəd artıq fənnin dərc olunmuş sillabusu üzrədir", code="stale")
+    if set(weeks) - set(domain.week_topics(pub["data"])):
+        raise HTTPError(409, "Yeni sillabusda bu sənədin həftəsi yoxdur: yeni sənəd yaradın", code="week")
+    work = J(d["work"], {"sections": []})
+    _version(c, d, work, "auto", user["id"], iso(now()))
+    repo.set_syllabus(c, did, pub["id"])
+    d["syllabus_version_id"] = pub["id"]
+    _write(c, user, ctx, rev, domain.adopted(work, pub["data"], weeks))
+    audit(c, user["id"], "content_syllabus", "content_doc", f"#{did} · syllabus v#{pub['id']}")
+    return view(c, user, did)
 
 
 def _readable_version(c, ctx: dict, vid: int) -> dict:

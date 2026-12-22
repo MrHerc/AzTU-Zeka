@@ -74,6 +74,16 @@ def move(vid: int, *statuses: str):
         run("UPDATE content_versions SET status=? WHERE id=?", (s, vid))
 
 
+def keep(client, did: int, **more):
+    """«Versiya saxla» of the working copy the caller sees now."""
+    return client.post(f"/api/teaching-docs/{did}/versions", {"rev": client.get(f"/api/teaching-docs/{did}").json["rev"], **more})
+
+
+def titled(client, did: int, body: dict):
+    """«Titul vərəqi» saved over the one the caller sees now."""
+    return client.put(f"/api/teaching-docs/{did}/meta", {"meta_rev": client.get(f"/api/teaching-docs/{did}").json["doc"]["meta_rev"], **body})
+
+
 def login(app_db, role: str, username: str):
     """A session of one of the demo's other teachers (classfix's way: the demo login signs in one per role)."""
     from tests.integration import classfix

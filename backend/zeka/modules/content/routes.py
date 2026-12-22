@@ -91,9 +91,16 @@ def confirm(req):
 
 @R("POST", "/api/teaching-docs/{id:int}/versions", roles=TEACHER)
 def save_version(req):
-    """``{}``: the working copy; ``{sections}``: the text of a page whose save was refused as stale."""
+    """``{rev, submit?}``: the working copy of that revision (``submit``: kept for the submission, not by hand);
+    ``{sections}``: the text of a page whose save was refused as stale."""
     out, created = service.save_version(req.db, req.user, req.params["id"], req.json())
     return _out(req, out, 201 if created else 200)
+
+
+@R("POST", "/api/teaching-docs/{id:int}/syllabus", roles=TEACHER)
+def adopt(req):
+    """«Yeni sillabusa uyğunlaşdır»: ``{rev}``, the document over to the course's syllabus published now."""
+    return service.adopt(req.db, req.user, req.params["id"], req.json())
 
 
 @R("GET", "/api/teaching-docs/{id:int}/versions/{vid:int}", roles=READERS)

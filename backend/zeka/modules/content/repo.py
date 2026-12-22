@@ -12,6 +12,15 @@ VERSION_COLS = ("v.id, v.doc_id, v.version, v.status, v.reason, v.llm, v.assiste
                 "v.decided_at, v.note, v.protocol_no, v.protocol_date")
 REVIEWED_STATUSES = ("submitted", "approved", "returned", "published", "retracted", "withdrawn")   # what a department head reads (SA-C04)
 REVIEWED = "(" + ",".join(f"'{x}'" for x in REVIEWED_STATUSES) + ")"
+# a document's state in every answer: its newest version past saved (None: never submitted)
+STATUS = "(SELECT v.status FROM content_versions v WHERE v.doc_id = d.id AND v.status <> 'saved' ORDER BY v.version DESC LIMIT 1) AS status"
+# ... and that version's title page: what a department head sees of the document (SA-C04)
+SEEN = "(SELECT v.meta FROM content_versions v WHERE v.doc_id = d.id AND v.status <> 'saved' ORDER BY v.version DESC LIMIT 1) AS seen_meta"
+# A document's live version: the newest of its published and retracted ones, when it is published. An older published one
+# stays in the history (a status moves only along the chain) but is no longer what students read; a retraction ends both.
+LIVE = ("(SELECT x.id FROM content_versions x WHERE x.doc_id = {d} AND x.status IN ('published', 'retracted') "
+        "ORDER BY x.version DESC LIMIT 1)")
+IS_LIVE = f"EXISTS (SELECT 1 FROM content_versions v WHERE v.id = {LIVE.format(d='d.id')} AND v.status = 'published')"
 
 
 @contextmanager
@@ -64,40 +73,39 @@ def names(c, ids: list[int]) -> dict[int, str]:
 
 # ---------------------------------------------------------------- documents
 def doc(c, did: int):
-    return row(c, f"SELECT {DOC_COLS}, d.work FROM content_docs d WHERE d.id = ?", (did,))  # nosec B608: constant columns
+    return row(c, f"SELECT {DOC_COLS}, {STATUS}, {SEEN}, d.work FROM content_docs d WHERE d.id = ?", (did,))  # nosec B608: constant columns
 
 
 def doc_head(c, did: int):
     """A document without its working copy: what a reach check and a list need."""
-    return row(c, f"SELECT {DOC_COLS} FROM content_docs d WHERE d.id = ?", (did,))  # nosec B608
+    return row(c, f"SELECT {DOC_COLS}, {STATUS}, {SEEN} FROM content_docs d WHERE d.id = ?", (did,))  # nosec B608
 
 
 def course_docs(c, cid: int, reviewed_only: bool) -> list[dict]:
     """A course's documents with their newest version's status, never a text; a department head's list holds only those
     with a submitted or later version (SA-C04)."""
     extra = f" AND EXISTS (SELECT 1 FROM content_versions x WHERE x.doc_id = d.id AND x.status IN {REVIEWED})" if reviewed_only else ""
-    return rows(c, f"SELECT {DOC_COLS}, (SELECT v.status FROM content_versions v WHERE v.doc_id = d.id AND v.status <> 'saved' "  # nosec B608
-                   "ORDER BY v.version DESC LIMIT 1) AS status, (SELECT COUNT(*) FROM content_notes n WHERE n.doc_id = d.id AND "
+    return rows(c, f"SELECT {DOC_COLS}, {STATUS}{', ' + SEEN if reviewed_only else ''}, (SELECT COUNT(*) FROM content_notes n WHERE n.doc_id = d.id AND "  # nosec B608
                    f"n.resolved_at IS NULL) AS open_notes FROM content_docs d WHERE d.course_id = ?{extra} ORDER BY d.id DESC", (cid,))
 
 
 def reviewed_courses(c, scope: dict) -> list[dict]:
     """The courses of a department head's scope with a document they may read (SA-C04), and the counts of the course cards."""
     cond, args = _scope_sql(scope)
-    return rows(c, "SELECT co.id, co.code, co.name, COUNT(*) AS docs, SUM(EXISTS (SELECT 1 FROM content_versions v WHERE v.doc_id = d.id "  # nosec B608
-                   "AND v.status = 'published')) AS published FROM content_docs d JOIN courses co ON co.id = d.course_id "
+    return rows(c, "SELECT co.id, co.code, co.name, COUNT(*) AS docs, "  # nosec B608
+                   f"SUM({IS_LIVE}) AS published FROM content_docs d JOIN courses co ON co.id = d.course_id "
                    f"LEFT JOIN departments dp ON dp.id = co.department_id WHERE {cond} AND EXISTS (SELECT 1 FROM content_versions x "
                    f"WHERE x.doc_id = d.id AND x.status IN {REVIEWED}) GROUP BY co.id ORDER BY co.name, co.id", args)
 
 
 def doc_counts(c, cids: list[int]) -> dict[int, dict]:
-    """Per course: its documents and how many of them a version published (a fixed number of queries)."""
+    """Per course: its documents and how many of them are published now (a fixed number of queries)."""
     if not cids:
         return {}
     marks = ",".join("?" * len(cids))
     return {r["course_id"]: r for r in rows(
-        c, f"SELECT d.course_id, COUNT(*) AS docs, SUM(EXISTS (SELECT 1 FROM content_versions v WHERE v.doc_id = d.id AND "  # nosec B608
-           f"v.status = 'published')) AS published FROM content_docs d WHERE d.course_id IN ({marks}) GROUP BY d.course_id", cids)}
+        c, f"SELECT d.course_id, COUNT(*) AS docs, "  # nosec B608
+           f"SUM({IS_LIVE}) AS published FROM content_docs d WHERE d.course_id IN ({marks}) GROUP BY d.course_id", cids)}
 
 
 def count_docs(c, cid: int) -> int:
@@ -114,6 +122,10 @@ def write_work(c, did: int, rev: int, work: str, uid: int, at: str) -> bool:
     """The working copy, only over the revision the client edited (an older one: nothing is written, 409)."""
     return c.execute("UPDATE content_docs SET work = ?, rev = rev + 1, work_by = ?, work_at = ? WHERE id = ? AND rev = ?",
                      (work, uid, at, did, rev)).rowcount == 1
+
+
+def set_syllabus(c, did: int, svid: int):
+    c.execute("UPDATE content_docs SET syllabus_version_id = ? WHERE id = ?", (svid, did))
 
 
 def write_meta(c, did: int, meta: dict, authors: str, reviewers: str):
@@ -158,17 +170,12 @@ def add_version(c, did: int, reason: str, data: str, meta: str, llm: int, assist
 
 
 def prune_auto(c, did: int, keep: int) -> int:
-    """F16: an automatic version older than the newest ``keep`` automatic ones goes; one saved by hand, submitted or
-    decided on never does."""
-    return c.execute("DELETE FROM content_versions WHERE doc_id = ? AND reason = 'auto' AND status = 'saved' AND id NOT IN "
-                     "(SELECT id FROM content_versions WHERE doc_id = ? AND reason = 'auto' AND status = 'saved' ORDER BY version DESC LIMIT ?)",
+    """F16: a version the server made (an autosave's, the one kept before a draft or a restore) older than the newest
+    ``keep`` of them goes; one saved by hand, submitted or decided on never does."""
+    made = "reason IN ('auto', 'generate', 'restore') AND status = 'saved'"
+    return c.execute(f"DELETE FROM content_versions WHERE doc_id = ? AND {made} AND id NOT IN "  # nosec B608: constant
+                     f"(SELECT id FROM content_versions WHERE doc_id = ? AND {made} ORDER BY version DESC LIMIT ?)",
                      (did, did, keep)).rowcount
-
-
-# A document's live version: the newest of its published and retracted ones, when it is published. An older published one
-# stays in the history (a status moves only along the chain) but is no longer what students read; a retraction ends both.
-LIVE = ("(SELECT x.id FROM content_versions x WHERE x.doc_id = {d} AND x.status IN ('published', 'retracted') "
-        "ORDER BY x.version DESC LIMIT 1)")
 
 
 def live(c, did: int):
@@ -463,9 +470,9 @@ def copy_sources(c, uid: int, code: str, cid: int) -> list[dict]:
 
 
 def copy_doc(c, did: int):
-    """A document to copy with its text: the newest published version's, else its working copy."""
-    return row(c, f"SELECT {DOC_COLS}, COALESCE((SELECT v.data FROM content_versions v WHERE v.doc_id = d.id AND "  # nosec B608
-                  "v.status = 'published' ORDER BY v.version DESC LIMIT 1), d.work) text FROM content_docs d WHERE d.id = ?", (did,))
+    """A document to copy with its text: its live version's, else its working copy."""
+    return row(c, f"SELECT {DOC_COLS}, COALESCE((SELECT v.data FROM content_versions v WHERE v.id = {LIVE.format(d='d.id')} "  # nosec B608
+                  "AND v.status = 'published'), d.work) text FROM content_docs d WHERE d.id = ?", (did,))
 
 
 def add_copy(c, cid: int, src: dict, title: str, weeks: str, lab_no, uid: int, authors: str, svid: int, work: str, at: str) -> int:

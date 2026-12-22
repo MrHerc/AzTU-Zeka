@@ -14,7 +14,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.integration.contentfix import COURSE, OTHER, SYLLABUS, login, move, publish_syllabus, q, run, unpublish_syllabi
+from tests.integration.contentfix import COURSE, OTHER, SYLLABUS, keep, login, move, publish_syllabus, q, run, titled, unpublish_syllabi
 from tests.security.test_grade_integrity import traced
 from zeka.legacy import store
 from zeka.modules.classwork import service as classwork
@@ -83,8 +83,8 @@ def fresh(client, did):
 # ---------------------------------------------------------------- C-01: the schema and its guards (SA-C11)
 def test_a_submitted_version_cannot_change(head, syllabus):
     doc = new_doc(head)
-    r = head.post(f"{API}/{doc['doc']['id']}/versions")
-    assert r.status == 201, r.text
+    r = keep(head, doc["doc"]["id"])
+    assert r.status == 200, r.text                                                   # the template is kept when the document is made
     vid = r.json["version"]["id"]
     run("UPDATE content_versions SET status='submitted' WHERE id=?", (vid,))         # the chain's first step is allowed
     for sql in ("UPDATE content_versions SET data='{}' WHERE id=?", "UPDATE content_versions SET meta='{}' WHERE id=?",
@@ -193,10 +193,10 @@ def test_a_unit_teacher_reads_the_course_documents_and_writes_only_their_own(hea
 def test_a_department_head_reads_only_submitted_versions(head, kafedra, syllabus):
     doc = new_doc(head)
     did = doc["doc"]["id"]
-    saved = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    saved = keep(head, did).json["version"]["id"]
     assert kafedra.get(f"{API}/{did}").status == 404                          # nothing submitted yet: not theirs to read
     put(head, fresh(head, did), [s | {"title": s["title"] + " (yeni)"} for s in doc["sections"]])
-    sub = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    sub = keep(head, did).json["version"]["id"]
     move(sub, "submitted")
     seen = kafedra.get(f"{API}/{did}")
     assert seen.status == 200 and "sections" not in seen.json and "rev" not in seen.json
@@ -217,27 +217,27 @@ def test_the_title_page_names_the_course_teachers_only(head, unit_teacher, sylla
     t00 = unit_teacher.user["id"]
     body = {"title": "Laboratoriya işi № 1. Om qanunu", "authors": [head.user["id"], t00], "city": "Bakı", "year": 2026,
             "reviewers": [{"name": "Həsənov Elçin", "degree": "f.-r.e.d., professor", "place": "BDU"}]}
-    r = head.put(f"{API}/{did}/meta", body)
+    r = titled(head, did, body)
     assert r.status == 200, r.text
     assert [a["id"] for a in r.json["doc"]["authors"]] == [head.user["id"], t00] and r.json["doc"]["reviewers"][0]["place"] == "BDU"
     for bad, where in (({"authors": [3]}, "authors"), ({"authors": [10 ** 6]}, "authors"), ({"authors": []}, "authors"),
                        ({"reviewers": [{"name": "Rəyçi r@x.az"}]}, "reviewers.0"), ({"title": "x"}, "title")):
-        r = head.put(f"{API}/{did}/meta", body | bad)
+        r = titled(head, did, body | bad)
         assert r.status == 400 and r.json["where"] == where, (bad, r.text)
     mine = new_doc(unit_teacher)
-    r = unit_teacher.put(f"{API}/{mine['doc']['id']}/meta", body)
+    r = titled(unit_teacher, mine['doc']['id'], body)
     assert r.status == 403 and r.json["code"] == "not_head"
-    assert unit_teacher.put(f"{API}/{mine['doc']['id']}/meta", body | {"authors": [t00]}).status == 200
+    assert titled(unit_teacher, mine['doc']['id'], body | {"authors": [t00]}).status == 200
 
 
 def test_only_a_document_never_submitted_is_deleted(head, unit_teacher, syllabus):
     gone = new_doc(head)
-    head.post(f"{API}/{gone['doc']['id']}/versions")
+    keep(head, gone['doc']['id'])
     assert unit_teacher.delete(f"{API}/{gone['doc']['id']}").status == 403
     assert head.delete(f"{API}/{gone['doc']['id']}").json == {"deleted": True}
     assert not q("SELECT 1 FROM content_versions WHERE doc_id=?", (gone["doc"]["id"],))
     kept = new_doc(head)
-    move(head.post(f"{API}/{kept['doc']['id']}/versions").json["version"]["id"], "submitted")
+    move(keep(head, kept['doc']['id']).json["version"]["id"], "submitted")
     r = head.delete(f"{API}/{kept['doc']['id']}")
     assert r.status == 409 and r.json["code"] == "submitted"
 
@@ -251,7 +251,7 @@ def test_autosave_writes_over_its_revision_only(head, syllabus):
                                   "cite": {"chunk_id": 1, "material": "Saxta"}, "checked": True})
     r = put(head, doc, sections)
     assert r.status == 200, r.text
-    assert r.json["rev"] == doc["rev"] + 1 and r.json["version_id"]                    # the first save makes a version
+    assert r.json["rev"] == doc["rev"] + 1 and r.json["version_id"] is None            # the newest version (the template) is not 10 minutes old
     b = domain.blocks_of({"sections": r.json["sections"]})["t1"]
     assert (b["origin"], b["checked"], "cite" in b) == ("teacher", False, False)       # SA-C13: the server's fields
     before = q("SELECT work, rev FROM content_docs WHERE id=?", (did,))[0]
@@ -286,9 +286,12 @@ def test_a_body_over_the_limit_is_refused_before_it_is_read_and_a_full_document_
 def test_versions_by_hand_are_made_once_per_text_and_automatic_ones_are_pruned(head, syllabus):
     doc = new_doc(head)
     did = doc["doc"]["id"]
-    first = head.post(f"{API}/{did}/versions")
+    assert not keep(head, did).json["created"]                                          # the template is a version already
+    doc["sections"][1]["blocks"].append({"type": "text", "text": "Müəllimin mətni."})
+    doc["rev"] = put(head, doc, doc["sections"]).json["rev"]
+    first = keep(head, did)
     assert first.status == 201 and first.json["created"]
-    again = head.post(f"{API}/{did}/versions")
+    again = keep(head, did)
     assert again.status == 200 and not again.json["created"] and again.json["version"]["id"] == first.json["version"]["id"]
     old = "2026-11-01T10:00:00"
     c = store.connect()
@@ -345,13 +348,13 @@ def test_compare_and_restore(head, syllabus):
     s = doc["sections"]
     s[1]["blocks"] = [{"id": "x1", "type": "text", "text": "Gərginlik düz mütənasibdir."}]
     put(head, doc, s)
-    a = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    a = keep(head, did).json["version"]["id"]
     cur = fresh(head, did)
     s2 = cur["sections"]
     s2[1]["blocks"][0]["text"] = "Gərginlik tərs mütənasibdir."
     s2[2]["blocks"].append({"id": "x2", "type": "text", "text": "Yeni"})
     put(head, cur, s2)
-    b = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    b = keep(head, did).json["version"]["id"]
     d = head.get(f"{API}/{did}/compare?a={a}&b={b}").json
     blocks = {x["id"]: x for sec in d["sections"] for x in sec["blocks"]}
     assert blocks["x1"]["status"] == "changed" and blocks["x2"]["status"] == "added"
@@ -415,7 +418,7 @@ def test_a_figure_in_a_document_follows_its_versions(app_db, head, stranger, kaf
     s[1]["blocks"].append(fig | {"id": "f2", "file_id": other})
     bad = put(head, fresh(head, did), s)
     assert bad.status == 400 and bad.json["where"] == "sections"                     # SA-C15: not theirs, held by no document
-    vid = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    vid = keep(head, did).json["version"]["id"]
     move(vid, "submitted", "approved", "published")
     student = app_db.client("student")
     assert q("SELECT 1 FROM enrollments WHERE user_id=? AND course_id=?", (student.user["id"], COURSE))
@@ -492,7 +495,7 @@ def test_writes_refuse_another_site_and_reads_write_nothing(head, syllabus):
 def test_every_route_of_the_module_is_for_its_roles_only():
     from tests.security.test_authz_matrix import current
     mine = {k: v for k, v in current().items() if "/api/teaching-docs" in k}
-    assert len(mine) == 33
+    assert len(mine) == 34
     assert [k for k, v in mine.items() if v["slow"]] == ["POST /api/teaching-docs/{id:int}/sections/{sid}/assist"], "only the model's call waits"
     assert all(set(v["access"]) <= {"teacher", "dept_head", "student"} for v in mine.values()), mine
     assert sorted(k for k, v in mine.items() if "student" in v["access"]) == ["GET /api/teaching-docs/assignment/{aid:int}",
@@ -503,7 +506,7 @@ def test_every_route_of_the_module_is_for_its_roles_only():
 
 def test_the_limits_exist_and_json_answers_keep_the_teachers_text(head, syllabus):
     from zeka.core.security import LIMITS, MEMORY_ONLY
-    assert {"content_save", "content_new", "content_draft", "content_assist", "content_note", "content_step", "content_upload_mb",
+    assert {"content_save", "content_confirm", "content_new", "content_draft", "content_assist", "content_note", "content_step", "content_upload_mb",
             "content_read"} <= set(LIMITS) and "content_read" in MEMORY_ONLY
     doc = new_doc(head)
     s = doc["sections"]
@@ -523,7 +526,7 @@ def test_each_limit_answers_429_and_writes_nothing(rate_limits, head, syllabus, 
              "content_save": lambda: put(head, fresh(head, did), doc["sections"]),
              "content_read": lambda: head.get(f"{API}/{did}/compare?a={versions[0]}"),
              "content_upload_mb": lambda: upload(head, png())}
-    versions = [head.post(f"{API}/{did}/versions").json["version"]["id"]] if name == "content_read" else [0]
+    versions = [keep(head, did).json["version"]["id"]] if name == "content_read" else [0]
     rate_limits[name].reset()
     rate_limits[name].limit = 1
     assert calls[name]().status in (200, 201)
@@ -544,7 +547,7 @@ def test_an_erasure_takes_a_draft_and_keeps_a_submitted_document(app_db, head, u
     d["sections"][1]["blocks"].append({"type": "figure", "file_id": fid, "caption": "a", "alt": "b", "rights": "own"})
     assert put(unit_teacher, d, d["sections"]).status == 200
     kept = new_doc(unit_teacher)["doc"]["id"]
-    vid = unit_teacher.post(f"{API}/{kept}/versions").json["version"]["id"]
+    vid = keep(unit_teacher, kept).json["version"]["id"]
     move(vid, "submitted")
     run("INSERT INTO content_steps(version_id, action, user_id, at) VALUES(?, 'submit', ?, 'x')", (vid, uid))
     c = store.connect()
@@ -582,10 +585,10 @@ def test_an_export_names_a_note_s_author_by_role_and_gives_a_co_author_no_workin
     me, other, boss = head.user["id"], unit_teacher.user["id"], kafedra.user["id"]
     doc = new_doc(head)
     did = doc["doc"]["id"]
-    r = head.put(f"{API}/{did}/meta", {"title": doc["doc"]["title"], "authors": [me, other], "year": 2026, "city": "Bakı",
+    r = titled(head, did, {"title": doc["doc"]["title"], "authors": [me, other], "year": 2026, "city": "Bakı",
                                        "reviewers": [{"name": "Rəyçi Adlı", "degree": "dosent", "place": "AzTU"}]})
     assert r.status == 200, r.text
-    vid = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    vid = keep(head, did).json["version"]["id"]
     run("INSERT INTO content_notes(doc_id, version_id, section, text, author_id, created_at) VALUES(?,?,'s','Vahidi yazın',?,'x')", (did, vid, boss))
     c = store.connect()
     try:
@@ -613,10 +616,10 @@ def test_versions_saved_by_hand_have_a_cap(head, syllabus):
     try:
         c.executemany("INSERT INTO content_versions(doc_id, version, status, reason, data, meta, digest, author_id, created_at) "
                       "VALUES(?,?, 'saved', 'manual', '{\"sections\":[]}', '{}', ?, 2, 'x')",
-                      [(did, i + 1, f"m{i}") for i in range(service.MANUAL_MAX)])
+                      [(did, i + 2, f"m{i}") for i in range(service.MANUAL_MAX)])
         c.commit()
     finally:
         c.close()
-    r = head.post(f"{API}/{did}/versions")
+    r = keep(head, did)
     assert r.status == 409 and r.json["code"] == "versions"
-    assert q("SELECT COUNT(*) n FROM content_versions WHERE doc_id=?", (did,))[0]["n"] == service.MANUAL_MAX
+    assert q("SELECT COUNT(*) n FROM content_versions WHERE doc_id=?", (did,))[0]["n"] == service.MANUAL_MAX + 1      # and the template's

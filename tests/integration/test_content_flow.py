@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from tests.integration.contentfix import COURSE, OTHER, SYLLABUS, chunks_of, login, material, publish_syllabus, q, run
+from tests.integration.contentfix import COURSE, OTHER, SYLLABUS, chunks_of, keep, login, material, publish_syllabus, q, run, titled
 from tests.security.test_grade_integrity import traced
 from zeka.legacy import common, engine, store
 
@@ -83,7 +83,7 @@ def ready(client, kind="lab_work", weeks=(1,), lab_no=1, text=None, **extra) -> 
 
 
 def version(client, did) -> int:
-    r = client.post(f"{API}/{did}/versions")
+    r = keep(client, did)
     assert r.status in (200, 201), r.text
     return r.json["version"]["id"]
 
@@ -197,7 +197,7 @@ def test_a_department_head_approves_their_own_document_only_with_the_protocol(ap
     try:
         doc = ready(head)
         did = doc["doc"]["id"]
-        r = head.put(f"{API}/{did}/meta", {"title": doc["doc"]["title"], "authors": [head.user["id"], kafedra.user["id"]], "reviewers": []})
+        r = titled(head, did, {"title": doc["doc"]["title"], "authors": [head.user["id"], kafedra.user["id"]], "reviewers": []})
         assert r.status == 200, r.text
         vid = submitted(head, did)
         r = step(kafedra, did, vid, "approve")
@@ -667,7 +667,7 @@ def test_an_author_copies_their_own_earlier_document_only(app_db, head, kafedra,
     r = head.post(f"{API}/courses/{new}/copy", {"from": did})
     assert r.status == 201, r.text
     cp = r.json
-    assert cp["doc"]["course_id"] == new and cp["doc"]["copied_from"] == did and not cp["versions"]
+    assert cp["doc"]["course_id"] == new and cp["doc"]["copied_from"] == did and [v["status"] for v in cp["versions"]] == ["saved"]
     cited = [b for s in cp["sections"] for b in s["blocks"] if b.get("cite")]
     assert cited and all(b["cite"]["chunk_id"] is None and b["cite"]["material"] == "Köçürmə mənbəyi" and not b["checked"] for b in cited)
     assert {"copied", "marked"} <= {c["id"] for c in cp["checks"]}
@@ -676,7 +676,15 @@ def test_an_author_copies_their_own_earlier_document_only(app_db, head, kafedra,
     assert head.post(f"{API}/courses/{new}/copy", {"from": did + 10 ** 6}).status == 404
     traced(stranger, stranger.post(f"{API}/courses/{OTHER}/copy", {"from": did}), 404)
     assert head.post(f"{API}/courses/{COURSE}/copy", {"from": did}).status == 404          # the same course: not an earlier offering
-    assert "copied_from" not in fresh(kafedra, cp["doc"]["id"])["doc"] if kafedra.get(f"{API}/{cp['doc']['id']}").status == 200 else True
+    copy = cp["doc"]["id"]
+    run("UPDATE courses SET department_id=(SELECT department_id FROM courses WHERE id=?) WHERE id=?", (COURSE, new))
+    rev = cp["rev"]
+    for b in cited:
+        rev = head.post(f"{API}/{copy}/blocks/{b['id']}/confirm", {"rev": rev}).json["rev"]
+    submitted(head, copy)
+    seen = kafedra.get(f"{API}/{copy}")
+    assert seen.status == 200 and "copied_from" not in seen.json["doc"], seen.text            # SA-C09: its author's to know only
+    assert fresh(head, copy)["doc"]["copied_from"] == did
 
 
 # ---------------------------------------------------------------- C-29: warnings

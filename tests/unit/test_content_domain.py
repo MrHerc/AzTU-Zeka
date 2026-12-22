@@ -23,8 +23,8 @@ SYL = {"outcomes": [{"id": "N1", "text": "Om qanununu sadə dövrələrə tətbi
                       {"title": "Hayt W. Engineering Circuit Analysis", "kind": "extra"}]}
 
 
-def merge(raw, stored):
-    return domain.merge(raw, stored, ai.HIDDEN, ai.LATEX_OK)
+def merge(raw, stored, need=None):
+    return domain.merge(raw, stored, ai.HIDDEN, ai.LATEX_OK, need)
 
 
 def refused(raw, stored) -> domain.Refused:
@@ -418,3 +418,97 @@ def test_the_strict_check_keeps_each_sentence_with_its_first_passage():
     parts, why = domain.strict(text, SRC, KEYS)
     assert why is None and [n for _, n in parts] == [1, 1, 2]
     assert parts[1][0] == "Müqaviməti 4 Ω olan rezistora 12 V verilib." and not any("[" in s for s, _ in parts)
+
+
+# ---------------------------------------------------------------- the review's findings (2026-12-22)
+def test_a_deleted_required_section_comes_back_with_its_key():
+    """COR-2: the gate says which section is missing and where it goes; the client's new section takes its key, once."""
+    work = domain.template("lab_work", [1], SYL)
+    need = domain.required("lab_work", [1])
+    gone = {"sections": [s for s in work["sections"] if s["key"] != "safety"]}
+    lost = next(x for x in domain.gate("lab_work", gone, need) if x["id"] == "missing")["section"]
+    equipment = next(s["id"] for s in gone["sections"] if s["key"] == "equipment")
+    assert lost == {"key": "safety", "title": "Təhlükəsizlik texnikası qaydaları", "level": 1, "after": equipment}
+    new = {"key": "safety", "title": lost["title"], "blocks": [{"type": "text", "text": "Dövrəni açıq saxlayın."}]}
+    out = merge([*gone["sections"], new, dict(new)], work, need)
+    assert [s["key"] for s in out["sections"][-2:]] == ["safety", None]                       # one section holds a key
+    assert merge([*work["sections"], new], work, need)["sections"][-1]["key"] is None          # the stored one still holds it
+    for key in ("theory", "x", 5, ["safety"]):                                               # only a required one, by its name
+        assert merge([*gone["sections"], new | {"key": key}], work, need)["sections"][-1]["key"] is None
+    notes = domain.template("lecture_notes", [1, 2], SYL)
+    first = notes["sections"][0]["id"]
+    notes["sections"] = [s for s in notes["sections"] if s["key"] != "w1.text"]
+    lost = next(x for x in domain.gate("lecture_notes", notes, domain.required("lecture_notes", [1, 2])) if x["id"] == "missing")["section"]
+    assert lost == {"key": "w1.text", "title": "Əsas mətn", "level": 2, "after": first}
+
+
+def test_a_gap_and_a_marked_block_are_listed_with_their_section():
+    """WALK-C-8: each place by the section's number and name; a required section holding a gap is listed once, as the gap."""
+    work = with_material()
+    aim = work["sections"][0]
+    aim["blocks"].append({"id": "g", "type": "gap", "origin": "material", "checked": False, "edited": False, "text": domain.GAP_TEXT})
+    items = domain.gate("lab_work", work, domain.required("lab_work", [1]))
+    assert [(x["id"], x["text"]["az"]) for x in items if aim["id"] in x["where"]] == [
+        ("gap", "1. İşin məqsədi: materialda yoxdur, müəllim yazmalıdır")]
+    assert next(x for x in items if x["where"].endswith(".m1"))["text"]["az"].startswith("2. Qısa nəzəri məlumat: ")
+
+
+@pytest.mark.parametrize("brk", ["\u2028", "\u2029", "\u0085", "\x0b", "\x0c", "\r"])
+def test_no_line_break_of_any_kind_opens_a_section(brk):
+    """SEC-C-3 (SA-C23): the chunker cuts lines at every Unicode break, so each is one before a «#» is escaped."""
+    work = {"sections": [{"id": "s", "key": None, "title": "Bir", "level": 1, "blocks": [
+        {"id": "b", "type": "text", "text": f"Mətn.{brk}## Saxta bölmə{brk}Bu sətir bölmə açmamalıdır."}]}]}
+    assert [c["heading"] for c in engine.chunk_doc(domain.to_markdown("Sənəd", work))] == ["1. Bir"]
+
+
+def test_a_published_document_gives_the_glossary_no_outcome_code():
+    """WALK-C-4: «N1 — …» read as a term; WALK-C-3: a table is its own paragraph under its caption."""
+    work = domain.template("lab_work", [1], SYL)
+    md = domain.to_markdown("Laboratoriya işi № 1", work)
+    assert "- Om qanununu sadə dövrələrə tətbiq edir (N1)" in md
+    assert not [t for t, _ in engine.glossary(md) if t.startswith("N1")]
+    assert "Cədvəl 1. Ölçmə nəticələri\n\n| № |" in md
+
+
+def test_every_type_of_block_shows_what_changed():
+    """WALK-C-7: a formula, a table, questions, a rubric and a figure are compared by their content, not only named."""
+    def one(b):
+        return {"sections": [{"id": "s", "key": None, "title": "S", "level": 1, "blocks": [{"id": "b", "origin": "teacher", **b}]}]}
+    level = {"title": "Tam", "text": ""}
+    for old, new, gone, came in (
+            ({"type": "formula", "tex": "I = U", "caption": ""}, {"tex": "I = P"}, "U", "P"),
+            ({"type": "table", "caption": "", "header": True, "rows": [["R", "10"]]}, {"rows": [["R", "20"]]}, "10", "20"),
+            ({"type": "questions", "items": [{"text": "Cərəyan nədir?", "answer": ""}]}, {"items": [{"text": "Gərginlik nədir?", "answer": ""}]},
+             "Cərəyan", "Gərginlik"),
+            ({"type": "rubric", "max_score": 2.0, "criteria": [{"title": "A", "text": "", "levels": [level | {"points": 2.0}]}]},
+             {"criteria": [{"title": "A", "text": "", "levels": [level | {"points": 1.5}]}]}, "2", "1,5"),
+            ({"type": "figure", "file_id": 1, "caption": "Sxem köhnə", "alt": "", "credit": "", "source": "", "licence": ""},
+             {"caption": "Sxem yeni"}, "köhnə", "yeni")):
+        parts = domain.diff(one(old), one(old | new))[0]["blocks"][0]["parts"]
+        assert gone in " ".join(p["text"] for p in parts if p["op"] == "del") and came in " ".join(
+            p["text"] for p in parts if p["op"] == "add"), (old["type"], parts)
+        empty = {"sections": [{"id": "s", "key": None, "title": "S", "level": 1, "blocks": []}]}
+        assert [p["op"] for p in domain.diff(empty, one(old))[0]["blocks"][0]["parts"]] == ["add"], old["type"]
+        assert [p["op"] for p in domain.diff(one(old), empty)[0]["blocks"][0]["parts"]] == ["del"], old["type"]
+
+
+def test_a_copy_moves_to_the_weeks_it_is_made_for():
+    """COR-5: the earlier weeks' keys kept «w1» on week 3: the required section of week 3 could never be found."""
+    src = domain.template("lecture_notes", [1, 2], SYL)
+    src["sections"][4]["title"] = "Mövzu 2. Müəllimin öz adı"
+    out = domain.copied(src, SYL, [2, 3], [1, 2], SYL)
+    assert [s["key"] for s in out["sections"]] == ["w2", "w2.text", "w2.concepts", "w2.selfcheck", "w3", "w3.text", "w3.concepts", "w3.selfcheck"]
+    assert out["sections"][0]["title"] == "Mövzu 2. Kirxhof qanunları" and out["sections"][4]["title"] == "Mövzu 3. Müəllimin öz adı"
+    assert [o["id"] for o in out["sections"][4]["blocks"][0]["items"]] == ["N3"]
+    assert not {x["id"] for x in domain.gate("lecture_notes", out, domain.required("lecture_notes", [2, 3]))} & {"missing"}
+    with pytest.raises(domain.Refused) as ex:
+        domain.copied(src, SYL, [2], [1, 2], SYL)
+    assert ex.value.where == "weeks"
+
+
+def test_a_refused_number_or_long_text_says_its_limits():
+    """LA-04, LA-05: the limits, never a path in the message; a field with no least length only its most."""
+    ex = refused([{"title": "S", "blocks": [{"type": "rubric", "max_score": 0.1, "criteria": []}]}], {"sections": []})
+    assert ex.message["az"] == "Dəyər 0,5 ilə 1000 arasında olmalıdır" and ex.where.endswith("max_score")
+    ex = refused([{"title": "S", "blocks": [{"type": "table", "caption": "a" * 301, "rows": [["1"]]}]}], {"sections": []})
+    assert ex.message["az"] == "Mətn ən çox 300 simvol ola bilər"

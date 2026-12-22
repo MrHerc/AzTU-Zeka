@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from tests.aifake import FakeLLM, close_ai, configure, open_ai
-from tests.integration.contentfix import COURSE, SYLLABUS, drop_material, login, material, misquoted, publish_syllabus, q, run
+from tests.integration.contentfix import COURSE, SYLLABUS, drop_material, login, material, misquoted, publish_syllabus, q, run, titled
 from zeka.legacy import store
 from zeka.modules.ai import service as ai
 from zeka.modules.identity import privacy
@@ -214,7 +214,7 @@ def test_the_prompt_is_the_fixed_instructions_the_syllabus_and_the_course_s_own_
     doc = new_doc(head)
     meta = {"title": "Gizli başlıq Zeynalova", "authors": [head.user["id"]], "city": "Bakı", "year": 2026,
             "reviewers": [{"name": "Rəyçi Məmmədzadə", "degree": "dosent", "place": "AzTU"}]}
-    assert head.put(f"{API}/{doc['doc']['id']}/meta", meta).status == 200
+    assert titled(head, doc['doc']['id'], meta).status == 200
     doc = fresh(head, doc)
     sections = doc["sections"]
     sections[1]["blocks"].append({"type": "text", "text": "Müəllimin öz qeydi: Qasımlı."})
@@ -321,6 +321,7 @@ def test_a_teacher_whose_unit_ends_during_the_call_writes_nothing(app_db, head, 
     fake.reply["text"] = grounded(fake, t00, doc)
     doc = fresh(t00, doc)
     before = q("SELECT work, rev FROM content_docs WHERE id=?", (doc["doc"]["id"],))[0]
+    counted = counts(t00.user["id"])
     fake.reply["delay"] = 0.8
     box = {}
     th = threading.Thread(target=lambda: box.setdefault("r", assist(t00, doc)))
@@ -331,8 +332,28 @@ def test_a_teacher_whose_unit_ends_during_the_call_writes_nothing(app_db, head, 
     try:
         assert box["r"].status == 404
         assert q("SELECT work, rev, assist_until FROM content_docs WHERE id=?", (doc["doc"]["id"],))[0] == {**before, "assist_until": None}
+        assert counts(t00.user["id"]) == tuple(n + 1 for n in counted), "the call was made: its count, event and audit row stand (SA-C32)"
     finally:
         run("UPDATE teaching_units SET active=1 WHERE course_id=? AND kind='lab'", (COURSE,))
+
+
+def test_a_call_whose_text_changed_meanwhile_is_still_a_call(head, syllabus, fake):
+    """COR-4 (SA-C32): the working copy moved on during the call: 409, and the call's event and audit row stand."""
+    doc = new_doc(head)
+    fake.reply["text"] = grounded(fake, head, doc)
+    doc = fresh(head, doc)
+    counted = counts(head.user["id"])
+    fake.reply["delay"] = 0.8
+    box = {}
+    th = threading.Thread(target=lambda: box.setdefault("r", assist(head, doc)))
+    th.start()
+    time.sleep(0.3)
+    assert head.put(f"{API}/{doc['doc']['id']}", {"rev": doc["rev"], "sections": doc["sections"]}).status == 200
+    th.join()
+    assert box["r"].status == 409 and box["r"].json["code"] == "stale", box["r"].text
+    assert counts(head.user["id"]) == tuple(n + 1 for n in counted)
+    assert q("SELECT flag FROM ai_events WHERE kind='content' ORDER BY id DESC LIMIT 1")[0]["flag"] == "ok"
+    assert q("SELECT assist_until FROM content_docs WHERE id=?", (doc["doc"]["id"],))[0]["assist_until"] is None
 
 
 def test_the_assist_limit_is_shared_and_answers_429(head, syllabus, fake, rate_limits):

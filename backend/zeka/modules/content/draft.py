@@ -109,7 +109,7 @@ def sources(c, user, did: int, q: str) -> dict:
     people = People(c, cid)
     out = []
     for h in search(cid, q, allowed(c, cid), k=8):
-        out.append({**cite_of(h), "heading": h.get("heading"), "text": _clean(h["text"])[:600], "flag": flag_of(h, people)})
+        out.append({**cite_of(h), "heading": h.get("heading"), "text": _clean(engine.plain(h["text"]))[:600], "flag": flag_of(h, people)})
     return {"items": out}
 
 
@@ -162,17 +162,48 @@ def _paragraph(taken: set[str], h: dict, sentences: list[str], sep: str = " ") -
     return [b] if domain.fits(b, ai.HIDDEN, ai.LATEX_OK) else []
 
 
+def _braced(tex: str) -> str:
+    """A material's plain «e^(−t/τ)» as TeX: a power or an index in round brackets is one group, written with braces."""
+    out, ends, i = [], [], 0
+    while i < len(tex):
+        ch = tex[i]
+        if ch in "^_" and tex[i + 1:i + 2] == "(" and _closes(tex, i + 1):
+            out.append(ch + "{")
+            ends.append("}")
+            i += 2
+            continue
+        if ch == "(":
+            ends.append(")")
+        elif ch == ")" and ends:
+            ch = ends.pop()
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _closes(tex: str, i: int) -> bool:
+    """The bracket opened at ``i`` is closed further on."""
+    depth = 0
+    for ch in tex[i:]:
+        depth += (ch == "(") - (ch == ")")
+        if not depth:
+            return True
+    return False
+
+
 def _formulas(taken: set[str], h: dict) -> list[dict]:
     out = []
     for f in engine.formulas(h["text"])[:FORMULAS]:
-        b = domain.block(taken, "formula", "material", cite_of(h), tex=_clean(f), caption="")
+        b = domain.block(taken, "formula", "material", cite_of(h), tex=_braced(_clean(f)), caption="")
         if b["tex"] and domain.fits(b, ai.HIDDEN, ai.LATEX_OK):
             out.append(b)
     return out
 
 
 def _heads(h: dict, mode: str) -> bool:
-    where = domain.fold(f"{h.get('heading') or ''} {h.get('section') or ''}")
+    """``section`` is the path from the material's title: for the terms only the section's own heading counts, or every
+    section of a material called «… anlayışlar» would be a list of terms."""
+    where = domain.fold(h.get("heading") or "" if mode == "glossary" else f"{h.get('heading') or ''} {h.get('section') or ''}")
     return any(w in where for w in _HEADS[mode])
 
 
@@ -228,14 +259,15 @@ class Plan:
             found = [h for o in self.syllabus.get("outcomes", []) if o["id"] in served for h in self.hits(o["text"])]
         return found
 
-    def week_hits(self, weeks: list[int]) -> list[dict]:
+    def week_hits(self, weeks: list[int], every: bool = False) -> list[dict]:
+        """The weeks' sections in their order; ``every``: each week's, however many weeks (a glossary's)."""
         seen, out = set(), []
         for w in weeks:
             for h in self.topic_hits(w):
                 if h["id"] not in seen:
                     seen.add(h["id"])
                     out.append(h)
-        return out[:HITS * max(1, min(len(weeks), 3))]
+        return out if every else out[:HITS * max(1, min(len(weeks), 3))]
 
     def related(self, near: list[dict], keep) -> list[dict]:
         """The sections of the materials ``near`` names (the topic's own materials) that ``keep`` takes, in their order."""
@@ -252,7 +284,8 @@ class Plan:
             if self._all is None:
                 self._all = repo.source_chunks(self.c, self.cid, qa.FAQ_FILE)
             return self.safe([h for h in self._all if _heads(h, mode)][:2])
-        return self.related(near, lambda h: _heads(h, mode))[:2]
+        found = self.related(near, lambda h: _heads(h, mode))
+        return found if mode == "glossary" else found[:2]
 
 
 def fill(plan: Plan, section: dict, mode: str, taken: set[str]) -> tuple[list[dict], list[dict]]:
@@ -270,7 +303,7 @@ def fill(plan: Plan, section: dict, mode: str, taken: set[str]) -> tuple[list[di
                 blocks += _paragraph(taken, h, [s for hi, s in picked if hi == i])
         else:
             for h in hits[:HITS]:
-                blocks += _paragraph(taken, h, [s for _, s in engine.top_sentences([h], focus, n=PER_HIT, max_other=0)])
+                blocks += _paragraph(taken, h, engine.split_sentences(h["text"])[:PER_HIT])      # in order: a law stays with its statement
                 blocks += _formulas(taken, h)
         used = hits
     elif mode in ("safety", "equipment", "procedure"):
@@ -290,7 +323,7 @@ def fill(plan: Plan, section: dict, mode: str, taken: set[str]) -> tuple[list[di
             if len(used) >= HITS:
                 break
     elif mode in ("concepts", "glossary"):
-        hits = plan.week_hits(weeks)
+        hits = plan.week_hits(weeks, every=True)
         pool = hits + [h for h in plan.headed("glossary", hits) if h["id"] not in {x["id"] for x in hits}]
         seen: set[str] = set()
         for h in pool:
@@ -317,7 +350,7 @@ def fill(plan: Plan, section: dict, mode: str, taken: set[str]) -> tuple[list[di
                 if len(blocks) >= 2:
                     break
         blocks = [b for b in blocks if domain.fits(b, ai.HIDDEN, ai.LATEX_OK)]
-    blocks = blocks[:domain.DRAFT_BLOCKS]
+    blocks = blocks[:max(domain.DRAFT_BLOCKS, 5 * len(weeks)) if mode == "glossary" else domain.DRAFT_BLOCKS]     # a guide's: each week's terms
     return (blocks or [domain.gap(taken)]), used
 
 
@@ -428,7 +461,7 @@ def assist(c, user, did: int, sid: str, body) -> dict:
     plan = Plan(c, ctx)
     taken = domain.taken_ids(work)
     if not use:
-        return _finish(c, user, did, rev, sid, fill(plan, section, mode, taken)[0], plan, "offline", note or T3(NOTES["closed"]), None)
+        return _finish(c, user, did, rev, sid, fill(plan, section, mode, taken)[0], plan, "offline", note or T3(NOTES["closed"]))
     at = now()
     with repo.own() as k:
         claimed = repo.claim_assist(k, did, iso(at + ASSIST_HOLD), iso(at))
@@ -461,6 +494,8 @@ def assist(c, user, did: int, sid: str, body) -> dict:
             except Exception as ex:  # noqa: BLE001  network, address, size, format: the offline engine writes the section
                 call["why"], blocks = "failed", []
                 note = T3("LLM əlçatan olmadı ({err}); bölmə materialdan oflayn dolduruldu.", err=ai.failure(ex))
+        if call is not None:
+            _called(user, did, cid, section, call, "ok" if blocks and not call["why"] else call["why"] or "refused")
         if blocks and call and not call["why"]:
             engine_used = "llm"
         else:
@@ -470,7 +505,7 @@ def assist(c, user, did: int, sid: str, body) -> dict:
                 note = T3(NOTES["no_source"])
             elif call and call["why"] != "failed":
                 note = T3(NOTES["refused"])
-        out = _finish(c, user, did, rev, sid, blocks, plan, engine_used, note, call, release=True)
+        out = _finish(c, user, did, rev, sid, blocks, plan, engine_used, note, release=True)
         done = True
         return out
     finally:
@@ -480,10 +515,19 @@ def assist(c, user, did: int, sid: str, body) -> dict:
                 repo.release_assist(k, did)
 
 
-def _finish(c, user, did: int, rev: int, sid: str, blocks: list[dict], plan: Plan, engine_used: str, note, call: dict | None,
-            release: bool = False) -> dict:
-    """The section written in one short transaction after the call, the reach and the revision read again (SA-C05):
-    the working copy kept as a version first; the model's event and audit row (SA-C32)."""
+def _called(user, did: int, cid: int, section: dict, call: dict, flag: str):
+    """The model's event and audit row (SA-C32) in their own short transaction as soon as it answered or failed: a
+    result that is then not written (the reach ended, the text changed meanwhile) was still a call."""
+    key = section.get("key") or "custom"
+    with repo.own() as k:
+        ai.content_event(k, user, cid, f"{did}:{key}", flag)
+        audit(k, user["id"], "content_ai", "content_doc",
+              f"#{did} · {key} · {flag} · {call.get('model') or '-'} · sources {call.get('sources', 0)} · sha256 {call.get('sha256') or '-'}")
+
+
+def _finish(c, user, did: int, rev: int, sid: str, blocks: list[dict], plan: Plan, engine_used: str, note, release: bool = False) -> dict:
+    """The section written in one short transaction after the call, the reach and the revision read again (SA-C05): the
+    working copy kept as a version first."""
     ctx = service._locked(c, user, did, work=True)
     service._stale(ctx, rev)
     work = J(ctx["doc"]["work"], {"sections": []})
@@ -497,10 +541,4 @@ def _finish(c, user, did: int, rev: int, sid: str, blocks: list[dict], plan: Pla
     if release:
         repo.release_assist(c, did)
     out = service._write(c, user, ctx, rev, work)
-    key = section.get("key") or "custom"
-    if call is not None:
-        flag = "ok" if llm else (call["why"] or "refused")
-        ai.content_event(c, user, ctx["course"]["id"], f"{did}:{key}", flag)
-        audit(c, user["id"], "content_ai", "content_doc",
-              f"#{did} · {key} · {flag} · {call.get('model') or '-'} · sources {call.get('sources', 0)} · sha256 {call.get('sha256') or '-'}")
     return out | {"engine": engine_used, "note": note, "report": [_report(section, blocks)], "flagged": list(plan.flagged.values())}

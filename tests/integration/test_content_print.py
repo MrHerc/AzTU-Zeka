@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.contentfix import COURSE, SYLLABUS, chunks_of, login, material, publish_syllabus, q, run
+from tests.integration.contentfix import COURSE, SYLLABUS, chunks_of, login, material, publish_syllabus, q, run, titled
 from tests.integration.test_content_docs import png, upload
-from tests.integration.test_content_flow import PROTOCOL, fresh, ready, step, submitted, version
+from tests.integration.test_content_flow import PROTOCOL, fresh, new_doc, ready, step, submitted, version
 from zeka.legacy import store
 from zeka.modules.identity import domain as identity
 
@@ -125,7 +125,7 @@ def rich(head, kafedra, payload: str = "") -> tuple[int, int, dict]:
             if b["origin"] == "material" and not b["checked"]:
                 rev = head.post(f"{API}/{did}/blocks/{b['id']}/confirm", {"rev": rev}).json["rev"]
     reviewer = f"Rəyçi {payload}".strip()[:120]
-    r = head.put(f"{API}/{did}/meta", {"title": fresh(head, did)["doc"]["title"], "authors": [head.user["id"]], "city": f"Bakı {payload}"[:80],
+    r = titled(head, did, {"title": fresh(head, did)["doc"]["title"], "authors": [head.user["id"]], "city": f"Bakı {payload}"[:80],
                                        "year": 2026, "reviewers": [{"name": reviewer, "degree": f"t.e.n., dosent {payload}"[:120],
                                                                     "place": f"AzTU {payload}"[:120]}]})
     assert r.status == 200, r.text
@@ -246,11 +246,28 @@ def test_an_approved_version_prints_its_own_title_page(head, kafedra):
     """SA-C10: a title page changed after the submission never reaches the version's print."""
     did, vid, doc = rich(head, kafedra)
     old = doc["doc"]["title"]
-    r = head.put(f"{API}/{did}/meta", {"title": "Tamam başqa ad", "authors": [head.user["id"]], "reviewers": []})
+    r = titled(head, did, {"title": "Tamam başqa ad", "authors": [head.user["id"]], "reviewers": []})
     assert r.status == 200, r.text
     text = kafedra.get(f"/teaching-doc/{did}?v={vid}").text
     assert old in text and "Tamam başqa ad" not in text and "Rəyçi" in text
     assert "Tamam başqa ad" in head.get(f"/teaching-doc/{did}").text                 # the working copy's preview
+
+
+def test_a_returned_version_prints_no_approval(head, kafedra):
+    """COR-9: the department head approved it, then returned it: neither the head's name nor the protocol stands."""
+    for seal, line in (({}, "Kafedra müdiri təsdiqləyib"), (PROTOCOL, "Kafedranın iclasında bəyənilib")):
+        did = ready(head)["doc"]["id"]
+        vid = submitted(head, did)
+        assert step(kafedra, did, vid, "approve", seal).status == 200
+        path = f"/teaching-doc/{did}?v={vid}"
+        assert line in kafedra.get(path).text
+        assert step(kafedra, did, vid, "return", {"note": "Yenidən baxın"}).status == 200
+        assert line not in kafedra.get(path).text and line not in head.get(path).text
+
+
+def test_points_are_printed_as_azerbaijani_writes_them(head):
+    """LA-10."""
+    assert "1,5 bal" in (page := head.get(f"/teaching-doc/{new_doc(head)['doc']['id']}").text) and "1.5 bal" not in page
 
 
 def test_prod_prints_no_demo(head, kafedra, aysel, monkeypatch):

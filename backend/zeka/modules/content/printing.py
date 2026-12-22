@@ -200,10 +200,10 @@ def page(c, user, did: int, vid: int | None) -> str:
         if t == "questions":
             return '<ol class="questions">' + "".join(f"<li>{e(q['text'])}</li>" for q in b["items"] if q["text"]) + "</ol>" + (f'<p class="refline">{e(cite(b).strip())}</p>' if cite(b) else "")
         if t == "rubric":
-            rows = "".join(f"<tr><td>{e(cr['title'])}</td><td>" + "; ".join(f"{e(lv['title'])} — {lv['points']:g} {L['points']}" for lv in cr["levels"])
+            rows = "".join(f"<tr><td>{e(cr['title'])}</td><td>" + "; ".join(f"{e(lv['title'])} — {domain.points(lv['points'])} {L['points']}" for lv in cr["levels"])
                            + "</td></tr>" for cr in b["criteria"])
             return (f'<table class="grades rubric"><thead><tr><th>{e(L["criterion"])}</th><th>{e(L["levels"])}</th></tr></thead>'
-                    f'<tbody>{rows}<tr><th>{e(L["total"])}</th><th>{b["max_score"]:g} {L["points"]}</th></tr></tbody></table>')
+                    f'<tbody>{rows}<tr><th>{e(L["total"])}</th><th>{domain.points(b["max_score"])} {L["points"]}</th></tr></tbody></table>')
         return ""
 
     sections = []
@@ -236,9 +236,10 @@ def page(c, user, did: int, vid: int | None) -> str:
                    + (f'<p class="muted">{e(L["rights"])}</p>' if third else "") + "</section>")
 
     approval = ""
-    if v and v["protocol_no"]:
-        approval = L["approved"].format(no=v["protocol_no"], date=docs.dmy(v["protocol_date"]))
-    elif approve:
+    stands = v if v and v["status"] in ("approved", "published", "retracted") else None        # returned or withdrawn since: no approval
+    if stands and stands["protocol_no"]:
+        approval = L["approved"].format(no=stands["protocol_no"], date=docs.dmy(stands["protocol_date"]))
+    elif stands and approve:
         approval = L["approved_head"].format(who=approve["who"] or "—", date=docs.dmy(approve["at"]))
     reviewers = "".join(f"<li>{e(', '.join(x for x in (r['name'], r['degree'], r['place']) if x))}</li>" for r in meta.get("reviewers", []))
     kind = KIND.get(meta.get("kind") or d["kind"], "")

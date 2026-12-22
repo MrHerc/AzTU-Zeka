@@ -232,6 +232,7 @@ LIMITS = {
     "msg_people": RateLimiter(30, 60),      # people searches per person per minute
     # Task 53 (teaching documents, SA-C30, SA-C36, SA-C20): per person across the workers
     "content_save": RateLimiter(30, 60),    # autosaves, versions, restores and title pages per minute
+    "content_confirm": RateLimiter(120, 60),  # confirmed blocks per minute: a draft has dozens, and they are read one by one
     "content_new": RateLimiter(20, 3600),   # new documents per hour
     "content_draft": RateLimiter(10, 600),  # offline drafts per 10 minutes
     "content_assist": RateLimiter(6, 60),   # model calls per minute ...

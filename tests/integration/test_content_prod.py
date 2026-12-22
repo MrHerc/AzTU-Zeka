@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.contentfix import material, publish_syllabus, q, run
+from tests.integration.contentfix import keep, material, publish_syllabus, q, run
 from zeka.core import config, security
 from zeka.legacy import store
 from zeka.modules.ai import provider
@@ -118,7 +118,7 @@ def test_the_whole_flow_runs_on_password_sessions_offline_and_no_answer_says_dem
     def take(client, vid, action, body=None):
         return ok(client.post(f"{API}/{did}/versions/{vid}/{action}", body or {}), action).json
 
-    vid = ok(t.post(f"{API}/{did}/versions"), "version").json["version"]["id"]
+    vid = ok(keep(t, did), "version").json["version"]["id"]
     vid = next(v["id"] for v in take(t, vid, "submit")["versions"] if v["status"] == "submitted")
     assert did in [x["doc_id"] for x in ok(h.get(f"{API}/queue"), "queue").json["items"]]
     ok(h.post(f"{API}/{did}/notes", {"version": vid, "section": first["id"], "text": "Vahidləri yazın"}), "note")
@@ -129,7 +129,7 @@ def test_the_whole_flow_runs_on_password_sessions_offline_and_no_answer_says_dem
     first = next(x for x in doc["sections"] if x["key"] == "theory")
     first["blocks"].append({"type": "text", "text": "Vahidlər: volt, amper, om."})
     ok(t.put(f"{API}/{did}", {"rev": doc["rev"], "sections": doc["sections"]}), "correction")
-    vid = ok(t.post(f"{API}/{did}/versions"), "version").json["version"]["id"]
+    vid = ok(keep(t, did), "version").json["version"]["id"]
     vid = next(v["id"] for v in take(t, vid, "submit")["versions"] if v["status"] == "submitted")
     assert h.post(f"{API}/{did}/versions/{vid}/approve", {}, headers=HOSTILE).status == 403
     take(h, vid, "approve", {"protocol_no": "7", "protocol_date": "2026-11-18"})

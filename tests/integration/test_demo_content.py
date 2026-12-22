@@ -37,7 +37,7 @@ def test_the_teacher_the_head_and_the_student_see_filled_screens(app_db, cid):
     assert set(docs) == {"published", "submitted", None}, docs
     draft = t.get(f"{API}/{docs[None]['id']}").json
     found = {x["id"] for x in draft["checks"] if x["level"] == "block"}
-    assert found == {"gap", "marked", "empty"}, draft["checks"]
+    assert found == {"gap", "marked"}, draft["checks"]
     for s in ("published", "submitted"):
         view = t.get(f"{API}/{docs[s]['id']}").json
         assert view["checks"] == [], (s, view["checks"])

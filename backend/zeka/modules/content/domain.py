@@ -205,8 +205,13 @@ def _text(v, hi: int, where: str, hidden: re.Pattern, lo: int = 0) -> str:
     if hidden.search(v):
         raise Refused(E("Mətndə gizli və ya istiqamət simvolu var"), where)
     if not lo <= len(v) <= hi:
-        raise Refused(E("Mətnin uzunluğu {lo}–{hi} simvol olmalıdır", lo=lo, hi=hi), where)
+        raise Refused(E("Mətnin uzunluğu {lo}–{hi} simvol olmalıdır", lo=lo, hi=hi) if lo else E("Mətn ən çox {n} simvol ola bilər", n=hi), where)
     return v
+
+
+def points(x: float) -> str:
+    """A number of points as Azerbaijani writes it: 4, 1,5."""
+    return f"{x:g}".replace(".", ",")
 
 
 def title_input(v, hidden: re.Pattern) -> str:
@@ -215,7 +220,7 @@ def title_input(v, hidden: re.Pattern) -> str:
 
 def _num(v, lo: float, hi: float, where: str) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not lo <= v <= hi:
-        raise Refused(E("Yanlış dəyər: {field}", field=where), where)
+        raise Refused(E("Dəyər {lo} ilə {hi} arasında olmalıdır", lo=points(lo), hi=points(hi)), where)
     return round(float(v), 2)
 
 
@@ -296,11 +301,12 @@ def blocks_of(work: dict) -> dict[str, dict]:
     return {b["id"]: b for s in work.get("sections", []) for b in s.get("blocks", [])}
 
 
-def merge(raw, stored: dict, hidden: re.Pattern, latex: frozenset) -> dict:
+def merge(raw, stored: dict, hidden: re.Pattern, latex: frozenset, need: dict[str, str] | None = None) -> dict:
     """A client's sections as the server keeps them. ``stored``: the working copy the client edited. A block or section
     the stored copy has keeps its origin, citation, confirmation and key; ``edited`` turns on when its content changed; a
     gap may become text (that is writing it: the teacher's own block); any other change of type, a duplicate id or a new block of a type only the
-    server writes is refused. Raises Refused(message, where): ``where`` is the field's path in the body as sent."""
+    server writes is refused. A new section may take the key of a required one (``need``) the body no longer holds: a
+    deleted mandatory section comes back this way; any other key is dropped. Raises Refused(message, where): ``where`` is the field's path in the body as sent."""
     if not isinstance(raw, list):
         raise Refused(E("Yanlış dəyər: {field}", field="sections"), "sections")
     if len(raw) > MAX_SECTIONS:
@@ -309,6 +315,7 @@ def merge(raw, stored: dict, hidden: re.Pattern, latex: frozenset) -> dict:
     old_sections = {s["id"]: s for s in stored.get("sections", [])}
     taken = set(old_blocks) | set(old_sections)
     seen: set[str] = set()
+    held = {old_sections[s["id"]]["key"] for s in raw if isinstance(s, dict) and isinstance(s.get("id"), str) and s["id"] in old_sections}
     sections, count = [], 0
     for i, s in enumerate(raw):
         sw = f"sections.{i}"
@@ -328,7 +335,11 @@ def merge(raw, stored: dict, hidden: re.Pattern, latex: frozenset) -> dict:
         if count > MAX_BLOCKS:
             raise Refused(E("Sənəddə ən çox {n} blok ola bilər", n=MAX_BLOCKS), f"{sw}.blocks")
         old = old_sections.get(sid)
-        sections.append({"id": sid, "key": old["key"] if old else None,
+        key = old["key"] if old else s.get("key")
+        if not old:
+            key = key if isinstance(key, str) and key in (need or {}) and key not in held else None
+            held.add(key)
+        sections.append({"id": sid, "key": key,
                          "title": _text(s.get("title"), TITLE_MAX, f"{sw}.title", hidden, lo=1), "level": level, "blocks": blocks})
     out = {"sections": sections}
     if size(out) > MAX_BYTES:
@@ -426,8 +437,19 @@ def meta_input(body: dict, hidden: re.Pattern) -> dict:
 
 
 # ---------------------------------------------------------------- the gate (decisions, section 4; batch C adds warnings)
-def _item(code: str, where: str, text: dict, level: str = "block") -> dict:
-    return {"id": code, "level": level, "where": where, "text": text}
+def _item(code: str, where: str, text: dict, level: str = "block", **more) -> dict:
+    return {"id": code, "level": level, "where": where, "text": text, **more}
+
+
+def _lost(kind: str, key: str, name: str, work: dict) -> dict:
+    """What puts a deleted required section back («Bölməni qaytar»): its key, its template title and level, and the
+    section it goes after (None: first)."""
+    lab = [k for k, _ in LAB]
+    before = lab[:lab.index(key)] if kind == "lab_work" else [key.split(".")[0]] if kind == "lecture_notes" else ["preface"]
+    after = [s["id"] for s in work.get("sections", []) if s.get("key") in before]
+    tail = key.split(".")[-1]
+    return {"key": key, "title": dict(LECTURE)[tail] if kind == "lecture_notes" else name, "level": 2 if "." in key else 1,
+            "after": after[-1] if after else None}
 
 
 def _filled(b: dict) -> bool:
@@ -462,11 +484,12 @@ def gate(kind: str, work: dict, need: dict[str, str]) -> list[dict]:
     item's ``where`` names the section or the block by id."""
     items: list[dict] = []
     keys = {s["key"]: s for s in work.get("sections", []) if s.get("key")}
+    nums = numbers(work)
     for key, name in need.items():
         s = keys.get(key)
         if s is None:
-            items.append(_item("missing", "sections", E("Məcburi bölmə yoxdur: {name}", name=Lit(name))))
-        elif not any(_filled(b) for b in s["blocks"]):
+            items.append(_item("missing", "sections", E("Məcburi bölmə yoxdur: {name}", name=Lit(name)), section=_lost(kind, key, name, work)))
+        elif not any(_filled(b) or b["type"] == "gap" for b in s["blocks"]):      # a gap is listed as itself
             items.append(_item("empty", f"sections.{s['id']}", E("Məcburi bölmə boşdur: {name}", name=Lit(s["title"]))))
     if kind == "guide" and not any(s["level"] == 1 and s.get("key") not in GUIDE_FIXED and any(_filled(b) for b in s["blocks"])
                                    for s in work.get("sections", [])):
@@ -474,10 +497,11 @@ def gate(kind: str, work: dict, need: dict[str, str]) -> list[dict]:
     for s in work.get("sections", []):
         for b in s["blocks"]:
             where = f"sections.{s['id']}.blocks.{b['id']}"
+            at = {"no": nums[s["id"]], "title": Lit(s["title"])}
             if b["type"] == "gap":
-                items.append(_item("gap", where, E("Materialda yoxdur: müəllim yazmalıdır")))
+                items.append(_item("gap", where, E("{no}. {title}: materialda yoxdur, müəllim yazmalıdır", **at)))
             elif marked(b):
-                items.append(_item("marked", where, E("Avtomatik yazılmış blok yoxlanılıb təsdiqlənməyib")))
+                items.append(_item("marked", where, E("{no}. {title}: avtomatik yazılmış blok təsdiqlənməyib", **at)))
             if b["type"] == "figure" and (not b["caption"] or not b["alt"] or not b["rights"] or b["rights"] == "third" and not (
                     b["credit"] and b["source"] and b["licence"] and b["permission"])):
                 items.append(_item("figure", where, E("Şəklin adı, alt mətni və mənbəyi yazılmalıdır")))
@@ -494,7 +518,7 @@ def gate(kind: str, work: dict, need: dict[str, str]) -> list[dict]:
 # ---------------------------------------------------------------- comparing two versions (SA-C35)
 def diff(a: dict, b: dict) -> list[dict]:
     """Section by section (by id, in ``b``'s order, then those only ``a`` has), block by block: added, removed, changed,
-    moved or same. A text block added, removed or changed, up to DIFF_DETAIL characters a side and within DIFF_BUDGET in
+    moved or same. A block added, removed or changed, its content as text (``_as_text``), up to DIFF_DETAIL characters a side and within DIFF_BUDGET in
     all, comes with its word-level changes; a bigger one only says what happened to it."""
     sa, sb = {s["id"]: s for s in a.get("sections", [])}, {s["id"]: s for s in b.get("sections", [])}
     ba, bb = blocks_of(a), blocks_of(b)
@@ -507,13 +531,13 @@ def diff(a: dict, b: dict) -> list[dict]:
         for x in s["blocks"]:
             y = ba.get(x["id"])
             if y is None:
-                blocks.append({"id": x["id"], "type": x["type"], "status": "added", **_detail({"text": ""}, x, budget)})
+                blocks.append({"id": x["id"], "type": x["type"], "status": "added", **_detail(None, x, budget)})
             else:
                 same = _own(x) == _own(y) and x["type"] == y["type"]
                 blocks.append({"id": x["id"], "type": x["type"], "status": "same" if same and home_a[x["id"]] == s["id"]
                                else "moved" if same else "changed", **({} if same else _detail(y, x, budget))})
         if old:
-            blocks += [{"id": x["id"], "type": x["type"], "status": "removed", **_detail(x, {"text": ""}, budget)} for x in old["blocks"] if x["id"] not in bb]
+            blocks += [{"id": x["id"], "type": x["type"], "status": "removed", **_detail(x, None, budget)} for x in old["blocks"] if x["id"] not in bb]
         status = "added" if old is None else "changed" if (old["title"], old["level"]) != (s["title"], s["level"]) or any(
             x["status"] != "same" for x in blocks) else "same"
         out.append({"id": s["id"], "title": s["title"], "status": status, **({"before": old["title"]} if old and old["title"] != s["title"] else {}),
@@ -524,9 +548,33 @@ def diff(a: dict, b: dict) -> list[dict]:
     return out
 
 
-def _detail(old: dict, new: dict, budget: list[int]) -> dict:
-    x, y = old.get("text"), new.get("text")
-    if not isinstance(x, str) or not isinstance(y, str) or len(x) > DIFF_DETAIL or len(y) > DIFF_DETAIL or len(x) + len(y) > budget[0]:
+def _as_text(b: dict | None) -> str:
+    """A block of any type as the comparison shows it: its content in lines."""
+    if b is None:
+        return ""
+    t = b["type"]
+    if t == "formula":
+        out = [b["tex"], b["caption"]]
+    elif t == "table":
+        out = [b["caption"], *(" | ".join(r) for r in b["rows"])]
+    elif t == "figure":
+        out = [f"#{b['file_id']}", b["caption"], b["alt"], b["credit"], b["source"], b["licence"]]
+    elif t == "questions":
+        out = [x for i, q in enumerate(b["items"], 1) for x in (f"{i}. {q['text']}", q["answer"])]
+    elif t == "rubric":
+        out = [points(b["max_score"])]
+        for i, c in enumerate(b["criteria"], 1):
+            out += [f"{i}. {c['title']}", c["text"], *(f"- {lv['title']}: {points(lv['points'])} {lv['text']}" for lv in c["levels"])]
+    elif t == "outcomes":
+        out = [f"{o['id']} {o['text']}" for o in b["items"]]
+    else:
+        out = [b.get("text", "")]
+    return "\n".join(x.strip() for x in out if x and x.strip())
+
+
+def _detail(old: dict | None, new: dict | None, budget: list[int]) -> dict:
+    x, y = _as_text(old), _as_text(new)
+    if len(x) > DIFF_DETAIL or len(y) > DIFF_DETAIL or len(x) + len(y) > budget[0]:
         return {}
     budget[0] -= len(x) + len(y)
     wa, wb = x.split(" "), y.split(" ")
@@ -558,7 +606,7 @@ def numbers(work: dict) -> dict[str, str]:
 
 def _safe(text: str) -> str:
     """A block's text in Markdown: a line opening with # stays text (SA-C23): only the server's headings open sections."""
-    return _HEAD.sub(r"\1\\#", text)
+    return _HEAD.sub(r"\1\\#", "\n".join(text.splitlines()))        # every break the chunker cuts lines at (U+2028 too)
 
 
 def _cell(text: str) -> str:
@@ -578,11 +626,11 @@ def to_markdown(title: str, work: dict) -> str:
             if t == "text" and b["text"]:
                 lines += [_safe(b["text"]), ""]
             elif t == "outcomes":
-                lines += [f"- {o['id']} — {_cell(o['text'])}" for o in b["items"]] + [""]
+                lines += [f"- {_cell(o['text'])} ({o['id']})" for o in b["items"]] + [""]      # never «Code — text»: that is a term's line
             elif t == "table":
                 tables += 1
                 rows = b["rows"]
-                lines.append(_safe(f"Cədvəl {tables}. {b['caption']}".strip()))
+                lines += [_safe(f"Cədvəl {tables}. {b['caption']}".strip()), ""]
                 head = rows[0] if b["header"] else [""] * len(rows[0])
                 body = rows[1:] if b["header"] else rows
                 lines += ["| " + " | ".join(_cell(c) for c in head) + " |", "|" + "---|" * len(head)]
@@ -596,7 +644,7 @@ def to_markdown(title: str, work: dict) -> str:
             elif t == "questions":
                 lines += [f"{i}. {_cell(q['text'])}" for i, q in enumerate(b["items"], 1) if q["text"]] + [""]
             elif t == "rubric":
-                lines += [f"- {_cell(c['title'])}: {max((lv['points'] for lv in c['levels']), default=0):g}" for c in b["criteria"]] + [""]
+                lines += [f"- {_cell(c['title'])}: {points(max((lv['points'] for lv in c['levels']), default=0))}" for c in b["criteria"]] + [""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -653,12 +701,33 @@ def cited_chunks(work: dict) -> list[int]:
 
 
 # ---------------------------------------------------------------- an earlier document copied (C-28, D-7, F20)
-def copied(work: dict, syllabus: dict, weeks: list[int]) -> dict:
+def _moved(title: str, key: str, old: int, new: int, topics: tuple[dict, dict]) -> str:
+    """A week's section title on another week: «Mövzu 3. …» becomes «Mövzu 5. …», and a topic written as the earlier
+    syllabus had it becomes the new one's; the teacher's own words stay."""
+    was, now = topics[0].get(old, ""), topics[1].get(new, "")
+    if key.startswith("w") and title.startswith(f"Mövzu {old}."):
+        title = f"Mövzu {new}." + title.removeprefix(f"Mövzu {old}.")
+    if was and title.endswith(was):
+        title = title.removesuffix(was) + now
+    return title.strip()[:TITLE_MAX]
+
+
+def copied(work: dict, syllabus: dict, weeks: list[int], old_weeks: list[int], old_syllabus: dict) -> dict:
     """An earlier document's text as a new course's draft: a citation keeps its material and section as text, never its
     passage (another course's), and its block is marked again until the teacher confirms it; an outcomes block holds the
-    new syllabus's outcomes of its section's weeks, as written."""
+    new syllabus's outcomes of its section's weeks, as written. The n-th earlier week becomes the n-th new one: a
+    lecture's and a chapter's sections take its key and name (Refused when the numbers of weeks differ)."""
+    if len(weeks) != len(old_weeks):
+        raise Refused(E("Həftələrin sayı əvvəlki sənəddəki kimi olmalıdır: {n}", n=len(old_weeks)), "weeks")
+    to = dict(zip(old_weeks, weeks, strict=True))
+    topics = (week_topics(old_syllabus), week_topics(syllabus))
     out = copy.deepcopy(work)
     for s in out.get("sections", []):
+        m = re.match(r"^(w|ch)(\d+)(.*)$", s.get("key") or "")
+        if m and (old := int(m.group(2))) in to:
+            s["key"] = f"{m.group(1)}{to[old]}{m.group(3)}"
+            if not m.group(3):
+                s["title"] = _moved(s["title"], s["key"], old, to[old], topics)
         for b in s["blocks"]:
             if isinstance(b.get("cite"), dict):
                 b["cite"] = {**b["cite"], "chunk_id": None}
@@ -666,6 +735,16 @@ def copied(work: dict, syllabus: dict, weeks: list[int]) -> dict:
             if b["type"] == "outcomes":
                 b["items"] = outcomes_of(syllabus, section_weeks(s, weeks))
     return out
+
+
+def adopted(work: dict, syllabus: dict, weeks: list[int]) -> dict:
+    """The working copy on a newer published syllabus («Yeni sillabusa uyğunlaşdır»): every outcomes block refilled as the
+    syllabus writes them; the teacher's text stays."""
+    for s in work["sections"]:
+        for b in s["blocks"]:
+            if b["type"] == "outcomes":
+                b["items"] = outcomes_of(syllabus, section_weeks(s, weeks))
+    return work
 
 
 # ---------------------------------------------------------------- a lab work's rubric for an assignment (C-26, F14)
