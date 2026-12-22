@@ -1,6 +1,6 @@
 # Handover: Zəka, üç proqram və birləşmə
 
-Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
+Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
 
 > **Son vəziyyət (09:10 UTC).** Yekun qəbul PASS verdi: `docs/plans/acceptance-final.md`. 11 tapıntının hamısı düzəlib: SEC-MRG-A..D və F1..F7.
 > - Birləşmə budağı iş budağına birləşib: `1147fe1`. `main` eyni commit-ə fast-forward olunub və push edilib. Render deploy olunur.
@@ -17,13 +17,16 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >
 > **Windows serveri (2026-12-21, sahibin seçimi: Render deyil, öz kompüteri).** Sahib bu seçimləri etdi: demo rejimi, DNS Cloudflare-də.
 > - Skript `infra/windows/zeka-server.ps1` və təlimat `docs/runbooks/windows-server.md` `main`-dədir (`a39faa8`).
-> - Server `127.0.0.1:5070`-da dinləyir və Cloudflare Tunnel arxasındadır. Öz giriş kodunu `data\access-code.txt`-də saxlayır.
+> - Server yalnız `127.0.0.1`-də dinləyir (susmaya görə 5070, `-Port N`) və Cloudflare Tunnel arxasındadır. Öz giriş kodunu `data\access-code.txt`-də saxlayır.
 > - Hər dəqiqə `main`-i izləyir. Yeni commit gələndə (yalnız fast-forward) serveri yenidən başladır. Düşən serveri də yenidən başladır.
-> - Cloud sessiyası kompüterə qoşula bilmədi: paylaşılan qovluq görünmədi. Quraşdırmanı sahibin kompüterindəki yerli Claude sessiyası edəcək. Tunnel tokenini Cloudflare panelində sahib özü yaradır.
-> - Açıq qalanlar:
->   - sahibin domeni hələ verilməyib;
->   - skript Windows-da hələ işlədilməyib, yalnız PowerShell 7 analizatoru ilə yoxlanıb və Linux-da sınanıb;
->   - domen bəlli olanda onu `update_environment` ilə bu sessiyanın şəbəkə siyahısına əlavə et və saytı yoxla.
+> - Cloud sessiyası kompüterə qoşula bilmədi. Quraşdırmanı sahibin kompüterindəki yerli Claude sessiyası edir, əmrləri biz veririk. Tunnel tokenini heç vaxt istəmə.
+> - 2026-12-22: kompüterin vəziyyəti yoxlanıb, subdomen və tunnel hazırdır, xidmət **3500** portuna yönəlib və orada qalır (Python 3.14, PowerShell 5.1). Subdomen və qalan detallar söhbətdədir: repo açıqdır, bura yazma.
+> - Skript real Windows-da sınanır: `tests/windows/server_smoke.ps1`, workflow «Windows server». İlk işlətmə qüsur tapdı: `Stop-ScheduledTask` serveri dayandırmırdı və ikinci server eyni portda açılırdı. Düzəldi (`-Stop`, Windows-da `SO_REUSEADDR` yoxdur).
+> - Sonra: sahib yerli sessiyada quraşdırır, sən `https://SUBDOMEN/healthz`-i buradan yoxlayırsan.
+>
+> **CI (2026-12-22).** `main` 4 dekabrdan qırmızı idi (Windows işi və bandit), lokal testlər isə yalnız Linux-da işlədiyi üçün görünmürdü. `b79c547` düzəltdi: iki workflow da yaşıldır, müstəqil yoxlanıb.
+> - Qayda: hər `main` push-undan sonra GitHub Actions-ı da yoxla (`gh api repos/MrHerc/AzTU-Zeka/actions/runs?branch=main`), lokal dəst kifayət deyil.
+> - CI indi Python 3.14-ü və bütün brauzer testlərini də işlədir (əvvəl 206-dan 112-si heç vaxt işləmirdi).
 >
 > **Yeni mərhələ (2026-12-21 axşam, sahibin tapşırığı: «Hamısını qur, AI tutordan başla, qalan kiçik qeydləri də tamamla»).**
 > - Model bölgüsü əvvəlki kimidir:
@@ -79,7 +82,7 @@ Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner
 - Heç vaxt yazma: Render giriş kodu (`ZEKA_ACCESS_CODE`), `infra/.env`, `infra/secrets/`, sahibin e-poçtu, Forma №3-ün real faylları. Commit və PR-da model adı olmasın.
 - Commit trailer-i:
   ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
   Claude-Session: https://claude.ai/code/session_01B4Uw6xSbNQVAWJJdUbD22x
   ```
 
