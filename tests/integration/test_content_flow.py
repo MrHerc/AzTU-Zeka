@@ -704,3 +704,77 @@ def test_warnings_never_stop_a_submission(head, kafedra):
     vid = next(v["id"] for v in r.json["versions"] if v["status"] == "submitted")
     assert kafedra.post(f"{API}/{did}/notes", {"version": vid, "section": s[0]["id"], "text": "Açıq qeyd."}).status == 201
     assert "notes" in {c["id"] for c in fresh(head, did)["checks"]}
+
+
+# ---------------------------------------------------------------- SA-C38: another site, and reads that write nothing
+def test_writes_refuse_another_site_and_reads_write_nothing(head, kafedra, aysel):
+    did, vid = published(head, kafedra)
+    cross = {"Sec-Fetch-Site": "cross-site"}
+    for client, path, body in ((head, f"/versions/{vid}/submit", {}), (head, f"/versions/{vid}/withdraw", {}), (head, f"/versions/{vid}/publish", {}),
+                               (kafedra, f"/versions/{vid}/approve", PROTOCOL), (kafedra, f"/versions/{vid}/return", {"note": "Səbəb"}),
+                               (head, f"/versions/{vid}/retract", {"note": "Səbəb"}), (kafedra, "/notes", {"version": vid, "section": "x", "text": "Qeyd"}),
+                               (head, "/notes/1/resolve", {}), (head, "/assignment", {}), (head, "/questions", {})):
+        assert client.request("POST", f"{API}/{did}{path}", body, headers=cross).status == 403, path
+    assert head.request("POST", f"{API}/courses/{COURSE}/copy", {"from": did}, headers=cross).status == 403
+    tables = ("content_docs", "content_versions", "content_steps", "content_notes", "content_links", "audit", "events", "notifications")
+    count = lambda: [q(f"SELECT COUNT(*) n, COALESCE(MAX(rowid), 0) m FROM {t}")[0] for t in tables]  # noqa: E731
+    before = count()
+    for client, path in ((kafedra, f"{API}/queue"), (kafedra, f"{API}/{did}/notes"), (head, f"{API}/{did}/notes"), (head, f"{API}/{did}"),
+                         (head, f"{API}/courses/{COURSE}/copy-sources"), (head, f"{API}/assignment/1"), (aysel, f"/teaching-doc/{did}")):
+        client.get(path)
+    assert count() == before
+
+
+def test_another_teacher_s_document_is_never_a_copy_source(app_db, head, unit_teacher):
+    """SA-C09: the source list and the copy are the author's own documents only."""
+    theirs = unit_teacher.post(f"{API}/courses/{COURSE}/docs", {"kind": "lab_work", "weeks": [3], "lab_no": 2})
+    assert theirs.status == 201, theirs.text
+    tid = theirs.json["doc"]["id"]
+    new = q("SELECT id FROM courses WHERE code='ELM-2105' AND id<>? ORDER BY id DESC LIMIT 1", (COURSE,))
+    if not new:
+        r = app_db.client("admin").post("/api/directory/courses", {"code": "ELM-2105", "name": "Elektrik dövrələrinin nəzəriyyəsi", "credits": 6,
+                                                                   "teacher_id": head.user["id"]})
+        assert r.status in (200, 201), r.text
+        new = [{"id": r.json["id"]}]
+        publish_syllabus(new[0]["id"])
+    cid = new[0]["id"]
+    assert tid not in {x["id"] for x in head.get(f"{API}/courses/{cid}/copy-sources").json["items"]}
+    traced(head, head.post(f"{API}/courses/{cid}/copy", {"from": tid}), 404)
+
+
+@pytest.mark.parametrize("name", ["content_step", "content_note", "ai"])
+def test_each_step_s_limit_answers_429_and_writes_nothing(rate_limits, head, kafedra, name):
+    """SA-C36, SA-C40: a step, a note and a question batch each count per person; over the limit nothing is written."""
+    docs = [ready(head) for _ in range(2)] if name != "ai" else []
+    if name == "content_step":
+        vids = [version(head, d["doc"]["id"]) for d in docs]
+        calls = [lambda i=i: step(head, docs[i]["doc"]["id"], vids[i], "submit") for i in range(2)]
+    elif name == "content_note":
+        subs = [(d, submitted(head, d["doc"]["id"])) for d in docs]
+        calls = [lambda i=i: kafedra.post(f"{API}/{subs[i][0]['doc']['id']}/notes", {"version": subs[i][1], "section": subs[i][0]["sections"][0]["id"],
+                                                                                    "text": "Qeyd mətni."}) for i in range(2)]
+    else:
+        mid = material(COURSE, "Limit anlayışları", "# Limit anlayışları\n\n## Anlayışlar\n\nRezistor — müqavimət elementidir.\n"
+                       "Kondensator — yük toplayan elementdir.\nInduktor — maqnit enerjisi toplayan elementdir.\n"
+                       "Diod — birtərəfli keçirici elementdir.\n", head.user["id"])
+        did, _ = published(head, kafedra)
+        doc = fresh(head, did)
+        theory = next(x for x in doc["sections"] if x["key"] == "theory")
+        r = head.post(f"{API}/{did}/sections/{theory['id']}/quote", {"rev": doc["rev"], "chunk_id": chunks_of(mid)[-1]})
+        rev = r.json["rev"]
+        for x in r.json["sections"]:
+            for b in x["blocks"]:
+                if b["origin"] == "material" and not b["checked"]:
+                    rev = head.post(f"{API}/{did}/blocks/{b['id']}/confirm", {"rev": rev}).json["rev"]
+        v = submitted(head, did)
+        assert step(kafedra, did, v, "approve", PROTOCOL).status == 200 and step(head, did, v, "publish").status == 200
+        calls = [lambda: head.post(f"{API}/{did}/questions", {"count": 2})] * 2
+    rate_limits[name].reset()
+    rate_limits[name].limit = 1
+    assert calls[0]().status in (200, 201)
+    before = (q("SELECT COUNT(*) n FROM content_versions")[0]["n"], q("SELECT COUNT(*) n FROM content_notes")[0]["n"],
+              q("SELECT COUNT(*) n FROM questions")[0]["n"])
+    r = calls[1]()
+    assert r.status == 429, r.text
+    assert (q("SELECT COUNT(*) n FROM content_versions")[0]["n"], q("SELECT COUNT(*) n FROM content_notes")[0]["n"],
+            q("SELECT COUNT(*) n FROM questions")[0]["n"]) == before

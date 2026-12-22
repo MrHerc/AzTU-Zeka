@@ -5,7 +5,7 @@
 // course page. User text is always text: never markup, never Markdown (SA-42).
 import { api, html, mount, on, ic, toast, route, pageHead, loading, empty, failed, fmtDateTime, fmtSize, num, t, $, modal, confirmBox, go,
   progress } from "./core.js";
-import { stateBadge, sendFile, fileLink, rubricTable } from "./work.js";
+import { stateBadge, sendFile, fileLink, rubricTable, labLink } from "./work.js";
 
 const KIND = () => ({ lecture: t("Mühazirə"), seminar: t("Məşğələ"), lab: t("Laboratoriya") });
 const RULE = () => ({ mark: t("Gecikmiş göndəriş qəbul olunur və «gecikib» kimi qeyd edilir"), refuse: t("Son tarixdən sonra qəbul olunmur") });
@@ -505,8 +505,10 @@ route("/teacher/assignment/:id", async (el, p, q) => {
           ${s.rubric ? html`<details class="mt-sm"><summary class="small">${t("Rubrika ({n} meyar)", { n: s.rubric.criteria.length })}</summary>${rubricTable(s.rubric)}</details>` : ""}
           <div class="tiny muted mt-sm">${t("Kimə")}: ${s.targets.length ? s.targets.map((g) => groupName({ ...g, group: (s.groups.find((x) => x.group_id === g.group_id) || {}).group })).join(", ") : t("Bütün fənn")}</div>
           ${s.group_extensions.length ? html`<div class="tiny muted mt-sm">${s.group_extensions.map((x) => t("Qrup uzatması: {g} — {d}", { g: (s.groups.find((y) => y.group_id === x.group_id) || {}).group || x.group_id, d: fmtDateTime(x.due_at) })).join("; ")}</div>` : ""}
-          ${s.files.length ? html`<div class="stack-sm mt">${s.files.map((fl) => html`<div>${fileLink(fl)}</div>`)}</div>` : ""}</div></section>
+          ${s.files.length ? html`<div class="stack-sm mt">${s.files.map((fl) => html`<div>${fileLink(fl)}</div>`)}</div>` : ""}
+          <div id="as-lab"></div></div></section>
       </div></div>`);
+  labLink($("#as-lab", el), s.id);
   const extend = (who, label, due) => modal({ title: t("Son tarixi uzat"), size: "sm", body: html`<p class="small" style="margin-top:0">${label}</p>
       <label class="label" for="ex-due">${t("Yeni son tarix")}</label><input class="input" id="ex-due" type="datetime-local" value="${due}">`,
     actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("Uzat"), cls: "btn-primary", onClick: async (w) => {
