@@ -9,7 +9,7 @@ import json
 import re
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from ...core.i18n import E, S, S_, T3, Lit
 from ...legacy.store import J, audit, iso, notify, now, set_setting, setting
@@ -1045,3 +1045,32 @@ def drafts_work(c) -> str:
         _settle(c, cid, outcome)
         c.commit()
     return f"drafts {made}"
+
+
+# ---------------------------------------------------------------- the demo (Task 53, C-40, F8)
+def seed_demo(c, cid: int, spec: dict, head: int, office: int, at) -> int:
+    """The demo's published syllabus (content/teaching-docs.json), called by ``store.seed_content`` only (prod never
+    seeds): written and submitted by the course's teacher, approved by ``head`` with its protocol, published by ``office``,
+    each step as ``act`` leaves it, with its digest and code. Its scheme is the one the course already has, so no final
+    grade is recomputed; no notice and no audit row. Answers the version's id."""
+    co = repo.course(c, cid)
+    rules = _rules(c, co)
+    data, problem = domain.validate(spec["data"], rules)
+    if problem:
+        raise AssertionError(problem)                     # content/teaching-docs.json is broken: a developer's error, never a user's
+    when = {k: iso(at - timedelta(days=n)) for k, n in spec["days"].items()}
+    vid = repo.add_version(c, cid, json.dumps(data, ensure_ascii=False), co["teacher_id"], when["write"])
+    protocol = {"protocol_no": spec["protocol_no"], "protocol_date": when["approve"][:10]}
+    for action, was, new, by, seal in (("submit", "draft", "submitted", co["teacher_id"], {}),
+                                       ("approve", "submitted", "approved", head, protocol)):
+        repo.set_status(c, vid, was, new, "", by, when[action], **seal)
+        repo.add_step(c, vid, action, by, "", when[action])
+    repo.freeze_tags(c, vid, cid)
+    v = repo.version(c, cid, vid)
+    dig = digest(c, v)
+    _set_status(c, v, "published", "", office, when["publish"], {"digest": dig})
+    repo.add_step(c, vid, "publish", office, f"sha256:{dig}", when["publish"])
+    modes, locked = _tutor_after(co, None, data["rules"]["ai_policy"])
+    repo.publish_course(c, cid, json.dumps(domain.course_grading(data, rules["grading"]), ensure_ascii=False),
+                        data["rules"]["attendance_limit"], json.dumps(modes), locked)
+    return vid

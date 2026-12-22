@@ -188,7 +188,9 @@ async function main() {
   await h.click("[data-note-step=return]"); await press(h, "Geri qaytar");
   out.return_needs = await until(() => h.$eval("#tn-err", (x) => x.textContent));
   await h.fill("#tn-note", "Nəzəri hissə uzundur"); await press(h, "Geri qaytar");
-  await h.waitForSelector("#tr-queue .empty");
+  const gone = () => h.waitForFunction((x) => document.querySelector("#tr-queue") && !document.querySelector("#tr-queue .skel")
+    && !document.querySelector(`#tr-queue [data-doc="${x}"]`) && document.querySelector("#tr-queue [data-doc], #tr-queue .empty"), id);
+  await gone();                                                             // the demo's own submitted document stays in the queue
   await open(p, `/teacher/doc/${id}?notes=1`, "[data-resolve]");
   out.returned = await until(() => p.$eval("#td-back", (x) => x.textContent));
   await p.click("[data-resolve]");
@@ -205,7 +207,7 @@ async function main() {
   await h.click(".modal-back [data-close]"); await calm(h);
   await h.click("#tr-approve");
   await press(h, "Sənədi təsdiqlə");                                       // the head's own colleague's lab work: the protocol is optional, half of one is refused
-  out.approved = !!(await until(() => h.$("#tr-queue .empty")));
+  out.approved = !!(await gone());
 
   // the publication and what follows it
   await open(p, `/teacher/doc/${id}`, "[data-step=publish]");

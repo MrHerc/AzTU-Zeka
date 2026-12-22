@@ -1210,6 +1210,20 @@ def seed_messaging(c, seeded: dict):
     office_hours.seed_demo(c, spec["office_hours"], seeded["at"])
 
 
+def seed_content(c, seeded: dict):
+    """Task 53 (C-40, F8): one course's published syllabus and its teaching documents (a published lab work, a draft, a
+    submitted one for the department head's queue). The demo's department head also holds that course's review: a grant
+    of the one course, its own department being another."""
+    from ..modules.content import flow
+    from ..modules.syllabus import service as syllabus
+    spec, at = _load("teaching-docs.json"), seeded["at"]
+    cid = row(c, "SELECT id FROM courses WHERE code=?", (spec["course"],))["id"]
+    head, office = (row(c, "SELECT id FROM users WHERE username=?", (spec[k],))["id"] for k in ("head", "office"))
+    c.execute("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'dept_head','course',?,?)", (head, cid, iso(at)))
+    svid = syllabus.seed_demo(c, cid, spec["syllabus"], head, office, at)
+    flow.seed_demo(c, cid, spec["docs"], svid, head, at)
+
+
 LEGACY_SCHEMA_VERSION = 4   # PRAGMA user_version of demo databases created before the migration engine
 
 
@@ -1290,6 +1304,7 @@ def init(reset: bool = False):
             seed_integrity(c)
             from . import radar_seed                     # Task 51 (T-30): the tutor insights' synthetic cohort
             radar_seed.tutor_events(c, seeded["at"])
+            seed_content(c, seeded)
         from ..modules.ai import service as ai     # Task 51: the counts of the seeded chats; the AI mode audited in prod (SA-T02)
         if seeded:
             ai.backfill(c)
@@ -1370,6 +1385,8 @@ def reseed():
         seed_integrity(c)
         from . import radar_seed
         radar_seed.tutor_events(c, seeded_demo["at"])
+        seed_content(c, seeded_demo)
+        c.commit()
     except BaseException:
         c.rollback()
         c.close()

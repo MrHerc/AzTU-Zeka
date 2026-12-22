@@ -25,8 +25,9 @@ from ...core.web import HTTPError
 from ...legacy import store
 from ...legacy.store import J, audit, iso, notify, now
 from ..ai import service as ai
+from ..qa import service as qa
 from ..syllabus import service as syllabus
-from . import domain, repo, service
+from . import domain, draft, repo, service
 
 PROTOCOL_MAX, REASON = 40, (3, 1000)
 NOTE_TEXT, OPEN_NOTES = (2, 2000), 200
@@ -412,3 +413,47 @@ def queue(c, user, page: int) -> dict:
         items.append(r | {"authors": meta.get("author_names", []),
                           "waiting_days": max(0, (today - date.fromisoformat(r["submitted_at"][:10])).days)})
     return {"items": items, "total": total, "page": page, "pages": max(1, -(-total // QUEUE_PAGE)), "page_size": QUEUE_PAGE}
+
+
+# ---------------------------------------------------------------- the demo (C-40)
+def seed_demo(c, cid: int, spec: list[dict], svid: int, head: int, at) -> None:
+    """The demo's documents (content/teaching-docs.json) of a course whose syllabus ``svid`` is published, called by
+    ``store.seed_content`` only (prod never seeds): each made from its kind's template by the course's teacher and left in
+    its state as the flow leaves it (a published one is a course material). A block with a citation is the material's, word
+    for word; one of a submitted document is confirmed. No notice, e-mail, push or audit row."""
+    syl, uid = syllabus.version_data(c, svid) or {}, repo.course(c, cid)["teacher_id"]
+    chunks = {(h["material"], h["heading"]): h for h in repo.source_chunks(c, cid, qa.FAQ_FILE)}
+    for d in spec:
+        when = {k: iso(at - timedelta(days=n)) for k, n in d["days"].items()}
+        work = domain.template(d["kind"], d["weeks"], syl)
+        taken, ready = domain.taken_ids(work), d["state"] != "draft"
+        for s in work["sections"]:
+            for raw in d["fill"].get(s["key"], []):
+                x = {k: v for k, v in raw.items() if k not in ("type", "cite", "checked", "replace")}
+                h = chunks[tuple(raw["cite"])] if raw.get("cite") else None
+                b = (domain.gap(taken) if raw["type"] == "gap" else
+                     domain.block(taken, raw["type"], "material" if h else "teacher", draft.cite_of(h) if h else None, **x))
+                b["checked"] = bool(raw.get("checked"))
+                s["blocks"] = [b] if raw.get("replace") else [*s["blocks"], b]
+        for b in domain.blocks_of(work).values():
+            b["checked"] = b["checked"] or (ready and b["origin"] in domain.MARKED)
+        did = repo.add_doc(c, cid, d["kind"], d["title"], domain.canonical(d["weeks"]), d["lab_no"], uid, domain.canonical([uid]), svid,
+                           domain.canonical(work), when["write"])
+        repo.mark_drafted(c, did, False)
+        doc = repo.doc(c, did)
+        service._version(c, doc, work, "manual", uid, when["write"])
+        if not ready:
+            continue
+        meta = service._meta(doc) | {"author_names": list(repo.names(c, [uid]).values())}
+        dig = domain.digest(work, meta)
+        vid = repo.add_version(c, did, "submit", domain.canonical(work), domain.canonical(meta), 0, 1, dig, uid, when["submit"], status="submitted")
+        repo.add_step(c, vid, "submit", uid, when["submit"], f"sha256:{dig}")
+        if d["state"] != "published":
+            continue
+        repo.set_status(c, vid, "submitted", "approved", decided_by=head, decided_at=when["approve"], protocol_no=d["protocol_no"],
+                        protocol_date=when["approve"][:10])
+        repo.add_step(c, vid, "approve", head, when["approve"], f"protocol {d['protocol_no']} ({when['approve'][:10]})")
+        repo.set_status(c, vid, "approved", "published")
+        repo.set_material(c, did, store.add_material(c, cid, d["title"], FILE.format(id=did), domain.to_markdown(d["title"], work), uid,
+                                                     when["publish"], doc_id=did)["id"])
+        repo.add_step(c, vid, "publish", uid, when["publish"])

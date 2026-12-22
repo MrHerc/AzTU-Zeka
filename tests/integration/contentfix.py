@@ -1,5 +1,5 @@
-"""Helpers of the teaching documents' tests (Task 53): a published syllabus written behind the application (the demo has
-none, F8), a version moved along the chain the way batch C's steps will, rows read and written directly."""
+"""Helpers of the teaching documents' tests (Task 53): a published syllabus written behind the application (the demo's
+only one is FİZ-1103's, C-40: ELM-2105 has none), a version moved along the chain the way batch C's steps will, rows read and written directly."""
 import json
 import re
 import secrets

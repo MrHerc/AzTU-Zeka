@@ -335,7 +335,8 @@ def test_the_queue_is_the_scope_s_submitted_versions_in_a_fixed_number_of_querie
     for _ in range(3):
         submitted(head, ready(head)["doc"]["id"])
     page = kafedra.get(f"{API}/queue").json
-    assert page["total"] == base + 3 and all(x["course_id"] == COURSE and x["authors"] for x in page["items"])
+    assert page["total"] == base + 3 and all(x["authors"] for x in page["items"])
+    assert sum(x["course_id"] == COURSE for x in page["items"]) == page["total"] - 1          # the demo's own waits too (C-40)
     assert head.get(f"{API}/queue").status == 403
 
     from zeka.modules.content import flow

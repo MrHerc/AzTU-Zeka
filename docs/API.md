@@ -493,7 +493,7 @@ password is `403` and counts as a failed sign-in.
 |---|---|---|
 | `role` | `student`, `teacher`, `office`, `leader` or `admin` | Required; an unknown role returns `400` |
 | `code` | string | The access code; required when the server has one and the request carries no valid session. A visitor with a valid session can switch roles without it. A wrong code returns `403` |
-| `user` | string | Only with `role: "student"`: sign in as the student with this username instead of the demo student (`404` when there is none). Used by the Radar demo storyline |
+| `user` | string | Only with `role: "student"` or `"teacher"`: sign in as that person by username instead of the role's demo person (`404` when there is none). Used by the Radar and teaching-document demo storylines |
 
 Signing in deletes the session the request carried, if any.
 
@@ -518,7 +518,7 @@ Response header: `Set-Cookie: zeka_sid=<token>; HttpOnly; SameSite=Lax; Path=/; 
 
 ### `GET /demo/login?role=<role>&code=<code>&user=<username>&next=<path>`
 
-Signs in like the call above (the role defaults to `student`) and answers `302` to `next`, or to the role's home page when `next` is absent. `next` must be a same-site relative path; anything else, such as `//host`, redirects to `/`.
+Signs in like the call above (the role defaults to `student`) and answers `302` to `next`, or to the role's home page when `next` is absent. `next` must be a same-site relative path; anything else, such as `//host`, redirects to `/`. `user` names a student or a teacher by username instead of the role's demo person.
 
 ### `GET /api/bootstrap`
 
