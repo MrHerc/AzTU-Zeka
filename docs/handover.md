@@ -24,6 +24,16 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - sahibin domeni hələ verilməyib;
 >   - skript Windows-da hələ işlədilməyib, yalnız PowerShell 7 analizatoru ilə yoxlanıb və Linux-da sınanıb;
 >   - domen bəlli olanda onu `update_environment` ilə bu sessiyanın şəbəkə siyahısına əlavə et və saytı yoxla.
+
+> **Mesajlaşma proqramı (Task 52, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-messaging` (worktree `.claude/worktrees/messaging`), baza `9aee4f5`. B1–B5 bitib.
+> - Planlar `docs/plans/messaging/`-dadır: `decisions.md`, `final-plan.md`, `security-amendments.md`, `acceptance.md`.
+> - Kod: `backend/zeka/modules/messaging/`, qəbul saatları `modules/qa`-da. Miqrasiyalar 0520–0523.
+> - Ekranlar: `frontend/js/inbox.js` və `office-hours.js`. Runbook: `docs/runbooks/messaging-moderation.md`.
+> - Ölçülər `docs/perf/messaging.md`-dədir. 200 000 mesajda skan yoxdur. `chat` ssenarisi 300 istifadəçi ilə 300 s işlədi: xəta 0, itmiş mesaj 0.
+> - Demo `content/messaging.json`-dan səpilir: `docs/DEMO.md` §12.
+> - Proqramdan kənar bir düzəliş var: müəllimin Radar nişanı artıq sorğuda analizi hesablamır, `radar.summary` işinin `radar_course_high` ayarını oxuyur.
+> - `main`-ə və iş budağına birləşmə sahibin qərarıdır, hələ edilməyib.
+
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları

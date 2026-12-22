@@ -13,11 +13,16 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
     monkeypatch.setattr(queryplan, "_send", outside)
     answers = {"/api/exams/3/enter": ("zeka_sid=sitting; Path=/; HttpOnly", b"{}"),
                "/api/exams/3/start": ("", json.dumps({"questions": [{"id": 11}, {"id": 12}]}).encode()),
-               "/api/auth/demo": ("zeka_sid=leader; Path=/", b"{}"), "/api/me/role": ("zeka_sid=ao; Path=/", b"{}")}
+               "/api/auth/demo": ("zeka_sid=leader; Path=/", b"{}"), "/api/me/role": ("zeka_sid=ao; Path=/", b"{}"),
+               # Task 52: the inbox's last row opens its second page, a free seat is booked, a sent message is read
+               "/api/messaging/conversations": ("", json.dumps({"items": [{"id": 21, "last_at": "2026-11-01T09:00:00"}]}).encode()),
+               "/api/office-hours/teachers/15/free": ("", json.dumps([{"hours_id": 31, "day": "2026-11-20", "start": "09:00"}]).encode()),
+               "/api/messaging/conversations/16/messages": ("", b'{"id": 41}')}
     tt = {"term": 1, "version": 2, "group": 3, "teacher": 4, "room": 5, "placement": {"id": 6, "weekday": 1, "period": 2, "room_id": 5},
           "programme": 8, "course": 9, "department": 10, "work_role": "DD-WRL-001", "verify": "ABCDEFGHJKMN", "qp_course": 11,
           "integrity": {"student": 11, "actor": 12, "day": "2026-09-01", "request": "ab" * 16},
-          "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14}}
+          "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14},
+          "messaging": {"teacher": 15, "direct": 16, "chat": 17, "report": 18, "word": "sual", "before": 19, "student_msg": 20}}
     steps, answer, seen = queryplan._routes("zeka_sid=student", [7], (3, ["zeka_sid=entry"], "zeka_sid=proctor"), tt, "zeka_sid=other"), None, []
     while True:
         try:
@@ -71,5 +76,32 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         "/api/me/work", "/api/me/work?days=N", "/api/me/work?status=returned", "/api/courses/N/posts", "/api/courses/N/assignments",
         "/api/assignments/N", "/api/assignments/N/comments")] + [
         ("classwork", "POST", "/api/auth/demo", ""), ("classwork", "GET", "/api/classes/department", "zeka_sid=leader"),   # the head
-        ("classwork", "GET", "/api/classes/department/N", "zeka_sid=leader")]
+        ("classwork", "GET", "/api/classes/department/N", "zeka_sid=leader")] + [
+        ("messaging", m, x, c) for m, x, c in (                                                                     # Task 52 (SC-01)
+            ("GET", "/api/messaging/conversations", "zeka_sid=other"),
+            ("GET", "/api/messaging/conversations?before_at=N-N-NTN%NAN%NAN&before_id=N", "zeka_sid=other"),
+            *(("GET", x, "zeka_sid=other") for x in (
+                "/api/messaging/conversations/N", "/api/messaging/conversations/N?before=N", "/api/messaging/conversations/N?after=N",
+                "/api/messaging/conversations/N?after=N", "/api/messaging/conversations/N", "/api/messaging/conversations/N/members",
+                "/api/messaging/search?q=sual", "/api/messaging/search?q=sual%Ns%CN%BNzN", "/api/messaging/people?q=Test", "/api/badges",
+                "/api/office-hours/teachers", "/api/office-hours/bookings", "/api/office-hours/teachers/N/free")),
+            ("POST", "/api/office-hours/book", "zeka_sid=other"), ("POST", "/api/messaging/conversations/N/messages", "zeka_sid=other"),
+            ("POST", "/api/messaging/conversations/N/messages", "zeka_sid=other"), ("POST", "/api/messaging/conversations/N/read", "zeka_sid=other"),
+            ("POST", "/api/messaging/conversations/N/messages", "zeka_sid=other"), ("POST", "/api/messaging/conversations/N/read", "zeka_sid=other"),
+            ("POST", "/api/messaging/messages/N/report", "zeka_sid=other"), ("POST", "/api/auth/demo", ""),
+            *(("GET", x, "zeka_sid=leader") for x in (
+                "/api/messaging/conversations", "/api/messaging/conversations/N", "/api/messaging/conversations/N",
+                "/api/messaging/conversations/N?after=N", "/api/messaging/channels/options", "/api/messaging/conversations/N/members",
+                "/api/messaging/search?q=sual", "/api/messaging/people?q=Test", "/api/badges", "/api/office-hours", "/api/office-hours/bookings",
+                "/api/office-hours/closed")),
+            ("POST", "/api/messaging/conversations/N/messages", "zeka_sid=leader"), ("POST", "/api/messaging/messages/N/hide", "zeka_sid=leader"),
+            ("POST", "/api/auth/demo", ""),
+            *(("GET", x, "zeka_sid=leader") for x in ("/api/office-hours/stats", "/api/messaging/conversations", "/api/messaging/people?q=Test", "/api/badges")),
+            ("POST", "/api/me/role", "zeka_sid=leader"),
+            *(("GET", x, "zeka_sid=ao") for x in ("/api/messaging/reports", "/api/messaging/reports?status=closed",
+                                                 "/api/messaging/reports?status=closed&before=N-N-NTN:N:N", "/api/messaging/reports/N", "/api/badges")),
+            ("POST", "/api/messaging/reports/N/open", "zeka_sid=ao"), ("POST", "/api/messaging/reports/N/decide", "zeka_sid=ao"),
+            ("POST", "/api/auth/demo", ""),
+            *(("GET", x, "zeka_sid=leader") for x in ("/api/office-hours/stats", "/api/messaging/conversations", "/api/messaging/people?q=Test", "/api/badges")),
+            ("POST", "/api/auth/demo", ""), ("GET", "/api/admin/messaging", "zeka_sid=leader"))]
     assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"

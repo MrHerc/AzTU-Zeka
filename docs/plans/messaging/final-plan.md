@@ -318,3 +318,18 @@ B1 → B2 → B3 → B4 → B5. B3-ün faylları (`modules/qa`, `0522`) B1 və B
   (`inbox`, `inbox-conversation`, `inbox-new`, `class-channel`, `message-reports`, `message-report`) B4-də.
 - e2e: `tests/e2e/messaging.js` (`tests/integration/test_messaging_page.py`); moderator kimi `academic_office` demo girişi
   (ofis istifadəçisinin `msg_review` saatlıq həddini moderasiya testləri işlədir).
+
+## 12. Qurma qeydləri (B5, 2026-12-22)
+
+- Adminin cəmləri (`GET /api/admin/messaging`) əvvəl bütün mesajları sayırdı. İndi `messages` əvəzinə `messages_30d`
+  qaytarır: son 30 günün mesajları vaxt indeksi ilə sayılır. 200 000 mesajda bütün cədvəlin sayılması plan testini
+  pozurdu. Aktiv məhdudiyyətlər üçün `0523_messaging_scale.sql` indeksi əlavə olundu: `messaging_restrictions(until)`.
+- Bildiriş növbəsinin başı əvvəl `ORDER BY id LIMIT 1` ilə tapılırdı. İndi `WHERE id = (SELECT MIN(id) …)` işlənir.
+- `chat` ssenarisi köhnə bir problem tapdı. Müəllimin Radar nişanı hər 30 saniyəlik sorğuda analizi canlı hesablayırdı.
+  Keş 24 yazı saxlayırdı. Ona görə 40 müəllimdə işləyici qapısı dolurdu və cavablar 503 olurdu.
+  İndi `radar.summary` hər fənnin yüksək riskli tələbələrini `radar_course_high` ayarına yazır. Nişan buradan
+  `radar.teacher_high` ilə oxunur. Bu, Task 42-nin (PERF-F1) heyət nişanı üçün seçdiyi yoldur.
+- MSA-34-ün ekran hissəsi B5-də tamamlandı. Məxfilik bildirişinə mesajlaşma bölməsi əlavə olundu. Boş söhbətdə bir
+  sətir göstərilir. Planda «akademik ofis» yazılıb, mətnlərdə qlossariyə görə «tədris hissəsi» işlənir.
+- Demo yazışmanı mövcud mesajlaşma testləri boş başlanğıcla yazmışdı. Onlar indi `msgfix.without_demo()`-nu çağırır.
+  Qəbul saatlarının köhnə testləri `office_hours`-u əvvəlcə boşaldır. Testlərin məqsədi dəyişməyib.
