@@ -17,9 +17,11 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import secrets
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 
@@ -264,6 +266,61 @@ def injection(text: str) -> bool:
 # keep a formula to the tutor's LaTeX subset (math.js draws only these commands)
 HIDDEN = domain._INVISIBLE
 LATEX_OK = domain.LATEX_OK
+
+
+# ---------------------------------------------------------------- a teaching document's section (Task 53, F2, F3)
+CONTENT_SOURCE = 1500           # characters of one source passage sent (F4: like the tutor's)
+CONTENT_SOURCES = 4
+CONTENT_TOKENS = 700            # the longest section a model is asked to write (SA-C30: the server's, never the client's)
+CONTENT_CANARY = "zk-" + secrets.token_hex(6)     # in the instructions only: an answer holding it leaked them (like the tutor's)
+
+
+def content_event(c, user: dict, course_id: int, ref: str, flag: str) -> int:
+    """A teacher's model call for a teaching document (F2): kind ``content``, no text and no term; ``ref`` the document
+    and the section key, ``flag`` the outcome. The tutor's insights and its digest read other kinds only (SA-C32)."""
+    return repo.add_event(c, iso(now()), course_id, user["id"], "content", None, None, None, ref, flag)
+
+
+def compose(c, user: dict, course_id: int, *, section: str, topic: str, outcomes: list[str], sources: list[dict]) -> dict:
+    """One section of a teaching document written by the model (F3, SA-C26, SA-C28): the fixed instructions
+    (``domain.draft_text``), then the data as blocks under a code made for this call: the section's template name, the
+    syllabus topic and outcomes, at most CONTENT_SOURCES passages ``{name, text}`` of CONTENT_SOURCE characters. The
+    parts are measured masked before anything is sent: a passage that does not fit is left out whole (from the end), a
+    block is never cut. The call goes through ``sender`` (masked, counted) and its answer through ``check_output``.
+    Returns ``{text | None, why | None, sources: n sent, model, sha256}``; raises provider.ProviderError on a failed call.
+    The caller must have asked ``gate`` first."""
+    tokens = tokens_of(c, user["id"])
+    tag, canary = secrets.token_hex(5), CONTENT_CANARY
+    system = domain.draft_text(canary)
+    head = [f"ID {tag}", domain.data_block(tag, "SECTION", section), domain.data_block(tag, "TOPIC", topic)]
+    kept_outcomes: list[str] = []
+    for o in outcomes:                                   # whole outcomes only, within a third of the message
+        if len(mask("\n".join([*kept_outcomes, o]), tokens)) > LAST_MAX // 3:
+            break
+        kept_outcomes.append(o)
+    head.append(domain.data_block(tag, "OUTCOMES", "\n".join(kept_outcomes) or "-"))
+    srcs = [{"name": s["name"], "text": s["text"][:CONTENT_SOURCE]} for s in sources[:CONTENT_SOURCES]]
+
+    def body(items: list[dict]) -> str:
+        return "\n\n".join(head + [domain.data_block(tag, f"SOURCE {i + 1}", f"{s['name']}\n{s['text']}") for i, s in enumerate(items)])
+
+    while srcs and len(mask(body(srcs), tokens)) > LAST_MAX:
+        srcs.pop()
+    if not srcs or len(mask(system, tokens)) > SYSTEM_MAX:
+        return {"text": None, "why": "size", "sources": 0, "model": None, "sha256": None}
+    cfg = config()
+    text = sender(c, user, course_id, "content")(system, [{"role": "user", "content": body(srcs)}], CONTENT_TOKENS)
+    source_text = "\n".join(f"{s['name']} {s['text']}" for s in srcs)
+    clean, why = domain.check_output(text, len(srcs), keys=engine.concept_keys, source_text=source_text,
+                                     question=f"{topic}\n" + "\n".join(kept_outcomes), canary=canary, tag=tag)
+    return {"text": clean if why is None else None, "why": why, "sources": len(srcs),
+            "model": f"{cfg.get('provider') or 'openai'}:{cfg.get('model') or '-'}",
+            "sha256": hashlib.sha256((text or "").encode("utf-8")).hexdigest()}
+
+
+def external() -> bool:
+    """The model the AI helpers would call is not the university's own (SA-C31: a document's material leaves it)."""
+    return not config()["local"]
 
 
 def events_of(c, uid: int) -> list[dict]:

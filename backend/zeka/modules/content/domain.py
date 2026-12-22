@@ -608,3 +608,137 @@ def references(literature: list[dict], work: dict) -> list[dict]:
     out += [("material", m) for m in cited(work)]
     return [{"n": i, "kind": k, "text": t} for i, (k, t) in enumerate(out, 1)]
 
+
+
+# ---------------------------------------------------------------- drafting (batch B: C-11, C-13)
+NO_DRAFT = ("aim", "tables", "report", "assessment", "preface", "intro")   # the syllabus's, the template's or the author's own
+SAFETY_WORDS = ("tehlukesiz", "safety", "безопасн")                     # SA-C14, letters folded
+DRAFT_BLOCKS = 12                    # blocks a draft writes into one section
+_FOLD = str.maketrans({"ə": "e", "ı": "i", "ö": "o", "ü": "u", "ş": "s", "ç": "c", "ğ": "g", "İ": "i", "I": "i"})
+_URLISH = re.compile(r"://|\bwww\.|\]\(|!\[|[<>]|[^\s@\[\]()]+@[^\s@\[\]()]+\.[A-Za-z]{2,}")
+_CITES = re.compile(r"\s*\[(\d{1,3})\]")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+_BEFORE_MARK = re.compile(r"\s+([.!?,;:])")
+_LIST_MARK = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
+_NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
+SUPPORT = 0.6                        # a model's sentence: this share of its concepts in the passage it cites (F3)
+
+
+def fold(text: str) -> str:
+    return (text or "").translate(_FOLD).lower().translate(_FOLD)
+
+
+def is_safety(section: dict) -> bool:
+    """SA-C14: the safety section by its key, or any section whose title names safety (az/en/ru): only a material's own
+    safety passage or a gap fills it, never a model."""
+    return section.get("key") == "safety" or any(w in fold(section.get("title") or "") for w in SAFETY_WORDS)
+
+
+def draft_mode(section: dict) -> str | None:
+    """How a draft fills a section, or None when it does not: text, equipment, procedure, calculations, questions,
+    concepts, summary, glossary, safety or custom (a section the teacher added: searched by its title)."""
+    if is_safety(section):
+        return "safety"
+    key = section.get("key")
+    if key is None:
+        return "custom"
+    tail = key.split(".")[-1]
+    if key in NO_DRAFT or re.fullmatch(r"w\d+", key):
+        return None
+    if re.fullmatch(r"ch\d+", key) or key == "theory" or tail == "text":
+        return "text"
+    return {"equipment": "equipment", "procedure": "procedure", "calculations": "calculations", "questions": "questions",
+            "selfcheck": "questions", "concepts": "concepts", "summary": "summary", "glossary": "glossary"}.get(tail)
+
+
+def template_name(section: dict) -> str:
+    """A section's name as its kind's template writes it (SA-C26: a title the teacher typed never goes to a model)."""
+    key = section.get("key") or ""
+    tail = key.split(".")[-1]
+    if key in dict(LAB):
+        return dict(LAB)[key]
+    if re.fullmatch(r"w\d+\.\w+", key) and tail in dict(LECTURE):
+        return dict(LECTURE)[tail]
+    if re.fullmatch(r"ch\d+", key):
+        return "Fəsil"
+    return {"summary": "Xülasə", "questions": "Suallar", "glossary": "Lüğət"}.get(tail, "Əlavə bölmə")
+
+
+def section_weeks(section: dict, weeks: list[int]) -> list[int]:
+    """The syllabus weeks a section is about: a lecture's or a chapter's own week, else the document's."""
+    m = re.match(r"^(?:w|ch)(\d+)", section.get("key") or "")
+    return [int(m.group(1))] if m and int(m.group(1)) in weeks else list(weeks)
+
+
+def redrafted(block: dict) -> bool:
+    """A block a new draft replaces: a gap, or one the engine or a model wrote that nobody edited or confirmed. A
+    teacher's, an edited, a confirmed, the syllabus's and the template's blocks stay where they are (C-11)."""
+    return block["type"] == "gap" or (block["origin"] in ("material", "ai") and marked(block))
+
+
+def fits(block: dict, hidden: re.Pattern, latex: frozenset) -> bool:
+    """Whether a block the server writes would pass the client's own check on the next save."""
+    try:
+        _content(block["type"], block, "b", hidden, latex)
+    except Refused:
+        return False
+    return True
+
+
+def put_section(work: dict, sid: str, blocks: list[dict]) -> tuple[dict, int]:
+    """The working copy with a section's replaceable blocks dropped and ``blocks`` added below the ones that stay; and
+    how many blocks it now has in all. ``work`` is changed in place and returned."""
+    total = 0
+    for s in work["sections"]:
+        if s["id"] == sid:
+            s["blocks"] = [b for b in s["blocks"] if not redrafted(b)] + blocks
+        total += len(s["blocks"])
+    return work, total
+
+
+def taken_ids(work: dict) -> set[str]:
+    return set(blocks_of(work)) | {s["id"] for s in work.get("sections", [])}
+
+
+def block(taken: set[str], type_: str, origin: str, cite: dict | None = None, **content) -> dict:
+    out = _block(taken, type_, origin, **content)
+    if cite:
+        out["cite"] = cite
+    return out
+
+
+def gap(taken: set[str]) -> dict:
+    """D-12: the honest answer of a section the material says nothing about."""
+    return _block(taken, "gap", "material", text=GAP_TEXT)
+
+
+def numbers_of(text: str) -> set[str]:
+    return {n.replace(",", ".") for n in _NUMBER.findall(text or "")}
+
+
+def strict(text: str, sources: list[str], keys) -> tuple[list[tuple[str, int]] | None, str | None]:
+    """A model's section after ``check_output`` (F3, SA-C25), stricter: no link, address, image, HTML or e-mail; every
+    sentence carries a citation of a passage that was sent; at least SUPPORT of its concepts (``keys``) and every number
+    it states are in the passages it cites. ([(sentence without its citations, the first passage it cites)], None) or
+    (None, why)."""
+    if _URLISH.search(text):
+        return None, "link"
+    out: list[tuple[str, int]] = []
+    for raw in _SENTENCE.split(text):
+        s = _LIST_MARK.sub("", raw.strip())
+        if not s:
+            continue
+        cites = [int(n) for n in _CITES.findall(s)]
+        if not cites or any(not 1 <= n <= len(sources) for n in cites):
+            return None, "citation"
+        bare = _BEFORE_MARK.sub(r"\1", " ".join(_CITES.sub(" ", s).split()))
+        if not bare or bare.startswith("#"):
+            return None, "citation"
+        cited = "\n".join(sources[n - 1] for n in dict.fromkeys(cites))
+        if not numbers_of(bare) <= numbers_of(cited):
+            return None, "number"
+        ks = keys(bare)
+        if ks and len(ks & keys(cited)) < SUPPORT * len(ks):
+            return None, "support"
+        out.append((bare, cites[0]))
+    return (out, None) if out else (None, "citation")

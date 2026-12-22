@@ -1,0 +1,13 @@
+{
+ "AI modeli indi əlçatan deyil: bölmə materialdan oflayn dolduruldu.": "The AI model is not available now: the section was filled from the material offline.",
+ "Modelin cavabı yoxlamadan keçmədi: bölmə materialdan oflayn dolduruldu.": "The model's answer did not pass the check: the section was filled from the material offline.",
+ "Materialda bu bölmə üçün modelə göndərilə bilən hissə yoxdur: bölmə materialdan oflayn dolduruldu.": "The material has no part for this section that may be sent to the model: the section was filled from the material offline.",
+ "Bu hissədə köçürüləcək mətn yoxdur": "This part has no text to copy",
+ "Bu bölmə materialdan doldurulmur: onu sillabus, şablon və ya müəllif yazır": "This section is not filled from the material: the syllabus, the template or the author writes it",
+ "Təhlükəsizlik qaydalarını model yazmır: bu bölməni yalnız material və ya müəllim doldurur": "The model does not write safety rules: only the material or the teacher fills this section",
+ "Bu sənəd üçün model artıq işləyir: bir az gözləyin": "The model is already working on this document: please wait a moment",
+ "Axtarış sözü 2–{n} simvol olmalıdır": "The search text must be 2–{n} characters long",
+ "Sənəd çox böyükdür (maks. {n} blok, {kb} KB)": "The document is too large (max. {n} blocks, {kb} KB)",
+ "Kurs materialının hissələri universitetin qoşduğu xarici AI xidmətinə göndəriləcək: təsdiq edin": "Parts of the course material will be sent to the external AI service the university has connected: please confirm",
+ "LLM əlçatan olmadı ({err}); bölmə materialdan oflayn dolduruldu.": "The LLM was not available ({err}); the section was filled from the material offline."
+}

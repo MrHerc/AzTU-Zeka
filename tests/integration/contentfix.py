@@ -1,6 +1,7 @@
 """Helpers of the teaching documents' tests (Task 53): a published syllabus written behind the application (the demo has
 none, F8), a version moved along the chain the way batch C's steps will, rows read and written directly."""
 import json
+import re
 import secrets
 
 from zeka.legacy import store
@@ -77,3 +78,58 @@ def login(app_db, role: str, username: str):
     """A session of one of the demo's other teachers (classfix's way: the demo login signs in one per role)."""
     from tests.integration import classfix
     return classfix.teacher(app_db, username) if role == "teacher" else classfix.student(app_db, username)
+
+
+PIECE = re.compile(r"(?<=[.!?…])\s+|\n+")
+
+
+def norm(text: str) -> str:
+    """A material's text as a draft quotes it: plain, without hidden characters, one space between words."""
+    from zeka.legacy import engine
+    from zeka.modules.ai import service as ai
+    return " ".join(ai.HIDDEN.sub("", engine.plain(text or "")).split())
+
+
+def misquoted(sections: list[dict]) -> list[str]:
+    """The pieces of the engine's and the model's text blocks that are not in the material section they cite, and every
+    such block without a citation (C-11: each sentence is the material's, as written)."""
+    bad = []
+    for s in sections:
+        for b in s["blocks"]:
+            if b["origin"] not in ("material", "ai") or b["type"] == "gap":
+                continue
+            cite = b.get("cite") or {}
+            got = q("SELECT text FROM chunks WHERE id=?", (cite.get("chunk_id") or 0,))
+            if not got:
+                bad.append(f"{b['id']}: no citation")
+                continue
+            src = norm(got[0]["text"])
+            if b["type"] == "text":
+                bad += [p for p in PIECE.split(b["text"]) if p.strip() and norm(p) not in src]
+    return bad
+
+
+def material(cid: int, title: str, text: str, uid: int, filename: str = "test.md", doc_id: int | None = None) -> int:
+    """A material written behind the API (the FAQ is qa's, a document's own is batch C's)."""
+    c = store.connect()
+    try:
+        mid = store.add_material(c, cid, title, filename, text, uid)["id"]
+        if doc_id:
+            c.execute("UPDATE materials SET doc_id=? WHERE id=?", (doc_id, mid))
+        c.commit()
+        return mid
+    finally:
+        c.close()
+
+
+def drop_material(mid: int):
+    c = store.connect()
+    try:
+        store.delete_material(c, mid)
+        c.commit()
+    finally:
+        c.close()
+
+
+def chunks_of(mid: int) -> list[int]:
+    return [r["id"] for r in q("SELECT id FROM chunks WHERE material_id=? ORDER BY id", (mid,))]

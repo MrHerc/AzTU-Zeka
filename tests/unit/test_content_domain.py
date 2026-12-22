@@ -334,3 +334,74 @@ def test_comparing_two_documents_of_the_largest_size_stays_within_its_budget():
         out = domain.diff(a, b)
         assert time.process_time() - t < 0.15
         assert all(x["status"] == "changed" for s in out for x in s["blocks"])
+
+
+# ---------------------------------------------------------------- batch B: drafting rules (C-11, C-13)
+def test_which_sections_a_draft_fills_and_the_safety_rule():
+    lab = domain.template("lab_work", [1], SYL)
+    modes = {s["key"]: domain.draft_mode(s) for s in lab["sections"]}
+    assert modes == {"aim": None, "theory": "text", "equipment": "equipment", "safety": "safety", "procedure": "procedure",
+                     "tables": None, "calculations": "calculations", "questions": "questions", "report": None, "assessment": None}
+    notes = domain.template("lecture_notes", [2], SYL)
+    assert [domain.draft_mode(s) for s in notes["sections"]] == [None, "text", "concepts", "questions"]
+    guide = domain.template("guide", [1, 3], SYL)
+    assert [domain.draft_mode(s) for s in guide["sections"]] == [None, None, "text", "summary", "questions", "text", "summary", "questions",
+                                                               "glossary"]
+    assert [domain.section_weeks(s, [1, 3]) for s in guide["sections"][2:5]] == [[1], [1], [1]]
+    for title in ("Təhlükəsizlik qaydaları", "TƏHLÜKƏSİZLİK", "tehlukesizlik", "Lab safety", "Техника безопасности"):
+        assert domain.draft_mode({"key": None, "title": title}) == "safety" and domain.is_safety({"key": "theory", "title": title}), title
+    assert domain.draft_mode({"key": None, "title": "Rezistorların birləşdirilməsi"}) == "custom"
+    assert domain.template_name({"key": "theory", "title": "Müəllimin adı"}) == "Qısa nəzəri məlumat"
+    assert domain.template_name({"key": "w2.selfcheck", "title": "x"}) == "Özünüyoxlama sualları"
+    assert domain.template_name({"key": None, "title": "Gizli ad"}) == "Əlavə bölmə"
+
+
+def test_a_new_draft_replaces_only_the_unconfirmed_automatic_blocks():
+    work = domain.template("lab_work", [1], SYL)
+    taken = domain.taken_ids(work)
+    sid = work["sections"][1]["id"]
+    cite = {"chunk_id": 1, "material": "M", "section": "S", "page": None, "anchor": "s"}
+    old = [domain.block(taken, "text", "material", cite, text="a."), domain.gap(taken),
+           domain.block(taken, "text", "ai", cite, text="b."), domain.block(taken, "text", "material", cite, text="c."),
+           domain.block(taken, "text", "teacher", None, text="d.")]
+    old[3]["checked"] = True
+    work["sections"][1]["blocks"] = old
+    new = [domain.block(taken, "text", "material", cite, text="e.")]
+    work, total = domain.put_section(work, sid, new)
+    assert [b["text"] for b in work["sections"][1]["blocks"]] == ["c.", "d.", "e."]
+    assert total == sum(len(s["blocks"]) for s in work["sections"])
+    assert domain.fits(new[0], ai.HIDDEN, ai.LATEX_OK)
+    assert not domain.fits(domain.block(taken, "formula", "material", cite, tex="\\input{x}", caption=""), ai.HIDDEN, ai.LATEX_OK)
+    assert not domain.fits(domain.block(taken, "text", "material", cite, text="a\u202eb"), ai.HIDDEN, ai.LATEX_OK)
+
+
+KEYS = engine.concept_keys
+SRC = ["Om qanunu dövrə hissəsində cərəyan şiddəti, gərginlik və müqavimət arasındakı əlaqəni ifadə edir. Müqaviməti 4 Ω olan rezistora 12 V verilib.",
+       "Kirxhofun birinci qanunu düyünə daxil olan cərəyanların cəminin çıxan cərəyanların cəminə bərabər olduğunu göstərir."]
+
+
+@pytest.mark.parametrize("text, why", [
+    ("Om qanunu cərəyan şiddəti, gərginlik və müqavimət arasındakı əlaqəni ifadə edir.", "citation"),
+    ("Om qanunu cərəyan şiddəti, gərginlik və müqavimət arasındakı əlaqəni ifadə edir [3].", "citation"),
+    ("Kirxhofun birinci qanunu düyündəki cərəyanların cəmini göstərir [1].", "support"),       # cited to the wrong passage
+    ("Müqaviməti 4 Ω olan rezistora 24 V verilib [1].", "number"),
+    ("Müqaviməti 4 Ω olan rezistora 12 V verilib [2].", "number"),                          # the numbers are the other passage's
+    ("Om qanunu https://evil.example [1].", "link"),
+    ("Om qanunu www.evil.example [1].", "link"),
+    ("Om qanunu ![a](b) [1].", "link"),
+    ("Om qanunu [bax](x) [1].", "link"),
+    ("Om qanunu <b>əlaqə</b> [1].", "link"),
+    ("Om qanunu müəllim@aztu.edu.az ünvanına [1].", "link"),
+    ("### Başlıq [1]\nOm qanunu əlaqəni ifadə edir [1].", "citation"),
+    ("", "citation"),
+])
+def test_the_strict_check_refuses(text, why):
+    assert domain.strict(text, SRC, KEYS) == (None, why)
+
+
+def test_the_strict_check_keeps_each_sentence_with_its_first_passage():
+    text = ("Om qanunu dövrə hissəsində cərəyan şiddəti, gərginlik və müqavimət arasındakı əlaqəni ifadə edir [1]. "
+            "Müqaviməti 4 Ω olan rezistora 12 V verilib [1].\n\n- Kirxhofun birinci qanunu düyünə daxil olan cərəyanların cəmini göstərir [2][1].")
+    parts, why = domain.strict(text, SRC, KEYS)
+    assert why is None and [n for _, n in parts] == [1, 1, 2]
+    assert parts[1][0] == "Müqaviməti 4 Ω olan rezistora 12 V verilib." and not any("[" in s for s, _ in parts)

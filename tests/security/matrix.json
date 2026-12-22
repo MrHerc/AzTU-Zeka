@@ -1937,6 +1937,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/teaching-docs/{id:int}/sources": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/teaching-docs/{id:int}/versions/{vid:int}": {
   "access": [
    "dept_head",
@@ -3911,6 +3920,36 @@
   "upload": 5242880
  },
  "POST /api/teaching-docs/{id:int}/blocks/{bid}/confirm": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/draft": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/sections/{sid}/assist": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": true
+ },
+ "POST /api/teaching-docs/{id:int}/sections/{sid}/quote": {
   "access": [
    "teacher"
   ],

@@ -10,7 +10,7 @@ import urllib.parse
 from ...core.i18n import E, localize
 from ...core.web import Response, Upload, json_resp
 from ...legacy import common, store
-from . import domain, service
+from . import domain, draft, service
 
 BODY_MAX = 600 * 1024
 TEACHER, READERS = ("teacher",), service.ROLES
@@ -19,6 +19,8 @@ TEACHER, READERS = ("teacher",), service.ROLES
 def _out(req, value, status: int = 200) -> Response:
     if isinstance(value, dict) and value.get("checks"):
         value["checks"] = [x | {"text": localize(x["text"], req.lang)} for x in value["checks"]]
+    if isinstance(value, dict) and value.get("note"):
+        value["note"] = localize(value["note"], req.lang)
     return json_resp(value, status)
 
 
@@ -105,6 +107,32 @@ def compare(req):
 @R("POST", "/api/teaching-docs/{id:int}/versions/{vid:int}/restore", roles=TEACHER)
 def restore(req):
     return service.restore(req.db, req.user, req.params["id"], req.params["vid"], req.json())
+
+
+# ---------------------------------------------------------------- drafting (C-10, C-11, C-13)
+@R("GET", "/api/teaching-docs/{id:int}/sources", roles=TEACHER)
+def sources(req):
+    """The source panel: ``?q=`` searched in the course's own current materials (no FAQ, no document's material)."""
+    service.read_limit(req.user)
+    return draft.sources(req.db, req.user, req.params["id"], req.query.get("q") or "")
+
+
+@R("POST", "/api/teaching-docs/{id:int}/sections/{sid}/quote", roles=TEACHER)
+def quote(req):
+    """«Əlavə et»: ``{rev, chunk_id}``; the section's sentences as a cited block at the end of the section."""
+    return draft.quote(req.db, req.user, req.params["id"], str(req.params["sid"]), req.json())
+
+
+@R("POST", "/api/teaching-docs/{id:int}/draft", roles=TEACHER)
+def draft_doc(req):
+    """«Materialdan qaralama»: ``{rev, section?}`` (a section's id; none: the whole document), offline."""
+    return draft.draft(req.db, req.user, req.params["id"], req.json())
+
+
+@R("POST", "/api/teaching-docs/{id:int}/sections/{sid}/assist", roles=TEACHER, slow=True)
+def assist(req):
+    """«AI ilə yaz»: ``{rev, ack?}``, one section, one model call; refused or closed: the offline result and why."""
+    return draft.assist(req.db, req.user, req.params["id"], str(req.params["sid"]), req.json())
 
 
 # ---------------------------------------------------------------- figures (C-06)

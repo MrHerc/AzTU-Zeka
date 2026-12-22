@@ -1,6 +1,9 @@
 """SQL of the teaching documents (Task 53). Every list selects named columns, never a document's text (SA-C34)."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+
+from ...legacy import store
 from ...legacy.store import row, rows
 
 DOC_COLS = ("d.id, d.course_id, d.kind, d.title, d.weeks, d.lab_no, d.created_by, d.authors, d.reviewers, d.city, d.year, "
@@ -9,6 +12,23 @@ VERSION_COLS = ("v.id, v.doc_id, v.version, v.status, v.reason, v.llm, v.assiste
                 "v.decided_at, v.note, v.protocol_no, v.protocol_date")
 REVIEWED_STATUSES = ("submitted", "approved", "returned", "published", "retracted", "withdrawn")   # what a department head reads (SA-C04)
 REVIEWED = "(" + ",".join(f"'{x}'" for x in REVIEWED_STATUSES) + ")"
+
+
+@contextmanager
+def own():
+    """A kept connection of its own in one IMMEDIATE transaction, committed at once (ai.repo.own's way): the claim of a
+    document's model call stands across the workers before the call, and the request itself stays a reader while it
+    waits on the network (SA-C30)."""
+    k = store.take()
+    try:
+        k.execute("BEGIN IMMEDIATE")
+        yield k
+        k.commit()
+    except BaseException:
+        k.rollback()
+        raise
+    finally:
+        store.give(k)
 
 
 def lock(c):
@@ -201,3 +221,54 @@ def drop_file(c, fid: int):
 def path_used(c, path: str) -> bool:
     return row(c, "SELECT 1 FROM files WHERE path = ? LIMIT 1", (path,)) is not None
 
+
+
+# ---------------------------------------------------------------- the source set (batch B: D-8, F6, SA-C29)
+_SOURCE = ("m.course_id = ? AND m.doc_id IS NULL AND m.filename <> ? "
+           "AND NOT EXISTS (SELECT 1 FROM materials n WHERE n.replaces_id = m.id)")
+CHUNK_COLS = "ch.id, ch.material_id, ch.course_id, ch.heading, ch.section, ch.page, ch.anchor, ch.text, m.title AS material"
+
+
+def source_materials(c, cid: int, faq: str) -> set[int]:
+    """The course's materials a document is drafted from: current (no newer version), uploaded (not a document's own)
+    and not the FAQ (its sections are students' questions)."""
+    return {r["id"] for r in rows(c, f"SELECT m.id FROM materials m WHERE {_SOURCE}", (cid, faq))}  # nosec B608: constant
+
+
+def source_chunk(c, cid: int, chunk_id: int, faq: str):
+    """One section of the source set, read again at every use (SA-C29); None for any other."""
+    return row(c, f"SELECT {CHUNK_COLS} FROM chunks ch JOIN materials m ON m.id = ch.material_id WHERE ch.id = ? AND {_SOURCE}",  # nosec B608
+               (chunk_id, cid, faq))
+
+
+def source_chunks(c, cid: int, faq: str) -> list[dict]:
+    """Every section of the source set, in the materials' order (a section's heading decides the safety, equipment and
+    procedure sections, SA-C14)."""
+    return rows(c, f"SELECT {CHUNK_COLS} FROM materials m JOIN chunks ch ON ch.material_id = m.id WHERE {_SOURCE} "  # nosec B608
+                   "ORDER BY m.id, ch.seq, ch.id", (cid, faq))
+
+
+def enrolled_people(c, cid: int) -> list[dict]:
+    """The full names and student numbers of the course's students (SA-C27): a passage naming one never reaches a model."""
+    return rows(c, "SELECT u.full_name, u.student_no FROM enrollments e JOIN users u ON u.id = e.user_id WHERE e.course_id = ?", (cid,))
+
+
+def mark_drafted(c, did: int, llm: bool):
+    """Once the engine or a model wrote a block, the document says so for good (the print's disclosure, F17)."""
+    c.execute("UPDATE content_docs SET assisted = 1, llm = MAX(llm, ?) WHERE id = ?", (int(llm), did))
+
+
+def claim_assist(c, did: int, until: str, at: str) -> bool:
+    """The document's one open model call (SA-C30): taken only when none is open or the last one ran out."""
+    return c.execute("UPDATE content_docs SET assist_until = ? WHERE id = ? AND (assist_until IS NULL OR assist_until < ?)",
+                     (until, did, at)).rowcount == 1
+
+
+def release_assist(c, did: int):
+    c.execute("UPDATE content_docs SET assist_until = NULL WHERE id = ?", (did,))
+
+
+def acked(c, uid: int, did: int) -> bool:
+    """The teacher confirmed sending this document's material to the external model (SA-C31, audit content_ai_ack)."""
+    return row(c, "SELECT 1 FROM audit WHERE action = 'content_ai_ack' AND +user_id = ? AND +entity = 'content_doc' AND detail = ? LIMIT 1",
+               (uid, f"#{did}")) is not None     # the unary + keeps SQLite on the rare action's index, not every document's rows

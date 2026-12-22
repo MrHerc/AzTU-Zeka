@@ -170,3 +170,12 @@ def test_messages_never_reach_the_ai_its_index_or_an_outside_service():
             if found:
                 bad[rel] = found
     assert not bad, bad
+
+
+def test_the_teaching_documents_reach_the_ai_only_through_its_service():
+    """Task 53 (F3, C-12): the content module calls ``ai.service`` (gate, reserve, compose, the event) and never the AI's
+    domain, provider or repo: the prompt, the masking, the counting and the output check are the AI module's."""
+    bad = {str(f.relative_to(ZEKA)): m for f in (ZEKA / "modules" / "content").glob("*.py") for m in _imports(f)
+           if m.startswith("zeka.modules.ai.") and not m.startswith("zeka.modules.ai.service")}
+    assert not bad, bad
+    assert any(m.startswith("zeka.modules.ai.service") for m in _imports(ZEKA / "modules" / "content" / "draft.py"))
