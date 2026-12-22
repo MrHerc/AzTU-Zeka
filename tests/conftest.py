@@ -16,6 +16,7 @@ ask for the ``rate_limits`` fixture.
 from __future__ import annotations
 
 import base64
+import gc
 import json
 import os
 import shutil
@@ -102,6 +103,9 @@ def rate_limits():
 def fresh_db():
     """(Re)create the demo database from scratch and rebuild the in-memory indexes."""
     store.init(reset=True)
+    # as run.py does for its workers: else a full collection of the suite's heap in a handler's thread is timed as its work (ZEKA_TX_GUARD)
+    gc.collect()
+    gc.freeze()
 
 
 @pytest.fixture
@@ -171,7 +175,8 @@ class ApiClient:
             with self.opener.open(rq, timeout=30) as r:
                 return Response(r.status, r.read(), dict(r.headers))
         except urllib.error.HTTPError as e:
-            return Response(e.code, e.read(), dict(e.headers))
+            with e:                                     # Python 3.14 reports an unclosed error response
+                return Response(e.code, e.read(), dict(e.headers))
 
     def get(self, path, **kw):
         return self.request("GET", path, **kw)

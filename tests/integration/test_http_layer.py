@@ -2,6 +2,8 @@
 import json
 import re
 import socket
+import time
+from pathlib import Path
 
 import pytest
 
@@ -36,6 +38,12 @@ def post(path: str, body: bytes, extra: str = "") -> bytes:
 
 
 GET_CONTACT = b"GET /api/contact HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n"
+
+
+def test_a_port_in_use_is_refused_not_shared(server):
+    """On Windows SO_REUSEADDR let a second program bind the same port, and requests went to either of the two."""
+    with pytest.raises(OSError):
+        web.make_server(server.port, web.Router(), Path(__file__).parent, None, None).server_close()
 
 
 # ---------------------------------------------------------------- keep-alive
@@ -108,6 +116,28 @@ def test_rejected_request_with_a_large_body_closes_the_connection(app_db):
     payload = (f"POST /api/files HTTP/1.1\r\nHost: t\r\nContent-Type: application/json\r\nContent-Length: {1024 * 1024 + 1}\r\n\r\n").encode()
     data = raw_exchange(app_db, payload)
     assert statuses(data) == [401] and b"Connection: close" in data
+
+
+def test_a_client_that_is_still_sending_gets_the_refusal_not_a_reset(app_db):
+    """The server answered and closed at once: the rest of the body met a reset connection, and on Windows the answer was
+    lost with it (an upload over the limit showed a network error)."""
+    r = app_db.client().request("POST", "/api/files", raw=b"x" * (24 * 1024 * 1024), headers={"Content-Type": "application/json"})
+    assert r.status in (401, 413) and r.json["error"]
+
+
+def test_a_client_that_never_stops_sending_is_cut_off(app_db, monkeypatch):
+    monkeypatch.setattr(web, "LINGER_S", 0.3)
+    s = socket.create_connection(("127.0.0.1", app_db.port), timeout=5)
+    try:
+        s.sendall(b"POST /api/files HTTP/1.1\r\nHost: t\r\nContent-Type: application/json\r\nContent-Length: 900000000\r\n\r\n")
+        started = time.monotonic()
+        with pytest.raises(OSError):
+            while time.monotonic() - started < 4:
+                s.sendall(b"x" * 1000)
+                time.sleep(0.01)
+        assert time.monotonic() - started < 3
+    finally:
+        s.close()
 
 
 # ---------------------------------------------------------------- HEAD
@@ -246,7 +276,7 @@ def test_a_committed_act_is_never_a_500_because_its_root_could_not_go_outside_ye
         raise sqlite3.OperationalError("database is locked")
     monkeypatch.setattr(integrity, "sink_roots", locked)
     req = SimpleNamespace(db=store.take(), path="/api/journal/x", user=None, changes_from=None, audit_kind=None, first_write=None,
-                          method="POST")
+                          held=(0.0, 0.0), method="POST")
     token = reqctx.start()
     reqctx.update(roots=[1])
     try:

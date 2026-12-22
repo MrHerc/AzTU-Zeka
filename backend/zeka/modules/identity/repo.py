@@ -118,14 +118,19 @@ def mfa_failure(c, session_id: int) -> int:
     return r["mfa_failures"] if r else 0
 
 
-def start_totp(c, uid: int, secret: str):
-    c.execute("UPDATE users SET totp_secret=?, totp_last=NULL, totp_enabled_at=NULL WHERE id=?", (secret, uid))
+def start_totp(c, uid: int, secret: str) -> bool:
+    """False when a second factor is active: a new secret never replaces a confirmed one."""
+    return c.execute("UPDATE users SET totp_secret=?, totp_last=NULL WHERE id=? AND totp_enabled_at IS NULL", (secret, uid)).rowcount == 1
 
 
-def enable_totp(c, uid: int, step: int, code_hashes: list[str]):
-    c.execute("UPDATE users SET totp_last=?, totp_enabled_at=? WHERE id=?", (step, iso(now()), uid))
+def enable_totp(c, uid: int, secret: str, step: int, code_hashes: list[str]) -> bool:
+    """The factor whose code was checked goes on; False when another request confirmed one or replaced the secret first."""
+    if not c.execute("UPDATE users SET totp_last=?, totp_enabled_at=? WHERE id=? AND totp_enabled_at IS NULL AND totp_secret=?",
+                     (step, iso(now()), uid, secret)).rowcount:
+        return False
     c.execute("DELETE FROM recovery_codes WHERE user_id=?", (uid,))
     c.executemany("INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)", [(uid, h) for h in code_hashes])
+    return True
 
 
 def accept_step(c, uid: int, step: int) -> bool:
@@ -733,10 +738,6 @@ def privacy_request_list(c, status: str | None) -> list:
     caller filters by the decider's scope first (one row per request, a small table)."""
     return rows(c, "SELECT r.*, u.full_name, u.username, u.role, u.student_no FROM privacy_requests r JOIN users u ON u.id=r.user_id "
                    "WHERE (? IS NULL OR r.status=?) ORDER BY r.status='pending' DESC, r.id DESC", (status, status))
-
-
-def other_active_admins(c, uid: int) -> int:
-    return row(c, "SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active' AND id<>?", (uid,))["n"]
 
 
 def decide_privacy_request(c, rid: int, status: str, by: int, at: str, note: str) -> bool:

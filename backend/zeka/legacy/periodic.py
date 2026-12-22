@@ -25,6 +25,7 @@
 - ``statements.remind``, daily: 14 days after a term's last day each dean's office hears of its statements not yet
   closed, 30 days after it the academic office (Task 49, I-11; once each).
 - ``corrections.expire``, hourly: a correction of a closed statement not applied within 30 days expires (Task 49, I-14).
+- ``quiz.finish``, every minute: a test attempt whose time is over and nobody submitted is graded with the answers it kept.
 - ``integrity.check``, daily at 03:00 (every 30 minutes while an exam is open): the open final grades refreshed, then
   the seven checks of the grade ledger (``modules/integrity/check.py``), the result kept and its findings alerts.
 - ``integrity.root``, daily at 00:10: yesterday's root of the ledger to ``integrity_roots``, the outside folder and the
@@ -171,6 +172,11 @@ def syllabus_drafts(c) -> str:
     return syllabus.drafts_work(c)
 
 
+def quiz_finish(c) -> str:
+    from .r_learning import finish_overdue                   # here: that module registers its routes in routes.py's order
+    return finish_overdue(c)
+
+
 def radar_snapshot(c) -> str:
     return f"week {radar.snapshot_week(c)}"
 
@@ -246,6 +252,7 @@ def ops_check(c) -> str:
 jobs.periodic("retention.purge", DAY, retention_purge)
 jobs.periodic("reminders.sla", timedelta(minutes=15), reminders_sla)
 jobs.periodic("lessons.generate", DAY, lessons_generate)
+jobs.periodic("quiz.finish", timedelta(minutes=1), quiz_finish)
 jobs.periodic("radar.snapshot", timedelta(days=7), radar_snapshot)
 jobs.periodic("radar.summary", timedelta(minutes=15), radar_summary)
 jobs.periodic("timetable.work", timedelta(seconds=30), timetable_work)

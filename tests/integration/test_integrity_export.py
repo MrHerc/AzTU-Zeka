@@ -3,6 +3,7 @@ the root of each day by e-mail and in a hash-chained file, also on a day nothing
 delivered; the audit rows and the ledger's head every 30 seconds into a chained JSONL (and syslog), never twice, never
 through a link; the audit screen's filters, pages and CSV."""
 import hashlib
+import os
 import json
 import socket
 from datetime import datetime, timedelta, timezone
@@ -162,7 +163,8 @@ def test_the_audit_export_appends_new_rows_and_the_head_once_and_never_twice(app
     n = q("SELECT COUNT(*) n FROM audit")[0]["n"]
     assert first.startswith(f"audit {n} ") and len([x for x in lines if x["t"] == "audit"]) == n
     assert lines[-1]["t"] == "head" and lines[-1]["seq"] == q("SELECT MAX(seq) n FROM grade_events")[0]["n"]
-    assert path.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":                      # Windows keeps no mode bits: the folder's own rights hold there
+        assert path.stat().st_mode & 0o777 == 0o600
     before = path.read_bytes()
     assert job(export.run) == "nothing new" and path.read_bytes() == before, "a second run writes nothing"
     run("INSERT INTO audit(ts, user_id, action, entity, detail) VALUES(?, NULL, 'probe', 'x', ?)", (store.iso(store.now()), "iki\nsətir"))

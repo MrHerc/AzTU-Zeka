@@ -104,6 +104,7 @@ def _rel(p):
 @R("PUT", "/api/admin/settings", roles=("admin",), stepup=True)      # Task 49 (I-19): the AI settings purge old chats too
 def admin_settings(req):
     b = req.json()
+    store.begin(req.db)                             # the university settings' retention periods are in the same row
     lim = setting(req.db, "limits", {})
     if "daily_messages" in b:
         lim["daily_messages"] = b.integer("daily_messages", lim.get("daily_messages", 50), 5, 500)

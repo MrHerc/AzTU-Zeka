@@ -111,29 +111,33 @@ route("/office-hours", async (el, p, q) => {
   });
   on(el, "click", "[data-cancel]", async (e, b) => {
     const id = b.dataset.cancel;
-    const done = () => { toast(t("Görüş ləğv olundu"), "ok"); load(); };
+    const done = () => { toast(t("Görüş ləğv olundu"), "ok"); return load(); };
     if (teacher) return reasonModal(t("Görüşü ləğv et"), true, async (reason) => { await api.post(`/api/office-hours/bookings/${id}/cancel`, { reason }); done(); });
     const soon = new Date(b.dataset.at) - Date.now() < 2 * 3600 * 1000;
     if (!(await confirmBox(t("Görüş ləğv olunsun?"), soon ? t("Görüşə iki saatdan az qalıb: müəllim bunu son anda ləğv kimi görəcək.") : t("Yer başqa tələbəyə açılacaq."), t("Görüşü ləğv et"), true))) return;
-    try { await api.post(`/api/office-hours/bookings/${id}/cancel`); done(); } catch (err) { toast(err.message, "err"); }
+    b.disabled = true;
+    try { await api.post(`/api/office-hours/bookings/${id}/cancel`); await done(); } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
   });
   on(el, "click", "[data-end]", (e, b) => reasonModal(t("Aralığı bitir"), false, async (reason) => {
     await api.post(`/api/office-hours/${b.dataset.end}/end`, reason ? { reason } : {}); load();
   }));
-  on(el, "click", "[data-add]", async () => {
+  on(el, "click", "[data-add]", async (e, b) => {
     const once = v("kind") === "once";
     const body = { start: v("start"), end: v("end"), slot_min: +v("slot_min"), capacity: +v("capacity"), place: v("place"), online_url: v("online_url"),
       ...(once ? { day: v("day") } : { weekday: +v("weekday") }) };
-    try { await api.post("/api/office-hours", body); toast(t("Aralıq əlavə olundu"), "ok"); load(); } catch (err) { toast(err.message, "err"); }
+    b.disabled = true;
+    try { await api.post("/api/office-hours", body); toast(t("Aralıq əlavə olundu"), "ok"); await load(); } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
   });
-  on(el, "click", "[data-close]", async () => {
+  on(el, "click", "[data-close]", async (e, b) => {
     const day = v("close_day"), reason = v("close_reason");
     if (!(await confirmBox(t("Gün bağlansın?"), t("Bu günün bütün görüşləri ləğv olunacaq və tələbələrə bildiriləcək."), t("Bu günü bağla"), true))) return;
-    try { const r = await api.post("/api/office-hours/close", { day, reason }); toast(t("Gün bağlandı; ləğv olunan görüş: {n}", { n: r.cancelled }), "ok"); load(); }
-    catch (err) { toast(err.message, "err"); }
+    b.disabled = true;
+    try { const r = await api.post("/api/office-hours/close", { day, reason }); toast(t("Gün bağlandı; ləğv olunan görüş: {n}", { n: r.cancelled }), "ok"); await load(); }
+    catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
   });
   on(el, "click", "[data-reopen]", async (e, b) => {
-    try { await api.post("/api/office-hours/reopen", { day: b.dataset.reopen }); load(); } catch (err) { toast(err.message, "err"); }
+    b.disabled = true;
+    try { await api.post("/api/office-hours/reopen", { day: b.dataset.reopen }); await load(); } catch (err) { toast(err.message, "err"); } finally { b.disabled = false; }
   });
   mount(el, loading());
   await load();

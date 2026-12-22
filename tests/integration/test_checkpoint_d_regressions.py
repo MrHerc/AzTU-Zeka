@@ -47,7 +47,7 @@ def test_cr10_two_concurrent_statement_closes_give_one_200_and_one_409(app_db, w
     absent = [world["ids"][n] for n in ("cd.b", "cd.c")]
     r = world["teacher"].post(f"/api/journal/courses/{world['course']}/groups/{world['group']}/submit", {"absent": absent})
     assert r.status == 200, r.text
-    meet, calls, real = threading.Barrier(2, timeout=1), [], journal_repo.statement
+    meet, calls, real = threading.Barrier(2, timeout=0.3), [], journal_repo.statement
 
     def statement(c, sid):
         calls.append(sid)
@@ -290,11 +290,12 @@ def test_cr6_a_5xx_about_the_relay_s_settings_leaves_every_message_pending(app_d
 
 def test_ar6_one_run_stops_at_its_time_budget_and_the_rest_wait_for_the_next(app_db, relay, monkeypatch):
     server = relay(slow=0.3)                                             # each message takes longer than the budget
-    monkeypatch.setattr(comms, "BUDGET_S", 0.1, raising=False)
-    queue("a@aztu.test", "b@aztu.test", "c@aztu.test")
-    assert send().startswith("sent 1, waiting 2")
+    with monkeypatch.context() as m:
+        m.setattr(comms, "BUDGET_S", 0.1)
+        queue("a@aztu.test", "b@aztu.test", "c@aztu.test")
+        assert send().startswith("sent 1, waiting 2")
     assert [(r["status"], r["attempts"]) for r in outbox()] == [("sent", 1), ("pending", 0), ("pending", 0)]
-    server.slow = 0
+    server.slow = 0                             # the next run has the product's own budget: a busy machine may need over 0.1 s for one
     assert send().startswith("sent 2") and len(server.messages) == 3
 
 

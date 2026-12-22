@@ -799,8 +799,9 @@ Club events use the existing news and registration flow.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/quizzes` | `student` | Published tests of the student's courses with attempts used, best score and whether a new attempt is allowed |
-| `POST` | `/api/quizzes/{id}/start` | `student` | Start an attempt |
+| `GET` | `/api/quizzes` | `student` | Published tests of the student's courses with attempts used, best score, the unfinished attempt that still takes answers (`open`) and whether the student can start or go on (`can_start`) |
+| `POST` | `/api/quizzes/{id}/start` | `student` | Start an attempt or go on with the unfinished one |
+| `PUT` | `/api/attempts/{id}/answers` | `student` | Keep the answers chosen so far with the attempt |
 | `POST` | `/api/attempts/{id}/submit` | `student` | Submit answers and get the graded result |
 | `GET` | `/api/attempts/{id}` | `student` | Result of one of the student's attempts |
 | `POST` | `/api/studio/generate` | `teacher` | Generate draft questions from course material |
@@ -811,9 +812,11 @@ Club events use the existing news and registration flow.
 | `POST` | `/api/quizzes` | `teacher` | Publish a test |
 | `GET` | `/api/quizzes/{id}/results` | `teacher` | Score distribution and per-question correct rate |
 
-**`POST /api/quizzes/{id}/start`.** Returns `attempt_id`, `quiz`, `questions` without answers (`id`, `qtype`, `text`, `options`, `unit`, `topic`, `bloom`) and `deadline` (start time plus the time limit). `409` when the attempt limit is used up.
+**`POST /api/quizzes/{id}/start`.** Returns `attempt_id`, `quiz`, `questions` without answers (`id`, `qtype`, `text`, `options`, `unit`, `topic`, `bloom`), `answers` (those already kept, `{}` at first), `deadline` (start time plus the time limit) and `remaining_s` (seconds left by the server's clock). An attempt counts from its start and takes answers until two minutes after its deadline; until then this route returns that same attempt with its first deadline and its answers, on any device. `409` when the attempt limit is used up.
 
-**`POST /api/attempts/{id}/submit`.** Body: `{"answers": {"<question id>": <answer>}}`. Answers are a letter, an option index or the option text for `mcq`; `true`/`false` or words such as "Doğru", "Yanlış", "true", "false" for `tf` (with "deyil" or "not" negating them); a number (comma or dot) for `numeric`, accepted within 2%. Missing answers count as wrong. The server enforces the time limit: a submission more than two minutes after the deadline is stored without its answers, so every question counts as wrong. Submitting an attempt again returns the stored result. Response:
+**`PUT /api/attempts/{id}/answers`.** Body as for the submission, with the answers changed since the last call only; `null` takes one back. They are added to those the attempt already holds, so two open pages of one attempt share its answers. A question that is not in the test is left out; a value that is not a text (at most 2 000 characters), a number or `true`/`false` is `400`. Returns `{"saved": true}`; `409` once the attempt is submitted or over.
+
+**`POST /api/attempts/{id}/submit`.** Body: `{"answers": {"<question id>": <answer>}}`. Answers are a letter, an option index or the option text for `mcq`; `true`/`false` or words such as "Doğru", "Yanlış", "true", "false" for `tf` (with "deyil" or "not" negating them); a number (comma or dot) for `numeric`, accepted within 2%. Missing answers count as wrong. The sent answers are added to the kept ones and all are graded. The server enforces the time limit: answers sent more than two minutes after the deadline are not taken, only those kept in time are graded. An attempt nobody submits is graded with its kept answers by the periodic job `quiz.finish` (every minute). Submitting an attempt again returns the stored result. Response:
 
 ```json
 {
@@ -1611,6 +1614,7 @@ The verification code in the URL is case-insensitive. Pages accept `?lang=` like
 | POST | `/api/campus/clear` | any |
 | GET | `/api/quizzes` | student |
 | POST | `/api/quizzes/{id}/start` | student |
+| PUT | `/api/attempts/{id}/answers` | student |
 | POST | `/api/attempts/{id}/submit` | student |
 | GET | `/api/attempts/{id}` | student |
 | GET | `/api/teacher/home` | teacher |

@@ -142,6 +142,26 @@ def test_a_staff_session_that_changes_browser_family_is_told_and_steps_up_again(
         "an act within an hour of the change is an alert"
 
 
+def test_the_alert_of_an_act_after_a_change_is_kept_whatever_the_answer(app_db, world, monkeypatch, rate_limits):
+    """The races audit (C6): the scores and marks are saved under the write lock, so a refusal after the step-up check
+    rolls the alert back with the rest; it is written again."""
+    secret = secure(demo_login("teacher"))
+    t, fox = teacher_session(app_db, CHROME), {"User-Agent": FIREFOX}
+    monkeypatch.setattr(config, "MODE", "prod")
+    assert t.get("/api/me", headers=fox).status == 200                              # the session moves to another browser
+    assert t.post("/api/auth/step-up", {"code": code(secret)}, headers=fox).status == 200
+
+    def raised(rule):                                                               # an alert repeated in an hour is counted
+        return q("SELECT COALESCE(SUM(count),0) n FROM integrity_alerts WHERE actor_id=? AND rule=?", (world["teacher"], rule))[0]["n"]
+    acts, limits = raised("session_anomaly_action"), raised("rate_limited")
+    cells = [{"student_id": s, "component": k, "score": 2} for s in world["students"] for k in COMPONENTS][:61]
+    r = t.put(f"/api/journal/courses/{world['course']}/grades", {"cells": cells, "reason": "Toplu yenidən yoxlama nəticəsi"}, headers=fox)
+    assert (r.status, raised("rate_limited"), raised("session_anomaly_action")) == (429, limits + 1, acts + 1)
+    # a route that always asks the second factor: its handler refuses (no such course), the alert stays
+    assert t.post("/api/journal/courses/999999/grades/publish", headers=fox).status == 404
+    assert raised("session_anomaly_action") == acts + 2
+
+
 def test_a_change_inside_one_network_is_no_signal_and_another_network_is(app_db, monkeypatch):
     monkeypatch.setattr(security.CFG, "proxy_hops", 1)
     t = app_db.client()

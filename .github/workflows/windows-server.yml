@@ -1,0 +1,35 @@
+name: Windows server
+
+# infra/windows/zeka-server.ps1 installed and run on a real Windows machine (docs/runbooks/windows-server.md)
+on:
+  push:
+    paths:
+      - "infra/windows/**"
+      - "tests/windows/**"
+      - "backend/run.py"
+      - "backend/zeka/core/web.py"
+      - ".github/workflows/windows-server.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Install, serve, crash, update, stop
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: The runbook's steps, on port 3500
+        shell: powershell
+        run: ./tests/windows/server_smoke.ps1 -Port 3500

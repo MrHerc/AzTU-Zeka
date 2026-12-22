@@ -52,7 +52,7 @@ def test_the_teacher_sees_the_approved_times_and_the_course_lessons_by_teaching_
     assert teacher.put(grid, {"cells": cells}).status == 200
     assert teacher.post(f"{grid}/confirm", {}).status == 200
     assert teacher.get(path).json["availability"]["waiting"] is True
-    assert office.post(f"{grid}/decide", {"approve": True}).status == 200
+    assert office.post(f"{grid}/decide", {"approve": True, "stamp": office.get(grid).json["stamp"]}).status == 200
     shown = teacher.get(path).json["availability"]
     assert shown["approved_at"] and shown["cells"] == [{"weekday": 6, "period": 1, "level": "unavailable", "weeks": "all", "note": None}]
     assert shown["days"] and shown["periods"] and len(shown["times"]) == shown["periods"]

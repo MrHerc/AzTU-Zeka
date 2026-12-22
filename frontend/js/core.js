@@ -49,7 +49,8 @@ async function req(method, url, body, retried = false) {
     err.data = data;            // e.g. the clashes of a refused timetable row (Task 19)
     lastFailStatus = r.status;
     // a wrong password is answered on the form itself: re-rendering the login page would wipe what was typed
-    if (r.status === 401 && !url.includes("/api/bootstrap") && !url.startsWith("/api/auth/")) { location.hash = "#/login"; }
+    // the session has ended: with the user kept, the login page would lead back home, that page here again, without end
+    if (r.status === 401 && !url.includes("/api/bootstrap") && !url.startsWith("/api/auth/")) { S.user = null; location.hash = "#/login"; }
     throw err;
   }
   return data;
@@ -226,7 +227,8 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   rootEl.appendChild(wrap);
   onMount && onMount(wrap, close);
   const f = wrap.querySelector(".modal-b input:not([type=checkbox]):not([type=radio]), .modal-b textarea, .modal-b select") || wrap.querySelector("[data-act], [data-close]");
-  f && setTimeout(() => f.focus(), 60);
+  // a field somebody has already chosen keeps the focus: what they type would go into the first one
+  f && setTimeout(() => { if (!wrap.contains(document.activeElement)) f.focus(); }, 60);
   return { el: wrap, close };
 }
 // The second factor again (Task 49, I-09): one dialog for every request refused at once; true once the code is accepted.

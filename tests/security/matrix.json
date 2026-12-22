@@ -4363,6 +4363,15 @@
   "perm": null,
   "slow": false
  },
+ "PUT /api/attempts/{id:int}/answers": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "PUT /api/courses/{id:int}/tutor": {
   "access": [
    "teacher"

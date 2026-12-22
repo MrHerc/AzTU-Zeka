@@ -13,7 +13,7 @@ from .common import (ACTORS, BASE_URL, R, ROLE_HOME, STAFF, ctx, holder, make_ke
 from ..core import clock, config, tenant
 from ..core.i18n import norm_lang, tr
 from ..core.security import CFG, LIMITS, access_code_ok, safe_next
-from .store import J, audit, iso, now, row, rows, setting
+from .store import J, audit, begin, iso, now, row, rows, setting
 from ..core.web import HTTPError, Response, json_resp, redirect
 from ..modules.classwork import service as classwork
 from ..modules.comms import service as comms
@@ -137,8 +137,9 @@ def me(req):
 @R("PUT", "/api/me/prefs")
 def me_prefs(req):
     c, u = req.db, req.user
-    prefs = J(u.get("prefs"), {}) or {}
     b = req.json()
+    begin(c)
+    prefs = J(row(c, "SELECT prefs FROM users WHERE id=?", (u["id"],))["prefs"], {}) or {}
     if isinstance(b.get("tours"), list):
         prefs["tours"] = sorted({str(x)[:60] for x in b["tours"]})[:120]
     if b.get("theme") in ("light", "dark"):

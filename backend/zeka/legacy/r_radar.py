@@ -7,7 +7,7 @@ from datetime import datetime
 from . import radar
 from .common import R
 from ..core.i18n import E, T3, date3
-from .store import BEGUN, J, audit, iso, notify, now, row, rows
+from .store import BEGUN, J, audit, begin, iso, notify, now, row, rows
 from ..core.web import HTTPError
 
 VIEW = ("teacher", "office", "leader", "admin")
@@ -36,13 +36,23 @@ def course_brief(c, cid):
     return {**co, "teacher": t["full_name"] if t else ""} if co else None
 
 
-def refresh(c, iv: dict) -> dict:
-    """Auto-tick plan steps from real activity; close the plan when every step is done (and tell its author)."""
+def refresh(c, iv: dict, fresh: bool = False) -> dict:
+    """Auto-tick plan steps from real activity; close the plan when every step is done (and tell its author). ``fresh``: the
+    plan was read under the write lock. An open transaction does not say so: a page reads all its plans first."""
     plan = J(iv["plan"], {}) or {}
     if iv["status"] != "open":
         return plan
     changed = radar.auto_progress(c, iv, plan)
     prog = radar.plan_progress(plan)
+    if (changed or prog["total"] and prog["done"] == prog["total"]) and not fresh:
+        # a page only reads until there is something to write; then the plan is read again under the lock: a step the
+        # student ticks meanwhile is kept, and of two pages at once one closes the plan and tells its author
+        begin(c)
+        got = row(c, "SELECT * FROM interventions WHERE id=?", (iv["id"],))
+        if not got:
+            return plan                          # erased meanwhile: nothing to write
+        iv.update(got)
+        return refresh(c, iv, fresh=True)
     if prog["total"] and prog["done"] == prog["total"]:
         iv["status"], iv["closed_at"] = "completed", iso(now())
         c.execute("UPDATE interventions SET status='completed', closed_at=? WHERE id=?", (iv["closed_at"], iv["id"]))
@@ -151,6 +161,7 @@ def radar_plan(req):
         raise HTTPError(422, "Bu tələbə üzrə plan addımları hazırlamaq üçün kifayət qədər məlumat yoxdur")
     if b.get("preview"):
         return {"plan": plan, "score": p["score"], "level": p["level"], "kind": kind}
+    begin(c)
     if row(c, "SELECT 1 FROM interventions WHERE student_id=? AND course_id=? AND status='open'", (st["id"], cid)):
         raise HTTPError(409, "Bu tələbə üçün bu fənn üzrə açıq dəstək planı artıq var")
     drivers = [{"key": d["key"], "points": d["points"]} for d in p["drivers"]]
@@ -174,6 +185,7 @@ def radar_plan(req):
 @R("POST", "/api/interventions/{id:int}/status", roles=ACT)
 def intervention_status(req):
     c, u = req.db, req.user
+    begin(c)
     iv = row(c, "SELECT * FROM interventions WHERE id=?", (req.params["id"],))
     if not iv:
         raise HTTPError(404, "Plan tapılmadı")
@@ -213,6 +225,7 @@ def student_plan(req):
 @R("POST", "/api/student/plans/{id:int}/steps", roles=("student",))
 def student_plan_step(req):
     c = req.db
+    begin(c)                                    # the plan is one JSON: two steps ticked at once are both kept
     iv = own_plan(req, req.params["id"])
     if iv["status"] != "open":
         raise HTTPError(409, "Plan artıq tamamlanıb")

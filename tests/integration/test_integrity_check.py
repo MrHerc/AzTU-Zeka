@@ -252,7 +252,9 @@ def test_the_outside_roots_file_is_chained_and_a_changed_line_is_found(world, co
     assert integrity.sink_roots(copy, made) == 3
     assert check.run(copy)["checks"]["roots"]["status"] == "ok"
     lines = (sink / "roots.jsonl").read_text().splitlines()
-    assert len(lines) == 3 and (sink / "roots.jsonl").stat().st_mode & 0o777 == 0o600
+    assert len(lines) == 3 and b"\r" not in (sink / "roots.jsonl").read_bytes()
+    if os.name == "posix":                                      # Windows keeps no mode bits: the folder's own rights hold there
+        assert (sink / "roots.jsonl").stat().st_mode & 0o777 == 0o600
     entry = json.loads(lines[1])
     entry["mac"] = "e" * 64
     (sink / "roots.jsonl").write_text("\n".join([lines[0], json.dumps(entry, sort_keys=True, separators=(",", ":")), lines[2]]) + "\n")

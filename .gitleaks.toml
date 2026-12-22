@@ -11,3 +11,11 @@ regexes = [
   '''zeka-test-code-7''',
   '''_CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"''',
 ]
+
+[[allowlists]]
+description = "Published test vectors (NIST CAVP, RFC, Wycheproof): tests/unit/test_webpush.py checks each file against SHA256SUMS"
+paths = [
+  '''^tests/vectors/webpush/cavp/gcm(Decrypt|EncryptExtIV)128_IV96\.rsp$''',
+  '''^tests/vectors/webpush/wycheproof/aes_gcm_test\.json$''',
+  '''^tests/vectors/webpush/rfc\.json$''',
+]

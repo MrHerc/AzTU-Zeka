@@ -92,6 +92,15 @@ def _give(key: tuple | None, c: sqlite3.Connection) -> None:
     c.close()
 
 
+def drain() -> None:
+    """Close this process's kept connections (``store.drain``): Windows does not remove a database file that is open."""
+    with _KEPT_LOCK:
+        mine = [c for k, c in _KEPT if k and k[0] == os.getpid()]
+        _KEPT.clear()
+    for c in mine:
+        c.close()
+
+
 class RateLimiter:
     """Events per key in a window. In memory (fixed window, per process) until attach_database(); then the named
     limiters keep a sliding window in the database, so N worker processes share one limit."""

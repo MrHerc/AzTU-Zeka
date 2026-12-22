@@ -52,6 +52,7 @@ def enter_order(c, user, body) -> tuple[str, object]:
     f = repo.file_row(c, fid) if isinstance(fid, int) and not isinstance(fid, bool) else None
     if not f or f["owner_id"] != user["id"] or f["mime"] not in ORDER_FILES:     # SA-17: the enterer's own upload, a PDF or a scan
         return "invalid", E("Əmrin skan faylını (PDF, JPG və ya PNG) özünüz yükləyin")
+    repo.begin(c)
     if repo.order_by_number(c, no, day):
         return "conflict", E("Bu nömrə və tarixli əmr reyestrdə artıq var")
     oid = repo.add_order(c, {"order_no": no, "order_date": day, "kind": kind, "subject": subject, "file_id": f["id"], "file_sha256": f["sha256"],

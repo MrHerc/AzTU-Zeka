@@ -68,8 +68,8 @@ infra/backup.sh && infra/restore.sh backups/latest.enc /tmp/restore-test   # enc
 
 Tests: `tests/unit/` (pure logic), `tests/integration/` (real HTTP server on a temp database; `test_security_review.py`
 and `test_radar.py` hold the checks ported from the old self-test), `tests/migration/`, `tests/load/` (query plans on the
-university dataset). The suite sets `ZEKA_TX_GUARD=1`: a request that holds the write lock for more than 200 ms of its handler thread's CPU
-time, or 1 s of wall time, fails its test (`TX_GUARD_EXEMPT` in `legacy/common.py` lists the few exempt routes). CI: `.github/workflows/ci.yml` (lint, types, JS syntax,
+university dataset). The suite sets `ZEKA_TX_GUARD=1`: a request that holds the write lock (from its `BEGIN IMMEDIATE` or first write to the commit) for more than 200 ms
+of its handler thread's CPU time, or 1 s of wall time, fails its test (`TX_GUARD_EXEMPT` in `legacy/common.py` lists the few exempt routes). CI: `.github/workflows/ci.yml` (lint, types, JS syntax,
 i18n catalogue, pytest on Python 3.10–3.13 and Windows) and `security.yml` (gitleaks, pip-audit, bandit).
 
 Settings come from the environment: `ZEKA_MODE` (`demo` default, `prod`; `backend/zeka/core/config.py`), `ZEKA_TZ`
@@ -153,6 +153,13 @@ rather than share it between, say, a load type and a tip label.
   change, `_own_commit()` for bookkeeping writes in `before()` so a request stays a reader.
 - **Schema changes go through `backend/migrations/NNNN_name.sql`** (number = task × 10, a second file of the same task takes
   the next number, e.g. `0071`); never edit an applied file: the server refuses to start on a changed checksum.
+- **A write that depends on a read (races audit, 2026-12-22).** Take the lock first: `store.begin(c)` (or the module's
+  `repo.lock`/`begin`), then read what is checked or merged; `begin` in an open transaction does nothing, so a value read
+  before it is still old. A rate limiter called after it takes `conn=c`, or it waits for its own request. Slow work
+  (scrypt, a model) comes before the lock. A new such route gets a test in `tests/integration/test_races_*.py`
+  (`at_once()` in `racing.py`; `meanwhile()` for a fixed order). A student's attempt at a test counts from its start: its answers are
+  kept on the server (`PUT /api/attempts/{id}/answers`, never in the browser), every page shares them, and the job
+  `quiz.finish` grades an attempt nobody submitted.
 - **A request's connection is kept (Task 49, I-31).** `before()` takes one with `store.take()`, `after()` gives it back
   (`store.give`: rolled back if needed, trace callback cleared, at most 8 kept per process); `store.init` drains them. A
   test or tool that traces a request's SQL patches `store.take`, not `store.connect` (a kept connection would not carry its

@@ -129,8 +129,9 @@ def report(c, pid: int):
     return row(c, "SELECT * FROM club_reports WHERE id=?", (pid,))
 
 
-def resolve_reports(c, mid: int, by: int, outcome: str, at: str):
-    c.execute("UPDATE club_reports SET resolved_at=?, resolved_by=?, outcome=? WHERE message_id=? AND resolved_at IS NULL", (at, by, outcome, mid))
+def resolve_reports(c, mid: int, by: int, outcome: str, at: str) -> int:
+    return c.execute("UPDATE club_reports SET resolved_at=?, resolved_by=?, outcome=? WHERE message_id=? AND resolved_at IS NULL",
+                     (at, by, outcome, mid)).rowcount
 
 
 def led_clubs(c, uid: int) -> list[int]:

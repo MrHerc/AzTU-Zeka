@@ -26,7 +26,8 @@ def seen(app_db):
     w = build_club(app_db, "kbui")
     assert w["lead"].post(f"/api/channels/{w['announce']}/messages", {"text": "Elan: cümə günü toplantı"}).status == 200
     run = subprocess.run([shutil.which("node"), str(SCRIPT), app_db.url, str(w["club"]), str(w["chat"]), str(w["announce"]),
-                          w["member"].user["username"], w["lead"].user["username"]], capture_output=True, text=True, timeout=240)
+                          w["member"].user["username"], w["lead"].user["username"], w["out"].user["username"]],
+                         capture_output=True, text=True, timeout=240)
     assert run.stdout.strip(), run.stderr
     out = json.loads(run.stdout.strip().splitlines()[-1])
     assert "fatal" not in out, out["fatal"]
@@ -65,3 +66,11 @@ def test_failing_polls_are_shown_and_cleared(seen):
 def test_a_failing_pending_list_is_an_error_not_an_empty_card(seen):
     s = got(seen, "SF-E9")
     assert s["error_shown"] and not s["empty_shown"]
+
+
+def test_a_second_click_while_the_request_runs_sends_nothing(seen):
+    """The join, office-hours and score table's buttons outside a dialog, disabled like a dialog's own (the races audit, 2026-12-22)."""
+    once = {"sent": 1, "disabled": True}
+    assert got(seen, "join-twice") == once
+    assert got(seen, "hours-twice") == {"add": once, "reopen": once}
+    assert got(seen, "scores-twice") == {"save": once, "publish": once}

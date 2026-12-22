@@ -11,7 +11,7 @@ import json
 
 from ...core import tenant
 from ...core.i18n import E
-from ...legacy.store import audit, setting, set_setting
+from ...legacy.store import audit, begin, setting, set_setting
 from ..identity import domain as identity
 from ..identity import privacy, sso
 
@@ -77,6 +77,7 @@ def problem(section: str, v) -> dict | None:
 
 def save(c, user, section: str, v: dict):
     """Write a checked section and audit which one changed (values may hold no secret: the client secret is env-only)."""
+    begin(c)
     detail = section
     if section in tenant.SECTIONS:
         stored = setting(c, "tenant", {}) or {}

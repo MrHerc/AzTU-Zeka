@@ -233,6 +233,7 @@ SLOW = threading.BoundedSemaphore(SLOW_HANDLERS)
 UPLOAD_SLOTS = max(1, int(os.environ.get("ZEKA_UPLOADS", "4")))
 UPLOAD_GATE = threading.BoundedSemaphore(UPLOAD_SLOTS)
 UPLOAD_SECONDS = 600
+LINGER_S = 2.0               # how long a refused request's body is still read (and thrown away) before the connection closes
 _UPLOADING: set = set()
 _UPLOADING_LOCK = threading.Lock()
 
@@ -455,6 +456,22 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                                              "ms": round((time.monotonic() - started) * 1000), "worker": os.getpid()},
                                             ensure_ascii=False) + "\n")
                 sys.stdout.flush()
+            if close:
+                self._linger()
+
+        def _linger(self):
+            """The answer went out while the client was still sending its body. Closing now resets the connection, and the client
+            may lose the answer with it (Windows does: «connection closed» in place of «limit reached»). So say that this side
+            is done, throw away what still arrives, and close when the client has, or after LINGER_S (RFC 9112, 9.6)."""
+            until = time.monotonic() + LINGER_S
+            try:
+                self.connection.shutdown(socket.SHUT_WR)
+                while (left := until - time.monotonic()) > 0:
+                    self.connection.settimeout(left)
+                    if not self.connection.recv(65536):
+                        break
+            except OSError:                                    # the time passed, or the client went away
+                pass
 
         def _receive(self, req, roles, auth, up: Upload):
             """A raw upload (Task 50, CW-10): who sends it, its type and the limits first, without reading a byte of the body (SA-10);
@@ -572,6 +589,8 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
         # socketserver's default listen backlog is 5: at 300 simultaneous clients the kernel dropped connection attempts
         # and clients hung in SYN retries for up to a minute (measured: 94 connection errors, p99 61 s).
         request_queue_size = 1024
+        # On Windows SO_REUSEADDR lets a second program share a port that is in use; without it the bind fails, as elsewhere
+        allow_reuse_address = os.name != "nt"
 
         def server_bind(self):
             if reuse_port:              # several worker processes share the port; the kernel spreads connections

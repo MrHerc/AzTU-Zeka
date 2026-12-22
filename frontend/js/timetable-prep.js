@@ -175,15 +175,19 @@ const teachersCard = (board, decides) => html`<div class="card" id="tt-teachers"
 
 /** The dean's office's decision on a waiting grid: what waits (the pending grid above the cap, else the sent one), a
  * comment, approve or return (a return needs the comment). */
-async function decideGrid(B, uid, after) {
+async function decideGrid(B, uid, after, typed = "") {
   let a;
   try { a = await api.get(`${B}/teachers/${uid}/availability`); } catch (err) { return toast(err.message, "err"); }
   const shown = new Map((a.status.pending || a.cells).map((c) => [`${c.weekday}:${c.period}`, c]));
   const decide = async (w, approve) => {
     const note = w.querySelector("#dc-note").value.trim();
     if (!approve && !note) { toast(t("Qaytarmanın səbəbini yazın"), "err"); return false; }
-    try { await api.post(`${B}/teachers/${uid}/availability/decide`, { approve, note }); toast(approve ? t("Təsdiqləndi") : t("Müəllimə qaytarıldı"), "ok"); after(); }
-    catch (err) { toast(err.message, "err"); return false; }
+    try { await api.post(`${B}/teachers/${uid}/availability/decide`, { approve, note, stamp: a.stamp }); toast(approve ? t("Təsdiqləndi") : t("Müəllimə qaytarıldı"), "ok"); after(); }
+    catch (err) {
+      toast(err.message, "err");
+      if (!err.data || err.data.code !== "grid_changed") return false;
+      after(); decideGrid(B, uid, after, note);           // the teacher changed it meanwhile: the new grid opens, the comment stays
+    }
   };
   modal({ title: t("Müəllimin vaxtları: {name}", { name: a.teacher.full_name }), size: "lg", body: html`<p class="small">${a.status.pending
       ? t("Müəllim həddən çox xananı məşğul qeyd edib. Təsdiq etsəniz, cədvəl qüvvəyə minir.") : t("Müəllim cədvəlini tamamlayıb təsdiqə göndərib.")}</p>
@@ -191,7 +195,7 @@ async function decideGrid(B, uid, after) {
     ${Array.from({ length: a.periods }, (_, i) => i + 1).map((p) => html`<tr><th scope="row">${PAIR(p)}<div class="tiny muted">${(a.times[p - 1] || []).join("–")}</div></th>${a.days.map((d) => { const c = shown.get(`${d}:${p}`);
       return html`<td><span class="tt-cell lv-${c ? c.level : "free"}">${LEVEL_SHORT()[c ? c.level : ""]}${c && weeksLabel(c.weeks) ? html`<span class="tiny"> · ${weeksLabel(c.weeks)}</span>` : ""}</span>
         ${c && c.note ? html`<div class="tiny">${ic("message", 11)} ${c.note}</div>` : ""}</td>`; })}</tr>`)}</tbody></table></div>
-    <div class="field mt"><label class="label" for="dc-note">${t("Şərh (qaytarılarkən mütləqdir)")}</label><textarea class="textarea" id="dc-note" rows="2" maxlength="500"></textarea></div>`,
+    <div class="field mt"><label class="label" for="dc-note">${t("Şərh (qaytarılarkən mütləqdir)")}</label><textarea class="textarea" id="dc-note" rows="2" maxlength="500">${typed}</textarea></div>`,
   actions: [{ label: t("Qaytar"), cls: "btn-danger", onClick: (w) => decide(w, false) }, { label: t("Təsdiq et"), cls: "btn-primary", onClick: (w) => decide(w, true) }] });
 }
 

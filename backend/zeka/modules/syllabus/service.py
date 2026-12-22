@@ -156,6 +156,7 @@ def _store(c, user, co: dict, clean: dict, source: dict | None = None) -> tuple[
 
 def save(c, user, cid: int, body) -> tuple[str, object]:
     """('ok', state) | ('missing', None) | ('forbidden', reason) | ('invalid', (reason, the field's path)) | ('stale', reason)."""
+    repo.lock(c)
     co = repo.course(c, cid)
     if not co or not may_read(c, user, cid):
         return "missing", None
@@ -888,6 +889,7 @@ def _queue(c, cids) -> dict[int, bool]:
     """Queue the courses of ``cids`` that have a head teacher and no syllabus version, except one whose head was told it
     needs content while nothing a draft starts from changed since (Q-1): {newly queued course: has something to draft
     from (an earlier term's syllabus of its code, a material, a description or a syllabus saved before Task 23)}."""
+    repo.lock(c)
     from ...legacy.syllabus_gen import _phrases
     waiting = _queued(c)
     ids = [x for x in repo.draftless(c, sorted({int(x) for x in cids})) if x not in waiting]

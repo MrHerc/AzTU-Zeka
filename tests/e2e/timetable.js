@@ -162,10 +162,17 @@ async function runEnds(p, ms = 120000) {
     const shown = await p.$$eval(".modal .tt-cell.lv-unavailable", (xs) => xs.length);
     const modalText = await p.$eval(".modal", (x) => x.innerText);
     await p.fill("#dc-note", "Yoxlanıldı");
+    // the teacher changed the grid meanwhile (the answer is stubbed once): the new grid opens and keeps the typed comment
+    await p.route("**/availability/decide", (r) => r.fulfill({ status: 409, contentType: "application/json", body: '{"error":"dəyişib","code":"grid_changed"}' }), { times: 1 });
+    await p.evaluate(() => { document.querySelector("#dc-note").dataset.old = "1"; });
+    await p.click(".modal [data-act='0']");
+    await p.waitForSelector("#dc-note:not([data-old])");
+    const kept = await p.inputValue("#dc-note:not([data-old])");
+    await p.waitForFunction(() => document.querySelectorAll(".modal").length === 1);
     const decided = await said(p, () => p.click(".modal [data-act='1']"));
     await p.waitForSelector("#tt-teachers .badge.b-green");
     await ctx.close();
-    return { groups, heads, saved, shown, modalText, decided, errors: S.errors };
+    return { groups, heads, saved, shown, modalText, kept, decided, errors: S.errors.filter((e) => !e.includes("status of 409")) };   // the stubbed refusal above
   }, out);
 
   // the monitor's timetable change (review of 2026-12-04, row 1): the demo's rows are hand-written, which a repair never

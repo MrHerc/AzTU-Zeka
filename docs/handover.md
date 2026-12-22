@@ -1,6 +1,6 @@
 # Handover: Zəka, üç proqram və birləşmə
 
-Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
+Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
 
 > **Son vəziyyət (09:10 UTC).** Yekun qəbul PASS verdi: `docs/plans/acceptance-final.md`. 11 tapıntının hamısı düzəlib: SEC-MRG-A..D və F1..F7.
 > - Birləşmə budağı iş budağına birləşib: `1147fe1`. `main` eyni commit-ə fast-forward olunub və push edilib. Render deploy olunur.
@@ -17,13 +17,23 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >
 > **Windows serveri (2026-12-21, sahibin seçimi: Render deyil, öz kompüteri).** Sahib bu seçimləri etdi: demo rejimi, DNS Cloudflare-də.
 > - Skript `infra/windows/zeka-server.ps1` və təlimat `docs/runbooks/windows-server.md` `main`-dədir (`a39faa8`).
-> - Server `127.0.0.1:5070`-da dinləyir və Cloudflare Tunnel arxasındadır. Öz giriş kodunu `data\access-code.txt`-də saxlayır.
+> - Server yalnız `127.0.0.1`-də dinləyir (susmaya görə 5070, `-Port N`) və Cloudflare Tunnel arxasındadır. Öz giriş kodunu `data\access-code.txt`-də saxlayır.
 > - Hər dəqiqə `main`-i izləyir. Yeni commit gələndə (yalnız fast-forward) serveri yenidən başladır. Düşən serveri də yenidən başladır.
-> - Cloud sessiyası kompüterə qoşula bilmədi: paylaşılan qovluq görünmədi. Quraşdırmanı sahibin kompüterindəki yerli Claude sessiyası edəcək. Tunnel tokenini Cloudflare panelində sahib özü yaradır.
-> - Açıq qalanlar:
->   - sahibin domeni hələ verilməyib;
->   - skript Windows-da hələ işlədilməyib, yalnız PowerShell 7 analizatoru ilə yoxlanıb və Linux-da sınanıb;
->   - domen bəlli olanda onu `update_environment` ilə bu sessiyanın şəbəkə siyahısına əlavə et və saytı yoxla.
+> - Cloud sessiyası kompüterə qoşula bilmədi. Quraşdırmanı sahibin kompüterindəki yerli Claude sessiyası edir, əmrləri biz veririk. Tunnel tokenini heç vaxt istəmə.
+> - 2026-12-22: kompüterin vəziyyəti yoxlanıb, subdomen və tunnel hazırdır, xidmət **3500** portuna yönəlib və orada qalır (Python 3.14, PowerShell 5.1). Subdomen və qalan detallar söhbətdədir: repo açıqdır, bura yazma.
+> - Skript real Windows-da sınanır: `tests/windows/server_smoke.ps1`, workflow «Windows server». İlk işlətmə qüsur tapdı: `Stop-ScheduledTask` serveri dayandırmırdı və ikinci server eyni portda açılırdı. Düzəldi (`-Stop`, Windows-da `SO_REUSEADDR` yoxdur).
+> - Sonra: sahib yerli sessiyada quraşdırır, sən `https://SUBDOMEN/healthz`-i buradan yoxlayırsan.
+>
+> **CI (2026-12-22).** `main` 4 dekabrdan qırmızı idi (Windows işi və bandit), lokal testlər isə yalnız Linux-da işlədiyi üçün görünmürdü. `b79c547` düzəltdi: iki workflow da yaşıldır, müstəqil yoxlanıb.
+> - Qayda: hər `main` push-undan sonra GitHub Actions-ı da yoxla (`gh api repos/MrHerc/AzTU-Zeka/actions/runs?branch=main`), lokal dəst kifayət deyil.
+> - CI indi Python 3.14-ü və bütün brauzer testlərini də işlədir (əvvəl 206-dan 112-si heç vaxt işləmirdi).
+> - `b79c547` `main`-də Windows işində yenə düşdü: bir sınaqda keçən, o birində düşən real yarış xətası idi. Bir yaşıl nəticə təsadüfi ola bilər.
+> - Tapılan və düzələn (hər birinin testi köhnə kodda düşür, `course_tool` istisna): ikiqat klik 500 verirdi (`news_save`, `course_tool`), tədbirin sonuncu yerini iki nəfər tuturdu (`news_rsvp`), limitdən artıq yükləmədə cavab əvəzinə bağlantı kəsilirdi (`web.py`, `_linger`).
+> - Qayda: «oxu, sonra yaz» yerinə əvvəl yazan əmr (kilidi o götürür), sonra yoxlama.
+> - Windows işi üç hissədədir, Python 3.14 ilə.
+> - `c381b9f`: CI-nin 12 işi də yaşıldır.
+> - **Yarış auditi (bitdi):** eyni anda iki sorğuda 27 yer səhv işləyirdi (cədvəldə otaq toqquşması, jurnal, administratorlar), üstəlik testdə cəhd limiti və iş saatlarının təsdiqi. Hamısı düzəldi, rəyin tapdıqları da. Testin cavabları indi serverdə saxlanılır (`PUT /api/attempts/{id}/answers`, miqrasiya `0262`, iş `quiz.finish`). Müstəqil yoxlama kodda səhv tapmadı; budaq iş budağına birləşdi.
+> - Birləşmədə düzələnlər: sessiya başqa yerdə bitəndə səhifə saniyədə təxminən 50 sorğu göndərirdi (`core.js`, 401); pəncərə fokusu yazan adamın əlindən alırdı (`modal()`); cədvəl dəyişəndə dekanlığın şərhi itirdi. İki test təsadüfən düşürdü: `test_push_api` (256-da 1) və düsturun vaxtı.
 >
 > **Yeni mərhələ (2026-12-21 axşam, sahibin tapşırığı: «Hamısını qur, AI tutordan başla, qalan kiçik qeydləri də tamamla»).**
 > - Model bölgüsü əvvəlki kimidir:
@@ -35,9 +45,14 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - `tutor`, Task 51: miqrasiyalar 0510–0519, portlar 5500–5509; run `wf_ad43d0d5-00d`, tapşırıq `w0ohkwskh`. **Bitdi: PASS (ACC-T1 düzəlişi `9abf88d`), iş budağına birləşdi (aşağıda).**
 >   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`. **Bitdi: PASS, main-ə birləşdi (aşağıda).**
 >   - `cleanup`: test sırası, universitet yük testindəki 503-lər, `--fail-on-errors`; portlar 5540–5549; run `wf_bdb4cdcb-a39`, tapşırıq `wm2si94wt`. **Bitdi (2026-12-22 01:05 Bakı): ayrıca yoxlandı, working branch-ə və main-ə birləşdi (`839c705`).**
-> - **2-ci dalğa (tutor `main`-ə düşəndən sonra, onun AI qatı üzərində; tutor iş budağındadır, `main` tam dəstdən sonra):**
->   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539;
->   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549.
+> - **Tutor və mesajlaşma `main`-dədir: `386cdf0` (2026-12-22). Birləşmədən sonra tam dəst brauzerlə: 4035 keçdi, 0 düşdü.**
+> - **2-ci dalğa (DAYANDIRILIB, 2026-12-22 10:07 UTC, sahibin tapşırığı: «Hələlik azalt agentləri, deyəndə işə salarsan»; baza `386cdf0`, eyni skript):**
+>   - Sahib deməyincə yenidən başlatma. Hər ikisinin işi budağına push olunub, commit olunmamış heç nə yoxdur.
+>   - `content`: A, B, C partiyaları bitib (`eeace91`), D qalır. `student`: B1–B3 bitib (`87d72a6`), B4 qalır. Sonra hər birində rəy, təkzib, düzəliş, yekun qəbul.
+>   - Davam: `Workflow({scriptPath, resumeFromRunId, args})`. `args` `workflow-args.json`-dadır (scratchpad), itibsə sessiya jurnalından götür.
+>   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539, portlar 5560–5569; run `wf_ec6651f1-1f1`, tapşırıq `wh3h399nq`;
+>   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549, portlar 5580–5589; run `wf_d8bbdcd7-a95`, tapşırıq `wr971umze`.
+>   - Hər biri bitəndə: `acceptance.md` PASS → iş budağına birləşdir, tam dəst (brauzerlə), `main`-ə push; FAIL → Opus düzəliş + ayrıca yoxlama.
 > - **Sonda:** hər proqramı `main`-ə birləşdir (birləşdirmədən sonra tam test dəsti), sonra ümumi brauzer qəbulu.
 
 > **Mesajlaşma proqramı (Task 52, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-messaging` (worktree `.claude/worktrees/messaging`), baza `9aee4f5`. B1–B5 bitib.
@@ -77,7 +92,7 @@ Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner
 - Heç vaxt yazma: Render giriş kodu (`ZEKA_ACCESS_CODE`), `infra/.env`, `infra/secrets/`, sahibin e-poçtu, Forma №3-ün real faylları. Commit və PR-da model adı olmasın.
 - Commit trailer-i:
   ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
   Claude-Session: https://claude.ai/code/session_01B4Uw6xSbNQVAWJJdUbD22x
   ```
 

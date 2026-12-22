@@ -125,6 +125,10 @@ const SCREENS = X ? [
   ["tutor-chat", "student", `/#/student/tutor/${course}`, null, async (p) => { await p.waitForSelector("#cs .msg.ai .code-block"); await p.waitForSelector("#cs .hint-only"); }],
   ["teacher-tutor-insights", "teacher", `/#/teacher/course/${course}?tab=insights`, null, async (p) => { await p.waitForSelector("#tab [data-tour=ins-stats]"); }],
   ["admin-ai", "admin", "/#/admin/ai", null, async (p) => { await p.waitForSelector("#ai-save"); }],
+  // the races audit (2026-12-22): a test before its start, and one under way (its attempt goes on in the next view)
+  ["quiz-start", "student", `/#/student/quiz/${X.quizzes[0]}`, null, async (p) => { await p.waitForSelector("#quiz-start"); }],
+  ["quiz-answers", "student", `/#/student/quiz/${X.quizzes[1]}`, null, async (p) => {
+    await p.waitForSelector("#quiz-start, .q-card"); if (await p.$("#quiz-start")) await p.click("#quiz-start"); await p.waitForSelector(".q-card"); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

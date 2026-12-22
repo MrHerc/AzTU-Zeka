@@ -34,7 +34,7 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "journal-grades", "journal-standing", "journal-debts", "journal-lesson",
            "office-hours-teacher", "office-hours-student", "staff-office-hours",
            "inbox", "inbox-conversation", "inbox-new", "class-channel", "message-reports", "message-report",
-           "tutor-chat", "teacher-tutor-insights", "admin-ai")
+           "tutor-chat", "teacher-tutor-insights", "admin-ai", "quiz-start", "quiz-answers")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -280,6 +280,7 @@ def seen(app_db):
     assert view["can_mark"] and view["students"], view
     more = {"editor": editor, "course": syl, "version": version, "draft": _draft(office), "published": published, "code": code,
             "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric(), "lesson": lesson}
+    more["quizzes"] = [x["id"] for x in app_db.client("student").get("/api/quizzes").json if x["can_start"] and not x["open"]][:2]
     more.update(_messaging(app_db, more["cw_course"], more["cw_group"]))
     _admin_request(app_db)
     _integrity()

@@ -1,11 +1,11 @@
 // Browser regression tests for the Checkpoint E fixes of the club page (frontend/js/community.js), driven by
 // tests/integration/test_clubs_page.py:
-//   node tests/e2e/clubs.js <base url> <club id> <chat id> <announce id> <member username> <leader username>
+//   node tests/e2e/clubs.js <base url> <club id> <chat id> <announce id> <member username> <leader username> <outsider username>
 // The page's timers run on Playwright's fake clock (advance()); the network is real unless a scenario routes it.
 // Prints one JSON line: { <finding id>: {...what was seen} } and, for a scenario that threw, { <id>: {error} }.
 const { chromium } = require("playwright");
 
-const [base, club, chat, announce, member, leader] = process.argv.slice(2);
+const [base, club, chat, announce, member, leader, outsider] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 4000) { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(40); } }
 async function advance(p, seconds) { for (let i = 0; i < seconds; i++) { await p.clock.runFor(1000); await sleep(60); } }
@@ -131,6 +131,46 @@ async function run(id, fn, out) {
     const text = await p.textContent("body");
     await ctx.close();
     return { error_shown: text.includes("pending-broken"), empty_shown: text.includes("Gözləyən klub yoxdur") };
+  }, out);
+
+  // Two clicks in a row on a button that is not in a dialog send one request: it is disabled until the page is redrawn.
+  const doubleClick = async (p, method, url, button) => {
+    let sent = 0;
+    await p.route(url, async (r) => { if (r.request().method() === method) { sent++; await sleep(300); } return r.continue(); });
+    await p.waitForSelector(button);
+    const disabled = await p.$eval(button, (b) => { b.click(); b.click(); return b.disabled; });
+    await sleep(900);
+    return { sent, disabled };
+  };
+  await run("join-twice", async () => {
+    const { ctx, p } = await page(outsider, { path: "/#/clubs" });
+    const seen = await doubleClick(p, "POST", /\/api\/clubs\/\d+\/join/, `[data-join="${club}"]`);
+    await ctx.close();
+    return seen;
+  }, out);
+  await run("hours-twice", async () => {
+    const { ctx, p } = await page(null, { role: "teacher", path: "/#/office-hours" });
+    await p.waitForSelector("[name=weekday]");
+    await p.selectOption("[name=weekday]", "6");                    // a free day: the range is added, not refused
+    const add = await doubleClick(p, "POST", /\/api\/office-hours$/, "[data-add]");
+    const today = (await (await ctx.request.get(base + "/healthz")).json()).server_time.slice(0, 10);     // the server's day, not this machine's
+    await ctx.request.post(base + "/api/office-hours/close", { data: { day: today, reason: "Ezamiyyət" } });
+    await p.reload();
+    const reopen = await doubleClick(p, "POST", /\/api\/office-hours\/reopen/, "[data-reopen]");
+    await ctx.close();
+    return { add, reopen };
+  }, out);
+  await run("scores-twice", async () => {
+    const { ctx, p } = await page(null, { role: "teacher", path: "/#/journal" });
+    const course = (await (await ctx.request.get(base + "/api/courses")).json())[0].id;
+    await p.goto(`${base}/#/journal?view=grades&course=${course}`);
+    await p.waitForSelector("#g-save");
+    const empty = await p.evaluateHandle(() => [...document.querySelectorAll("#g-table input")].find((i) => !i.disabled && !i.value));
+    await empty.asElement().fill("3");
+    const save = await doubleClick(p, "PUT", /\/api\/journal\/courses\/\d+\/grades$/, "#g-save");
+    const publish = await doubleClick(p, "POST", /\/grades\/publish$/, "#g-publish");
+    await ctx.close();
+    return { save, publish };
   }, out);
 
   await browser.close();

@@ -63,7 +63,8 @@ HOSTILE = [
 
 
 def node(script: str) -> dict:
-    run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=120)
+    # the script goes in by stdin: Windows takes at most 32 767 characters of a command line
+    run = subprocess.run(["node", "--input-type=module"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert run.returncode == 0, run.stderr[-3000:]
     return json.loads(run.stdout)
 
@@ -73,9 +74,10 @@ def tex_all(cases: list[str]) -> list[dict]:
 import {{ tex, TAGS }} from {json.dumps((JS / "math.js").as_uri())};
 const out = [];
 for (const [src, block] of {json.dumps([[c, i % 2 == 1] for i, c in enumerate(cases)])}) {{
-  const t0 = performance.now();
-  const html = tex(src, block);
-  out.push({{ html, ms: performance.now() - t0 }});
+  // the best of three: a formula that is slow is slow each time, a busy machine's pause is not
+  let html, ms = Infinity;
+  for (let i = 0; i < 3; i++) {{ const t0 = performance.now(); html = tex(src, block); ms = Math.min(ms, performance.now() - t0); }}
+  out.push({{ html, ms }});
 }}
 console.log(JSON.stringify({{ out, tags: TAGS }}));
 """

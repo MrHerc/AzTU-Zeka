@@ -256,7 +256,7 @@ the log rotates at 5 MB. Public hosts get a one-line access log on stdout (clien
 |---|---|
 | `.github/workflows/security.yml` | **gitleaks** over the full history (weekly and on demand) and the new commits (push and PR). **pip-audit** for every `*requirements*.txt`. **CPython support check** for `render.yaml`. **bandit** at medium severity and confidence. Read-only token, SHA-pinned actions, no persisted credentials. |
 | `.github/dependabot.yml` | Weekly grouped updates for the pinned actions and scanner versions. |
-| `.gitleaks.toml` | Default rules plus an allowlist for two known non-secrets: the test fixture code and the verification-code alphabet. |
+| `.gitleaks.toml`, `.gitleaksignore` | Default rules plus an allowlist for known non-secrets: the test fixture code, the verification-code alphabet and the published test vectors that `tests/unit/test_webpush.py` pins by SHA-256. The ignore file names four single findings of the full-history scan (two example answers in old `docs/API.md`, a trigger's SHA-256, the test ledger's key). |
 | `SECURITY.md` | Private vulnerability reporting through GitHub, and deployment rules. |
 | `tests/integration/test_security_review.py` | 43 security regression checks (written for `tests/selftest.py`, moved to pytest when that script was replaced). |
 
