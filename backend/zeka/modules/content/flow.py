@@ -128,14 +128,21 @@ def _editors(ctx: dict) -> list[int]:
 # ---------------------------------------------------------------- the steps (C-20)
 def submit(c, user, did: int, vid: int, body) -> dict:
     """The newest version, as the course's head teacher saved it, goes to the department: a new version of its text and
-    the document's title page now (with the authors' names), its digest in the step and the audit (SA-C12)."""
-    ctx = service.reach(c, user, did, work=True)
+    the document's title page now (with the authors' names), its digest in the step and the audit (SA-C12). The page saves
+    the working copy as a version first («Versiya saxla»: the same text makes none) and submits that one, so the
+    department reads exactly what the teacher last saw (SA-C06)."""
+    def authors(ctx: dict) -> dict[int, str]:
+        """SA-C08: the title page's authors are the course's teachers now; {id: name} of them."""
+        teachers = {t["id"]: t["full_name"] for t in repo.course_teachers(c, ctx["course"]["id"])}
+        ids = J(ctx["doc"]["authors"], [])
+        if not ids or any(a not in teachers for a in ids):
+            raise domain.Refused(E("Müəlliflər fənnin müəllimlərindən seçilir"), "authors")
+        return {a: teachers[a] for a in ids}
+
+    ctx = service.reach(c, user, did)
     _head(ctx, S_("Sənədi kafedraya fənnin rəhbər müəllimi təqdim edir"))
     v = service._readable_version(c, ctx, vid)
-    teachers = {t["id"]: t["full_name"] for t in repo.course_teachers(c, ctx["course"]["id"])}
-    authors = J(ctx["doc"]["authors"], [])
-    if not authors or any(a not in teachers for a in authors):
-        raise domain.Refused(E("Müəlliflər fənnin müəllimlərindən seçilir"), "authors")
+    authors(ctx)
 
     def state(v):
         newest = repo.newest(c, did)
@@ -147,13 +154,14 @@ def submit(c, user, did: int, vid: int, body) -> dict:
     state(v)
     service._limit("content_step", user)
     repo.lock(c)
-    ctx = service.reach(c, user, did, work=True)
+    ctx = service.reach(c, user, did)                  # SA-C05: the reach, the role and the authors again under the lock
     _head(ctx, S_("Sənədi kafedraya fənnin rəhbər müəllimi təqdim edir"))
     v = service._readable_version(c, ctx, vid)
+    named = authors(ctx)
     state(v)
     d, at = ctx["doc"], iso(now())
     data = J(v["data"], {"sections": []})
-    meta = service._meta(d) | {"author_names": [teachers[a] for a in J(d["authors"], []) if a in teachers]}
+    meta = service._meta(d) | {"author_names": list(named.values())}
     dig = domain.digest(data, meta)
     new = repo.add_version(c, did, "submit", domain.canonical(data), domain.canonical(meta), d["llm"], d["assisted"], dig, user["id"], at,
                            status="submitted")

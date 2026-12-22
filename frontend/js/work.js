@@ -127,11 +127,12 @@ route("/student/work/:id", async (el, p) => {
 });
 
 // Task 53 (C-26): the published lab work a teaching document linked to this assignment, for a reader of the assignment
-// (any other answer is a 404 and shows nothing: no link, a retracted or unpublished document, another course's)
+// (none linked or live: doc_id null, nothing is shown)
 export async function labLink(box, aid) {
   if (!box) return;
   let d;
   try { d = await api.get(`/api/teaching-docs/assignment/${aid}`); } catch { return; }
+  if (!d.doc_id) return;
   mount(box, html`<div class="row wrap mt-sm"><a class="btn btn-sm" href="${d.url}" target="_blank" rel="noopener">${ic("book", 14)} ${t("Lab işini aç")}</a>
     <span class="tiny muted">${d.title}</span></div>`);
 }

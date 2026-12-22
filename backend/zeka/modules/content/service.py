@@ -541,7 +541,8 @@ def file_bytes(f: dict) -> tuple[bytes, str]:
 
 def clean(c) -> str:
     """Hourly (content.clean): figures no document holds within a day of their upload, and their bytes when no other row
-    names them and nothing wrote them in the last day, under the write lock keep_upload also takes (SA-C20)."""
+    names them and nothing wrote them in the last day, under the write lock keep_upload also takes (SA-C20); then each
+    published document's material compared with its live version (SA-C12, ``integrity``)."""
     before = iso(now() - ORPHAN_AFTER)
     old = time.time() - ORPHAN_AFTER.total_seconds()
     n = blobs = 0
@@ -570,7 +571,7 @@ def integrity(c) -> int:
             audit(c, None, "content_integrity", "content_doc", f"#{r['doc_id']} · v{r['version']} · course #{r['course_id']}")
             if admins := repo.admins(c):
                 store.notify(c, admins, "content", T3("Tədris sənədinin dərc olunmuş mətni dəyişdirilib: sənəd #{id}", id=r["doc_id"]),
-                             "", f"/admin/audit?action=content_integrity")
+                             "", "/admin/audit?action=content_integrity")
     c.commit()
     return found
 

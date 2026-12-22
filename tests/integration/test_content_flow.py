@@ -594,7 +594,8 @@ def test_an_assignment_of_another_course_or_a_retracted_lab_work_is_404(head, ka
     traced(stranger, stranger.post(f"{API}/{did}/assignment", {"assignment_id": other}), 404)
     assert stranger.get(f"{API}/assignment/{a['id']}").status == 404
     assert step(head, did, vid, "retract", {"note": "Köhnəlib"}).status == 200
-    assert head.get(f"{API}/assignment/{a['id']}").status == 404
+    assert head.get(f"{API}/assignment/{a['id']}").json == {"doc_id": None}          # F21: no link to a retracted lab work
+    assert stranger.get(f"{API}/assignment/{a['id']}").body == stranger.get(f"{API}/assignment/{10 ** 9}").body
     assert q("SELECT 1 FROM assignments WHERE id=?", (a["id"],))                 # F21: the assignment stays
 
 

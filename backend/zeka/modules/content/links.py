@@ -5,7 +5,7 @@
   or the rubric of an existing one the caller may edit and nobody has a score on (``classwork.service.edit``: after a
   score it answers 409). The rubric is the lab work's assessment block, its points scaled to the assignment's maximum
   (the top levels add up to it exactly). Only the document's live version, and only an assignment of the same course.
-  A link is answered only where both the assignment (classwork's audience) and the live document are readable; a
+  A link is answered only where the assignment is readable (classwork's audience; else 404) and the document is live; a
   retraction keeps the assignment and drops the link from the answer (F21).
 - Control questions go to the Test studio as drafts (SA-C40): ``legacy/questions.add_generated`` over the passages the
   live version cites that are still in the course's source set (SA-C29), within the studio's own limit (``LIMITS["ai"]``)
@@ -96,15 +96,18 @@ def assignment(c, user, did: int, body) -> dict:
 
 
 def assignment_doc(c, user, aid: int) -> dict:
-    """GET /assignment/{aid}: the live lab work linked to an assignment the caller reads (its audience, classwork's
-    rule); the 404 of a missing one otherwise: another course's, a retracted or unlinked document, a student outside
-    the audience, a draft for a student (SA-C39)."""
+    """GET /assignment/{aid}: the live lab work linked to an assignment the caller reads (its audience, classwork's rule);
+    ``doc_id`` None when none is (never linked, another course's, retracted: F21). An assignment the caller does not read
+    (another course's, a student outside the audience, a draft for a student) is the 404 of a missing one (SA-C39). An
+    assignment page asks on every view, so an unlinked one answers 200, not a 404 the browser would log."""
     a = classwork.reached(c, user, aid)
-    did = repo.doc_of_assignment(c, aid) if a else None
-    d = repo.doc_head(c, did) if did else None
-    live = repo.live_head(c, did) if did and d and a and d["course_id"] == a["course_id"] else None
-    if d is None or live is None:
+    if a is None:
         raise service._gone()
+    did = repo.doc_of_assignment(c, aid)
+    d = repo.doc_head(c, did) if did else None
+    live = repo.live_head(c, did) if did and d and d["course_id"] == a["course_id"] else None
+    if d is None or live is None:
+        return {"doc_id": None}
     meta = J(live["meta"], {})
     return {"doc_id": did, "title": meta.get("title") or d["title"], "kind": d["kind"], "version": live["version"], "url": f"/teaching-doc/{did}"}
 

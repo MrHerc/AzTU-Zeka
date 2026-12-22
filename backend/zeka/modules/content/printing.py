@@ -147,7 +147,9 @@ def page(c, user, did: int, vid: int | None) -> str:
     else:
         data, meta = J(v["data"], {"sections": []}), J(v["meta"], {})
         llm, assisted = bool(v["llm"]), bool(v["assisted"])
-    names = meta.get("author_names") or list(repo.names(c, meta.get("authors", [])).values())
+    ids = meta.get("authors", [])
+    named = repo.names(c, ids) if "author_names" not in meta else {}
+    names = meta.get("author_names") or [named[a] for a in ids if a in named]          # the title page's order
     head = repo.print_head(c, co["id"])
     uni = setting(c, "university") or {}
     lit = (syllabus.version_data(c, meta.get("syllabus_version_id")) or {}).get("literature", [])
@@ -155,8 +157,9 @@ def page(c, user, did: int, vid: int | None) -> str:
     by_material = {r["text"]: r["n"] for r in refs if r["kind"] == "material"}
     nums = domain.numbers(data)
     mark = _mark(c, did, v)
-    approve = next((s for s in repo.steps(c, v["id"]) if s["action"] == "approve"), None) if v else None
-    published = next((s for s in repo.steps(c, v["id"]) if s["action"] == "publish"), None) if v else None
+    steps = repo.steps(c, v["id"]) if v else []
+    approve = next((s for s in steps if s["action"] == "approve"), None)
+    published = next((s for s in steps if s["action"] == "publish"), None)
 
     counter = {"table": 0, "figure": 0, "formula": 0}
     figures: list[tuple[int, dict]] = []
