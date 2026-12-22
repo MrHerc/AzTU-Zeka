@@ -333,7 +333,7 @@ def test_nothing_that_leaves_the_portal_names_a_topic_a_reason_or_a_person(app_d
 
 
 # ---------------------------------------------------------------- MSA-41, MSA-44, MSA-18
-def test_the_online_address_reaches_the_booking_s_owner_only(k):
+def test_the_online_address_reaches_the_booking_s_owner_only(app_db, k):
     ta, tid = k["ta"], k["ta"].user["id"]
     for bad in ("https://aztu.edu.az@evil.example/x", "https://", "https:// meet.aztu.az", "http://meet.aztu.az", "javascript:alert(1)",
                 "https://" + "a" * 300 + ".az"):
@@ -349,6 +349,34 @@ def test_the_online_address_reaches_the_booking_s_owner_only(k):
     assert url not in other.get(f"{API}/bookings").text and url not in other.get(f"{API}/teachers/{tid}/free").text
     a = owner.post("/api/campus/ask", {"message": f"{k['ta'].user['full_name'].split()[0]} müəllimin qəbul saatı nə vaxtdır?"}).json["answer"]
     assert url not in a["content"], "the campus assistant names no address either"
+    assert url in _feed(app_db, owner)
+    assert k["ta"].post(f"{API}/bookings/{made.json['id']}/cancel", {"reason": "Xəstəyəm"}).status == 200
+    assert url not in _feed(app_db, owner) and url not in _feed(app_db, k["ta"]), "SEC-MSG-5: a cancelled booking's feed has no address"
+
+
+def test_a_cancel_that_loses_the_race_tells_and_counts_nothing(app_db, k, monkeypatch):
+    """MSG-R7: the teacher's cancel commits between the student's request and its write lock: no notice, audit or limit."""
+    from zeka.modules.qa import office_hours, repo as qa_repo
+    lead, tid = k["lead"], k["lead"].user["id"]
+    hid = add(lead, weekday=2, start="12:00", end="13:00")
+    s = k["pool"][5]
+    bid = book(s, hid, next_day(2, 1), "12:00").json["id"]
+    before = (q("SELECT COUNT(*) n FROM notifications WHERE user_id=?", (tid,))[0]["n"],
+              q("SELECT COUNT(*) n FROM audit WHERE action='office_cancel'")[0]["n"])
+    real = qa_repo.lock
+
+    def raced(c):
+        with closing(store.connect()) as other:
+            other.execute("UPDATE office_bookings SET status='cancelled', cancelled_by=?, cancel_reason='Toplantı' WHERE id=?", (tid, bid))
+            other.commit()
+        monkeypatch.setattr(office_hours.repo, "lock", real)
+        real(c)
+
+    monkeypatch.setattr(office_hours.repo, "lock", raced)
+    r = s.post(f"{API}/bookings/{bid}/cancel")
+    assert r.status == 400, r.text
+    assert (q("SELECT COUNT(*) n FROM notifications WHERE user_id=?", (tid,))[0]["n"],
+            q("SELECT COUNT(*) n FROM audit WHERE action='office_cancel'")[0]["n"]) == before
 
 
 def test_ten_bookings_and_cancels_an_hour_then_429(app_db, k, rate_limits):

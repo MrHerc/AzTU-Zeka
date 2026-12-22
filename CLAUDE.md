@@ -358,7 +358,7 @@ rather than share it between, say, a load type and a tip label.
   `unit_scope_changed` (directory screen and imports). A syllabus publication with the override over scores asks the
   second factor in prod. A push's title is the notice's own only for `comms.domain.PUSH_TITLE`, any other kind's
   name; a classwork grade notice names the course's code only (SA-28 by SA-37).
-- **Messaging (Task 52, `modules/messaging`, migrations `0520`–`0523`; office hours in `modules/qa`, `0522`;
+- **Messaging (Task 52, `modules/messaging`, migrations `0520`–`0524`; office hours in `modules/qa`, `0522`;
   `docs/plans/messaging/`).** The message table is `conversation_messages` (`messages` is the AI chats'). A direct
   conversation is a teacher and a student they teach (`classwork.service.teachers_of`/`teaches`, checked at every write
   in the session's role) or two members of staff by `domain.staff_pair`; no student↔student. A class conversation's
@@ -378,6 +378,11 @@ rather than share it between, say, a load type and a tip label.
   Scale: `tools/queryplan.py` builds 200 000 messages (scenario `messaging`), `tools/loadtest.py --scenario chat`
   (`docs/perf/messaging.md`). A teacher's Radar badge reads the `radar.summary` job's per-course list
   (`radar_course_high`), never the analysis in a request: every page polls the badges every 30 s.
+  Review fixes (2026-12-22): `first_text` holds every earlier text apart by `domain.SEP` (read with `domain.earlier`,
+  at most `MAX_EDITS`); «removed» is `blanked_at` (`0524`), never an empty text (a message of files only has one); an
+  erasure marks a reported or held message deleted at once (`repo.retire`) and the purge blanks it later; a full poll
+  answers the last message it gave as `last_id`; sending is reading (the author's unread count and own notices go);
+  office-hours `cancel` reads the booking under the write lock.
 
 ## Branch state (2026-11-25)
 

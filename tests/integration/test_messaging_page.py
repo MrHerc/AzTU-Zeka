@@ -37,6 +37,19 @@ def test_the_pages_keep_nothing_in_the_browser_and_render_text_only_through_mdli
     assert 'role="log" aria-live="polite"' in inbox and 'tabindex="0"' in inbox
 
 
+def test_screen_reader_names_and_the_live_log():
+    """A11Y-1: a redraw of the log silences its live region first; A11Y-2: a conversation's link has no aria-label (its
+    content names it, «Susdurulub» and the unread count too); A11Y-3: an online slot's name says «onlayn» (label in name)."""
+    inbox = (JS / "inbox.js").read_text(encoding="utf-8")
+    redraw = inbox.split("const redrawLog", 1)[1].split("};", 1)[0]
+    assert redraw.index('setAttribute("aria-live", "off")') < redraw.index("mount(log") < redraw.index('setAttribute("aria-live", "polite")')
+    item = inbox.split("function listItem", 1)[1].split("\n}", 1)[0]
+    assert "aria-label" not in item and 't("{n} oxunmamış"' in item and 't("Susdurulub")}</span>' in item
+    oh = (JS / "office-hours.js").read_text(encoding="utf-8")
+    slot = next(line for line in oh.splitlines() if 'data-slot=' in line)
+    assert 's.online ? `, ${t("onlayn")}`' in slot
+
+
 def _roles(src: str, table: str) -> dict[str, str]:
     """Each role's entries of a shell.js table (NAV or BOTTOM), as text."""
     body = src.split(f"const {table} = {{", 1)[1].split("\n};", 1)[0]
@@ -99,6 +112,8 @@ def test_a_student_and_a_teacher_write_and_read_within_seconds(seen):
     d = got(seen, "direct")
     assert d["fileUp"] and d["teacherSaw"] and d["teacherMs"] <= 10000, d
     assert d["seen"] and d["studentSaw"] and not d["seenAfterAnswer"], "«Oxundu» under the student's message, then the answer"
+    assert d["seenInView"], "WALK-MSG-1: «Oxundu» in view, not under the fold"
+    assert d["listNames"] and not any(d["listNames"]), "A11Y-2: a conversation's name is its content (muted, unread)"
     assert d["badge"] and d["badgeMs"] <= 32000, d
 
 

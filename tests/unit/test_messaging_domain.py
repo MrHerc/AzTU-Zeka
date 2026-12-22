@@ -49,10 +49,11 @@ def test_a_student_waits_for_a_reply_after_five_in_a_row():
 
 
 def test_the_fourth_identical_text_in_a_row_is_one_too_many():
-    assert not domain.repeated(["salam", "salam"], "salam")
-    assert domain.repeated(["salam", "salam", "salam"], "salam")
-    assert not domain.repeated(["salam", "sağ ol", "salam"], "salam")
-    assert not domain.repeated(["", "", ""], "")                # a file-only message is not a repeated text
+    assert not domain.repeated([(1, "salam"), (1, "salam")], 1, "salam")
+    assert domain.repeated([(1, "salam"), (1, "salam"), (1, "salam")], 1, "salam")
+    assert not domain.repeated([(1, "salam"), (1, "sağ ol"), (1, "salam")], 1, "salam")
+    assert not domain.repeated([(1, ""), (1, ""), (1, "")], 1, "")      # a file-only message is not a repeated text
+    assert not domain.repeated([(1, "salam"), (2, "salam"), (1, "salam")], 1, "salam")   # MSG-R5: in a row only
 
 
 def test_the_edit_window():
@@ -186,8 +187,10 @@ def test_a_class_copy_numbers_the_third_members_and_keeps_no_id():
     msgs = [msg(1, 7, "Üçüncü", "salam", deleted="d"), msg(2, 5, "Müəllif", "pis", first="daha pis"), msg(3, 8, "Başqası"), msg(4, 7, "Üçüncü")]
     copy = domain.snapshot(msgs, 2, 6, 5, False, [{"id": 9, "filename": "a.pdf", "size": 1}])
     assert [x["who"] for x in copy] == ["member", "author", "member", "member"] and [x.get("n") for x in copy] == [1, None, 2, 1]
-    assert copy[0]["text"] is None and copy[1]["before_edit"] == "daha pis" and copy[1]["files"] and not copy[2]["files"]
+    assert copy[0]["text"] is None and copy[1]["before_edit"] == ["daha pis"] and copy[1]["files"] and not copy[2]["files"]
     assert not [x for x in copy if {"id", "author_id", "name"} & set(x) and x["who"] == "member"]
+    two = domain.snapshot([msg(1, 5, "Müəllif", "yaxşı", first=f"yaxşı{domain.SEP}pis")], 1, 6, 5, True, [])
+    assert two[0]["before_edit"] == ["yaxşı", "pis"]                         # SEC-MSG-1: every earlier text
     direct = domain.snapshot([msg(1, 6, "Şikayətçi", deleted="d"), msg(2, 5, "Müəllif")], 2, 6, 5, True, [])
     assert [x["who"] for x in direct] == ["reporter", "author"] and direct[0]["text"] == "t"
 

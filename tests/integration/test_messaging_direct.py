@@ -103,6 +103,17 @@ def test_a_dean_s_office_reaches_its_faculty_s_teachers_only(app_db, k):
     assert start(k["t05"], uid("t11")).status == 404
 
 
+def test_a_dean_s_office_and_a_department_head_write_in_the_conversation_they_opened(app_db, k):
+    """MSG-R1: writing checks the pair with the other's department, as opening it does."""
+    for who in ("office", "dept_head"):
+        staff = app_db.client(who)
+        cid = conv(staff, uid("rauf"))
+        v = view(staff, cid).json
+        assert v["can_write"] is True and v["why"] is None, v
+        assert send(staff, cid, f"Salam ({who})").status == 201
+        assert send(k["lead"], cid, "Salam").status == 201          # the lead teacher is rauf
+
+
 def test_a_teacher_with_a_dean_s_office_grant_acts_in_the_session_s_role(app_db, k):
     """MSA-03: the grant counts in the session that acts in it only."""
     t05 = k["t05"]
@@ -162,6 +173,31 @@ def test_the_poll_gives_what_came_after_and_writes_nothing(k):
     m = sent(ta, cid, "Olar, sadə kalkulyator.")
     new = view(s1, cid, after=first["last_id"]).json
     assert [x["id"] for x in new["messages"]] == [m["id"]] and new["last_id"] == m["id"]
+
+
+def test_a_full_poll_goes_on_from_its_last_message(k):
+    """MSG-R2: a poll that brings POLL_MAX messages names the last it gave, so the next poll and the read mark miss none."""
+    s1, ta = k["s1"], k["t05"]
+    cid = conv(s1, ta.user["id"])
+    mark = view(s1, cid).json["last_id"]
+    rows_ = [(cid, ta.user["id"], f"Mesaj {i}", store.iso(store.now())) for i in range(150)]
+    c = store.connect()
+    try:
+        c.executemany("INSERT INTO conversation_messages(conversation_id, author_id, text, created_at) VALUES(?,?,?,?)", rows_)
+        last = c.execute("SELECT MAX(id) FROM conversation_messages WHERE conversation_id=?", (cid,)).fetchone()[0]
+        c.execute("UPDATE conversations SET last_id=? WHERE id=?", (last, cid))
+        c.commit()
+    finally:
+        c.close()
+    got: list[int] = []
+    while True:
+        r = view(s1, cid, after=mark).json
+        assert not r["messages"] or r["last_id"] == r["messages"][-1]["id"]
+        got += [m["id"] for m in r["messages"]]
+        if r["last_id"] == mark:
+            break
+        mark = r["last_id"]
+    assert len(got) == 150 and got[-1] == last
 
 
 def test_after_the_enrolment_ends_the_conversation_is_read_and_not_written(k):
@@ -255,6 +291,17 @@ def test_a_student_s_unanswered_run_and_repeated_text_are_stopped(app_db, k):
         assert send(lead, cid, "Xatırlatma").status == 201
     assert send(lead, cid, "Xatırlatma").status == 400
     assert send(lead, cid, "Başqa mətn").status == 201
+
+
+def test_the_same_thanks_after_each_answer_is_not_a_repeat(k):
+    """MSG-R5: only the same text in a row is refused, not the same thanks after each of the teacher's answers."""
+    s2, tb = k["s2"], k["tb"]
+    cid = conv(s2, tb.user["id"])
+    statuses = []
+    for i in range(4):
+        sent(tb, cid, f"Cavab {i}")
+        statuses.append(send(s2, cid, "Təşəkkür edirəm").status)
+    assert statuses == [201] * 4
 
 
 def test_a_retry_with_the_same_key_writes_one_message(k):

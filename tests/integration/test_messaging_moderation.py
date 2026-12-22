@@ -88,7 +88,7 @@ def test_a_member_reports_another_s_message_once_and_its_copy_is_frozen(k):
     assert lead.delete(f"{API}/messages/{bad['id']}").status == 200
     copy = opened(mod, rid)["copy"]
     mine = next(x for x in copy if x["reported"])
-    assert mine["text"] == f"{MARK} dəyişdirilmiş" and mine["before_edit"] == f"{MARK} ilk mətn" and not mine["deleted"]
+    assert mine["text"] == f"{MARK} dəyişdirilmiş" and mine["before_edit"] == [f"{MARK} ilk mətn"] and not mine["deleted"]
     assert mine["party"] == "author" and mine["who"] == lead.user["full_name"]
     assert [x["party"] for x in copy] == ["reporter", "author"]
     k["direct"], k["direct_report"], k["bad"] = cid, rid, bad["id"]
@@ -395,17 +395,43 @@ def test_a_class_teacher_hides_a_student_s_message_and_silences_a_student_for_a_
     assert send(s4, k["chat"], "Yenə buradayam").status == 201
 
 
+def test_every_earlier_text_reaches_the_copy_and_a_deleted_file_is_reported(k):
+    """SEC-MSG-1: benign, then an insult the other side reads, then benign again leaves the insult in the copy; a message
+    is edited MAX_EDITS times at most. SEC-MSG-2: a deleted message of a file only is reported within the window."""
+    s3, lead, mod = k["s3"], k["lead"], k["mod"]
+    cid = conv(s3, lead.user["id"])
+    m = sent(s3, cid, "Salam müəllim")
+    for text in (f"{MARK} təhqir", "Salam müəllim!"):
+        assert s3.put(f"{API}/messages/{m['id']}", {"text": text}).status == 200
+    rid = report(lead, m["id"]).json["id"]
+    mine = next(x for x in opened(mod, rid)["copy"] if x["reported"])
+    assert mine["before_edit"] == ["Salam müəllim", f"{MARK} təhqir"] and mine["text"] == "Salam müəllim!"
+    for i in range(8):
+        assert s3.put(f"{API}/messages/{m['id']}", {"text": f"Variant {i}"}).status == 200
+    r = s3.put(f"{API}/messages/{m['id']}", {"text": "On birinci"})
+    assert r.status == 403 and r.json["code"] == "edit_limit", r.text
+    fid = upload(s3, "fayl.pdf", b"%PDF-1.4\n" + b"3" * 100).json["id"]
+    f = sent(s3, cid, "", file_ids=[fid])
+    assert s3.delete(f"{API}/messages/{f['id']}").status == 200
+    r = report(lead, f["id"])
+    assert r.status == 201, r.text
+
+
 # ---------------------------------------------------------------- MSA-09: an exam closes messaging
 def test_a_student_taking_an_exam_reaches_nothing_of_messaging(k):
     s1 = k["s1"]
+    own = sent(s1, k["direct"], "İmtahandan əvvəl")["id"]
+    refused = q("SELECT COUNT(*) n FROM audit WHERE action='refused'")[0]["n"]
     t = store.iso(store.now())
     aid = run("INSERT INTO exam_attempts(exam_id, student_id, started_at, deadline_at, auto, status) VALUES(999999, ?, ?, ?, 0, 'in_progress')",
               (s1.user["id"], t, t))
     try:
         for r in (s1.get(f"{API}/conversations"), view(s1, k["direct"]), send(s1, k["direct"], "İmtahandayam"),
                   s1.get(f"{API}/search?q=salam"), s1.get(f"{API}/people?q=ra"), report(s1, k["bad"]),
-                  upload(s1, "x.pdf", b"%PDF-1.4\n1")):
+                  upload(s1, "x.pdf", b"%PDF-1.4\n1"), s1.put(f"{API}/messages/{own}", {"text": "Dəyişdi"}),
+                  s1.delete(f"{API}/messages/{own}"), s1.delete(f"{API}/messages/{10 ** 9}")):
             assert r.status == 403 and r.json["code"] == "exam", r.text
+        assert q("SELECT COUNT(*) n FROM audit WHERE action='refused'")[0]["n"] == refused      # MSG-R6: a reasoned refusal, no trace
     finally:
         run("DELETE FROM exam_attempts WHERE id=?", (aid,))
     assert view(s1, k["direct"]).status == 200

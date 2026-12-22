@@ -98,6 +98,8 @@ def test_the_export_holds_the_whole_direct_conversation_and_one_s_own_class_mess
     reports = out["message_reports"]
     assert len(reports) == 1 and reports[0]["note"] == "Qeydim"
     assert not {"snapshot", "open_reason", "decision_note", "opened_by", "decided_by", "parties", "faculties"} & set(reports[0])
+    # SEC-MSG-4 (decision 22): «baxıldı» only, never the outcome, a sanction or an incident hold
+    assert not {"outcome", "restrict_days", "hold_until", "decided_at", "opened_at", "author_student"} & set(reports[0])
     theirs_export = json.dumps(lead.get("/api/me/export").json["tables"].get("message_reports", []))
     assert theirs_export == "[]"                                                    # MSA-19: never in the author's export
     k["report"] = reports[0]["id"]
@@ -128,12 +130,20 @@ def test_an_erasure_keeps_a_direct_conversation_and_blanks_one_s_class_messages(
     assert gone["text"] == "" and gone["deleted_at"] and not q("SELECT 1 FROM message_files WHERE message_id=?", (in_class["id"],))
     assert not q("SELECT 1 FROM message_terms WHERE message_id=?", (in_class["id"],))
     assert q("SELECT text FROM conversation_messages WHERE id=?", (reported["id"],))[0]["text"]      # under review: kept
+    shown = {m["id"]: m for m in view(ta, k["chat"]).json["messages"]}
+    assert shown[reported["id"]]["deleted"] and shown[reported["id"]]["text"] is None              # MSG-R3: «silinib» to the class
+    assert MARK not in json.dumps(view(k["s1"], k["chat"]).json, ensure_ascii=False)
     assert MARK in q("SELECT snapshot FROM message_reports WHERE message_id=?", (reported["id"],))[0]["snapshot"]
     for table in ("conversation_members", "channel_reads", "messaging_restrictions"):
         assert q(f"SELECT COUNT(*) n FROM {table} WHERE user_id=?", (me,))[0]["n"] == 0, table  # nosec B608
     run("UPDATE files SET created_at=? WHERE id=?", (store.iso(store.now() - timedelta(days=2)), fid))
     job(messaging.clean_files)
     assert not q("SELECT 1 FROM files WHERE id=?", (fid,))
+    for status in ("reviewing", "closed"):                                  # the report closes: the purge blanks the message
+        run("UPDATE message_reports SET status=? WHERE message_id=?", (status, reported["id"]))
+    run("UPDATE conversation_messages SET deleted_at=? WHERE id=?", (store.iso(store.now() - timedelta(days=31)), reported["id"]))
+    job(messaging.purge, 730)
+    assert q("SELECT text, blanked_at FROM conversation_messages WHERE id=?", (reported["id"],))[0]["text"] == ""
 
 
 # ---------------------------------------------------------------- retention (MSA-37)
@@ -196,7 +206,15 @@ def test_a_deleted_text_and_an_earlier_text_go_after_thirty_days_and_a_closed_co
     days31 = store.iso(store.now() - timedelta(days=31))
     run("UPDATE conversation_messages SET deleted_at=? WHERE id=?", (days31, gone["id"]))
     run("UPDATE conversation_messages SET edited_at=? WHERE id=?", (days31, ed["id"]))
+    fid = upload(lead, "yalnız.pdf", b"%PDF-1.4\n" + b"5" * 100).json["id"]
+    only_file = sent(lead, cid, "", file_ids=[fid])
+    lead.delete(f"{API}/messages/{only_file['id']}")
+    run("UPDATE conversation_messages SET deleted_at=? WHERE id=?", (days31, only_file["id"]))
+    run("UPDATE files SET created_at=? WHERE id=?", (days31, fid))
     job(messaging.purge, 730)
     assert q("SELECT text FROM conversation_messages WHERE id=?", (gone["id"],))[0]["text"] == ""
+    assert not q("SELECT 1 FROM message_files WHERE message_id=?", (only_file["id"],))      # SEC-MSG-3: a file only goes too
+    assert not q("SELECT 1 FROM files WHERE id=?", (fid,))
+    assert q("SELECT blanked_at FROM conversation_messages WHERE id=?", (only_file["id"],))[0]["blanked_at"]
     assert q("SELECT first_text FROM conversation_messages WHERE id=?", (ed["id"],))[0]["first_text"] is None
     assert anywhere(word) == []

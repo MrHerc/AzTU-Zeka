@@ -161,7 +161,7 @@ hissələrlə silinir və hər hissədən sonra tranzaksiya təsdiqlənir: müdd
 | `classwork_years` (`limits.classwork_keep_years`) | 0 | 0–30 il | Təhvil verilmiş işlərin faylları (`files`, son tarixi bu qədər il əvvəl olan tapşırıqlar): 0 müddətsiz saxlayır, müddəti sahib təyin edir (Task 50, SA-50). Versiyanın mətni, qəbzi və fayl siyahısı qalır (yalnız əlavə olunur), silinmiş fayl siyahıda görünmür |
 | — (sabit) | 365 gün | — | `submission_flags`: oxşarlıq işarələri, tapşırığın son tarixindən 365 gün sonra (Task 50, CW-43) |
 | `messaging_days` (`limits.messaging_keep_days`) | 730 | 90–3650 | `conversation_messages` (mesajlar, terminləri, fayl bağlantıları; fayl və bloku `messaging.files` silir), boş qalmış birbaşa söhbətlər, bitmiş `messaging_restrictions`, bağlanmış `message_reports` (Task 52). Baxılmaqda olan şikayətin mesajı və faylı, insidentin söhbəti (365 gün) qalır |
-| — (sabit) | 30 gün | — | Silinmiş mesajın mətni və faylı, redaktədən əvvəlki mətn (`first_text`); bağlanmış şikayətin surəti və şikayətçinin qeydi qərardan 30 gün sonra (insidentdə saxlama bitəndə) (Task 52, MSA-10, MSA-37) |
+| — (sabit) | 30 gün | — | Silinmiş mesajın mətni və faylı (yalnız fayllı mesajınkı da), redaktədən əvvəlki bütün mətnlər (`first_text`); bağlanmış şikayətin surəti və şikayətçinin qeydi qərardan 30 gün sonra (insidentdə saxlama bitəndə) (Task 52, MSA-10, MSA-37) |
 
 Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blocks` (1 gün), `sessions` (boş qalma həddi),
 `sso_pending` (10 dəqiqə). "Q-müddət": qanunun tələb etdiyi müddət; platforma bu qeydləri silmir, müddəti sahib təyin edir.
@@ -335,7 +335,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `channel_reads.silenced_by` | Tələbəni sinif söhbətində susduran müəllim | yox: icraçı | saxla | `messaging_keep_days` | İ |
 | `conversation_messages.author_id` | Öz mesajları (mətn, qeyd olunanlar, vaxtlar). Mesajlar bazada şifrələnmədən saxlanır. Silinmiş mesajın mətni və redaktədən əvvəlki mətn yalnız şikayət üçün 30 gün serverdə qalır, heç bir marşrut və ixrac onu vermir | bəli (silinmiş mesajın mətni və redaktədən əvvəlki mətn yox) | saxla (qarşı tərəfin qeydi; ad hesabla birlikdə anonimləşir) | `messaging_keep_days` | T |
 | `conversation_messages.hidden_by` | Mesajı gizlədən müəllim | yox: icraçı | saxla | `messaging_keep_days` | İ |
-| `message_reports.reporter_id` | Şəxsin mesaj şikayəti (səbəb, qeyd, vəziyyət, nəticə) | bəli (surətsiz, moderatorun səbəbi, qeydi və adı olmadan) | saxla (moderasiya qeydi) | qərardan sonra surət 30 gün, sətir `messaging_keep_days` | İ |
+| `message_reports.reporter_id` | Şəxsin mesaj şikayəti (səbəb, qeyd, vəziyyət, nəticə) | bəli: səbəb, qeyd və vəziyyət (surət, nəticə, tədbir, insident saxlanması, moderatorun səbəbi, qeydi və adı olmadan; qərar 22) | saxla (moderasiya qeydi) | qərardan sonra surət 30 gün, sətir `messaging_keep_days` | İ |
 | `message_reports.author_id` | Şikayət olunan mesajın müəllifi | yox: şikayətçinin qeydi; müəllifin ixracına düşmür (şikayətçi gizlidir, MSA-19) | saxla | `messaging_keep_days` | İ |
 | `message_reports.opened_by` | Şikayəti səbəb yazaraq açan moderator | yox: icraçı | saxla | `messaging_keep_days` | İ |
 | `message_reports.decided_by` | Qərarı verən moderator | yox: icraçı | saxla | `messaging_keep_days` | İ |

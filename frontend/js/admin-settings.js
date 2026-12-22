@@ -93,10 +93,10 @@ function view(s, n) {
         ${field("p-messaging_days", t("Mesajlar və şikayətlər, gün"), s.retention.messaging_days, "number")}</div>
       <p class="small muted" style="margin:0">${t("Gündəlik təmizləmə işi bu müddətdən köhnə sətirləri silir. Akademik qeydlər və imtahan jurnalı silinmir.")}</p>`)}
     ${card("messaging", "message", t("Mesajlaşma"), html`
-      <label class="check"><input type="checkbox" name="m-enabled" ${s.messaging.enabled ? "checked" : ""}> ${t("Mesajlaşma açıqdır (bağlananda yazmaq dayanır, oxumaq davam edir)")}</label>
+      <label class="check"><input type="checkbox" name="m-enabled" ${s.messaging.enabled ? "checked" : ""}> ${t("Mesajlaşma açıqdır (bağlandıqda yazmaq dayanır, oxumaq davam edir)")}</label>
       <label class="check"><input type="checkbox" name="m-student_dm" ${s.messaging.student_dm ? "checked" : ""}> ${t("Tələbə müəllimlə yazışma başlada bilər")}</label>
       <label class="check"><input type="checkbox" name="m-read_receipts" ${s.messaging.read_receipts ? "checked" : ""}> ${t("Şəxsi yazışmada «oxundu» göstərilir")}</label>
-      ${field("m-edit_minutes", t("Mesajı redaktə müddəti, dəqiqə (0–60)"), s.messaging.edit_minutes, "number")}
+      ${field("m-edit_minutes", t("Mesajın redaktə müddəti, dəqiqə (0–60)"), s.messaging.edit_minutes, "number")}
       ${totals(n)}`)}
   </div>`;
 }

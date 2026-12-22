@@ -195,7 +195,8 @@ def _write_why(c, user, ctx: dict) -> str | None:
     if _restricted(c, user):
         return "restricted"
     if ctx["direct"]:
-        return _pair_why(c, user, {"id": ctx["other_id"], "role": ctx["other_role"], "status": ctx["other_status"]})
+        return _pair_why(c, user, {"id": ctx["other_id"], "role": ctx["other_role"], "status": ctx["other_status"],
+                                   "department_id": ctx["other_department_id"]})
     ended = bool(ctx["course"]["exam_end"] and ctx["course"]["exam_end"] < _today())
     read = repo.channel_read(c, ctx["id"], user["id"]) if not ctx["teacher"] else None
     silenced = bool(read and read["silenced_until"] and read["silenced_until"] > iso(now()))
@@ -298,7 +299,8 @@ def view(c, user, cid: int, before: int | None = None, after: int | None = None)
     ctx = reach(c, user, cid)
     if after is not None:
         new = repo.page(c, cid, None, after, domain.POLL_MAX) if ctx["last_id"] > after else []
-        return {"id": cid, "last_id": ctx["last_id"], "rev": ctx["rev"], "messages": _show(c, user, new, ctx), "read_up_to": _receipt(c, ctx)}
+        last = new[-1]["id"] if len(new) == domain.POLL_MAX else ctx["last_id"]     # a full page: the next poll goes on from it
+        return {"id": cid, "last_id": last, "rev": ctx["rev"], "messages": _show(c, user, new, ctx), "read_up_to": _receipt(c, ctx)}
     msgs = repo.page(c, cid, before, None, domain.PAGE + 1)
     more = len(msgs) > domain.PAGE
     msgs = msgs[-domain.PAGE:] if more else msgs
@@ -374,7 +376,7 @@ def send(c, user, cid: int, body) -> tuple[dict, bool]:
         raise HTTPError(400, S_("Fayl tapılmadı və ya artıq başqa mesajdadır"))      # someone else's id reads the same (MSA-15)
     if ctx["direct"] and user["role"] == "student" and domain.wait_reply(repo.recent_authors(c, cid, domain.WAIT_REPLY), user["id"]):
         _refuse("wait_reply")
-    if domain.repeated(repo.recent_texts(c, cid, user["id"], domain.REPEATS), text):
+    if domain.repeated(repo.recent_texts(c, cid, domain.REPEATS), user["id"], text):
         raise HTTPError(400, S_("Eyni mesajı təkrar-təkrar göndərmək mümkün deyil"))
     _limit(c, "msg_send", user["id"])
     _limit(c, "msg_day", user["id"])
@@ -383,6 +385,7 @@ def send(c, user, cid: int, body) -> tuple[dict, bool]:
     repo.attach(c, mid, fids)
     repo.set_terms(c, cid, mid, _terms(text))
     repo.sent(c, cid, mid, user["id"], at, ctx["direct"])
+    comms.withdraw_own(c, link(cid), user["id"], KINDS)          # MSG-R4: who answers has read what came before
     if ctx["direct"]:
         if repo.notice_direct(c, cid, ctx["other_id"], mid):     # decision 14: one notice until they read (MSG-10)
             store.notify(c, ctx["other_id"], "dm", T3("{name} sizə yazdı", name=Lit(user["full_name"] or "")), "", link(cid), email=False)
@@ -401,7 +404,8 @@ def _one(c, user, mid: int, ctx: dict) -> dict:
 
 def _mine(c, user, mid: int) -> tuple[dict, dict]:
     """(message, conversation) of a message the user reads; 404 otherwise. The conversation is found from the message and
-    the membership checked after (MSA-01); only its author changes it."""
+    the membership checked after (MSA-01); only its author changes it. An exam answers 403 ``exam`` first (MSA-09)."""
+    check_exam(c, user)
     m = repo.message(c, mid)
     if not m:
         raise HTTPError(404, GONE_MESSAGE)
@@ -424,6 +428,8 @@ def edit(c, user, mid: int, body) -> dict:
         _refuse("gone")
     if not domain.edit_open(m["created_at"], now(), settings(c)["edit_minutes"]):
         _refuse("edit_window")
+    if len(domain.earlier(m["first_text"])) >= domain.MAX_EDITS:
+        _refuse("edit_limit")
     why = _write_why(c, user, ctx)
     if why:
         _refuse(why)
@@ -724,8 +730,8 @@ def report(c, user, mid: int, body) -> tuple[dict, bool]:
     if old:
         return {"id": old["id"], "status": old["status"]}, False
     if m["author_id"] == user["id"]:
-        raise HTTPError(400, S_("Öz mesajınızı şikayət etmək mümkün deyil"))
-    if m["deleted_at"] and not m["text"]:
+        raise HTTPError(400, S_("Öz mesajınızdan şikayət etmək mümkün deyil"))
+    if m["blanked_at"]:                                          # SEC-MSG-2: a deleted message of files only is reported too
         raise HTTPError(409, S_("Bu mesajın mətni artıq saxlanmır"))
     reason = body.get("reason")
     if reason not in domain.REASONS:
@@ -1019,13 +1025,21 @@ def purge(c, keep_days: int) -> str:
 def erase(c, uid: int) -> int:
     """An approved erasure (MSA-36): the person's messages in class conversations become «silinib» (text, the text before
     an edit, mentions, terms and files, which messaging.files deletes); in a direct conversation they stay, the author
-    anonymised with the users row (the other member's record). A report's copy and an incident's conversation stay until
-    they are closed or end. Called by identity.privacy in the erasure's transaction."""
-    kept, held_ = set(repo.under_review(c)), set(repo.held(c, iso(now())))
-    ids = [m["id"] for m in repo.channel_messages_of(c, uid) if m["id"] not in kept and m["conversation_id"] not in held_]
+    anonymised with the users row (the other member's record). A message under report or in an incident's conversation is
+    «silinib» to the members at once, its text and files kept for the report (MSG-R3); the purge blanks it once the report
+    closes or the hold ends. Called by identity.privacy in the erasure's transaction."""
+    at = iso(now())
+    kept, held_ = set(repo.under_review(c)), set(repo.held(c, at))
+    mine = repo.channel_messages_of(c, uid)
+    ids = [m["id"] for m in mine if m["id"] not in kept and m["conversation_id"] not in held_]
+    keep = [m["id"] for m in mine if m["id"] in kept or m["conversation_id"] in held_]
     for i in range(0, len(ids), PURGE_BATCH):
-        repo.blank_messages(c, ids[i:i + PURGE_BATCH], iso(now()))
-    return len(ids)
+        repo.blank_messages(c, ids[i:i + PURGE_BATCH], at)
+    for i in range(0, len(keep), PURGE_BATCH):
+        repo.retire(c, keep[i:i + PURGE_BATCH], at)
+    for cid in sorted({m["conversation_id"] for m in mine}):     # a member's open page reads itself again
+        repo.bump(c, cid)
+    return len(ids) + len(keep)
 
 
 # ---------------------------------------------------------------- the administrator, ops (MSG-16, MSA-11, MSA-33)
@@ -1054,7 +1068,7 @@ def extract(c, rid: int, by: int, reason: str) -> tuple[int, dict | None]:
     store.audit(c, by, "messaging_extract", "message_report", f"#{rid} · {reason} · {len(msgs)}")
     return 0, {"report": rid, "kind": r["kind"], "generated_at": iso(now()), "messages": [
         {"id": m["id"], "who": "reporter" if m["author_id"] == r["reporter_id"] else "author", "name": m["author"], "at": m["created_at"],
-         "text": m["text"], "before_edit": m["first_text"], "edited_at": m["edited_at"], "deleted_at": m["deleted_at"],
+         "text": m["text"], "before_edit": domain.earlier(m["first_text"]), "edited_at": m["edited_at"], "deleted_at": m["deleted_at"],
          "hidden_at": m["hidden_at"]} for m in msgs]}
 
 

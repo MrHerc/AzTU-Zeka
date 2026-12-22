@@ -28,14 +28,14 @@ const subOf = (c) => (c.kind === "direct" ? roleName(c.other.role) : c.course.na
 // ---------------------------------------------------------------- the list on the left
 function listItem(c, open) {
   const unread = c.kind === "direct" ? c.unread : c.unread ? 1 : 0;
-  const label = c.kind === "direct" && c.unread ? t("{name}, {n} oxunmamış", { name: titleOf(c), n: c.unread })
-    : unread ? t("{name}, oxunmamış", { name: titleOf(c) }) : titleOf(c);
-  return html`<li><a class="dm-item ${open === c.id ? "active" : ""} ${unread ? "unread" : ""}" href="#/messages/${c.id}" aria-label="${label}"
+  // the link's name is its content (A11Y-2): the name, the role or course, the time, «Susdurulub» and the unread count
+  return html`<li><a class="dm-item ${open === c.id ? "active" : ""} ${unread ? "unread" : ""}" href="#/messages/${c.id}"
       ${open === c.id ? html`aria-current="page"` : ""}>
     <span class="dm-ava ${c.kind === "channel" ? "ch" : ""}" aria-hidden="true">${ic(c.kind === "channel" ? "users" : "user", 16)}</span>
-    <span class="grow dm-item-txt"><b class="ellipsis">${titleOf(c)}</b><span class="tiny muted ellipsis">${subOf(c)}${c.last_at ? ` · ${fmtDateTime(c.last_at)}` : ""}</span></span>
+    <span class="grow dm-item-txt"><b class="ellipsis">${titleOf(c)}</b> <span class="tiny muted ellipsis">${subOf(c)}${c.last_at ? ` · ${fmtDateTime(c.last_at)}` : ""}</span></span>
     ${c.muted ? html`<span class="dm-muted" title="${t("Susdurulub")}">${ic("bell", 14)}<span class="sr-only">${t("Susdurulub")}</span></span>` : ""}
-    ${unread ? html`<span class="count-pill dm-unread" aria-hidden="true">${c.kind === "direct" ? c.unread : "•"}</span>` : ""}</a></li>`;
+    ${unread ? html`<span class="sr-only">${c.kind === "direct" ? t("{n} oxunmamış", { n: c.unread }) : t("Oxunmamış")}</span>
+      <span class="count-pill dm-unread" aria-hidden="true">${c.kind === "direct" ? c.unread : "•"}</span>` : ""}</a></li>`;
 }
 
 function sideHtml(d, open) {
@@ -56,7 +56,7 @@ function listsHtml(d, open) {
     ${d.more ? html`<button class="btn btn-ghost btn-sm" id="dm-older">${t("Daha köhnələr")}</button>` : ""}
     <h2 class="dm-h">${t("Sinif söhbətləri")}</h2>
     ${d.channels.length ? html`<ul class="dm-list">${d.channels.map((c) => listItem(c, open))}</ul>`
-      : html`<p class="small muted dm-none">${teacher ? t("Sinif söhbəti yoxdur: «Sinif söhbəti aç» ilə öz sinfiniz üçün açın.") : t("Müəllim sinif söhbəti açanda burada görünəcək.")}</p>`}`;
+      : html`<p class="small muted dm-none">${teacher ? t("Sinif söhbəti yoxdur: «Sinif söhbəti aç» ilə öz sinfiniz üçün açın.") : t("Müəllim sinif söhbəti açdıqda burada görünəcək.")}</p>`}`;
 }
 
 // ---------------------------------------------------------------- the page: list + conversation
@@ -223,7 +223,13 @@ async function conversation(box, id, onListChange) {
     if (!last || document.visibilityState !== "visible") return;
     try { await api.post(`/api/messaging/conversations/${id}/read`, { up_to: st.v.last_id }); refreshBadges(); } catch { /* the next poll tries again */ }
   };
-  const redrawLog = (keep) => { const y = log.scrollHeight - log.scrollTop; mount(log, logHtml()); if (keep) log.scrollTop = log.scrollHeight - y; else bottom(); };
+  const redrawLog = (keep) => {
+    const y = log.scrollHeight - log.scrollTop;
+    log.setAttribute("aria-live", "off");          // a redraw re-inserts every message: a screen reader would read the whole log again
+    mount(log, logHtml());
+    if (keep) log.scrollTop = log.scrollHeight - y; else bottom();
+    requestAnimationFrame(() => log.setAttribute("aria-live", "polite"));
+  };
   const full = async () => {
     const nv = await api.get(`/api/messaging/conversations/${id}`);
     const write = nv.can_write !== st.v.can_write || nv.why !== st.v.why;
@@ -248,8 +254,10 @@ async function conversation(box, id, onListChange) {
       if (stay) bottom();
       if (fresh.some((m) => !m.mine)) { await markRead(); onListChange(); }
     } else if (seenMoved) {
+      const stay = nearBottom();
       $("#dm-seen", log)?.remove();
       const s = seenHtml(); if (s) log.insertAdjacentHTML("beforeend", s.__html);
+      if (stay) bottom();
     }
   };
 
@@ -383,12 +391,12 @@ async function conversation(box, id, onListChange) {
   on(box, "click", "#dm-mute", async () => {
     try { const r = await api.put(`/api/messaging/conversations/${id}/mute`, { muted: !st.v.muted }); st.v.muted = r.muted;
       $("#dm-mute", box).outerHTML = muteBtn().__html; $("#dm-mute", box).focus();
-      toast(r.muted ? t("Söhbət susduruldu: bildiriş gəlməyəcək") : t("Bildirişlər yenidən açıldı"), "ok"); onListChange(); }
+      toast(r.muted ? t("Söhbət susduruldu: bildiriş göndərilməyəcək") : t("Bildirişlər yenidən açıldı"), "ok"); onListChange(); }
     catch (err) { toast(err.message, "err"); }
   });
   on(box, "change", "#dm-state", async (e, sel) => {
     const want = sel.value;
-    if (want === "archived" && !(await confirmBox(t("Söhbət arxivlənsin?"), t("Arxivlənmiş söhbətdə heç kim yaza bilməz və onu yenidən açmaq olmur."), t("Arxivlə"), true))) { sel.value = st.v.state; return; }
+    if (want === "archived" && !(await confirmBox(t("Söhbət arxivlənsin?"), t("Arxivlənmiş söhbətdə heç kim yaza bilməz və onu yenidən açmaq mümkün deyil."), t("Arxivlə"), true))) { sel.value = st.v.state; return; }
     try { await api.put(`/api/messaging/conversations/${id}/state`, { state: want }); toast(t("Söhbətin vəziyyəti dəyişdi"), "ok"); await full(); sel.disabled = want === "archived"; }
     catch (err) { toast(err.message, "err"); sel.value = st.v.state; }
   });
@@ -418,7 +426,7 @@ async function conversation(box, id, onListChange) {
 
 // ---------------------------------------------------------------- dialogs
 function reportModal(mid) {
-  modal({ title: t("Mesajı şikayət et"), body: html`<fieldset class="field dm-reasons"><legend>${t("Səbəb")}</legend>
+  modal({ title: t("Mesajdan şikayət et"), body: html`<fieldset class="field dm-reasons"><legend>${t("Səbəb")}</legend>
       ${REASONS().map(([k, l], i) => html`<label class="check"><input type="radio" name="reason" value="${k}" ${i ? "" : "checked"}> ${l}</label>`)}</fieldset>
     <label class="field"><span>${t("Qeyd (istəyə görə)")}</span><textarea class="input" name="note" rows="3" maxlength="500"></textarea></label>
     <p class="tiny muted">${t("Şikayəti mesaj müəllifi görmür. Mesaj və ətrafındakı bir neçə mesaj baxış üçün dondurulur; söhbətin qalanını heç kim oxumur.")}</p>`,
@@ -533,7 +541,7 @@ route("/staff/messages/reports", async (el, p, q) => {
     <td>${r.student ? t("Tələbə") : t("Əməkdaş")}</td><td>${rbadge(r.status)}${r.status === "reviewing" ? html` <span class="tiny muted">${r.mine ? t("siz") : t("başqa moderator")}</span>` : ""}</td>
     ${closed ? html`<td>${outcomeOf(r)}</td>` : ""}<td><a class="btn btn-sm" href="#/staff/messages/reports/${r.id}" aria-label="${t("Şikayət #{id}", { id: r.id })}">${t("Bax")}</a></td></tr>`)}`;
   mount(el, html`${pageHead(t("Mesaj şikayətləri"), t("Yalnız şikayət olunmuş mesajlar; söhbətlər burada oxunmur"), "", qcrumbs(),
-      { info: t("Siyahıda mətn və ad yoxdur. Şikayəti açmaq üçün səbəb yazılır və hər açılış audit jurnalına düşür.") })}
+      { info: t("Siyahıda mətn və ad yoxdur. Şikayəti açmaq üçün səbəb yazılır və hər açılış audit jurnalına yazılır.") })}
     <nav class="tabs" aria-label="${t("Şikayətlər")}">${[["", t("Baxılmalı")], ["closed", t("Bağlanmış")]].map(([k, l]) =>
       html`<a class="tab ${(k === "closed") === closed ? "active" : ""}" href="#/staff/messages/reports${k ? "?tab=" + k : ""}" ${(k === "closed") === closed ? html`aria-current="page"` : ""}>${l}</a>`)}</nav>
     <div class="card">${d.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Mesaj şikayətləri")}"><table class="table" id="rep-table">
@@ -562,8 +570,9 @@ route("/staff/messages/reports/:id", async (el, p) => {
         ${x.party === "reporter" ? html` <span class="badge b-blue">${t("şikayətçi")}</span>` : x.party === "author" ? html` <span class="badge b-amber">${t("müəllif")}</span>` : ""}
         <span class="tiny muted">${fmtDateTime(x.at)}</span>${x.reported ? html` <span class="badge b-red">${t("şikayət olunan")}</span>` : ""}
         ${x.edited ? html` <span class="tiny muted">· ${t("redaktə olunub")}</span>` : ""}${x.deleted ? html` <span class="tiny muted">· ${t("silinib")}</span>` : ""}${x.hidden ? html` <span class="tiny muted">· ${t("gizlədilib")}</span>` : ""}</div>
-      <div class="dm-body">${x.text != null ? html`<p class="pre-wrap">${x.text}</p>` : html`<p class="dm-gone">${t("Mətn surətə düşməyib")}</p>`}</div>
-      ${x.before_edit ? html`<details><summary class="tiny">${t("Redaktədən əvvəlki mətn")}</summary><p class="pre-wrap small">${x.before_edit}</p></details>` : ""}
+      <div class="dm-body">${x.text != null ? html`<p class="pre-wrap">${x.text}</p>` : html`<p class="dm-gone">${t("Mətn surətə daxil edilməyib")}</p>`}</div>
+      ${x.before_edit && x.before_edit.length ? html`<details><summary class="tiny">${t("Redaktədən əvvəlki mətn")}</summary>
+        <ol class="small">${[].concat(x.before_edit).map((b) => html`<li class="pre-wrap">${b}</li>`)}</ol></details>` : ""}
       ${x.files && x.files.length ? html`<ul class="dm-files">${x.files.map((f) => html`<li><a class="file-chip" href="/api/messaging/reports/${id}/files/${f.id}" download>${ic("download", 13)}
         <span class="ellipsis">${f.filename}</span> <span class="tiny muted">${fmtSize(f.size)}</span></a> ${unscanned(f.filename)}</li>`)}</ul>` : ""}</li>`)}</ol></section>
     <section class="card pad stack" aria-labelledby="rep-dec-h"><h2 class="h3" id="rep-dec-h">${t("Qərar")}</h2>

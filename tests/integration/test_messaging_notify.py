@@ -94,6 +94,21 @@ def test_forty_unread_messages_are_one_notice_and_reading_takes_it_back(k):
     clean_text()
 
 
+def test_a_reply_before_the_read_mark_leaves_nothing_unread(k):
+    """MSG-R4: who answers has read what came before: no unread count, badge or notice stays behind."""
+    s3, lead = k["s3"], k["lead"]
+    cid = conv(s3, lead.user["id"])
+    me = lead.user["id"]
+    before = lead.get("/api/badges").json["messages"]
+    sent(s3, cid, "Sualım var")
+    assert len(notes(me, messaging.link(cid))) == 1
+    sent(lead, cid, "Buyurun")                                                     # no /read in between
+    row = q("SELECT unread FROM conversation_members WHERE conversation_id=? AND user_id=?", (cid, me))[0]
+    assert row["unread"] == 0 and notes(me, messaging.link(cid)) == [] and pushes(me, "dm") == []
+    assert lead.get("/api/badges").json["messages"] == before
+    assert s3.post(f"{API}/conversations/{cid}/read", {}).status == 200        # the reply's notice to s3 taken back for the next test
+
+
 def test_the_push_says_the_kind_and_the_page_in_every_language(k):
     s2, lead = k["s2"], k["lead"]
     cid = conv(s2, lead.user["id"])

@@ -34,9 +34,11 @@ OMIT = {"audit": ("detail",), "files": ("path",), "exam_events": ("actor_id",), 
         # a push subscription is exported as its service, device and dates: its address and keys are a live capability (SA-38)
         "push_subscriptions": ("endpoint", "p256dh", "auth", "session_id"), "push_outbox": ("payload", "topic"),
         # Task 52 (MSA-10, MSA-19, MSA-35): never the text before an edit, who hid a message, a report's copy, the review's
-        # reasons or its moderators, the people a report keeps from reviewing it, a restriction's moderator
+        # reasons or its moderators, the people a report keeps from reviewing it, a restriction's moderator; the reporter
+        # learns «baxıldı» only, never the outcome, the sanction or an incident hold (decision 22, SEC-MSG-4)
         "conversation_messages": ("first_text", "hidden_by", "client_key"),
-        "message_reports": ("snapshot", "open_reason", "decision_note", "opened_by", "decided_by", "parties", "faculties"),
+        "message_reports": ("snapshot", "open_reason", "decision_note", "opened_by", "decided_by", "parties", "faculties",
+                            "outcome", "restrict_days", "hold_until", "decided_at", "opened_at", "author_student"),
         "messaging_restrictions": ("set_by",)}
 # tenant setting (in ``limits``, edited on the university settings screen) -> (default days, lowest, highest); the files
 # of the work handed in are kept in years, 0 until the university sets a period (Task 50, SA-50: the owner's decision)

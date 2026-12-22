@@ -183,7 +183,9 @@ def _cancel(c, user, b: dict, reason: str | None):
 
 def cancel(c, user, bid: int, body) -> tuple[str, object]:
     """Either side cancels up to the start (OH-03); the teacher names the reason; a student's cancel counts toward their
-    limit of bookings and cancels (MSA-44)."""
+    limit of bookings and cancels (MSA-44). The booking is read under the write lock (MSG-R7: a cancel of the other side
+    or a closed day that commits first leaves nothing to cancel)."""
+    repo.lock(c)
     b = repo.booking(c, bid)
     if not b or user["id"] not in (b["student_id"], b["teacher_id"]):
         return "missing", None
@@ -193,7 +195,6 @@ def cancel(c, user, bid: int, body) -> tuple[str, object]:
     reason, problem = domain.cancel_reason(body, required=teacher)
     if problem:
         return "invalid", problem
-    repo.lock(c)
     if not teacher and not LIMITS["oh_book"].hit(f"u{user['id']}", conn=c):
         return "limit", T3("Çox sayda yazılış və ləğv. Bir az sonra yenidən cəhd edin.")
     _cancel(c, user, b, reason)
@@ -228,11 +229,12 @@ def calendar_events(c, uid: int, first: str, last: str) -> list[dict]:
     for b in repo.bookings_for(c, uid, first, last):
         own = b["student_id"] == uid
         # an external calendar service reads the feed: the teacher's events name no student and carry no topic (TM-E10);
-        # neither side's carries a cancel's reason (MSA-42)
+        # neither side's carries a cancel's reason (MSA-42), nor a cancelled booking's online address (MSA-41)
         out.append({"id": b["id"], "uid": f"office-{b['id']}", "day": b["day"], "start": b["start"], "end": b["end"],
                     "status": "cancelled" if b["status"] == "cancelled" else "scheduled",
                     "course": S("Qəbul saatı: {name}", "az", name=b["teacher"]) if own else S("Qəbul saatı", "az"), "kind": "",
-                    "room": b["place"] or b["online_url"] or "", "note": (b["topic"] or "") if own else ""})
+                    "room": b["place"] or (b["online_url"] if b["status"] == "booked" else "") or "",
+                    "note": (b["topic"] or "") if own else ""})
     return out
 
 

@@ -79,6 +79,11 @@ async function direct(out) {
     out.teacherSaw = await until(async () => (await logText(t.p)).includes("İkinci sual"), 10000);
     out.teacherMs = Date.now() - t0;
     out.seen = await until(() => s.p.$("#dm-seen"), 12000).then((x) => !!x);       // the teacher's page read it
+    out.seenInView = await s.p.$eval("#dm-log", (log) => {                          // WALK-MSG-1: not cut off under the fold
+      const r = log.querySelector("#dm-seen").getBoundingClientRect(), b = log.getBoundingClientRect();
+      return r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+    });
+    out.listNames = await s.p.$$eval("#dm-lists a.dm-item", (xs) => xs.map((a) => a.hasAttribute("aria-label")));   // A11Y-2
     await typeSend(t.p, "Cümə günü, saat 10:00-da.");
     out.studentSaw = await until(async () => (await logText(s.p)).includes("Cümə günü"), 10000);
     out.seenAfterAnswer = !!(await s.p.$("#dm-seen"));

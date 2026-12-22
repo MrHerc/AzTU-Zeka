@@ -19,6 +19,8 @@ MAX_MENTIONS = 5                                 # MSA-23
 MAX_TARGETS = 20
 WAIT_REPLY = 5                                   # a student's messages in a row without an answer (decision 20)
 REPEATS = 3                                      # the same text in a row (decision 20)
+MAX_EDITS = 10                                   # edits of one message: each earlier text is kept (SEC-MSG-1)
+SEP = "\x1e"                                     # between the earlier texts: a Cc character no text may hold (MSA-31)
 PAGE = 30
 POLL_MAX = 100
 QUERY_MAX, QUERY_TERMS, TERM_MIN = 100, 5, 2     # MSA-51
@@ -33,12 +35,13 @@ WHY = {
     "not_taught": S_("Bu yazışmada artıq yaza bilməzsiniz: tədris əlaqəniz yoxdur"),
     "no_scope": S_("Bu şəxslə yazışma hüququnuz yoxdur"),
     "inactive": S_("Bu hesab aktiv deyil"),
-    "dm_off": S_("Universitet tələbələrin yeni yazışma başlatmasını söndürüb: müəllim yazanda cavab verə bilərsiniz"),
+    "dm_off": S_("Universitet tələbələrin yeni yazışma başlatmasını söndürüb: müəllim yazdıqda cavab verə bilərsiniz"),
     "paused": S_("Sinif söhbətində hazırda yalnız müəllim yazır"),
     "archived": S_("Bu söhbət arxivdədir: yalnız oxunur"),
     "silenced": S_("Bu söhbətdə yazmaq hüququnuz müvəqqəti məhdudlaşdırılıb"),
     "wait_reply": S_("Cavab gözlənilir: ardıcıl 5 mesaj yazmısınız"),
     "edit_window": S_("Mesajı yalnız göndərildikdən sonrakı qısa müddətdə redaktə etmək olar"),
+    "edit_limit": S_("Bir mesajı ən çox 10 dəfə redaktə etmək mümkündür"),
     "not_author": S_("Yalnız öz mesajınızı dəyişə bilərsiniz"),
     "gone": S_("Mesaj silinib"),
     "restricted": S_("Mesaj yazmaq hüququnuz müvəqqəti məhdudlaşdırılıb"),
@@ -100,9 +103,15 @@ def wait_reply(recent_authors: list[int], me: int) -> bool:
     return run >= WAIT_REPLY
 
 
-def repeated(own_recent: list[str], text: str) -> bool:
-    """Whether the author's last REPEATS messages here all say ``text`` (the next one would be one too many)."""
-    return bool(text) and len(own_recent) >= REPEATS and all(t == text for t in own_recent[:REPEATS])
+def repeated(recent: list[tuple[int, str]], author: int, text: str) -> bool:
+    """Whether the conversation's last REPEATS messages are all the author's and all say ``text``: the same text in a row
+    (MSG-08), not a thanks after each answer."""
+    return bool(text) and len(recent) >= REPEATS and all(r == (author, text) for r in recent[:REPEATS])
+
+
+def earlier(first_text: str | None) -> list[str]:
+    """The texts a message had before its edits, the oldest first (SEC-MSG-1)."""
+    return first_text.split(SEP) if first_text else []
 
 
 def edit_open(created_at: str, at: datetime, minutes: int) -> bool:
@@ -296,7 +305,7 @@ def snapshot(msgs: list[dict], mid: int, reporter: int, author: int, direct: boo
         gone = bool(m["deleted_at"])
         out.append({**who, "reported": m["id"] == mid, "at": m["created_at"], "edited": bool(m["edited_at"]), "deleted": gone,
                     "hidden": bool(m["hidden_at"]), "text": m["text"] if party or not gone else None,
-                    "before_edit": m["first_text"] if party else None, "files": files if m["id"] == mid else []})
+                    "before_edit": (earlier(m["first_text"]) or None) if party else None, "files": files if m["id"] == mid else []})
     return out
 
 

@@ -79,7 +79,7 @@ async function studentPage(el, pick) {
         <a class="btn btn-ghost" href="#/messages?to=${pick.id}">${ic("message", 15)} ${t("Mesaj yaz")}</a></div>
         ${cur ? html`<p class="small muted">${cur.courses.join(" · ")}</p>` : ""}
         ${days.length ? days.map((d) => html`<div><h3 style="font-size:1rem;margin:0 0 4px">${fmtDate(d)}</h3><div class="row wrap" style="gap:6px">${slots.filter((s) => s.day === d).map((s) =>
-          html`<button class="btn btn-sm" data-slot="${s.hours_id}|${s.day}|${s.start}" aria-label="${t("{day} {start}, {n} boş yer", { day: fmtDate(s.day), start: s.start, n: s.left })}">
+          html`<button class="btn btn-sm" data-slot="${s.hours_id}|${s.day}|${s.start}" aria-label="${t("{day} {start}, {n} boş yer", { day: fmtDate(s.day), start: s.start, n: s.left }) + (s.online ? `, ${t("onlayn")}` : "")}">
             ${s.start}${s.capacity > 1 ? html` · ${t("{n} yer", { n: s.left })}` : ""}${s.online ? html` · ${t("onlayn")}` : ""}</button>`)}</div></div>`) : empty("clock", t("Boş vaxt yoxdur"))}`
       : empty("users", t("Bu gün sizə dərs deyən müəllim tapılmadı"))}</div>
     <div class="card pad mt"><h2 class="h3 oh-h">${t("Görüşlərim")}</h2>${bookings.length ? region(t("Görüşlərim"), html`<table class="table"><thead><tr><th scope="col">${t("Vaxt")}</th>

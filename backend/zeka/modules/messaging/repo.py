@@ -4,6 +4,7 @@ through the indexes of 0520."""
 from __future__ import annotations
 
 from ...legacy.store import row, rows
+from .domain import SEP
 
 
 def lock(c):
@@ -112,7 +113,8 @@ def direct_of(c, cid: int, uid: int):
     """A direct conversation as its member ``uid`` reads it, with the other member's read mark and account: one query.
     The other is named by the conversation's pair, so an erased member's conversation stays readable (MSG-15)."""
     return row(c, "SELECT cv.*, m.last_read_id, m.notified_id, m.muted, m.unread, u.id AS other_id, o.last_read_id AS other_read, "
-                  "u.full_name AS other_name, u.role AS other_role, u.status AS other_status FROM conversations cv "
+                  "u.full_name AS other_name, u.role AS other_role, u.status AS other_status, u.department_id AS other_department_id "
+                  "FROM conversations cv "
                   "JOIN conversation_members m ON m.conversation_id = cv.id AND m.user_id = :uid "
                   "JOIN users u ON u.id = CASE WHEN cv.a_user_id = :uid THEN cv.b_user_id ELSE cv.a_user_id END "
                   "LEFT JOIN conversation_members o ON o.conversation_id = cv.id AND o.user_id = u.id "
@@ -225,7 +227,7 @@ def page(c, cid: int, before: int | None, after: int | None, limit: int) -> list
 
 
 def message(c, mid: int):
-    return row(c, f"SELECT {COLS}, m.client_key, m.first_text FROM conversation_messages m JOIN users u ON u.id = m.author_id "  # nosec B608
+    return row(c, f"SELECT {COLS}, m.client_key, m.first_text, m.blanked_at FROM conversation_messages m JOIN users u ON u.id = m.author_id "  # nosec B608
                   "WHERE m.id = ?", (mid,))
 
 
@@ -238,9 +240,10 @@ def recent_authors(c, cid: int, n: int) -> list[int]:
                                          (cid, n))]
 
 
-def recent_texts(c, cid: int, author: int, n: int) -> list[str]:
-    return [r["text"] for r in rows(c, "SELECT text FROM conversation_messages WHERE author_id = ? AND conversation_id = ? AND deleted_at IS NULL "
-                                       "ORDER BY id DESC LIMIT ?", (author, cid, n))]
+def recent_texts(c, cid: int, n: int) -> list[tuple[int, str]]:
+    """The conversation's last ``n`` messages not deleted, whoever wrote them, the newest first: (author, text)."""
+    return [(r["author_id"], r["text"]) for r in rows(c, "SELECT author_id, text FROM conversation_messages WHERE conversation_id = ? "
+                                                         "AND deleted_at IS NULL ORDER BY id DESC LIMIT ?", (cid, n))]
 
 
 def add_message(c, cid: int, author: int, text: str, mentions: str | None, key: str | None, at: str) -> int:
@@ -250,10 +253,10 @@ def add_message(c, cid: int, author: int, text: str, mentions: str | None, key: 
 
 def sent(c, cid: int, mid: int, author: int, at: str, direct: bool):
     """A new message's marks: the conversation's last message; in a direct one the other member's unread count and both
-    members' order, the author's own message read; in a channel the author's read mark."""
+    members' order, the author's own message read (all before it too: MSG-R4); in a channel the author's read mark."""
     c.execute("UPDATE conversations SET last_id = ?, last_at = ? WHERE id = ?", (mid, at, cid))
     if direct:
-        c.execute("UPDATE conversation_members SET last_at = :at, unread = unread + (user_id <> :uid), "
+        c.execute("UPDATE conversation_members SET last_at = :at, unread = CASE WHEN user_id = :uid THEN 0 ELSE unread + 1 END, "
                   "last_read_id = CASE WHEN user_id = :uid THEN :mid ELSE last_read_id END WHERE conversation_id = :cid",
                   {"at": at, "uid": author, "mid": mid, "cid": cid})
     else:
@@ -261,8 +264,10 @@ def sent(c, cid: int, mid: int, author: int, at: str, direct: bool):
 
 
 def edit(c, mid: int, text: str, at: str):
-    """The new text; the first edit keeps the text before it (MSA-10: for a report, never shown)."""
-    c.execute("UPDATE conversation_messages SET first_text = COALESCE(first_text, text), text = ?, edited_at = ? WHERE id = ?", (text, at, mid))
+    """The new text; every edit keeps the text before it, each after the last, apart by domain.SEP (MSA-10, SEC-MSG-1: a
+    second edit never removes what the other side read; for a report, never shown)."""
+    c.execute("UPDATE conversation_messages SET first_text = CASE WHEN first_text IS NULL THEN text ELSE first_text || ? || text END, "
+              "text = ?, edited_at = ? WHERE id = ?", (SEP, text, at, mid))
 
 
 def delete(c, mid: int, at: str):
@@ -552,9 +557,10 @@ def old_messages(c, before: str, held_: list[int], kept: list[int], limit: int) 
 
 
 def gone_messages(c, before: str, held_: list[int], kept: list[int], limit: int) -> list[int]:
-    """Deleted messages past the report window that still hold a text or the text before an edit."""
+    """Deleted messages past the report window not blanked yet: a text, an earlier text or files (SEC-MSG-3: a message of
+    files only too)."""
     cond, args = _outside(held_, kept)
-    return [r["id"] for r in rows(c, "SELECT id FROM conversation_messages WHERE deleted_at IS NOT NULL AND (text <> '' OR first_text IS NOT NULL) "  # nosec B608
+    return [r["id"] for r in rows(c, "SELECT id FROM conversation_messages WHERE deleted_at IS NOT NULL AND blanked_at IS NULL "  # nosec B608
                                      f"AND deleted_at < :before AND {cond} LIMIT :n", {**args, "before": before, "n": limit})]
 
 
@@ -579,8 +585,16 @@ def blank_messages(c, mids: list[int], at: str):
     marks, args = _marks(mids, "m")
     c.execute(f"DELETE FROM message_files WHERE message_id IN ({marks})", args)  # nosec B608
     c.execute(f"DELETE FROM message_terms WHERE message_id IN ({marks})", args)  # nosec B608
-    c.execute(f"UPDATE conversation_messages SET text = '', first_text = NULL, mentions = NULL, deleted_at = COALESCE(deleted_at, :at) "  # nosec B608
-              f"WHERE id IN ({marks})", {**args, "at": at})
+    c.execute(f"UPDATE conversation_messages SET text = '', first_text = NULL, mentions = NULL, deleted_at = COALESCE(deleted_at, :at), "  # nosec B608
+              f"blanked_at = :at WHERE id IN ({marks})", {**args, "at": at})
+
+
+def retire(c, mids: list[int], at: str):
+    """Messages «silinib» to the members while a report or an incident keeps their text and files (an erasure, MSG-R3):
+    out of the search; the purge blanks them once the report closes or the hold ends."""
+    marks, args = _marks(mids, "m")
+    c.execute(f"DELETE FROM message_terms WHERE message_id IN ({marks})", args)  # nosec B608
+    c.execute(f"UPDATE conversation_messages SET deleted_at = COALESCE(deleted_at, :at) WHERE id IN ({marks})", {**args, "at": at})  # nosec B608
 
 
 def forget_first(c, mids: list[int]):
