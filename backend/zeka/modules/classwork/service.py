@@ -1404,6 +1404,16 @@ def planner_work(c, user) -> dict:
     return {"items": items, "courses": courses, "tests": tests}
 
 
+def returned_scores(c, course_id: int) -> dict[int, list[tuple[int, float]]]:
+    """Each student's returned work of a course as percents of its maximum, in the order it was returned (Task 54, W-02):
+    a work counts only as ``domain.student_view`` shows its score (returned, not sent back for revision: STA-09), of a
+    published, active assignment; never the score itself, the feedback or who graded it. {student: [(assignment, %)]}"""
+    out: dict[int, list[tuple[int, float]]] = {}
+    for r in repo.returned_of_course(c, course_id):
+        out.setdefault(r["student_id"], []).append((r["assignment_id"], round(100 * r["score"] / r["max_score"], 1)))
+    return out
+
+
 def reminder_tiers() -> list[tuple[str, timedelta]]:
     """The reminder tiers before a due time (48 h, 24 h, 2 h): the planner's urgency marks are these (final-plan §1.11)."""
     return [(name, gap) for name, gap in domain.TIERS if gap]

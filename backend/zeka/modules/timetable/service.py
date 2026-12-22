@@ -394,6 +394,9 @@ def new_feed(c, user) -> str:
     token = secrets.token_urlsafe(24)
     repo.set_feed(c, user["id"], _hash(token), iso(now()))
     audit(c, user["id"], "calendar_feed", "user", "new")
+    # Task 54 (STA-20): a feed made in a stolen session would read on after it; its owner hears of every new one
+    notify(c, user["id"], "security", T3("Yeni təqvim lenti yaradıldı"),
+           T3("Bunu siz etməmisinizsə, lenti söndürün: əvvəlki ünvan artıq işləmir."), "/student/week" if user.get("role") == "student" else "/profile")
     return token
 
 
@@ -419,7 +422,9 @@ def feed_events(c, token: str) -> tuple[dict, list[dict]] | None:
     first, last = (today - timedelta(days=FEED_PAST)).isoformat(), (today + timedelta(days=FEED_AHEAD)).isoformat()
     from ..qa import office_hours                              # bookings of office hours on both calendars (Task 34)
     if u["role"] == "student":
-        return u, repo.student_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
+        from ..planner import service as planner              # Task 54 (F-01): deadlines, exams, blocks once the student asked
+        return u, (repo.student_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
+                   + planner.calendar_events(c, u, first, last))
     if u["role"] in ("teacher", "dept_head"):
         return u, repo.teacher_lessons(c, u["id"], first, last) + office_hours.calendar_events(c, u["id"], first, last)
     return u, []

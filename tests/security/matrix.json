@@ -1535,6 +1535,15 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/planner/warnings": {
+  "access": [
+   "student"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/planner/week": {
   "access": [
    "student"

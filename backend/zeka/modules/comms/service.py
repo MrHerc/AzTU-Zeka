@@ -199,7 +199,7 @@ def prefs(c, user) -> dict:
     return {"address": user.get("email"), "relay": bool(_relay()),
             "quiet": {"from": q[0].strftime("%H:%M"), "to": q[1].strftime("%H:%M")} if q else None,
             "kinds": [{"kind": k, "label": label, "email": domain.wants_email(p, k), "push": domain.wants_push(p, k)}
-                      for k, label in domain.KINDS.items()]}
+                      for k, label in domain.KINDS.items() if k not in domain.STUDENT_KINDS or user.get("role") == "student"]}
 
 
 def quiet_hours(c, uids: list[int]) -> dict[int, tuple | None]:
@@ -466,7 +466,9 @@ def notify_push(c, uids: list[int], kind: str, title, body, link: str, until: da
     expires = min(t + timedelta(seconds=domain.TTL_S), until or t + timedelta(seconds=domain.TTL_S))
     if expires <= t:
         return
-    if kind not in domain.PUSH_TITLE:               # MRG-SEC-6: a legacy title may name a student; the lock screen gets the kind
+    if kind in domain.PUSH_NEUTRAL:                 # Task 54 (STA-23): not even the kind's name
+        title = T3(domain.PUSH_NEUTRAL[kind])
+    elif kind not in domain.PUSH_TITLE:             # MRG-SEC-6: a legacy title may name a student; the lock screen gets the kind
         title = T3(domain.KINDS[kind]) if kind in domain.KINDS else "Zəka"
     payload = json.dumps({"t": title, "b": body if kind in domain.PUSH_BODY else "", "l": link or "/"}, ensure_ascii=False)
     items = []

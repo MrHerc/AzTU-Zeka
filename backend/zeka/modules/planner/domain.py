@@ -22,7 +22,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from ...core.i18n import E
+from ...core.i18n import E, S_
 
 KINDS = ("work", "exam", "step")                 # what a block is for
 STEP_BLOCKS = ("read", "practice", "quiz")       # the plan steps that take a study block (final-plan §1.9)
@@ -36,7 +36,7 @@ DAY_CAP = 12                                     # accepted blocks a day, whatev
 SKIP_CAP = 200                                   # «Lazım deyil» rows a student keeps (STA-03)
 BLOCK_DAYS = 180                                 # an accepted block is kept this long after its day (final-plan §1.17)
 DEFAULTS: dict[str, Any] = {"from": "09:00", "to": "21:00", "days": [1, 2, 3, 4, 5, 6], "daily_max": 3, "mute": [], "feed_extra": False}
-PREF_KEYS = frozenset({"from", "to", "days", "daily_max", "mute", "digest"})   # what PUT /api/planner/prefs takes
+PREF_KEYS = frozenset({"from", "to", "days", "daily_max", "mute", "digest", "feed_extra"})   # what PUT /api/planner/prefs takes
 DAILY_MAX = 6
 MIN_WINDOW = 120                                 # the free hours a day are at least two hours wide
 REF = {"work": re.compile(r"[1-9]\d{0,9}"), "exam": re.compile(r"[1-9]\d{0,9}"), "step": re.compile(r"plan:[1-9]\d{0,9}:\d{1,3}")}
@@ -244,3 +244,121 @@ def urgency(due: str, now: str, tiers: list[tuple[str, timedelta]]) -> str | Non
     left = datetime.fromisoformat(due[:16]) - datetime.fromisoformat(now[:16])
     hit = [name for name, gap in tiers if left <= gap]
     return hit[-1] if hit else None
+
+
+# ---------------------------------------------------------------- warnings (B2, W-01, W-05: final-plan §1.12, §1.13)
+LEVELS = ("ok", "watch", "critical", "out")
+RANK = {lv: i for i, lv in enumerate(LEVELS)}
+WARN_KINDS = MUTE_KINDS
+STORED = ("attendance", "score")                 # kept by the job; ``work`` is read live (final-plan §1.2)
+NOTICE_WAIT_MIN = 30                             # STA-12: a level is told once it held this long
+OK_DAYS = 30                                     # an 'ok' row is dropped this long after its last change
+WATCH_LEFT = 2                                   # D3: two absences or fewer to spare is «Diqqət»
+S2_DROP = 20                                     # D4: the last returned work this many points below the earlier ones' mean
+S2_MIN_EARLIER = 2
+S3_SHOW = 0.75                                   # the exam points needed are named once above 3/4 of the exam's maximum
+SCORE_LOW_MAX = 3                                # a score card names at most three components
+ATT_FACTS = ("planned_hours", "missed_hours", "unexcused_hours", "excused_hours", "allowed_hours", "limit_percent", "per_lesson", "left")
+SCORE_FACTS = ("low", "drop", "exam", "pass_mark")   # STA-10: a stored fact is one of these, the student's own numbers only
+
+
+def attendance_level(st: dict | None) -> tuple[str, dict]:
+    """The attendance warning of one course from the journal's standing (§1.12): ``h = ceil(planned hours / planned
+    lessons)``, ``left = (allowed − missed) // h`` lessons that can still be missed; 'out' (not admitted), 'critical'
+    (the next unexcused absence passes the limit), 'watch' (two or fewer to spare, or the journal's own warning), else
+    'ok'. An 'incomplete' standing (lessons before the cut-over with nothing imported) warns of nothing. The facts are the
+    student's own numbers, empty for 'ok' (STA-10)."""
+    if not st or st.get("status") == "incomplete" or not st.get("planned_hours") or not st.get("planned_lessons"):
+        return "ok", {}
+    per = math.ceil(st["planned_hours"] / st["planned_lessons"])
+    left = (st["allowed_hours"] - st["missed_hours"]) // per
+    if st["status"] == "not_admitted":
+        level = "out"
+    elif left <= 0:
+        level = "critical"
+    elif left <= WATCH_LEFT or st["status"] == "warning":
+        level = "watch"
+    else:
+        return "ok", {}
+    return level, {"planned_hours": st["planned_hours"], "missed_hours": st["missed_hours"], "unexcused_hours": st["unexcused_hours"],
+                   "excused_hours": st["excused_hours"], "allowed_hours": st["allowed_hours"], "limit_percent": st["limit_percent"],
+                   "per_lesson": per, "left": max(0, left)}
+
+
+def _pct(score: float, maximum: float) -> float:
+    return round(100 * score / maximum, 1)
+
+
+def score_facts(cols: list[dict], published: dict, attendance: float | None, pass_mark: float, exam_min: float,
+                returned: list[tuple[int, float]]) -> tuple[str, dict]:
+    """The score warning of one course (§1.13), from published scores only (STA-09) and the returned work's percents in
+    the order they were returned. S1: a published component (not attendance, not the exam) below the pass mark's share
+    (at most three, the lowest first). S2: the last returned work at least 20 points below the mean of at least two
+    earlier ones. S3 (W-05): with the exam not published, the exam points needed to reach the pass mark if every
+    unpublished component got its maximum (at least the exam's minimum): 'critical' above the exam's maximum, named
+    above 3/4 of it. Never a notice (D6)."""
+    low = []
+    for x in cols:
+        if x["kind"] == "component" and published.get(x["key"]) is not None and x["max"]:
+            p = _pct(published[x["key"]], x["max"])
+            if p < pass_mark:
+                low.append({"name": x["name"], "score": published[x["key"]], "max": x["max"], "pct": p})
+    low = sorted(low, key=lambda y: (y["pct"], y["name"]))[:SCORE_LOW_MAX]
+    drop = None
+    if len(returned) > S2_MIN_EARLIER:
+        earlier = [p for _, p in returned[:-1]]
+        mean = round(sum(earlier) / len(earlier), 1)
+        if mean - returned[-1][1] >= S2_DROP:
+            drop = {"work_id": returned[-1][0], "last": returned[-1][1], "mean": mean}
+    exam = None
+    ex = next((x for x in cols if x["kind"] == "exam"), None)
+    if ex and published.get(ex["key"]) is None:
+        have = sum(published.get(x["key"]) or 0 for x in cols if x["kind"] == "component") + (attendance or 0)
+        rest = sum(x["max"] for x in cols if x["kind"] == "component" and published.get(x["key"]) is None)
+        need = max(round(pass_mark - have - rest, 2), exam_min or 0)
+        if need > ex["max"] or need > S3_SHOW * ex["max"]:
+            exam = {"need": _num(need), "max": ex["max"], "have": _num(round(have, 2)), "pass_mark": pass_mark,
+                    "reachable": need <= ex["max"]}
+    facts = {k: v for k, v in (("low", low), ("drop", drop), ("exam", exam)) if v}
+    if not facts:
+        return "ok", {}
+    facts["pass_mark"] = _num(pass_mark)
+    return ("critical" if exam and not exam["reachable"] else "watch"), facts
+
+
+def _num(x):
+    return int(x) if isinstance(x, float) and x.is_integer() else x
+
+
+# ---------------------------------------------------------------- one next step (W-04, final-plan §1.14, STA-11)
+ACTIONS = {"message": S_("Müəllimə yaz"), "office_hours": S_("Qəbul saatına yazıl"), "attendance": S_("Davamiyyətə bax"),
+           "excuse": S_("Qayıbı üzrlü et"), "open_work": S_("İşi aç"), "plan": S_("Dəstək planını aç"),
+           "tutor": S_("Tutordan ipucu al"), "course": S_("Fənnə bax")}
+
+
+def _link(action: str, cap: dict) -> str:
+    return {"message": f"/messages?to={cap.get('teacher_id')}", "office_hours": f"/office-hours?teacher={cap.get('teacher_id')}",
+            "attendance": "/student/attendance", "excuse": "/student/attendance", "open_work": f"/student/work/{cap.get('work_id')}",
+            "plan": f"/student/plan/{cap.get('plan_id')}", "tutor": f"/student/tutor/{cap.get('course_id')}?mode=socratic",
+            "course": f"/student/course/{cap.get('course_id')}"}[action]
+
+
+def next_step(kind: str, level: str, cap: dict) -> dict:
+    """The one next step of a warning: a fixed ladder over what is open to the student (``cap``: ``teacher_id``, ``dm``
+    the student may write to the teacher, ``hours`` the teacher has office hours, ``plan_id`` an open Radar plan of the
+    course, ``tutor`` the AI consent and no open exam of the course, ``excuse`` the excuse request is offered,
+    ``late_rule`` and ``work_id`` of a work, ``course_id``). The link is an address only: no text, topic or kind travels
+    to the teacher (STA-11), and the planner writes nothing for it."""
+    teacher = bool(cap.get("teacher_id"))
+    dm, hours = teacher and cap.get("dm"), teacher and cap.get("hours")
+    if kind == "attendance" and level == "out":
+        ladder = ["excuse" if cap.get("excuse") else "", "attendance"]
+    elif kind == "attendance":
+        ladder = ["message" if dm else "", "office_hours" if hours else "", "attendance"]
+    elif kind == "work":
+        ladder = ["open_work"] if cap.get("late_rule") == "mark" else ["message" if dm else "", "open_work"]
+    else:
+        ladder = ["plan" if cap.get("plan_id") else "", "office_hours" if hours else "", "tutor" if cap.get("tutor") else "",
+                  "message" if dm else "", "course"]
+    action = next(a for a in ladder if a)
+    return {"action": action, "label": E(ACTIONS[action]), "link": _link(action, cap)}

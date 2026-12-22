@@ -132,6 +132,12 @@ def hours_of(c, teacher_id: int, today: str | None = None) -> list[dict]:
                 (teacher_id, today or ""))
 
 
+def with_hours(c, ids: list[int], today: str) -> set[int]:
+    marks = ",".join("?" * len(ids))
+    return {r["teacher_id"] for r in rows(c, f"SELECT DISTINCT teacher_id FROM office_hours WHERE teacher_id IN ({marks}) "  # nosec B608
+                                            "AND active=1 AND (day IS NULL OR day>=?)", (*ids, today))}
+
+
 def hours(c, hid: int):
     return row(c, "SELECT * FROM office_hours WHERE id=?", (hid,))
 

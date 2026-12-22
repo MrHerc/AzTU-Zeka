@@ -28,17 +28,24 @@ KINDS = {"request": S_("Müraciətlər"), "message": S_("Dekanlıqdan mesajlar")
          "dm": S_("Şəxsi mesajlar"), "channel": S_("Sinif söhbətləri"), "moderation": S_("Mesaj şikayətləri"), "attendance": S_("Davamiyyət"),
          "schedule": S_("Dərs cədvəli"), "syllabus": S_("Sillabus"), "news": S_("Xəbərlər"), "event": S_("Tədbirlər"), "quiz": S_("Testlər"),
          "academy": S_("AI Akademiya"), "radar": S_("Zəka Radar"), "question": S_("Tələbə sualları"),
-         "answer": S_("Suallarıma cavablar"), "plan": S_("Dəstək planı"), "security": S_("Hesabın təhlükəsizliyi")}
+         "answer": S_("Suallarıma cavablar"), "plan": S_("Dəstək planı"), "security": S_("Hesabın təhlükəsizliyi"),
+         "risk": S_("Erkən xəbərdarlıqlar"), "digest": S_("Səhər xülasəsi")}
+# Task 54 (final plan §1.6): the student planner's kinds, shown in a student's settings only
+STUDENT_KINDS = frozenset({"risk", "digest"})
 OFF_BY_DEFAULT = frozenset({"news", "event", "quiz", "academy", "radar", "plan"})   # plan: a Radar support plan, like radar (CR-9)
 EMAIL_OFF = OFF_BY_DEFAULT | {"assignment", "announcement", "comment"}             # Task 50 (§1.18): in the portal and by push
 # Task 52 (MSA-20): a message is never e-mailed (its notices go with email=False); turning "dm" on by e-mail asks for the
 # daily digest of the unread counts (messaging.digest), which starts off
 EMAIL_OFF |= {"dm", "channel"}
+EMAIL_OFF |= STUDENT_KINDS                        # Task 54 (D14, STA-24): a warning and the digest by e-mail only when asked
 PUSH_OFF = OFF_BY_DEFAULT
 PUSH_BODY = frozenset({"deadline", "assignment", "announcement", "news", "event"})  # a lock screen shows only these texts
 # MRG-SEC-6 (SA-28, SA-33): the kinds whose titles were written for a lock screen (a course, an assignment, a public news
 # item: never a score or another person's name); any other kind's push says only what it is (its label), its text in the portal
 PUSH_TITLE = PUSH_BODY | {"grade", "comment", "grade_change"}
+# Task 54 (STA-23): even the kind's name says too much on a lock screen («Erkən xəbərdarlıqlar»); these kinds' pushes
+# carry a neutral title and no text
+PUSH_NEUTRAL = {"risk": S_("Mənim həftəm"), "digest": S_("Mənim həftəm")}
 MAX_ATTEMPTS = 20                                 # about three days of waits (Checkpoint D, T-7): an outage does not lose mail
 DEFAULT_QUIET = ("22:00", "08:00")
 

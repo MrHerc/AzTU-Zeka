@@ -48,6 +48,11 @@ def planner_deadlines(req):
     return service.deadlines(req.db, req.user, req.qint("course", None, 1, 2 ** 62), req.query.get("open") in ("1", "true"))
 
 
+@R("GET", "/api/planner/warnings")
+def planner_warnings(req):
+    return service.warnings(req.db, req.user)
+
+
 @R("POST", "/api/planner/blocks")
 def planner_block_add(req):
     block, created = service.add_block(req.db, req.user, req.json())

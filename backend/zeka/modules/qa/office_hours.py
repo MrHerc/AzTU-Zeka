@@ -87,6 +87,11 @@ def hours_of(c, teacher_id: int) -> list[dict]:
             for h in repo.hours_of(c, teacher_id, _today().isoformat())]
 
 
+def with_hours(c, teacher_ids) -> set[int]:
+    """Of these teachers, those with an active range today or later (Task 54: the planner's «Qəbul saatına yazıl»)."""
+    return repo.with_hours(c, sorted(set(teacher_ids)), _today().isoformat()) if teacher_ids else set()
+
+
 def closed(c, user) -> list[dict]:
     t = _today()
     return repo.closures(c, user["id"], t.isoformat(), (t + timedelta(days=domain.ONE_OFF_AHEAD_DAYS)).isoformat())

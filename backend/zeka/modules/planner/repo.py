@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from ...legacy.store import row, rows
+from ...legacy.store import row, rows, set_setting, setting
 
 
 def lock(c):
@@ -75,3 +75,106 @@ def put_prefs(c, sid: int, digest: int, data: dict, at: str):
     c.execute("INSERT INTO planner_prefs(student_id, digest, data, updated_at) VALUES(?,?,?,?) ON CONFLICT(student_id) "
               "DO UPDATE SET digest=excluded.digest, data=excluded.data, updated_at=excluded.updated_at",
               (sid, digest, json.dumps(data, separators=(",", ":"), sort_keys=True), at))
+    c.execute("UPDATE planner_prefs SET digest_day=COALESCE(digest_day, '') WHERE student_id=?", (sid,))   # the digest's index reads ''
+
+
+def prefs_of(c, sids: list[int]) -> dict[int, dict]:
+    """The stored data of these students' preferences (the job reads their muted kinds)."""
+    out: dict[int, dict] = {}
+    for i in range(0, len(sids), 500):
+        part = sids[i:i + 500]
+        for r in rows(c, f"SELECT student_id, data FROM planner_prefs WHERE student_id IN ({','.join('?' * len(part))})", tuple(part)):  # nosec B608
+            try:
+                d = json.loads(r["data"] or "{}")
+            except ValueError:
+                d = {}
+            out[r["student_id"]] = d if isinstance(d, dict) else {}
+    return out
+
+
+# ---------------------------------------------------------------- warnings (B2)
+WARN = "SELECT student_id, course_id, kind, level, facts, first_at, updated_at, level_since, notified_level, notify_at FROM planner_warnings "
+
+
+def course_warnings(c, cid: int) -> dict[tuple[int, str], dict]:
+    return {(r["student_id"], r["kind"]): r for r in rows(c, WARN + "WHERE course_id=?", (cid,))}
+
+
+def student_warnings(c, sid: int) -> list[dict]:
+    return rows(c, WARN + "WHERE student_id=? AND level<>'ok' ORDER BY course_id, kind", (sid,))
+
+
+def put_warning(c, w: dict):
+    c.execute("INSERT INTO planner_warnings(student_id, course_id, kind, level, facts, first_at, updated_at, level_since, notified_level, notify_at) "
+              "VALUES(:student_id, :course_id, :kind, :level, :facts, :first_at, :updated_at, :level_since, :notified_level, :notify_at) "
+              "ON CONFLICT(student_id, course_id, kind) DO UPDATE SET level=excluded.level, facts=excluded.facts, updated_at=excluded.updated_at, "
+              "level_since=excluded.level_since, notified_level=excluded.notified_level, notify_at=excluded.notify_at", w)
+
+
+def drop_warnings(c, cid: int, sids: list[int]) -> int:
+    n = 0
+    for i in range(0, len(sids), 500):
+        part = sids[i:i + 500]
+        n += c.execute(f"DELETE FROM planner_warnings WHERE course_id=? AND student_id IN ({','.join('?' * len(part))})", (cid, *part)).rowcount  # nosec B608
+    return n
+
+
+def drop_course(c, cid: int) -> int:
+    return c.execute("DELETE FROM planner_warnings WHERE course_id=?", (cid,)).rowcount
+
+
+def warning_courses(c) -> list[int]:
+    return [r["course_id"] for r in rows(c, "SELECT DISTINCT course_id FROM planner_warnings ORDER BY course_id")]
+
+
+def drop_ok_before(c, cutoff: str) -> int:
+    return c.execute("DELETE FROM planner_warnings WHERE level='ok' AND updated_at<?", (cutoff,)).rowcount
+
+
+def due_notices(c, at: str, limit: int) -> list[dict]:
+    """The attendance warnings whose notice is due (STA-12), of active student accounts only (STA-07)."""
+    return rows(c, "SELECT w.student_id, w.course_id, w.kind, w.level, w.notified_level, co.name AS course FROM planner_warnings w "
+                   "JOIN users u ON u.id = w.student_id LEFT JOIN courses co ON co.id = w.course_id WHERE w.notify_at IS NOT NULL AND w.notify_at <= ? "
+                   "AND u.status = 'active' AND +u.role = 'student' ORDER BY w.notify_at LIMIT ?", (at, limit))
+
+
+def stale_notices(c, at: str, limit: int) -> list[dict]:
+    """Due notices of accounts no longer active students: their wait is ended without a notice."""
+    return rows(c, "SELECT w.student_id, w.course_id, w.kind FROM planner_warnings w LEFT JOIN users u ON u.id = w.student_id "
+                   "WHERE w.notify_at IS NOT NULL AND w.notify_at <= ? AND (u.id IS NULL OR u.status <> 'active' OR u.role <> 'student') LIMIT ?",
+                (at, limit))
+
+
+def told(c, sid: int, cid: int, kind: str, level: str | None):
+    """The notice of a warning sent (``level``) or its wait ended without one (None keeps the level told before)."""
+    c.execute("UPDATE planner_warnings SET notify_at=NULL, notified_level=COALESCE(?, notified_level) WHERE student_id=? AND course_id=? AND kind=?",
+              (level, sid, cid, kind))
+
+
+def badge(c, sid: int, day: str) -> int:
+    """«Mənim həftəm»'s menu count (B-01): the student's stored warnings not 'ok', of a course they are enrolled in today,
+    of a kind they did not mute; one query by the primary key."""
+    return row(c, "SELECT COUNT(*) n FROM planner_warnings w JOIN enrollments e ON e.user_id = w.student_id AND e.course_id = w.course_id "
+                  "WHERE w.student_id = ? AND w.level <> 'ok' AND (e.begin_date IS NULL OR e.begin_date <= ?) AND (e.end_date IS NULL OR e.end_date > ?) "
+                  "AND NOT EXISTS (SELECT 1 FROM planner_prefs p, json_each(p.data, '$.mute') m WHERE p.student_id = w.student_id AND m.value = w.kind)",
+               (sid, day, day))["n"]
+
+
+# ---------------------------------------------------------------- the jobs' pointers and the digest
+def pointer(c, key: str, default=None):
+    return setting(c, key, default)
+
+
+def set_pointer(c, key: str, value):
+    set_setting(c, key, value)
+
+
+def digest_due(c, day: str, limit: int) -> list[int]:
+    """Students who asked for the morning digest and were not given today's (``idx_planner_prefs_digest``)."""
+    return [r["student_id"] for r in rows(c, "SELECT p.student_id FROM planner_prefs p JOIN users u ON u.id = p.student_id "
+                                             "WHERE p.digest = 1 AND p.digest_day < ? AND u.status = 'active' AND +u.role = 'student' "
+                                             "ORDER BY p.digest_day, p.student_id LIMIT ?", (day, limit))]
+
+
+def digest_given(c, sid: int, day: str):
+    c.execute("UPDATE planner_prefs SET digest_day=? WHERE student_id=?", (day, sid))

@@ -7,16 +7,18 @@ exist (STA-01), a score, feedback or a Radar score never leave (final-plan §1.1
 after their reads (STA-03) and write no audit row (STA-04)."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from ...core import clock
-from ...core.i18n import E, date3
+from ...core import clock, tenant
+from ...core.i18n import E, Lit, S, date3
 from ...core.security import LIMITS
 from ...core.web import HTTPError
-from ...legacy.store import iso, now
+from ...legacy.store import audit, iso, notify, now
 from ..classwork import service as classwork
 from ..exam import service as exam
+from ..identity import privacy
 from ..qa import office_hours
 from ..timetable import service as timetable
 from . import domain, repo
@@ -434,7 +436,203 @@ def put_prefs(c, user, body) -> dict:
     if p:
         raise HTTPError(400, p)
     assert values
+    was = prefs(c, sid)["feed_extra"]
     repo.lock(c)
     _limit(c, sid)
     repo.put_prefs(c, sid, int(values.pop("digest")), values, iso(now()))
+    if values["feed_extra"] != was:                   # STA-20: the feed carries more from now on (or no longer)
+        audit(c, sid, "calendar_feed", "user", "extra_on" if values["feed_extra"] else "extra_off")
+        if values["feed_extra"]:
+            notify(c, sid, "security", E("Təqvim lentinə son vaxtlar və hazırlıq blokları əlavə olundu"),
+                   E("Bunu siz etməmisinizsə, «Mənim həftəm» səhifəsində lentin ünvanını yeniləyin və ya söndürün."), "/student/week")
     return prefs(c, sid)
+
+
+# ---------------------------------------------------------------- warnings (B2, W-04; final-plan §1.14, STA-11, STA-13)
+def _late_from(now_s: str) -> str:
+    return (datetime.fromisoformat(now_s) - timedelta(days=domain.LATE_DAYS)).strftime("%Y-%m-%dT%H:%M")
+
+
+def _missing(work: list[dict], now_s: str) -> list[dict]:
+    """The live ``work`` warnings: work not handed in whose due time passed in the last 14 days (final-plan §1.2)."""
+    since = _late_from(now_s)
+    return [w for w in work if w["state"] == "missing" and since <= w["due_at"][:16] <= now_s]
+
+
+def _att_lines(f: dict, level: str, exception: bool) -> list[dict]:
+    out = [E("{planned} saatdan {missed} saat buraxılıb; hədd {limit}%, yəni {allowed} saat.", planned=f["planned_hours"],
+             missed=f["missed_hours"], limit=_num(f["limit_percent"]), allowed=f["allowed_hours"])]
+    if level == "out":
+        out.append(E("Davamiyyət həddi keçilib; dekanlıq istisna verib.") if exception
+                   else E("Davamiyyət həddi keçilib: imtahana buraxılmırsınız. Üzrlü səbəbiniz varsa, sənədi təqdim edin."))
+    elif level == "critical":
+        out.append(E("Növbəti üzrsüz qayıbda imtahana buraxılmayacaqsınız."))
+    else:
+        out.append(E("Daha {n} üzrsüz qayıb olsa, imtahana buraxılmayacaqsınız.", n=f["left"] + 1))
+    return out
+
+
+def _score_lines(f: dict, work_titles: dict[int, str]) -> list[dict]:
+    out = [E("{name}: {score} / {max} bal; keçid payı {pass_mark}%.", name=Lit(x["name"]), score=_num(x["score"]), max=_num(x["max"]),
+             pass_mark=_num(f["pass_mark"])) for x in f.get("low", [])]
+    if f.get("drop"):
+        d = f["drop"]
+        title = work_titles.get(d["work_id"])
+        out.append(E("Son qaytarılmış iş («{title}»): {last}%; əvvəlki işlərin ortası: {mean}%.", title=Lit(title), last=_num(d["last"]),
+                     mean=_num(d["mean"])) if title else E("Son qaytarılmış iş: {last}%; əvvəlki işlərin ortası: {mean}%.",
+                                                          last=_num(d["last"]), mean=_num(d["mean"])))
+    if f.get("exam"):
+        x = f["exam"]
+        out.append(E("Keçmək üçün imtahandan ən azı {need} bal lazımdır ({max} baldan).", need=_num(x["need"]), max=_num(x["max"]))
+                   if x["reachable"] else
+                   E("Qalan komponentlər tam bal alsa belə, keçmək üçün imtahandan {need} bal lazımdır; imtahanın maksimumu {max} baldır.",
+                     need=_num(x["need"]), max=_num(x["max"])))
+    return out
+
+
+RULES = {"attendance": E("Hədd: fənnin planlaşdırılmış saatlarının sillabusdakı və ya universitetin faizi. «Diqqət»: həddə "
+                         "çatmağa iki dərs və ya daha az qalıb; «Kritik»: növbəti üzrsüz qayıb həddi keçir; «Buraxılmır»: hədd keçilib. "
+                         "Rəqəmlər jurnaldandır, imtahana buraxılışı yalnız jurnal həll edir."),
+         "score": E("Dərc olunmuş komponent balı keçid payından aşağıdırsa; son qaytarılmış iş əvvəlki ən azı iki işin "
+                    "ortasından 20 bənd aşağıdırsa; qalan komponentlər tam bal alsa belə keçid üçün imtahandan maksimumun dörddə "
+                    "üçündən çox bal lazımdırsa. Yalnız dərc olunmuş ballar sayılır."),
+         "work": E("Son 14 gündə vaxtı keçmiş və təqdim olunmamış iş.")}
+
+
+def _caps(c, user, cards: list[dict], src: dict) -> dict[int, dict]:
+    """What is open to the student per course for the next step (a fixed number of queries, only when there is a card)."""
+    cids = {x["course_id"] for x in cards}
+    teacher: dict[int, int] = {}
+    for t in classwork.teachers_of(c, user):
+        teacher.setdefault(t["course_id"], t["id"])
+    hours = office_hours.with_hours(c, [teacher[cid] for cid in cids if cid in teacher])
+    plans: dict[int, int] = {}
+    for p in src["plans"]:
+        plans.setdefault(p["course_id"], p["id"])
+    may_write = tenant.student_may_write(c)
+    ai = privacy.allowed(c, user["id"], "ai") if any(x["kind"] == "score" for x in cards) else False
+    excuse = any(x["kind"] == "attendance" and x["level"] == "out" for x in cards) and _offered(c, "absence_excuse")
+    return {cid: {"course_id": cid, "teacher_id": teacher.get(cid), "dm": may_write, "hours": cid in teacher and teacher[cid] in hours,
+                  "plan_id": plans.get(cid), "excuse": excuse,
+                  "tutor": ai and not exam.open_for_course(c, cid) if any(x["kind"] == "score" and x["course_id"] == cid for x in cards) else False}
+            for cid in cids}
+
+
+def _offered(c, code: str) -> bool:
+    from ...legacy import r_services     # here: the legacy layer imports the modules
+    return r_services.offered(c, code)
+
+
+def warnings(c, user) -> dict:
+    """GET /api/planner/warnings (W-04): the stored attendance and score warnings of the courses the student is in today
+    (STA-07) and the live ``work`` warnings, each explained from its rule and the student's own numbers, with one next
+    step; never a risk score, a probability or Radar's drivers. A muted kind shows no card, only its name in ``muted``."""
+    sid, now_s = user["id"], _now_s()
+    src = _sources_light(c, user)
+    mute = set(prefs(c, sid)["mute"])
+    courses = src["courses"]
+    titles = {w["id"]: w["title"] for w in src["work"]}
+    cards, checked = [], None
+    for w in repo.student_warnings(c, sid):
+        co = courses.get(w["course_id"])
+        if not co or w["kind"] in mute:
+            continue
+        f = json.loads(w["facts"] or "{}")
+        checked = max(checked or "", w["updated_at"])
+        exception = w["level"] == "out" and any(e["course_id"] == w["course_id"] and e["status"] == "open" and e.get("admitted")
+                                               for e in src["exams"])
+        cards.append({"kind": w["kind"], "course_id": w["course_id"], "course": co["name"], "level": w["level"],
+                      "lines": _att_lines(f, w["level"], exception) if w["kind"] == "attendance" else _score_lines(f, titles),
+                      "facts": f, "checked_at": w["updated_at"], "exception": exception,
+                      "source": "/student/attendance" if w["kind"] == "attendance" else "/student/grades"})
+    if "work" not in mute:
+        for w in _missing(src["work"], now_s):
+            cards.append({"kind": "work", "course_id": w["course_id"], "course": w["course"], "level": "watch", "work_id": w["id"],
+                          "title": w["title"], "late_rule": w["late_rule"],
+                          "lines": [E("«{title}» işinin vaxtı {when} bitib.", title=Lit(w["title"]), when=_when(w["due_at"])),
+                                    E("İş hələ qəbul olunur; gec təqdim kimi qeyd olunacaq.") if w["late_rule"] == "mark"
+                                    else E("Gec təqdim qəbul olunmur; müəllimlə danışın.")],
+                          "facts": {"due": w["due_at"][:16], "late_rule": w["late_rule"]}, "checked_at": now_s,
+                          "source": f"/student/work/{w['id']}"})
+    caps = _caps(c, user, cards, src) if cards else {}
+    for x in cards:
+        x["step"] = domain.next_step(x["kind"], x["level"], {**caps[x["course_id"]], "work_id": x.get("work_id"),
+                                                               "late_rule": x.get("late_rule")})
+    order = {k: i for i, k in enumerate(domain.WARN_KINDS)}
+    cards.sort(key=lambda x: (-domain.RANK[x["level"]], order[x["kind"]], x["course"] or "", x.get("work_id") or 0))
+    return {"items": cards, "muted": [k for k in domain.WARN_KINDS if k in mute], "checked_at": checked, "now": now_s,
+            "rules": RULES}
+
+
+def badge(c, sid: int) -> int:
+    """The menu's count of «Mənim həftəm» (B-01): unmuted stored warnings, one indexed query."""
+    return repo.badge(c, sid, now().date().isoformat())
+
+
+def day_counts(c, user, day: date) -> dict:
+    """A day's numbers for the morning digest (N-03): classes, deadlines (work due that day still to do, exams opening),
+    accepted blocks, and the unmuted warnings (stored ones and live ``work``)."""
+    sid, ds, now_s = user["id"], day.isoformat(), _now_s()
+    cw = classwork.planner_work(c, user)
+    p = prefs(c, sid)
+    exams = exam.dates_for_student(c, sid, sorted(co["id"] for co in cw["courses"]))
+    deadlines = sum(1 for w in cw["items"] if w["due_at"][:10] == ds and w["state"] in TODO) + \
+        sum(1 for e in exams if not e["excluded"] and (_local(e["opens_at"]) or "")[:10] == ds)
+    work = 0 if "work" in p["mute"] else len(_missing(cw["items"], now_s))
+    return {"lessons": len(timetable.my_lessons(c, user, day, day)), "deadlines": deadlines,
+            "blocks": len(repo.day_blocks(c, sid, ds)), "warnings": repo.badge(c, sid, ds) + work}
+
+
+# ---------------------------------------------------------------- the calendar feed (F-01, D13, STA-22)
+FEED_HALF = 30
+
+
+def _span(at: str, minutes: int, before: bool) -> tuple[str, str, str]:
+    """(day, start, end) of a short event ending (``before``) or starting at ``at``, kept inside its day."""
+    m = domain.mins(at[11:16])
+    a, b = (max(0, m - minutes), m) if before else (m, min(24 * 60 - 1, m + minutes))
+    if a == b:
+        a, b = (a, a + 1) if b < 24 * 60 - 1 else (a - 1, b)
+    return at[:10], domain.hhmm(a), domain.hhmm(b)
+
+
+def calendar_events(c, user, first: str, last: str) -> list[dict]:
+    """What the student's calendar feed carries besides their classes and meetings, only after they turned it on
+    (``feed_extra``, off by default, D13): each published work's due time (30 minutes, «course · title», whatever its
+    state: the feed says nothing of handed in, late or returned), the exams they may sit (opening and closing; one they
+    are excluded from is not there, STA-06) and their accepted study blocks («Hazırlıq · course»). Never a score, a
+    warning, a plan or a suggestion; a UID is built from the server's own ids only (STA-22)."""
+    p = repo.prefs(c, user["id"])
+    if not p or not domain.prefs_of(p["data"], p["digest"])["feed_extra"]:
+        return []
+    cw = classwork.planner_work(c, user)
+    names = {co["id"]: co["name"] for co in cw["courses"]}
+    out = []
+
+    def add(uid: str, span: tuple[str, str, str], summary: str):
+        if first <= span[0] <= last:
+            out.append({"id": 0, "uid": uid, "day": span[0], "start": span[1], "end": span[2], "status": "scheduled",
+                        "course": summary, "kind": "", "room": "", "note": ""})
+    for w in cw["items"]:
+        add(f"work-{int(w['id'])}", _span(w["due_at"][:16], FEED_HALF, True), f"{w['course']} · {w['title']}")
+    exams = exam.dates_for_student(c, user["id"], sorted(names))
+    for e in exams:
+        opens, closes = _local(e["opens_at"]), _local(e["closes_at"])
+        if e["excluded"] or not opens:
+            continue
+        summary = f"{e['course']} · {e['title']}"
+        if closes and closes[:10] == opens[:10] and closes > opens:
+            add(f"exam-{int(e['id'])}-open", (opens[:10], opens[11:16], closes[11:16]), summary)
+        else:
+            add(f"exam-{int(e['id'])}-open", _span(opens, FEED_HALF, False), summary)
+            if closes:
+                add(f"exam-{int(e['id'])}-close", _span(closes, FEED_HALF, True), summary)
+    from ...legacy import radar       # here: the legacy layer imports the modules
+    course_of = {("work", str(w["id"])): w["course_id"] for w in cw["items"]}
+    course_of |= {("exam", str(e["id"])): e["course_id"] for e in exams}
+    course_of |= {("step", f"plan:{pl['id']}:{s['index']}"): pl["course_id"] for pl in radar.open_plans(c, user["id"]) for s in pl["steps"]}
+    for b in repo.blocks(c, user["id"], first, last):
+        cname = names.get(course_of.get((b["kind"], b["ref"])) or 0)
+        add(f"block-{int(b['id'])}", (b["day"], b["start"], b["end"] if b["end"] != "24:00" else "23:59"),
+            S("Hazırlıq · {course}", "az", course=Lit(cname)) if cname else S("Hazırlıq bloku", "az"))
+    return out

@@ -143,7 +143,7 @@ def dates_for_student(c, uid: int, course_ids: list[int]) -> list[dict]:
         if e["roster"] not in (None, "eligible", "exception", "excluded"):
             continue
         out.append({**{k: e[k] for k in ("id", "course_id", "kind", "title", "opens_at", "closes_at", "status", "course")},
-                    "excluded": e["roster"] == "excluded"})
+                    "excluded": e["roster"] == "excluded", "admitted": e["roster"] in ("eligible", "exception")})
     return out
 
 

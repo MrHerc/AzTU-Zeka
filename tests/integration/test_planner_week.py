@@ -175,7 +175,7 @@ def test_a_page_is_a_fixed_number_of_statements_whatever_the_students(app_db, k,
         statements.clear()
         assert k["s1"].get(path).status == 200
         return len([x for x in statements if "sessions" not in x])
-    base = {p: count(f"{API}/{p}") for p in ("week", "today", "deadlines")}
+    base = {p: count(f"{API}/{p}") for p in ("week", "today", "deadlines", "warnings")}
     assert all(n <= 20 for n in base.values()), base              # the request's own session lookups included
     t = store.iso(store.now())
     for i in range(6):                                            # three times the course's students, each with blocks and work
@@ -184,7 +184,7 @@ def test_a_page_is_a_fixed_number_of_statements_whatever_the_students(app_db, k,
         enrol(k["course"], f"pl.s{i}")
         run("INSERT INTO planner_blocks(student_id,kind,ref,day,start,end,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
             (sid, "work", str(k["a"]), "2026-11-20", "18:00", "19:00", t, t))
-    assert {p: count(f"{API}/{p}") for p in ("week", "today", "deadlines")} == base
+    assert {p: count(f"{API}/{p}") for p in ("week", "today", "deadlines", "warnings")} == base
 
 
 # ---------------------------------------------------------------- PL-05

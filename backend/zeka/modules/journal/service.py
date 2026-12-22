@@ -345,6 +345,51 @@ def course_standing(c, course_id: int, uid: int | None = None) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- for the student's planner (Task 54, W-02)
+def changed_courses(c, after: int, limit: int, rows_at_most: int = 5000) -> tuple[list[tuple[int, int]], int]:
+    """The courses with a ledger event after ``after`` (an attendance mark, a score, a work's return: every write of the
+    academic record is one, Task 49), in the order of their first such event, at most ``limit``: ([(course, the seq
+    before its first event)], the seq the reader may move to once every listed course is done). One read by the
+    ledger's primary key, at most ``rows_at_most`` events."""
+    out: dict[int, int] = {}
+    last = after
+    for e in repo.events_after(c, after, rows_at_most):
+        cid = e["course_id"]
+        if cid and cid not in out:
+            if len(out) >= limit:
+                return list(out.items()), e["seq"] - 1
+            out[cid] = e["seq"] - 1
+        last = e["seq"]
+    return list(out.items()), last
+
+
+def ledger_head(c) -> int:
+    head = repo.event_head(c)
+    return head["seq"] if head else 0
+
+
+def planner_scores(c, course_id: int, standing: list[dict] | None = None) -> dict | None:
+    """A course's published scores for the planner's score warnings (Task 54, W-01, STA-09): the scheme's columns, the
+    university's pass mark and exam minimum, each student's published cells only (a draft is not there) and the
+    attendance cell as the student's grade page shows it (the frozen one of a closed statement, else from ``standing``,
+    the journal's ``course_standing`` of the course, read once by the caller)."""
+    co = repo.course(c, course_id)
+    if not co:
+        return None
+    cols, rules = columns(c, co), _rules(c, co)
+    published: dict[int, dict] = {}
+    for (uid, key), r in repo.grade_rows(c, course_id).items():
+        if r["status"] == "published":
+            published.setdefault(uid, {})[key] = r["score"]
+    stand = standing if standing is not None else course_standing(c, course_id)
+    frozen = repo.frozen_attendance(c, course_id)
+    att = {s["student_id"]: frozen[s["student_id"]] if s["student_id"] in frozen else _attendance_cell(c, co, cols, s, rules)
+           for s in stand}
+    g = rules["grading"]
+    return {"course": co["name"], "cols": [{k: x[k] for k in ("key", "name", "max", "kind")} for x in cols], "pass_mark": g["pass_mark"],
+            "exam_min": (g.get("exam") or {}).get("min") or 0, "scores": published, "attendance": att}
+
+
 def can_read_course(c, user, course_id: int) -> bool:
     co = repo.course(c, course_id)
     return bool(co) and (user["role"] in READERS or repo.teaches(c, user["id"], course_id) or may_correct(c, user, co))

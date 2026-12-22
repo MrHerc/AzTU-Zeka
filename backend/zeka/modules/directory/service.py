@@ -309,6 +309,11 @@ def current_term(c) -> dict | None:
     return repo.current_term(c, today())
 
 
+def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:
+    """For the planner's daily sweep (Task 54, W-03): a term's course ids after ``after``, in order, at most ``limit``."""
+    return repo.term_course_ids(c, term_id, after, limit)
+
+
 # ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)
 def group_monitor(c, user, group_id: int) -> dict | None:
     """A group of the dean's office's faculty: its active students and its monitor; None outside the office's scope."""

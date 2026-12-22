@@ -372,6 +372,11 @@ EVENT_COLS = ("seq", "at", "kind", "actor_id", "actor_role", "session", "request
               "old", "new", "reason", "ref", "kid", "prev")
 
 
+def events_after(c, after: int, limit: int) -> list[dict]:
+    """The ledger's events after a seq, in order: their seq and course only (Task 54: the planner's changed courses)."""
+    return rows(c, "SELECT seq, course_id FROM grade_events WHERE seq > ? ORDER BY seq LIMIT ?", (after, limit))
+
+
 def event_head(c):
     return row(c, "SELECT seq, mac FROM grade_events ORDER BY seq DESC LIMIT 1")
 

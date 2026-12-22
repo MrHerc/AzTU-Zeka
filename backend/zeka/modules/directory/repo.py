@@ -137,6 +137,10 @@ def current_term(c, day: str):
                (day,))
 
 
+def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:
+    return [r["id"] for r in rows(c, "SELECT id FROM courses WHERE term_id=? AND id>? ORDER BY id LIMIT ?", (term_id, after, limit))]
+
+
 # ---------------------------------------------------------------- a group's monitor (the owner, 2026-12-04)
 def office_group(c, group_id: int, office_id: int):
     """The group, when its faculty is in the dean's office's scope (a grant scoped to the faculty)."""

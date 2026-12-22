@@ -85,6 +85,12 @@ def _leave(c, actor, r, rt, data, body):
 EFFECTS = {"document.issue": _issue_doc, "attendance.excuse": _excuse, "student_status.leave": _leave}
 
 
+def offered(c, code: str) -> bool:
+    """Whether a request type is offered to students now (Task 46: ``enabled``); the planner's «Qayıbı üzrlü et» (Task 54)."""
+    t = row(c, "SELECT enabled FROM request_types WHERE code=?", (code,))
+    return bool(t and t["enabled"])
+
+
 def registered(effect) -> bool:
     return effect == "none" or effect in EFFECTS
 

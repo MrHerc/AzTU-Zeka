@@ -78,7 +78,7 @@ def statements(monkeypatch):
 
 # ---------------------------------------------------------------- STA-15, STA-45
 def test_the_matrix_keeps_the_planner_to_students_and_no_file():
-    assert len(ROUTES) == 10
+    assert len(ROUTES) == 11                       # B1: 10; B2 adds GET /api/planner/warnings
     for key in ROUTES:
         assert MATRIX[key]["access"] == ["student"] and not MATRIX[key]["demo"] and not MATRIX[key].get("upload"), key
 

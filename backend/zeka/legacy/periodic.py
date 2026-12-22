@@ -42,7 +42,10 @@ from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed
 day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
 ``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
 (hourly: message uploads never sent), ``messaging.notify`` (every 30 s: a class conversation's members told of its new
-messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging. ``retention.purge`` also drops
+messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging;
+Task 54 ``planner.warnings`` (every 10 minutes: the attendance and score warnings of the courses with new ledger events,
+then the attendance notices due), ``planner.sweep`` (daily at 04:30: every course of the term in progress) and
+``planner.digest`` (every 15 minutes from 08:00 to noon: the morning digest a student asked for) from the planner. ``retention.purge`` also drops
 the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
@@ -327,3 +330,4 @@ jobs.periodic("integrity.alerts", timedelta(hours=1), integrity_alerts)
 jobs.periodic("audit.export", timedelta(seconds=30), audit_export)
 from ..modules.integration import webhooks as _webhooks  # noqa: E402,F401  (Task 37: webhooks.send, attendance.barred)
 from ..modules.exam import service as _exam  # noqa: E402,F401  registers exam.autosubmit (Task 26)
+from ..modules.planner import warnings as _planner  # noqa: E402,F401  planner.warnings, planner.sweep, planner.digest (Task 54)

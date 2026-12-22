@@ -133,7 +133,7 @@ def test_accepted_blocks_are_taken_off_the_hours_and_the_time():
     {"colour": "red"}, {"student_id": 2}, {"from": "21:00", "to": "09:00"}, {"from": "10:00", "to": "11:30"}, {"days": []},
     {"days": [0]}, {"days": [1, 1]}, {"days": "1"}, {"daily_max": 7}, {"daily_max": -1}, {"daily_max": True}, {"daily_max": "3"},
     {"mute": ["grades"]}, {"mute": "work"}, {"from": "9:00"}, {"from": "09:15"}, {"to": "24:00"}, {"digest": "yes"},
-    {"feed_extra": True}])
+    {"feed_extra": "yes"}, {"feed_extra": 1}])
 def test_wrong_preferences_are_refused(body):
     values, problem = domain.prefs_input(body, PREFS)
     assert values is None and problem and set(problem) == {"az", "en", "ru"}
@@ -177,3 +177,96 @@ def test_the_urgency_tiers():
     assert domain.urgency("2026-11-21T09:00", NOW, tiers) == "48h"
     assert domain.urgency("2026-11-22T11:00", NOW, tiers) is None
     assert domain.urgency("2026-11-19T10:00", NOW, tiers) is None                          # already past
+
+
+# ---------------------------------------------------------------- warnings (B2, W-01, W-05: final-plan §1.12, §1.13)
+def standing(missed: int, status: str | None = None, planned: int = 90, lessons: int = 45, limit: float = 25) -> dict:
+    allowed = int(planned * limit / 100)
+    if status is None:
+        status = "not_admitted" if missed * 100 > limit * planned else "warning" if missed * 100 > 0.8 * limit * planned else "normal"
+    return {"planned_hours": planned, "planned_lessons": lessons, "missed_hours": missed, "unexcused_hours": missed, "excused_hours": 0,
+            "allowed_hours": allowed, "limit_percent": limit, "status": status}
+
+
+@pytest.mark.parametrize("missed,level,left", [(16, "ok", None), (18, "watch", 2), (20, "watch", 1), (22, "critical", 0), (23, "out", 0)])
+def test_the_attendance_level_at_its_bounds(missed, level, left):
+    """Planned 90 h, limit 25 % (22 h allowed), 2 h a lesson: 16 h missed warns of nothing; 18 h is «3 more absences»
+    (left 2: the third passes the limit); 22 h «the next absence»; 23 h is not admitted."""
+    got, facts = domain.attendance_level(standing(missed))
+    assert got == level
+    if left is None:
+        assert facts == {}
+    else:
+        assert facts["left"] == left and facts["per_lesson"] == 2 and facts["allowed_hours"] == 22 and set(facts) == set(domain.ATT_FACTS)
+
+
+def test_an_incomplete_or_empty_standing_warns_of_nothing():
+    assert domain.attendance_level(standing(30, "incomplete")) == ("ok", {})
+    assert domain.attendance_level(standing(0, planned=0, lessons=0)) == ("ok", {})
+    assert domain.attendance_level(None) == ("ok", {})
+    assert domain.attendance_level(standing(10, "warning"))[0] == "watch"        # the journal's own warning is «Diqqət» too
+
+
+COLS = [{"key": "Kollokvium", "name": "Kollokvium", "max": 20, "kind": "component"},
+        {"key": "Sərbəst iş", "name": "Sərbəst iş", "max": 20, "kind": "component"},
+        {"key": "Davamiyyət", "name": "Davamiyyət", "max": 10, "kind": "attendance"},
+        {"key": "İmtahan", "name": "İmtahan", "max": 50, "kind": "exam"}]
+
+
+def test_s1_a_published_component_below_the_pass_share():
+    level, f = domain.score_facts(COLS, {"Kollokvium": 10, "Sərbəst iş": 18}, 10, 51, 0, [])
+    assert level == "watch" and [x["name"] for x in f["low"]] == ["Kollokvium"] and f["low"][0]["pct"] == 50 and f["pass_mark"] == 51
+    level, f = domain.score_facts(COLS, {"Kollokvium": 10.2, "Sərbəst iş": 18}, 10, 51, 0, [])
+    assert level == "ok" and f == {}                                             # 51 % is not below 51
+    many = COLS[:2] + [{"key": f"K{i}", "name": f"K{i}", "max": 10, "kind": "component"} for i in range(4)] + COLS[2:]
+    _, f = domain.score_facts(many, {"Kollokvium": 1, "Sərbəst iş": 2, "K0": 3, "K1": 4, "K2": 9, "K3": 1}, 10, 51, 0, [])
+    assert [x["name"] for x in f["low"]] == ["Kollokvium", "K3", "Sərbəst iş"]   # at most three, the lowest share first
+
+
+def test_s1_ignores_drafts_the_attendance_component_and_the_exam():
+    assert domain.score_facts(COLS, {"Davamiyyət": 0, "İmtahan": 40}, 0, 51, 0, []) == ("ok", {})
+
+
+def test_s2_the_last_returned_work_falling_20_points():
+    assert domain.score_facts(COLS, {}, None, 51, 0, [(1, 90), (2, 50)])[0] == "ok"            # two works: no trend
+    level, f = domain.score_facts(COLS, {}, None, 51, 0, [(1, 90), (2, 80), (3, 65)])
+    assert level == "watch" and f["drop"] == {"work_id": 3, "last": 65, "mean": 85}
+    assert domain.score_facts(COLS, {}, None, 51, 0, [(1, 90), (2, 80), (3, 66)])[0] == "ok"   # 19 points
+
+
+def test_s3_the_exam_points_needed():
+    cols = [{"key": "Semestr", "name": "Semestr", "max": 50, "kind": "component"}, {"key": "İmtahan", "name": "İmtahan", "max": 50, "kind": "exam"}]
+    level, f = domain.score_facts(cols, {"Semestr": 12}, None, 51, 0, [])
+    assert level == "watch" and f["exam"]["need"] == 39 and f["exam"]["reachable"] and "low" in f
+    level, f = domain.score_facts(cols, {"Semestr": 0}, None, 51, 0, [])
+    assert level == "critical" and f["exam"]["need"] == 51 and not f["exam"]["reachable"]
+    assert "exam" not in domain.score_facts(cols, {"Semestr": 30}, None, 51, 0, [])[1]        # 21 of 50: nothing to say
+    assert "exam" not in domain.score_facts(cols, {"Semestr": 0, "İmtahan": 10}, None, 51, 0, [])[1]   # the exam is published
+    assert domain.score_facts(cols, {}, None, 51, 0, [])[0] == "ok"                 # a draft is not counted: all is still to come
+    assert domain.score_facts(cols, {"Semestr": 30}, None, 51, 45, [])[1]["exam"]["need"] == 45   # at least the exam's minimum
+
+
+LINK = __import__("re").compile(r"^/[a-z-]+(/[a-z0-9-]+)*(\?(to|teacher|mode|tab)=[a-z0-9]+)?$")
+
+
+@pytest.mark.parametrize("kind,level,cap,action", [
+    ("attendance", "watch", {"teacher_id": 7, "dm": True, "hours": True}, "message"),
+    ("attendance", "critical", {"teacher_id": 7, "dm": False, "hours": True}, "office_hours"),
+    ("attendance", "watch", {"teacher_id": 7, "dm": False, "hours": False}, "attendance"),
+    ("attendance", "watch", {"teacher_id": None, "dm": True, "hours": True}, "attendance"),
+    ("attendance", "out", {"excuse": True, "teacher_id": 7, "dm": True}, "excuse"),
+    ("attendance", "out", {"excuse": False, "teacher_id": 7, "dm": True}, "attendance"),
+    ("work", "watch", {"late_rule": "mark", "work_id": 5, "teacher_id": 7, "dm": True}, "open_work"),
+    ("work", "watch", {"late_rule": "refuse", "work_id": 5, "teacher_id": 7, "dm": True}, "message"),
+    ("work", "watch", {"late_rule": "refuse", "work_id": 5, "teacher_id": 7, "dm": False}, "open_work"),
+    ("score", "watch", {"plan_id": 3, "teacher_id": 7, "hours": True, "tutor": True, "dm": True}, "plan"),
+    ("score", "watch", {"teacher_id": 7, "hours": True, "tutor": True, "dm": True}, "office_hours"),
+    ("score", "watch", {"teacher_id": 7, "hours": False, "tutor": True, "dm": True}, "tutor"),
+    ("score", "watch", {"teacher_id": 7, "hours": False, "tutor": False, "dm": True}, "message"),
+    ("score", "critical", {"teacher_id": 7, "hours": False, "tutor": False, "dm": False}, "course")])
+def test_the_next_step_ladder(kind, level, cap, action):
+    step = domain.next_step(kind, level, {"course_id": 11, **cap})
+    assert step["action"] == action and LINK.fullmatch(step["link"]), step
+    assert step["label"]["az"] == domain.ACTIONS[action]
+    if action == "tutor":
+        assert step["link"] == "/student/tutor/11?mode=socratic"

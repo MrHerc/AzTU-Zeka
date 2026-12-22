@@ -81,7 +81,7 @@ def save(c, user, section: str, v: dict):
     if section in tenant.SECTIONS:
         stored = setting(c, "tenant", {}) or {}
         new = {**tenant.DEFAULTS[section], **v}
-        if section in ("syllabus", "messaging"):             # a rule the syllabus gate applies, messaging's switches (MSG-16)
+        if section in ("syllabus", "messaging", "planner"):  # a rule the syllabus gate applies, messaging's and the planner's switches
             detail = f"{section} · {json.dumps(tenant.load(c)[section], sort_keys=True)} → {json.dumps(new, sort_keys=True)}"
         set_setting(c, "tenant", {**stored, section: new})
     elif section == "university":

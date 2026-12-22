@@ -33,6 +33,7 @@ const READ = {
     .map((k) => [k, num($(`[name=p-${k}]`, w).value)])),
   messaging: (w) => ({ ...Object.fromEntries(["enabled", "student_dm", "read_receipts"].map((k) => [k, $(`[name=m-${k}]`, w).checked])),
     edit_minutes: num($("[name=m-edit_minutes]", w).value) }),
+  planner: (w) => ({ notices: $("[name=pl-notices]", w).checked, model: $("[name=pl-model]", w).checked }),
 };
 
 const field = (name, label, value, type = "text", extra = "") => html`<div class="field"><label class="label" for="${name}">${label}</label>
@@ -98,6 +99,9 @@ function view(s, n) {
       <label class="check"><input type="checkbox" name="m-read_receipts" ${s.messaging.read_receipts ? "checked" : ""}> ${t("Şəxsi yazışmada «oxundu» göstərilir")}</label>
       ${field("m-edit_minutes", t("Mesajın redaktə müddəti, dəqiqə (0–60)"), s.messaging.edit_minutes, "number")}
       ${totals(n)}`)}
+    ${card("planner", "calendar", t("Tələbə köməkçisi"), html`
+      <label class="check"><input type="checkbox" name="pl-notices" ${s.planner.notices ? "checked" : ""}> ${t("Davamiyyət xəbərdarlığı və səhər xülasəsi bildirişlə göndərilir (bağlandıqda səhifə işləyir, bildiriş getmir)")}</label>
+      <label class="check"><input type="checkbox" name="pl-model" ${s.planner.model ? "checked" : ""}> ${t("Köməkçi yerli AI modelindən istifadə edə bilər (razılıq mətni planlayıcını əhatə edəndən sonra)")}</label>`)}
   </div>`;
 }
 
