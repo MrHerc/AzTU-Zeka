@@ -139,6 +139,14 @@ def current_term(c, day: str):
                (day,))
 
 
+def student_term(c, student_id: int, day: str):
+    """The running term this student has a course in: of overlapping ones the main semester, which began first; never a
+    summer school they do not attend. None between terms or without an enrolment."""
+    return row(c, "SELECT t.* FROM enrollments e JOIN courses co ON co.id=e.course_id JOIN academic_terms t ON t.id=co.term_id "
+                  "WHERE e.user_id=? AND (e.end_date IS NULL OR e.end_date>=?) AND t.active=1 AND t.teaching_start<=? AND t.exam_end>=? "
+                  "ORDER BY t.teaching_start, t.id LIMIT 1", (student_id, day, day, day))
+
+
 def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:
     return [r["id"] for r in rows(c, "SELECT id FROM courses WHERE term_id=? AND id>? ORDER BY id LIMIT ?", (term_id, after, limit))]
 

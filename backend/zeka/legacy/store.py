@@ -471,7 +471,7 @@ def holder(c, uid: int) -> dict:
     """A person as the registry and an official document name them (STAFF-1): the group's own faculty and specialty (None
     when the registry has none: never a default), the year of study counted from the group's admission year (an older
     demo's groups hold the year of study itself), the admission year, the group's when the account has none, and the dates
-    of the term in progress from the registry (None between terms), never the profile's display text."""
+    of the running term they study in (None between terms), never the profile's display text."""
     h = row(c, "SELECT u.*, g.name grp, g.year gyear, g.study_form, f.name f_name, f.name_en f_en, f.code f_code, sp.name sp_name, sp.name_en sp_en, "
                "sp.degree sp_degree, sp.years sp_years FROM users u LEFT JOIN study_groups g ON g.id=u.group_id "
                "LEFT JOIN specialties sp ON sp.id=g.specialty_id LEFT JOIN departments d ON d.id=u.department_id "
@@ -485,9 +485,9 @@ def holder(c, uid: int) -> dict:
     else:
         h["year"] = admitted
     from ..modules.directory import service as directory        # here: the directory imports this module
-    term = directory.current_term(c)
+    term = directory.student_term(c, uid)
     h["term"] = (" – ".join(datetime.fromisoformat(term[k]).strftime("%d.%m.%Y") for k in ("teaching_start", "exam_end"))
-                 if term and term["exam_end"] >= today.date().isoformat() else None)
+                 if term else None)
     h["faculty"] = {"name": h["f_name"], "name_en": h["f_en"], "short": h["f_code"]} if h["f_name"] else None
     level = LEVELS.get(h["sp_degree"] or "", (None, None))
     h["specialty"] = {"name": h["sp_name"], "name_en": h["sp_en"], "level": level[0], "level_en": level[1], "years": h["sp_years"]} if h["sp_name"] else None

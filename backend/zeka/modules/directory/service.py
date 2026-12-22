@@ -324,6 +324,11 @@ def current_term(c) -> dict | None:
     return repo.current_term(c, today())
 
 
+def student_term(c, student_id: int) -> dict | None:
+    """For an official document: the running term the student studies in."""
+    return repo.student_term(c, student_id, today())
+
+
 def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:
     """For the planner's daily sweep (Task 54, W-03): a term's course ids after ``after``, in order, at most ``limit``."""
     return repo.term_course_ids(c, term_id, after, limit)

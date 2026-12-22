@@ -602,7 +602,17 @@ def test_a_document_s_term_is_the_registry_s_not_the_profile_s_text(app_db):
         dmy = lambda x: ".".join(reversed(x.split("-")))  # noqa: E731
         assert store.holder(c, who)["term"] == f"{dmy(t['teaching_start'])} – {dmy(t['exam_end'])}"
         assert store._snapshot(c, who, None, {})["holder"]["term"], "an issued document keeps it"
-        c.execute("UPDATE academic_terms SET exam_end='2026-11-01' WHERE id=?", (t["id"],))
+        add = lambda code, *d: c.execute("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,"  # noqa: E731
+                                         "updated_at) VALUES(?,?,?,?,?,?,1,'2026-01-01','2026-01-01')", (code, code, *d)).lastrowid
+        add("BLOK-1", "2026-10-01", "2026-10-20", "2026-10-21", "2026-10-25")            # over, but it began later
+        short = add("BLOK-2", "2026-11-16", "2026-11-25", "2026-11-26", "2026-11-28")    # running, and it began later
+        cid = c.execute("INSERT INTO courses(code,name,term_id) VALUES('BLOK','Blok',?)", (short,)).lastrowid
+        assert store.holder(c, who)["term"] == f"{dmy(t['teaching_start'])} – {dmy(t['exam_end'])}"
+        c.execute("INSERT INTO enrollments(user_id,course_id) VALUES(?,?)", (who, cid))
+        assert store.holder(c, who)["term"] == f"{dmy(t['teaching_start'])} – {dmy(t['exam_end'])}", "the main semester, not the block"
+        c.execute("DELETE FROM enrollments WHERE user_id=? AND course_id<>?", (who, cid))
+        assert store.holder(c, who)["term"] == "16.11.2026 – 28.11.2026", "the one the student studies in"
+        c.execute("UPDATE academic_terms SET exam_end='2026-11-01' WHERE id IN (?,?)", (t["id"], short))
         assert store.holder(c, who)["term"] is None, "between terms there is no current one"
     finally:
         c.rollback()

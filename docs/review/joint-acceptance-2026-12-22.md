@@ -69,6 +69,6 @@ Kod oxunanda şübhəli görünən üç yeri ikinci dövr artıq düzəltmişdi:
 ## Sonradan bağlanan
 
 - Arayış təhsil formasını qrupdan götürür (əyani və ya qiyabi). Qrupda yoxdursa, sənəd rədd olunur və səbəb yazılır (0155).
-- Arayışdakı cari semestrin tarixi semestrlər reyestrindəndir, profil mətnindən deyil. Semestrlər arasında bu cümlə yazılmır.
-- Demo qrupları qəbul ilini (2025) saxlayır, ona görə redaktə forması onları saxlayır.
+- Arayışdakı cari semestr tələbənin fənni olan, gedən semestrdir: tarix reyestrdəndir, profil mətnindən deyil. Belə semestr yoxdursa, cümlə yazılmır (yay məktəbi də yalnız orada oxuyana yazılır). Profildən iki istifadəsiz sahə çıxarılıb.
+- Demo qrupları qəbul ilini (2025) saxlayır, köhnə demo bazaları da (0156): redaktə forması onları saxlayır.
 - Əvvəl verilmiş 112 sənədin 672 görünüşü bu dəyişikliklərdən əvvəl və sonra hərfi-hərfinə eynidir.

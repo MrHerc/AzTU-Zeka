@@ -9,7 +9,7 @@ const num = (v) => (v === "" || v == null ? null : Number(String(v).replace(",",
 const list = (v) => v.split(",").map((x) => x.trim()).filter(Boolean);
 
 const READ = {
-  university: (w, v) => Object.fromEntries(["name", "name_en", "short", "platform", "semester", "semester_en", "semester_dates", "address", "site", "city", "city_en"]
+  university: (w, v) => Object.fromEntries(["name", "name_en", "short", "platform", "semester", "address", "site", "city", "city_en"]
     .map((k) => [k, $(`[name=u-${k}]`, w).value])),
   grading: (w) => ({
     components: lines($("[name=g-components]", w).value).map((x) => { const [name, max, att] = x.split("|").map((y) => y.trim());
@@ -52,8 +52,7 @@ function view(s, n) {
   return html`<div class="grid g-2">
     ${card("university", "building", t("Universitet profili"), html`${field("u-name", t("Ad"), u.name)}${field("u-name_en", t("Ad (ingiliscə)"), u.name_en)}
       <div class="row wrap">${field("u-short", t("Qısa ad"), u.short)}${field("u-platform", t("Platformanın adı"), u.platform)}</div>
-      ${field("u-semester", t("Cari dövrün adı"), u.semester)}${field("u-semester_en", t("Cari dövrün adı (ingiliscə)"), u.semester_en)}
-      ${field("u-semester_dates", t("Dövrün tarixləri (göstərmək üçün)"), u.semester_dates)}
+      ${field("u-semester", t("Cari dövrün adı"), u.semester)}
       ${field("u-address", t("Ünvan"), u.address)}<div class="row wrap">${field("u-city", t("Şəhər"), u.city)}${field("u-city_en", t("Şəhər (ingiliscə)"), u.city_en)}</div>
       ${field("u-site", t("Sayt"), u.site)}`)}
     ${card("grading", "target", t("Qiymətləndirmə sxemi"), html`

@@ -427,3 +427,24 @@ def test_0155_makes_a_demo_database_s_groups_full_time_and_leaves_a_real_one_not
         finally:
             c.close()
             (mdir / src.name).unlink()
+
+
+def test_0156_gives_a_demo_database_s_groups_their_admission_year(tmp_path, mdir):
+    src = next(p for v, _, p in migrate.discover() if v == 156)
+    for v, _, p in migrate.discover():
+        if v != 156:
+            put(mdir, p.name, p.read_text(encoding="utf-8"))
+    for demo in (True, False):
+        c = sqlite3.connect(tmp_path / f"{demo}.db")
+        try:
+            migrate.apply(c, mdir)
+            c.execute("INSERT INTO study_groups(name,year) VALUES('G-1',2),('G-2',2024)")
+            if demo:
+                c.execute("INSERT INTO settings(key,value) VALUES('demo_logins','{}')")
+            c.commit()
+            put(mdir, src.name, src.read_text(encoding="utf-8"))
+            assert migrate.apply(c, mdir) == [156]
+            assert c.execute("SELECT year FROM study_groups ORDER BY id").fetchall() == [(2025 if demo else 2,), (2024,)]
+        finally:
+            c.close()
+            (mdir / src.name).unlink()
