@@ -126,6 +126,7 @@ def ask(c, admin, kind: str, uid: int | None, payload, reason: str) -> tuple[str
     problem = domain.request_reason_problem(reason)
     if problem:
         return "invalid", problem
+    repo.begin(c)                                     # the checks, the frozen state and the row are one step
     if len(repo.active_admins(c)) < 2:
         return "conflict", E("İkinci aktiv administrator yoxdur: sorğunu təsdiqləyəcək kimsə yoxdur. Əvvəlcə ikinci administrator hesabı yaradın.")
     target = None
@@ -138,7 +139,6 @@ def ask(c, admin, kind: str, uid: int | None, payload, reason: str) -> tuple[str
     problem, stored = _payload_problem(c, kind, target, payload)
     if problem:
         return "invalid", problem
-    repo.begin(c)
     if repo.pending_like(c, kind, target["id"] if target else None):
         return "conflict", E("Bu hesab üçün belə bir sorğu artıq təsdiq gözləyir")
     if target:
@@ -200,6 +200,8 @@ def _refused(c, r: dict, admin_id: int | None, status: str):
 def decide(c, admin, rid: int, approve: bool, note: str) -> tuple[str, object]:
     """('ok', {result, ...}) | ('missing'|'own'|'decided'|'expired'|'stale'|'invalid', reason). Approving carries the act
     out in the same transaction; an error in it leaves the request pending (it rolls back with the decision)."""
+    asked = repo.admin_request(c, rid) if approve else None
+    made = service.new_temporary() if asked and asked["kind"] == "temp_password" else None      # scrypt before the write lock
     repo.begin(c)                                     # the state is read under the write lock (SA-03: two approvals at once)
     r = repo.admin_request(c, rid)
     if not r:
@@ -230,7 +232,7 @@ def decide(c, admin, rid: int, approve: bool, note: str) -> tuple[str, object]:
     result = ("link" if deliverable(target, t) else "shown") if r["kind"] == "temp_password" else "done"
     if not repo.decide_admin_request(c, rid, "approved", admin["id"], iso(t), (note or "").strip() or None, result):
         return "decided", E("Sorğu artıq bağlanıb")
-    out = _carry_out(c, admin, r, target, payload, result)
+    out = _carry_out(c, admin, r, target, payload, result, made)
     audit(c, admin["id"], "admin_request_approved", "admin_request", f"#{rid} · {r['kind']} · {result}")
     # the owner hears once: the directory tells the owner and the old address of a new address; the act itself tells of a
     # second factor reset, a shown temporary password and a provider identity (WALK-INT-4)
@@ -240,7 +242,7 @@ def decide(c, admin, rid: int, approve: bool, note: str) -> tuple[str, object]:
     return "ok", {"status": "approved", "result": result, **out}
 
 
-def _carry_out(c, admin, r: dict, target, payload: dict, result: str) -> dict:
+def _carry_out(c, admin, r: dict, target, payload: dict, result: str, made: tuple[str, str] | None) -> dict:
     """The approved act, by the same code as the direct route of the demo; raises HTTPError when it can no longer be done."""
     from ..directory import service as directory              # here: the directory imports this module's service
     kind = r["kind"]
@@ -254,7 +256,7 @@ def _carry_out(c, admin, r: dict, target, payload: dict, result: str) -> dict:
             audit(c, admin["id"], "temp_password", "user", f"{target['username']} · link")
             _alert(c, admin, target, "temp_password", "info", "link")
             return {}
-        password = service.issue_temporary(c, admin, target)
+        password = service.issue_temporary(c, admin, target, made)
         _alert(c, admin, target, "temp_password_shown", "high")
         return {"username": target["username"], "password": password, "min_length": domain.MIN_ALONE}
     if kind == "mfa_reset":

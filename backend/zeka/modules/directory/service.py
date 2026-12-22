@@ -129,9 +129,9 @@ def check(c, entity: str, rid: int, body: dict) -> tuple[str, Any]:
 
 
 def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
-    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None) | ('mixed', None) |
-    ('exam', None) | ('second_admin', [requests]). Task 49 (SA-01): in prod one administrator does not change a staff
-    account's role, address or department, nor make an account staff: the answer names the requests to open, and
+    """('ok', None) | ('missing', None) | ('invalid', reason) | ('taken', None) | ('self', None) | ('last_admin', None) |
+    ('mixed', None) | ('exam', None) | ('second_admin', [requests]). Task 49 (SA-01): in prod one administrator does not
+    change a staff account's role, address or department, nor make an account staff: the answer names the requests to open, and
     ``approved`` is the second administrator's approval of one. A student's new address is refused while the student sits
     an exam (N7); the old address hears of every change."""
     begin(c)
@@ -151,6 +151,8 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
         if "role" in changed:
             if rid == user["id"]:
                 return "self", None                 # nobody takes their own administrator role away by accident
+            if current["role"] == "admin" and identity.last_admin(c, rid):
+                return "last_admin", None
             if identity.role_mix(c, rid, primary=changed["role"]):
                 return "mixed", None                # Task 49 (SA-02): the administrator's role never with an academic one
         asked = [k for k in identity_rules.TWO_ADMIN_FIELDS if k in changed]
@@ -194,15 +196,17 @@ def _tell_old_address(c, u):
 
 
 def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = False):
-    """'ok' | 'missing' | 'self' | ('second_admin', [request]). A deactivated account can no longer sign in; its sessions
-    end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
+    """'ok' | 'missing' | 'self' | 'last_admin' | ('second_admin', [request]). A deactivated account can no longer sign in; its
+    sessions end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
     begin(c)
     current = repo.get(c, entity, rid)
     if not current:
         return "missing"
     if entity == "users" and not active:
-        if rid == user["id"] or (current["role"] == "admin" and not identity.repo.other_active_admins(c, rid)):
+        if rid == user["id"]:
             return "self"
+        if identity.last_admin(c, rid):             # two administrators deactivating each other: one stays
+            return "last_admin"
         identity.end_all_sessions(c, rid)
     if entity == "users" and active and current["status"] != "active" and not approved and identity.needs_second_admin(c, current):
         return "second_admin", [{"kind": "reactivate", "user_id": rid, "payload": {}}]

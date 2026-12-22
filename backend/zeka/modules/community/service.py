@@ -232,6 +232,7 @@ def hide(c, user, mid: int, outcome: str = "hide") -> tuple[str, object]:
 
 
 def resolve(c, user, pid: int, body) -> tuple[str, object]:
+    begin(c)                                                    # of two moderators at once, the second finds it closed
     p = repo.report(c, pid)
     if not p or p["resolved_at"]:
         return "missing", None

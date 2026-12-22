@@ -278,10 +278,13 @@ def grant_role(req):
 @R("DELETE", "/api/admin/users/{id:int}/roles/{gid:int}", perm="roles.grant", stepup=True)
 def revoke_role(req):
     u = _target(req)
+    repo.begin(req.db)                  # two administrators taking each other's role at once: one keeps it
     g = repo.grant(req.db, u["id"], req.params["gid"])
     if not g:
         raise HTTPError(404, "Rol tapılmadı")
     repo.drop_grant(req.db, g["id"])    # sessions acting in it fall back at once
+    if g["role"] == "admin" and not repo.active_admins(req.db):
+        raise HTTPError(409, service.LAST_ADMIN)
     audit(req.db, req.user["id"], "role_revoked", "user", f"{u['username']} · {g['role']}")
     requests.account_alert(req.db, req.user, u, f"role_revoked · {g['role']}", roles=(g["role"],))   # SA-27 (SEC-INT-7)
     return {"ok": True}
