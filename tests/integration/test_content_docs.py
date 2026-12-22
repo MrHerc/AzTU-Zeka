@@ -4,10 +4,13 @@ their comparison, restore and pruning (D-21, F16, SA-C36), the database's guards
 gate lists (SA-C34, SA-C38, SA-C42)."""
 import hashlib
 import json
+import os
 import re
 import struct
 import threading
+import time
 import zlib
+from datetime import timedelta
 
 import pytest
 
@@ -556,6 +559,50 @@ def test_an_erasure_takes_a_draft_and_keeps_a_submitted_document(app_db, head, u
     assert not q("SELECT 1 FROM content_figures WHERE doc_id=?", (draft,))
     assert q("SELECT 1 FROM content_docs WHERE id=?", (kept,)) and q("SELECT 1 FROM content_steps WHERE version_id=?", (vid,))
     assert fresh(head, kept)["doc"]["id"] == kept
+    # the figure's file goes with it, row and bytes: the next clean-up once the upload is a day old
+    path = store.UPLOADS / q("SELECT path FROM files WHERE id=?", (fid,))[0]["path"]
+    assert path.is_file()
+    old = store.now() - timedelta(days=2)
+    run("UPDATE files SET created_at=? WHERE id=?", (store.iso(old), fid))
+    os.utime(path, (time.time() - 2 * 86400,) * 2)
+    c = store.connect()
+    try:
+        service.clean(c)
+    finally:
+        c.close()
+    assert not q("SELECT 1 FROM files WHERE id=?", (fid,)) and not q("SELECT 1 FROM content_authors WHERE doc_id=?", (draft,))
+    assert path.exists() == bool(q("SELECT 1 FROM files WHERE path=?", (path.name,)))        # other tests' figures have the same bytes
+
+
+def test_an_export_names_a_note_s_author_by_role_and_gives_a_co_author_no_working_copy(app_db, head, unit_teacher, kafedra, syllabus):
+    """SA-C43: the title page's authors are ids in a JSON list, so the export looks inside it; what a colleague wrote and the
+    reviewers they typed stay out. A department head's note on one's document is in the export, its author by role only."""
+    from zeka.modules.identity import repo as identity
+    from zeka.modules.identity import privacy
+    me, other, boss = head.user["id"], unit_teacher.user["id"], kafedra.user["id"]
+    doc = new_doc(head)
+    did = doc["doc"]["id"]
+    r = head.put(f"{API}/{did}/meta", {"title": doc["doc"]["title"], "authors": [me, other], "year": 2026, "city": "Bakı",
+                                       "reviewers": [{"name": "Rəyçi Adlı", "degree": "dosent", "place": "AzTU"}]})
+    assert r.status == 200, r.text
+    vid = head.post(f"{API}/{did}/versions").json["version"]["id"]
+    run("INSERT INTO content_notes(doc_id, version_id, section, text, author_id, created_at) VALUES(?,?,'s','Vahidi yazın',?,'x')", (did, vid, boss))
+    c = store.connect()
+    try:
+        mine, theirs, wrote = (identity.export_tables(c, x) for x in (me, other, boss))
+        whole = json.dumps(privacy.export(c, {"id": me})["tables"]["content_notes"], ensure_ascii=False)
+        c.rollback()
+    finally:
+        c.close()
+    own = next(x for x in mine["content_docs"] if x["id"] == did)
+    named = next(x for x in theirs["content_docs"] if x["id"] == did)
+    assert own["work"] and "Rəyçi Adlı" in own["reviewers"]
+    assert named["title"] == own["title"] and named["work"] is None and named["reviewers"] is None and named["created_by"] is None
+    note = next(x for x in mine["content_notes"] if x["doc_id"] == did)
+    assert note["author_role"] == "dept_head" and note["author_id"] is None and note["text"] == "Vahidi yazın"
+    assert kafedra.user["full_name"] not in whole
+    assert next(x for x in wrote["content_notes"] if x["doc_id"] == did)["author_id"] == boss
+    assert did not in {x["doc_id"] for x in theirs["content_notes"]}, "a co-author's export has no note on a colleague's document"
 
 
 def test_versions_saved_by_hand_have_a_cap(head, syllabus):
