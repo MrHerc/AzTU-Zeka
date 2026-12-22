@@ -517,7 +517,7 @@ def test_only_two_writers_of_materials():
     FAQ's own (qa/repo.py) fails here."""
     from pathlib import Path
     root = Path(__file__).resolve().parents[2] / "backend"
-    writers = sorted(str(p.relative_to(root)) for p in root.rglob("*.py")
+    writers = sorted(p.relative_to(root).as_posix() for p in root.rglob("*.py")
                      if re.search(r"(INSERT INTO|UPDATE|DELETE FROM)\s+materials\b", p.read_text(encoding="utf-8")))
     assert writers == ["zeka/legacy/store.py", "zeka/modules/qa/repo.py"], writers
 
