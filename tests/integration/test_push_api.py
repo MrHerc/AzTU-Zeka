@@ -82,7 +82,7 @@ def test_an_endpoint_that_is_not_a_known_push_service_is_refused(student, endpoi
 def test_keys_that_are_not_a_point_on_the_curve_and_a_16_byte_secret_are_refused(student):
     b = Browser()
     good = b.json()["keys"]
-    for keys in ({**good, "p256dh": webpush.b64u(b.public[:-1] + b"\x00")}, {**good, "p256dh": webpush.b64u(bytes(33))},
+    for keys in ({**good, "p256dh": webpush.b64u(b.public[:-1] + bytes([b.public[-1] ^ 1]))}, {**good, "p256dh": webpush.b64u(bytes(33))},
                  {**good, "auth": webpush.b64u(bytes(15))}, {"p256dh": good["p256dh"]}, "keys", None):
         r = student.post("/api/push/subscribe", {"endpoint": b.endpoint, "keys": keys})
         assert r.status == 400, (keys, r.text)

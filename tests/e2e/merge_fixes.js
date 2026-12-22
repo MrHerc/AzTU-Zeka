@@ -91,6 +91,22 @@ async function run(id, fn, out) {
     return { bodies, answer, asked: text.includes("səbəb lazımdır") };
   }, out);
 
+  // a session that ended elsewhere (another tab signed out, or it expired) leads to the sign-in page once: the page kept
+  // its user, so /login led home and home to /login again, about 50 requests a second
+  await run("ENDED", async () => {
+    const { ctx, p } = await page("teacher");
+    await p.goto(`${base}/#/`);
+    await settled(p);
+    await ctx.request.post(base + "/api/auth/logout");
+    let requests = 0;
+    p.on("request", (r) => { if (r.url().includes("/api/")) requests += 1; });
+    await p.evaluate(() => { location.hash = "#/notifications"; });
+    await p.waitForTimeout(2000);
+    const got = { requests, hash: await p.evaluate(() => location.hash), login: await p.locator(".login").count(), shell: await p.locator("#app").count() };
+    await ctx.close();
+    return got;
+  }, out);
+
   await browser.close();
   console.log(JSON.stringify(out));
 })().catch(async (e) => {

@@ -32,7 +32,8 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > - Qayda: «oxu, sonra yaz» yerinə əvvəl yazan əmr (kilidi o götürür), sonra yoxlama.
 > - Windows işi üç hissədədir, Python 3.14 ilə.
 > - `c381b9f`: CI-nin 12 işi də yaşıldır.
-> - **Yarış auditi:** eyni anda iki sorğuda 27 yer səhv işləyirdi (cədvəldə otaq toqquşması, jurnal, administratorlar), üstəlik testdə cəhd limiti və iş saatlarının təsdiqi. Budaq `claude/tender-meitner-avsvvh-races` (worktree `.claude/worktrees/races`), run `wf_4508227b-80d`: qurma, rəy və təkzib bitib, düzəliş və müstəqil yoxlama gedir. PASS olsa, `main`-ə birləşdir.
+> - **Yarış auditi (bitdi):** eyni anda iki sorğuda 27 yer səhv işləyirdi (cədvəldə otaq toqquşması, jurnal, administratorlar), üstəlik testdə cəhd limiti və iş saatlarının təsdiqi. Hamısı düzəldi, rəyin tapdıqları da. Testin cavabları indi serverdə saxlanılır (`PUT /api/attempts/{id}/answers`, miqrasiya `0262`, iş `quiz.finish`). Müstəqil yoxlama kodda səhv tapmadı; budaq iş budağına birləşdi.
+> - Birləşmədə düzələnlər: sessiya başqa yerdə bitəndə səhifə saniyədə təxminən 50 sorğu göndərirdi (`core.js`, 401); pəncərə fokusu yazan adamın əlindən alırdı (`modal()`); cədvəl dəyişəndə dekanlığın şərhi itirdi. İki test təsadüfən düşürdü: `test_push_api` (256-da 1) və düsturun vaxtı.
 >
 > **Yeni mərhələ (2026-12-21 axşam, sahibin tapşırığı: «Hamısını qur, AI tutordan başla, qalan kiçik qeydləri də tamamla»).**
 > - Model bölgüsü əvvəlki kimidir:
