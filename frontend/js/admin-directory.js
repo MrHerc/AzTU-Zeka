@@ -5,6 +5,7 @@ import { api, html, mount, on, ic, toast, modal, route, pageHead, loading, faile
 import { HOME, ROLE_LABEL, scopeName } from "./shell.js";
 
 const DEGREES = () => [["bachelor", t("Bakalavriat")], ["master", t("Magistratura")], ["phd", t("Doktorantura")]];
+const STUDY_FORMS = () => [["", "—"], ["full", t("Əyani")], ["extramural", t("Qiyabi")]];
 const UNIT_KINDS = () => [["lecture", t("Mühazirə")], ["seminar", t("Məşğələ")], ["lab", t("Laboratoriya")]];
 const STATUS_KINDS = () => [["admission", t("Qəbul")], ["group_change", t("Qrup dəyişikliyi")], ["transfer_in", t("Köçürülmə (gəliş)")],
   ["transfer_out", t("Köçürülmə (gediş)")], ["academic_leave", t("Akademik məzuniyyət")], ["expulsion", t("Xaric olunma")],
@@ -24,7 +25,8 @@ const ENT = () => ({
     fields: [["faculty_id", t("Fakültə"), "ref:faculties"], ["department_id", t("Kafedra"), "ref?:departments"], ["code", t("Kod"), "text"],
       ["name", t("Ad"), "text"], ["name_en", t("İngiliscə adı"), "text?"], ["degree", t("Dərəcə"), "degree"], ["years", t("Təhsil müddəti (il)"), "number"]] },
   groups: { title: t("Qruplar"), cols: [["name", t("Qrup")], ["year", t("Qəbul ili")], ["faculty_id", t("Fakültə"), "faculties"], ["specialty_id", t("İxtisas"), "specialties"]],
-    fields: [["name", t("Qrup"), "text"], ["year", t("Qəbul ili"), "number"], ["faculty_id", t("Fakültə"), "ref:faculties"], ["specialty_id", t("İxtisas"), "ref?:specialties"]] },
+    fields: [["name", t("Qrup"), "text"], ["year", t("Qəbul ili"), "number"], ["faculty_id", t("Fakültə"), "ref:faculties"], ["specialty_id", t("İxtisas"), "ref?:specialties"],
+      ["study_form", t("Təhsil forması"), "study_form"]] },
   terms: { title: t("Semestrlər"), cols: [["code", t("Kod")], ["name", t("Ad")], ["teaching_start", t("Tədris"), "period:teaching"], ["exam_start", t("İmtahan sessiyası"), "period:exam"]],
     fields: [["code", t("Kod"), "text"], ["name", t("Ad"), "text"], ["teaching_start", t("Tədrisin başlanğıcı"), "date"], ["teaching_end", t("Tədrisin sonu"), "date"],
       ["exam_start", t("Sessiyanın başlanğıcı"), "date"], ["exam_end", t("Sessiyanın sonu"), "date"]] },
@@ -118,6 +120,7 @@ route("/admin/directory", async (el, p, q) => {
         ${Object.values(target).map((o) => html`<option value="${o.id}" ${o.id === v ? "selected" : ""}>${label(o)}</option>`)}</select>`);
     }
     if (kind === "degree") return wrap(html`<select class="input" id="f-${k}" name="${k}">${optionsOf(DEGREES(), v || "bachelor")}</select>`);
+    if (kind === "study_form") return wrap(html`<select class="input" id="f-${k}" name="${k}">${optionsOf(STUDY_FORMS(), v)}</select>`);
     if (kind === "unit_kind") return wrap(html`<select class="input" id="f-${k}" name="${k}">${optionsOf(UNIT_KINDS(), v || "lecture")}</select>`);
     if (kind === "room_kind") return wrap(html`<select class="input" id="f-${k}" name="${k}">${optionsOf(ROOM_KINDS(), v || "classroom")}</select>`);
     if (kind === "flag" || kind === "flag1") return wrap(html`<select class="input" id="f-${k}" name="${k}">${optionsOf(FLAG(), String(v === "" ? Number(kind === "flag1") : v || 0))}</select>`);

@@ -163,6 +163,18 @@ def test_a_document_states_the_registry_s_facts_or_is_refused_by_name(prod):
     office = prod["who"]["academic_office"]
     run("UPDATE request_types SET enabled=1 WHERE code IN ('enrollment_certificate','transcript','academic_leave')")
     base = {"copies": "1", "delivery": "Elektron (QR kodlu PDF)", "org": "Bank"}
+    # the import stated no form of study: neither the issue nor the preview guesses «əyani»
+    group = q("SELECT id, study_form FROM study_groups")[0]
+    rid, r = issue(prod, "enrollment_certificate", {**base, "purpose": "Bank", "lang": "Azərbaycan dili"})
+    for no in (r, office.get(f"/api/requests/{rid}/preview")):
+        assert group["study_form"] is None and (no.status, no.json["code"]) == (409, "registry_incomplete") and "qrupun təhsil forması" in no.json["error"], no.text
+    assert office.put(f"/api/directory/groups/{group['id']}", {"study_form": "extramural"}).json["study_form"] == "extramural"
+    page = office.get(f"/api/requests/{rid}/preview")
+    assert page.status == 200 and "Təhsil forması: qiyabi;" in page.text and "əyani" not in page.text
+    assert office.post(f"/api/requests/{rid}/action", {"action": "issue"}).status == 200
+    assert office.put(f"/api/directory/groups/{group['id']}", {"study_form": "full"}).status == 200
+    did = q("SELECT id FROM documents WHERE request_id=?", (rid,))[0]["id"]
+    assert "Təhsil forması: qiyabi;" in prod["who"]["student"].get(f"/doc/{did}").text, "an issued document keeps the form it was issued with"
     for purpose in ("İş yeri", "Bank"):
         rid, r = issue(prod, "enrollment_certificate", {**base, "purpose": purpose, "lang": "Azərbaycan dili"})
         assert r.status == 200, r.text

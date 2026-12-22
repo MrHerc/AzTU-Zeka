@@ -3,7 +3,7 @@
 Field kinds: ``code`` (2-30 letters, digits, ``.``, ``_``, ``-``), ``code?`` (optional), ``text`` (2-200 characters),
 ``date`` (YYYY-MM-DD), ``year`` (1990-2100), ``int:lo:hi`` / ``int?:lo:hi``, ``ref:<entity>`` (a required id of another
 entity), ``ref?:<entity>`` (optional), ``degree``, ``login`` (a user name), ``role``, ``email?``, ``unit_kind``,
-``text?`` (optional);
+``text?`` (optional), ``study_form?``;
 for rooms (Task 18): ``ucode`` (a code kept in upper case: it is a URL and is printed on a QR sheet), ``short`` (1-30
 characters, a door number), ``room_kind`` and ``flag`` (yes or no, stored as 1 or 0; ``flag1``: yes when not given).
 """
@@ -12,11 +12,12 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from ...core.i18n import E, S_
+from ...core.i18n import E, Lit, S_
 from ...core.perms import ROLES
 
 PAGE = 50
 DEGREES = ("bachelor", "master", "phd")
+STUDY_FORMS = ("full", "extramural")                 # əyani, qiyabi; None: not stated
 UNIT_KINDS = ("lecture", "seminar", "lab")             # mühazirə, məşğələ, laboratoriya
 TEACHING_ROLES = ("teacher", "dept_head")
 ROOM_KINDS = ("lecture_hall", "classroom", "lab", "computer_lab", "office", "other")
@@ -37,7 +38,8 @@ ENTITIES: dict[str, dict] = {
                     "fields": {"faculty_id": "ref:faculties", "department_id": "ref?:departments", "code": "code",
                                "name": "text", "name_en": "text?", "degree": "degree", "years": "int?:1:8"}},
     "groups": {"table": "study_groups", "order": "name", "search": ("name",), "unique": ("name",), "stamps": False,
-               "fields": {"name": "code", "year": "year", "faculty_id": "ref:faculties", "specialty_id": "ref?:specialties"}},
+               "fields": {"name": "code", "year": "year", "faculty_id": "ref:faculties", "specialty_id": "ref?:specialties",
+                          "study_form": "study_form?"}},
     "terms": {"table": "academic_terms", "order": "teaching_start DESC", "search": ("code", "name"), "unique": ("code",),
               "fields": {"code": "code", "name": "text", "teaching_start": "date", "teaching_end": "date",
                          "exam_start": "date", "exam_end": "date"}},
@@ -78,6 +80,7 @@ def active_column(entity: str) -> tuple[str, object, object]:
 # the words the directory screen gives the fields (frontend/js/admin-directory.js): an error names the field the form shows (STAFF-18)
 FIELD_LABELS = {"code": S_("Kod"), "name": S_("Ad"), "name_en": S_("İngiliscə adı"), "years": S_("Təhsil müddəti (il)"), "year": S_("Qəbul ili"),
                 "faculty_id": S_("Fakültə"), "department_id": S_("Kafedra"), "specialty_id": S_("İxtisas"), "degree": S_("Dərəcə"),
+                "study_form": S_("Təhsil forması"),
                 "teaching_start": S_("Tədrisin başlanğıcı"), "teaching_end": S_("Tədrisin sonu"), "exam_start": S_("Sessiyanın başlanğıcı"),
                 "exam_end": S_("Sessiyanın sonu"), "username": S_("İstifadəçi adı"), "full_name": S_("Ad, soyad"), "role": S_("Rol"),
                 "group_id": S_("Qrup"), "group_ids": S_("Qruplar"), "to_group_id": S_("Yeni qrup"), "student_no": S_("Tələbə bileti №"),
@@ -139,6 +142,8 @@ def _value(kind: str, field: str, v):
         return None, E("Otağın növü düzgün deyil")
     if kind == "degree" and v not in DEGREES:
         return None, E("«{field}» sahəsində təhsil pilləsi bakalavriat, magistratura və ya doktorantura olmalıdır", field=label(field))
+    if kind == "study_form?" and v not in STUDY_FORMS:
+        return None, E("«{field}» sahəsində əyani və ya qiyabi seçin", field=label(field))
     if kind == "login":
         v = v.lower()
         if not LOGIN.fullmatch(v):
@@ -196,6 +201,13 @@ def record_problem(entity: str, record: dict) -> dict | None:
             return E("Tədris dövrü imtahan sessiyası başlamazdan əvvəl bitməlidir")
     if entity == "users" and record.get("role") != "student" and (record.get("group_id") or record.get("student_no")):
         return E("Qrup və tələbə bileti nömrəsi yalnız tələbəyə verilir")
+    return None
+
+
+def group_faculty_problem(faculty_id, specialty_faculty_id, faculty: str) -> dict | None:
+    """RS-2: a group belongs to its specialty's faculty, or its certificate and its dean's scope disagree (screen and import)."""
+    if faculty_id and specialty_faculty_id and faculty_id != specialty_faculty_id:
+        return E("Qrupun fakültəsi ixtisasının fakültəsindən fərqlidir: {value}", value=Lit(faculty))
     return None
 
 

@@ -31,7 +31,7 @@ COLUMNS: dict[str, dict[str, tuple[str, ...]]] = {
                     "nameEn": ("nameen", "ad (en)", "ingiliscə adı"), "degree": ("degree", "dərəcə", "təhsil pilləsi"),
                     "years": ("years", "təhsil müddəti"), "faculty": ("faculty", "fakültə"), "department": ("department", "kafedra")},
     "groups": {"sourcedId": ("sourcedid", "mənbə id"), "name": ("name", "qrup", "ad"), "year": ("year", "qəbul ili"),
-               "specialty": ("specialty", "ixtisas"), "faculty": ("faculty", "fakültə")},
+               "specialty": ("specialty", "ixtisas"), "faculty": ("faculty", "fakültə"), "studyForm": ("studyform", "təhsil forması")},
     "terms": {"sourcedId": ("sourcedid", "mənbə id"), "title": ("title", "ad"), "identifier": ("identifier", "kod"),
               "startDate": ("startdate", "tədrisin başlanğıcı"), "endDate": ("enddate", "tədrisin sonu"),
               "examStartDate": ("examstartdate", "sessiyanın başlanğıcı"), "examEndDate": ("examenddate", "sessiyanın sonu")},
@@ -147,6 +147,8 @@ def header_map(kind: str, header: list[str]) -> tuple[dict[str, int], dict | Non
 
 
 def row_hash(values: dict | list) -> str:
+    if isinstance(values, dict) and values.get("study_form", "") is None:      # not stated: as the links hashed before 0155
+        values = {k: v for k, v in values.items() if k != "study_form"}
     return hashlib.sha256(json.dumps(values, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
@@ -220,6 +222,9 @@ DEGREE = {"bachelor": "bachelor", "bakalavriat": "bachelor", "bakalavr": "bachel
           "phd": "phd", "doktorantura": "phd"}
 
 
+STUDY_FORM = {"full": "full", "əyani": "full", "extramural": "extramural", "qiyabi": "extramural"}
+
+
 def _specialty(x: dict) -> tuple[dict, dict | None]:
     """A degree, English name, length or department the file does not state stays None (RB-4: the importer keeps Zəka's)."""
     out: dict = {"degree": _lookup(DEGREE, x["degree"]) if x.get("degree") else None, "_faculty": x.get("faculty") or None,
@@ -237,7 +242,9 @@ def _specialty(x: dict) -> tuple[dict, dict | None]:
 
 def _group(x: dict) -> tuple[dict, dict | None]:
     out: dict = {"_specialty": x.get("specialty") or None, "_faculty": x.get("faculty") or None}
-    for name, kind, v in (("name", "code", x.get("name")), ("year", "year", an_int(x.get("year") or "", 0, 9999))):
+    form = x.get("studyForm")                      # absent or empty: None, not stated
+    for name, kind, v in (("name", "code", x.get("name")), ("year", "year", an_int(x.get("year") or "", 0, 9999)),
+                          ("study_form", "study_form?", _lookup(STUDY_FORM, form) or form if form else None)):
         out[name], problem = _field(kind, name, v)
         if problem:
             return {}, problem

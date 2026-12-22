@@ -722,8 +722,11 @@ def verify_page(req):
 
 def _stored(d: dict) -> tuple[dict, dict]:
     """The document as it was issued: its fields from the stored payload; status and revocation stay the registry's. A
-    payload of version 1 was printed with these values where the registry had none (RB-1): it still reads the same."""
+    payload of version 1 was printed with these values where the registry had none (RB-1), one before version 3 as a
+    full-time student's: it still reads the same."""
     p = json.loads(d["payload"])
+    if p["v"] < 3:
+        p["holder"]["study_form"] = "full"
     if p["v"] == 1:
         h, en = p["holder"], p["data"].get("lang") == "İngilis dili"
         h["year"], h["admission_year"] = h.get("year") or 2, h.get("admission_year") or 2025

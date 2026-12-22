@@ -36,6 +36,13 @@ def _check_refs(c, entity: str, values: dict) -> dict | None:
     return None
 
 
+def _group_faculty(c, entity: str, record: dict) -> dict | None:
+    if entity != "groups":
+        return None
+    spec, fac = repo.get(c, "specialties", record["specialty_id"]), repo.get(c, "faculties", record["faculty_id"])
+    return domain.group_faculty_problem(fac["id"], spec["faculty_id"], fac["name"]) if spec and fac else None
+
+
 def _taken(c, entity: str, values: dict, exclude: int | None = None) -> bool:
     return any(values.get(col) is not None and repo.taken(c, entity, col, values[col], exclude) for col in domain.unique(entity))
 
@@ -96,7 +103,7 @@ def create(c, user, entity: str, body: dict):
     activation code (a student) or, for staff in prod, a temporary password two administrators approve (Task 49)."""
     begin(c)
     values, problem = domain.clean(entity, body)
-    problem = problem or domain.record_problem(entity, values) or _check_refs(c, entity, values)
+    problem = problem or domain.record_problem(entity, values) or _check_refs(c, entity, values) or _group_faculty(c, entity, values)
     if problem:
         return "invalid", problem
     if _taken(c, entity, values):
@@ -120,7 +127,7 @@ def check(c, entity: str, rid: int, body: dict) -> tuple[str, Any]:
         return "missing", None
     values, problem = domain.clean(entity, body, partial=True)
     merged = {**current, **values}
-    problem = problem or domain.record_problem(entity, merged) or _check_refs(c, entity, values)
+    problem = problem or domain.record_problem(entity, merged) or _check_refs(c, entity, values) or _group_faculty(c, entity, merged)
     if problem:
         return "invalid", problem
     if _taken(c, entity, values, exclude=rid):

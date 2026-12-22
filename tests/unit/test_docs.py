@@ -12,7 +12,7 @@ CTX = {"university": {"name": "Azərbaycan Texniki Universiteti", "name_en": "Az
        "specialty": {"name": "Kompüter mühəndisliyi", "name_en": "Computer Engineering", "level": "Bakalavriat", "level_en": "Bachelor's degree", "years": 4},
        "base_url": "https://zeka.example.az"}
 HOLDER = {"full_name": "Aysel Məmmədova", "patronymic": "Elçin qızı", "year": 2, "admission_year": 2025, "group": "İT-25-1",
-          "student_no": "25-110001", "funding": "Dövlət sifarişi"}
+          "student_no": "25-110001", "funding": "Dövlət sifarişi", "study_form": "full"}
 ISSUER = {"full_name": "Nigar Həsənova"}
 
 
@@ -46,6 +46,26 @@ def test_enrollment_body_azerbaijani_by_purpose():
     assert "Aysel Məmmədova Elçin qızı" in txt and "hərbi komissarlığa" in txt and "2025–2029" in txt and "Qurum: Yasamal RHK." in txt
     other = docs.enrollment_body(HOLDER, {"purpose": "Digər", "purpose_other": "kredit üçün"}, CTX, False)
     assert "tələb olunan yerə" in other and "Təyinatı: kredit üçün." in other
+
+
+@pytest.mark.parametrize("purpose", [*docs.PLACE_AZ, "Digər"])
+def test_an_extramural_student_s_certificate_states_nothing_of_full_time_study(purpose):
+    """«əyani», weekday classes and an end year were written for everybody; the registry has no extramural length of study."""
+    far = {**HOLDER, "study_form": "extramural"}
+    az, en = (docs.enrollment_body(far, {"purpose": purpose}, CTX, lang) for lang in (False, True))
+    assert "Təhsil forması: qiyabi;" in az and "əyani" not in az and "həftə içi" not in az and "2029" not in az
+    assert "is a part-time 2nd-year student" in en and "Mode of study: part-time." in en and "Year of admission: 2025." in en
+    assert "full-time" not in en and "2029" not in en
+    full = docs.enrollment_body(HOLDER, {"purpose": purpose}, CTX, True)
+    assert "is a full-time 2nd-year student" in full and "Period of study: 2025–2029. Mode of study: full-time." in full
+
+
+def test_a_certificate_needs_the_group_s_form_of_study_and_the_other_documents_do_not():
+    lacks = lambda kind, form, **d: docs.missing(kind, {**HOLDER, "study_form": form}, d, CTX["faculty"], {**CTX["specialty"], "years": None})  # noqa: E731
+    assert lacks("enrollment_certificate", None, purpose="Bank") == ["qrupun təhsil forması"]
+    assert lacks("transcript", None) == lacks("academic_leave", None) == []
+    assert lacks("enrollment_certificate", "full", purpose="Hərbi komissarlıq") == ["ixtisasın təhsil müddəti"]
+    assert lacks("enrollment_certificate", "extramural", purpose="Hərbi komissarlıq") == []        # it states no length
 
 
 def test_enrollment_body_english_is_transliterated():
