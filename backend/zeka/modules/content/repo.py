@@ -156,8 +156,42 @@ def prune_auto(c, did: int, keep: int) -> int:
                      (did, did, keep)).rowcount
 
 
+# A document's live version: the newest of its published and retracted ones, when it is published. An older published one
+# stays in the history (a status moves only along the chain) but is no longer what students read; a retraction ends both.
+LIVE = ("(SELECT x.id FROM content_versions x WHERE x.doc_id = {d} AND x.status IN ('published', 'retracted') "
+        "ORDER BY x.version DESC LIMIT 1)")
+
+
+def live(c, did: int):
+    """The document's live (published) version with its text and title page, None when nothing is published now."""
+    return row(c, f"SELECT {VERSION_COLS}, v.data, v.meta FROM content_versions v WHERE v.id = {LIVE.format(d='?')} "  # nosec B608: constant
+                  "AND v.status = 'published'", (did,))
+
+
+def live_head(c, did: int):
+    """The live version without its text: its id, number and title page (a list, a link's check)."""
+    return row(c, f"SELECT {VERSION_COLS}, v.meta FROM content_versions v WHERE v.id = {LIVE.format(d='?')} "  # nosec B608: constant
+                  "AND v.status = 'published'", (did,))
+
+
+def published_texts(c, limit: int) -> list[dict]:
+    """SA-C12: each document's live version and its material's text, for the hourly comparison (content.clean)."""
+    return rows(c, f"SELECT d.id doc_id, d.course_id, v.id version_id, v.version, v.data, v.meta, m.text FROM content_docs d "  # nosec B608
+                   f"JOIN content_versions v ON v.id = {LIVE.format(d='d.id')} AND v.status = 'published' "
+                   "JOIN materials m ON m.id = d.material_id WHERE d.material_id IS NOT NULL ORDER BY d.id LIMIT ?", (limit,))
+
+
+def admins(c) -> list[int]:
+    return [r["id"] for r in rows(c, "SELECT id FROM users WHERE role = 'admin' AND status = 'active'")]
+
+
+def first_time(c, kind: str, oid: int, mark: str, day: str) -> bool:
+    """True the first time this mark is seen (reminders_sent: one alert, whichever worker or job sees it)."""
+    return c.execute("INSERT OR IGNORE INTO reminders_sent(kind, obj_id, threshold, sent_at) VALUES(?,?,?,?)", (kind, oid, mark, day)).rowcount == 1
+
+
 def published_data(c, did: int):
-    return row(c, "SELECT id, data FROM content_versions WHERE doc_id = ? AND status = 'published' ORDER BY version DESC LIMIT 1", (did,))
+    return row(c, f"SELECT id, data FROM content_versions WHERE id = {LIVE.format(d='?')} AND status = 'published'", (did,))  # nosec B608
 
 
 # ---------------------------------------------------------------- figures (SA-C15, SA-C16)
@@ -205,8 +239,9 @@ def reviewed_holds(c, did: int, fid: int) -> bool:
 
 
 def published_holds(c, did: int, fid: int) -> bool:
-    return row(c, "SELECT 1 FROM content_versions WHERE id = (SELECT id FROM content_versions WHERE doc_id = ? AND status = 'published' "
-                  "ORDER BY version DESC LIMIT 1) AND instr(data, ?) > 0", (did, f'"file_id":{fid},')) is not None
+    """The document's live version holds the figure (SA-C16: what a student reads; nothing after a retraction)."""
+    return row(c, f"SELECT 1 FROM content_versions WHERE id = {LIVE.format(d='?')} AND status = 'published' "  # nosec B608: constant
+                  "AND instr(data, ?) > 0", (did, f'"file_id":{fid},')) is not None
 
 
 def orphan_files(c, before: str, limit: int) -> list[dict]:
@@ -272,3 +307,184 @@ def acked(c, uid: int, did: int) -> bool:
     """The teacher confirmed sending this document's material to the external model (SA-C31, audit content_ai_ack)."""
     return row(c, "SELECT 1 FROM audit WHERE action = 'content_ai_ack' AND +user_id = ? AND +entity = 'content_doc' AND detail = ? LIMIT 1",
                (uid, f"#{did}")) is not None     # the unary + keeps SQLite on the rare action's index, not every document's rows
+
+
+# ---------------------------------------------------------------- the chain (batch C: C-20, C-22)
+def set_status(c, vid: int, old: str, new: str, **once) -> bool:
+    """A version's step, only from the status the caller read (a second click or a lost race changes nothing); ``once``:
+    the columns a step writes the first time (decided_by, decided_at, note, protocol_no, protocol_date: 0530 keeps them)."""
+    cols = "".join(f", {k} = COALESCE({k}, ?)" for k in once)
+    return c.execute(f"UPDATE content_versions SET status = ?{cols} WHERE id = ? AND status = ?",  # nosec B608: the column names are the caller's constants
+                     (new, *once.values(), vid, old)).rowcount == 1
+
+
+def add_step(c, vid: int, action: str, uid: int, at: str, note: str | None = None):
+    c.execute("INSERT INTO content_steps(version_id, action, user_id, at, note) VALUES(?,?,?,?,?)", (vid, action, uid, at, note or None))
+
+
+def steps(c, vid: int) -> list[dict]:
+    return rows(c, "SELECT s.action, s.at, s.note, u.full_name who FROM content_steps s LEFT JOIN users u ON u.id = s.user_id "
+                   "WHERE s.version_id = ? ORDER BY s.id", (vid,))
+
+
+def waiting(c, did: int, keep: int) -> list[int]:
+    """The document's submitted or approved versions other than ``keep``: a newer submission withdraws them (S1's rule)."""
+    return [r["id"] for r in rows(c, "SELECT id FROM content_versions WHERE doc_id = ? AND id <> ? AND status IN ('submitted', 'approved')",
+                                  (did, keep))]
+
+
+def newer_decided(c, did: int, version: int) -> bool:
+    """A version after this one went past saved: this one is no longer the one a step acts on."""
+    return row(c, "SELECT 1 FROM content_versions WHERE doc_id = ? AND version > ? AND status <> 'saved' LIMIT 1", (did, version)) is not None
+
+
+def set_material(c, did: int, mid: int | None):
+    c.execute("UPDATE content_docs SET material_id = ? WHERE id = ?", (mid, did))
+
+
+def material_of(c, did: int) -> int | None:
+    r = row(c, "SELECT material_id FROM content_docs WHERE id = ?", (did,))
+    return r["material_id"] if r else None
+
+
+def linked(c, did: int, kind: str) -> list[int]:
+    return [r["ref_id"] for r in rows(c, "SELECT DISTINCT ref_id FROM content_links WHERE doc_id = ? AND kind = ? ORDER BY ref_id", (did, kind))]
+
+
+def students(c, cid: int, today: str) -> list[int]:
+    """The course's students now: an enrolment not ended before today and an active account (who reads a publication)."""
+    return [r["user_id"] for r in rows(c, "SELECT e.user_id FROM enrollments e JOIN users u ON u.id = e.user_id WHERE e.course_id = ? "
+                                          "AND (e.end_date IS NULL OR e.end_date >= ?) AND u.status = 'active'", (cid, today))]
+
+
+def unit_teachers(c, cid: int) -> list[int]:
+    return [r["teacher_id"] for r in rows(c, "SELECT DISTINCT teacher_id FROM teaching_units WHERE course_id = ? AND active = 1 "
+                                             "AND teacher_id IS NOT NULL", (cid,))]
+
+
+def told(c, uids: list[int], link: str, since: str) -> bool:
+    """One of these students was told of the document's publication since then (SA-C37: at most once a day)."""
+    if not uids:
+        return False
+    marks = ",".join("?" * len(uids))
+    return row(c, f"SELECT 1 FROM notifications WHERE user_id IN ({marks}) AND kind = 'content' AND link = ? AND created_at >= ? LIMIT 1",  # nosec B608
+               [*uids, link, since]) is not None
+
+
+def unread_notice(c, uid: int, link: str) -> bool:
+    return row(c, "SELECT 1 FROM notifications WHERE user_id = ? AND read_at IS NULL AND kind = 'content' AND link = ? LIMIT 1",
+               (uid, link)) is not None
+
+
+# ---------------------------------------------------------------- review notes and the queue (C-21)
+NOTE_COLS = ("n.id, n.version_id, v.version, n.section, n.text, n.created_at, n.resolved_at, a.full_name author, r.full_name resolver")
+
+
+def notes(c, did: int) -> list[dict]:
+    return rows(c, f"SELECT {NOTE_COLS} FROM content_notes n JOIN content_versions v ON v.id = n.version_id "  # nosec B608: constant
+                   "LEFT JOIN users a ON a.id = n.author_id LEFT JOIN users r ON r.id = n.resolved_by WHERE n.doc_id = ? "
+                   "ORDER BY n.resolved_at IS NOT NULL, n.id DESC", (did,))
+
+
+def note(c, did: int, nid: int):
+    return row(c, "SELECT id, author_id, resolved_at FROM content_notes WHERE id = ? AND doc_id = ?", (nid, did))
+
+
+def add_note(c, did: int, vid: int, section: str, text: str, uid: int, at: str) -> int:
+    return c.execute("INSERT INTO content_notes(doc_id, version_id, section, text, author_id, created_at) VALUES(?,?,?,?,?,?)",
+                     (did, vid, section, text, uid, at)).lastrowid
+
+
+def resolve_note(c, did: int, nid: int, uid: int, at: str) -> bool:
+    return c.execute("UPDATE content_notes SET resolved_by = ?, resolved_at = ? WHERE id = ? AND doc_id = ? AND resolved_at IS NULL",
+                     (uid, at, nid, did)).rowcount == 1
+
+
+def open_notes(c, did: int) -> int:
+    return row(c, "SELECT COUNT(*) n FROM content_notes WHERE doc_id = ? AND resolved_at IS NULL", (did,))["n"]
+
+
+def _scope_sql(scope: dict) -> tuple[str, list]:
+    """A role's scope ({all, faculties, departments, courses}) as a condition on ``co`` and ``dp`` (SA-C44: in SQL)."""
+    if scope.get("all"):
+        return "1", []
+    parts, args = [], []
+    for col, key in (("co.department_id", "departments"), ("dp.faculty_id", "faculties"), ("co.id", "courses")):
+        ids = sorted(scope.get(key) or ())
+        if ids:
+            parts.append(f"{col} IN ({','.join('?' * len(ids))})")
+            args += ids
+    return ("(" + " OR ".join(parts) + ")") if parts else "0", args
+
+
+def queue(c, scope: dict, offset: int, limit: int) -> tuple[int, list[dict]]:
+    """The submitted versions of the documents in a department head's scope, oldest first, a page at a time: two queries
+    whatever the page's length (the count, then the page with its course, document, title page, submitter, the previous
+    decided version and the open notes)."""
+    cond, args = _scope_sql(scope)
+    frm = ("FROM content_versions v JOIN content_docs d ON d.id = v.doc_id JOIN courses co ON co.id = d.course_id "
+           "LEFT JOIN departments dp ON dp.id = co.department_id")
+    where = f"WHERE v.status = 'submitted' AND {cond}"
+    total = row(c, f"SELECT COUNT(*) n {frm} {where}", args)["n"]  # nosec B608: constant parts and marks
+    page = rows(c, f"SELECT v.id version_id, v.version, v.created_at submitted_at, v.meta, d.id doc_id, d.title, d.kind, d.course_id, "  # nosec B608
+                   "co.code, co.name course, u.full_name submitted_by, (SELECT p.id FROM content_versions p WHERE p.doc_id = d.id AND "
+                   "p.version < v.version AND p.status IN ('returned', 'withdrawn', 'published', 'retracted') ORDER BY p.version DESC LIMIT 1) "
+                   "previous_id, (SELECT COUNT(*) FROM content_notes n WHERE n.doc_id = d.id AND n.resolved_at IS NULL) open_notes "
+                   f"{frm} LEFT JOIN users u ON u.id = v.author_id {where} ORDER BY v.created_at, v.id LIMIT ? OFFSET ?", [*args, limit, offset])
+    return total, page
+
+
+# ---------------------------------------------------------------- links (C-26, C-27)
+def add_link(c, did: int, vid: int, kind: str, ref: int, uid: int, at: str):
+    c.execute("INSERT INTO content_links(doc_id, version_id, kind, ref_id, created_by, at) VALUES(?,?,?,?,?,?)", (did, vid, kind, ref, uid, at))
+
+
+def doc_of_assignment(c, aid: int) -> int | None:
+    """The newest document a lab assignment was linked to."""
+    r = row(c, "SELECT doc_id FROM content_links WHERE kind = 'assignment' AND ref_id = ? ORDER BY id DESC LIMIT 1", (aid,))
+    return r["doc_id"] if r else None
+
+
+# ---------------------------------------------------------------- copying an earlier document (C-28)
+def copy_sources(c, uid: int, code: str, cid: int) -> list[dict]:
+    """The caller's own documents of the same course code in its other offerings (SA-C09: never another person's)."""
+    return rows(c, "SELECT d.id, d.kind, d.title, d.weeks, d.lab_no, d.course_id, d.created_at, co.code, t.name term FROM content_docs d "
+                   "JOIN courses co ON co.id = d.course_id LEFT JOIN academic_terms t ON t.id = co.term_id "
+                   "WHERE d.created_by = ? AND co.code = ? AND d.course_id <> ? ORDER BY d.id DESC LIMIT 200", (uid, code, cid))
+
+
+def copy_doc(c, did: int):
+    """A document to copy with its text: the newest published version's, else its working copy."""
+    return row(c, f"SELECT {DOC_COLS}, COALESCE((SELECT v.data FROM content_versions v WHERE v.doc_id = d.id AND "  # nosec B608
+                  "v.status = 'published' ORDER BY v.version DESC LIMIT 1), d.work) text FROM content_docs d WHERE d.id = ?", (did,))
+
+
+def add_copy(c, cid: int, src: dict, title: str, weeks: str, lab_no, uid: int, authors: str, svid: int, work: str, at: str) -> int:
+    return c.execute("INSERT INTO content_docs(course_id, kind, title, weeks, lab_no, created_by, authors, reviewers, city, year, syllabus_version_id, "
+                     "work, rev, work_by, work_at, llm, assisted, copied_from, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)",
+                     (cid, src["kind"], title, weeks, lab_no, uid, authors, src["reviewers"], src["city"], src["year"], svid, work, uid, at,
+                      src["llm"], src["assisted"], src["id"], at)).lastrowid
+
+
+def copy_figures(c, src: int, did: int, ids: list[int], uid: int, at: str):
+    """SA-C09: the copy holds the same figure rows of the source document only (never a file the source does not hold)."""
+    if ids:
+        marks = ",".join("?" * len(ids))
+        c.execute(f"INSERT OR IGNORE INTO content_figures(doc_id, file_id, added_by, added_at, confirmed_by, confirmed_at) "  # nosec B608: marks only
+                  f"SELECT ?, file_id, ?, ?, confirmed_by, confirmed_at FROM content_figures WHERE doc_id = ? AND file_id IN ({marks})",
+                  (did, uid, at, src, *ids))
+
+
+# ---------------------------------------------------------------- warnings and the print (C-25, C-29)
+def alive(c, cid: int, ids: list[int], faq: str) -> set[int]:
+    """Of the cited passages, those still in the course's source set (their material current and uploaded)."""
+    if not ids:
+        return set()
+    marks = ",".join("?" * len(ids))
+    return {r["id"] for r in rows(c, f"SELECT ch.id FROM chunks ch JOIN materials m ON m.id = ch.material_id WHERE ch.id IN ({marks}) "  # nosec B608
+                                     f"AND {_SOURCE}", [*ids, cid, faq])}
+
+
+def print_head(c, cid: int) -> dict:
+    return row(c, "SELECT f.name faculty, dp.name department, t.name term FROM courses co LEFT JOIN departments dp ON dp.id = co.department_id "
+                  "LEFT JOIN faculties f ON f.id = dp.faculty_id LEFT JOIN academic_terms t ON t.id = co.term_id WHERE co.id = ?", (cid,)) or {}

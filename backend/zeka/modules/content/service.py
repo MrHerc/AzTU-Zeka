@@ -15,7 +15,7 @@ import time
 from datetime import datetime, timedelta
 
 from ...core import jobs
-from ...core.i18n import S_, E
+from ...core.i18n import S_, E, T3
 from ...core.security import LIMITS
 from ...core.web import HTTPError
 from ...legacy import store
@@ -23,6 +23,7 @@ from ...legacy.store import J, audit, iso, now
 from ..ai import service as ai
 from ..classwork import service as classwork
 from ..learning import service as learning
+from ..qa import service as qa
 from ..syllabus import service as syllabus
 from . import domain, images, repo
 
@@ -100,7 +101,13 @@ def _doc_out(c, d: dict, current_syllabus: int | None) -> dict:
             "lab_no": d["lab_no"], "created_by": d["created_by"], "authors": [{"id": a, "full_name": named.get(a)} for a in authors],
             "reviewers": J(d["reviewers"], []), "city": d["city"], "year": d["year"], "rev": d["rev"], "work_at": d["work_at"],
             "llm": bool(d["llm"]), "assisted": bool(d["assisted"]), "created_at": d["created_at"], "status": d.get("status"),
-            "syllabus_changed": current_syllabus is not None and d["syllabus_version_id"] != current_syllabus}
+            "syllabus_changed": current_syllabus is not None and d["syllabus_version_id"] != current_syllabus,
+            "published": bool(d["material_id"])}
+
+
+def _copied_from(d: dict, user) -> dict:
+    """SA-C09: which earlier document a copy came from is its author's to know only."""
+    return {"copied_from": d["copied_from"]} if d["created_by"] == user["id"] and d["copied_from"] else {}
 
 
 def _versions_out(c, items: list[dict]) -> list[dict]:
@@ -146,20 +153,53 @@ def course_docs(c, user, cid: int) -> dict:
 
 
 def view(c, user, did: int) -> dict:
-    """A document as its reader sees it: a teacher its working copy, versions and what the gate finds; a department head
-    the versions submitted for review and nothing of the working copy (SA-C04)."""
+    """A document as its reader sees it: a teacher its working copy, versions, what the gate finds and what to look at
+    (C-29: warnings never stop a submission); a department head the versions submitted for review and nothing of the
+    working copy (SA-C04). Both: the open notes, the live version and the steps the reader may take now."""
     ctx = reach(c, user, did, work=True)
     d, co = ctx["doc"], ctx["course"]
     pub = _current_syllabus(c, co["id"])
-    out: dict = {"doc": _doc_out(c, d, pub["id"] if pub else None), "course": {"id": co["id"], "code": co["code"], "name": co["name"]},
-                 "can_edit": ctx["edit"], "is_head": ctx["head"]}
+    versions = repo.versions(c, did, ctx["role"] != "teacher")
+    live = repo.live_head(c, did)
+    notes = repo.open_notes(c, did)
+    out: dict = {"doc": _doc_out(c, d, pub["id"] if pub else None) | _copied_from(d, user),
+                 "course": {"id": co["id"], "code": co["code"], "name": co["name"]},
+                 "can_edit": ctx["edit"], "is_head": ctx["head"], "open_notes": notes, "live_id": live["id"] if live else None,
+                 "actions": actions(ctx, versions, live["id"] if live else None)}
     if ctx["role"] == "teacher":
         work = J(d["work"], {"sections": []})
-        out |= {"sections": work["sections"], "rev": d["rev"], "versions": _versions_out(c, repo.versions(c, did, False)),
+        weeks = J(d["weeks"], [])
+        alive = repo.alive(c, co["id"], domain.cited_chunks(work), qa.FAQ_FILE)
+        out |= {"sections": work["sections"], "rev": d["rev"], "versions": _versions_out(c, versions),
                 "teachers": repo.course_teachers(c, co["id"]),
-                "checks": domain.gate(d["kind"], work, domain.required(d["kind"], J(d["weeks"], [])))}
+                "checks": domain.gate(d["kind"], work, domain.required(d["kind"], weeks)) + domain.warnings(
+                    d["kind"], work, domain.outcomes_of(pub["data"], weeks) if pub else [], J(d["reviewers"], []),
+                    out["doc"]["syllabus_changed"], alive, notes)}
     else:
-        out["versions"] = _versions_out(c, repo.versions(c, did, True))
+        out["versions"] = _versions_out(c, versions)
+    return out
+
+
+def actions(ctx: dict, versions: list[dict], live_id: int | None) -> list[dict]:
+    """The steps the reader may take now and on which version (the page's buttons; each step decides again): the head
+    teacher submits the newest version unless it waits, withdraws a submitted one, publishes an approved one; a department
+    head approves a submitted one and returns a submitted or approved one; either retracts the live one."""
+    out = []
+    newest = versions[0] if versions else None
+    waiting = next((v for v in versions if v["status"] in ("submitted", "approved")), None)
+    if ctx["role"] == "teacher" and ctx["head"]:
+        if not newest or newest["status"] not in ("submitted", "approved"):          # none yet: the page saves one first
+            out.append({"action": "submit", "version_id": newest["id"] if newest else None})
+        if waiting and waiting["status"] == "submitted":
+            out.append({"action": "withdraw", "version_id": waiting["id"]})
+        if waiting and waiting["status"] == "approved":
+            out.append({"action": "publish", "version_id": waiting["id"]})
+    if ctx["role"] == "dept_head" and waiting:
+        if waiting["status"] == "submitted":
+            out.append({"action": "approve", "version_id": waiting["id"]})
+        out.append({"action": "return", "version_id": waiting["id"]})
+    if live_id and (ctx["head"] or ctx["role"] == "dept_head"):
+        out.append({"action": "retract", "version_id": live_id})
     return out
 
 
@@ -227,6 +267,52 @@ def delete(c, user, did: int) -> dict:
     repo.delete_doc(c, did)
     audit(c, user["id"], "content_delete", "content_doc", f"#{did} · course #{ctx['course']['id']}")
     return {"deleted": True}
+
+
+# ---------------------------------------------------------------- an earlier document copied (C-28, D-7, F20, SA-C09)
+def copy_sources(c, user, cid: int) -> dict:
+    """The caller's own documents of the same course code in its other offerings: what «Əvvəlki semestrdən köçür» offers."""
+    co = _course(c, user, cid)
+    if user["role"] != "teacher":
+        raise _gone()
+    return {"items": [r | {"weeks": J(r["weeks"], [])} for r in repo.copy_sources(c, user["id"], co["code"], cid)]}
+
+
+def copy(c, user, cid: int, body) -> dict:
+    """A new working copy of the caller's own earlier document (another offering of the same course code; any other id is
+    the 404 of a missing one): its text (the newest published version's, else its working copy) with every citation's
+    passage dropped and its block marked again (F20), the new syllabus's outcomes, the same figures, the same disclosure
+    flags; no status, no protocol. ``weeks`` and ``lab_no`` default to the earlier document's."""
+    co = _course(c, user, cid)
+    src_id = body.integer("from", None, lo=1)
+    src = repo.copy_doc(c, src_id) if src_id and user["role"] == "teacher" else None
+    src_co = repo.course(c, src["course_id"]) if src else None
+    if not src or not src_co or src["created_by"] != user["id"] or src_co["code"] != co["code"] or src["course_id"] == cid:
+        raise _gone()
+    pub = _current_syllabus(c, cid)
+    if pub is None:
+        raise HTTPError(409, "Fənnin dərc olunmuş sillabusu yoxdur: sənəd sillabus əsasında hazırlanır", code="no_syllabus")
+    clean, problem = domain.create_input({"kind": src["kind"], "weeks": body.get("weeks", J(src["weeks"], [])),
+                                          "lab_no": body.get("lab_no", src["lab_no"])}, pub["data"])
+    if problem or clean is None:
+        raise domain.Refused(problem or E("Yanlış dəyər: {field}", field="weeks"), "weeks")
+    if repo.count_docs(c, cid) >= DOCS_MAX:
+        raise HTTPError(409, E("Bir fəndə ən çox {n} sənəd ola bilər", n=DOCS_MAX), code="too_many")
+    _limit("content_new", user)
+    repo.lock(c)
+    _course(c, user, cid)
+    if repo.count_docs(c, cid) >= DOCS_MAX:
+        raise HTTPError(409, E("Bir fəndə ən çox {n} sənəd ola bilər", n=DOCS_MAX), code="too_many")
+    held = repo.figure_files(c, src["id"])
+    work = domain.copied(J(src["text"], {"sections": []}), pub["data"], clean["weeks"])
+    for sec in work["sections"]:              # SA-C09: a figure the earlier document does not hold never comes along
+        sec["blocks"] = [b for b in sec["blocks"] if b["type"] != "figure" or b["file_id"] in held]
+    at = iso(now())
+    did = repo.add_copy(c, cid, src, src["title"], domain.canonical(clean["weeks"]), clean["lab_no"], user["id"],
+                        domain.canonical([user["id"]]), pub["id"], domain.canonical(work), at)
+    repo.copy_figures(c, src["id"], did, domain.figure_ids(work), user["id"], at)
+    audit(c, user["id"], "content_copy", "content_doc", f"#{src['id']} → #{did} · course #{cid}")
+    return view(c, user, did)
 
 
 # ---------------------------------------------------------------- the working copy and versions (C-05)
@@ -468,7 +554,25 @@ def clean(c) -> str:
             os.unlink(p)
             blobs += 1
     c.commit()
-    return f"files {n} · blobs {blobs}"
+    return f"files {n} · blobs {blobs} · changed {integrity(c)}"
+
+
+def integrity(c) -> int:
+    """SA-C12: a published document's material is its live version's text, as the publication wrote it; one that is not
+    (changed behind the application) is audited ``content_integrity`` and told to the administrators, once a version."""
+    found = 0
+    day = now().date().isoformat()
+    for r in repo.published_texts(c, 5000):
+        if r["text"] == domain.to_markdown(J(r["meta"], {}).get("title", ""), J(r["data"], {"sections": []})):
+            continue
+        found += 1
+        if repo.first_time(c, "content_integrity", r["version_id"], "material", day):
+            audit(c, None, "content_integrity", "content_doc", f"#{r['doc_id']} · v{r['version']} · course #{r['course_id']}")
+            if admins := repo.admins(c):
+                store.notify(c, admins, "content", T3("Tədris sənədinin dərc olunmuş mətni dəyişdirilib: sənəd #{id}", id=r["doc_id"]),
+                             "", f"/admin/audit?action=content_integrity")
+    c.commit()
+    return found
 
 
 jobs.periodic("content.clean", timedelta(hours=1), clean)

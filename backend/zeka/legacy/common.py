@@ -621,9 +621,12 @@ def msg_out(m, kb=False):
 
 def search_chunks(course_id, q, k=4):
     """The course's sections that answer ``q`` (Task 51, T-11: hybrid retrieval with the course head's own term lines);
-    [] is the honest "no source". The course filter is inside the search: no stage sees another course's section."""
-    return engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id,
-                           extra=engine.INDEX["tutor_terms"].docs.get(course_id))
+    [] is the honest "no source". The course filter is inside the search: no stage sees another course's section. The
+    uploaded materials first; only when they answer nothing, the course's published teaching documents (Task 53, F7: a
+    document quotes its lecture, so the lecture keeps the citation; a topic only a document's author wrote comes from it)."""
+    extra = engine.INDEX["tutor_terms"].docs.get(course_id)
+    return (engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id and not m.get("doc"), extra=extra)
+            or engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id and m.get("doc"), extra=extra))
 
 
 def q_load(c, qid):

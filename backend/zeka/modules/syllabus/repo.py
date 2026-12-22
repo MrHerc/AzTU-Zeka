@@ -57,6 +57,11 @@ def version(c, cid: int, vid: int):
     return row(c, "SELECT * FROM syllabus_versions WHERE course_id=? AND id=?", (cid, vid))
 
 
+def version_by_id(c, vid: int):
+    """A version by its id alone (Task 53: the syllabus a teaching document was written against)."""
+    return row(c, "SELECT id, course_id, version, status, data FROM syllabus_versions WHERE id=?", (vid,))
+
+
 def latest(c, cid: int):
     return row(c, "SELECT * FROM syllabus_versions WHERE course_id=? ORDER BY version DESC LIMIT 1", (cid,))
 

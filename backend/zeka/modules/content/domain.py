@@ -71,9 +71,11 @@ RUBRIC_TEMPLATE = {"max_score": 10.0, "criteria": [
 
 
 def new_id(taken: set[str]) -> str:
+    """A section's or block's id: never all digits (the router reads a path part of digits as a number, so «01287451»
+    would reach a route as 1287451 and name no block)."""
     while True:
         x = secrets.token_hex(4)
-        if x not in taken:
+        if x not in taken and not x.isdigit():
             taken.add(x)
             return x
 
@@ -338,7 +340,7 @@ def _id(v, taken: set[str], seen: set[str], where: str) -> str:
     """A client's id: kept when well-formed (a new block may bring the id its page gave it), a fresh one when absent."""
     if v is None:
         x = new_id(taken)
-    elif isinstance(v, str) and ID.fullmatch(v):
+    elif isinstance(v, str) and ID.fullmatch(v) and (v in taken or not v.isdigit()):    # a new one never all digits (new_id)
         x = v
     else:
         raise Refused(E("Yanlış dəyər: {field}", field=f"{where}.id"), f"{where}.id")
@@ -608,6 +610,81 @@ def references(literature: list[dict], work: dict) -> list[dict]:
     out += [("material", m) for m in cited(work)]
     return [{"n": i, "kind": k, "text": t} for i, (k, t) in enumerate(out, 1)]
 
+
+
+# ---------------------------------------------------------------- warnings (C-29: none of them stops a submission)
+def warnings(kind: str, work: dict, outcomes: list[dict], reviewers: list, syllabus_changed: bool, alive: set[int],
+             open_notes: int) -> list[dict]:
+    """What the teacher should look at, never a block (decisions, section 4): a newer syllabus published since the
+    document was made (D-5); a citation whose passage is no longer in the course's source set (its material replaced or
+    removed; or copied from another course, F20); a syllabus outcome of the document's weeks in no outcomes block; a guide
+    with fewer than two reviewers (D-30); open review notes. ``alive``: the cited passages still in the source set."""
+    items: list[dict] = []
+    if syllabus_changed:
+        items.append(_item("syllabus", "meta", E("Fənnin sillabusunun yeni versiyası dərc olunub: sənədi ona görə yoxlayın"), "warning"))
+    for s in work.get("sections", []):
+        for b in s["blocks"]:
+            c = b.get("cite")
+            if not isinstance(c, dict) or not c.get("material"):
+                continue
+            where = f"sections.{s['id']}.blocks.{b['id']}"
+            if c.get("chunk_id") is None:
+                items.append(_item("copied", where, E("Mənbə bu fəndə tapılmadı: köçürülmüş mətni yoxlayın"), "warning"))
+            elif c["chunk_id"] not in alive:
+                items.append(_item("source", where, E("İstinad olunan material əvəz olunub və ya silinib: mənbəni yoxlayın"), "warning"))
+    present = {o["id"] for b in blocks_of(work).values() if b["type"] == "outcomes" for o in b.get("items", [])}
+    missing = [o["id"] for o in outcomes if o["id"] not in present]
+    if missing:
+        items.append(_item("outcome", "sections", E("Sillabusun bu nəticələri heç bir bölmədə yoxdur: {codes}", codes=Lit(", ".join(missing))),
+                           "warning"))
+    if kind == "guide" and len(reviewers) < 2:
+        items.append(_item("reviewers", "meta.reviewers", E("Metodik vəsaitin adətən ən azı iki rəyçisi olur"), "warning"))
+    if open_notes:
+        items.append(_item("notes", "notes", E("Həll olunmamış rəy qeydləri var: {n}", n=open_notes), "warning"))
+    return items
+
+
+def cited_chunks(work: dict) -> list[int]:
+    """The passages the document's blocks cite, in the order of their first citation."""
+    return list(dict.fromkeys(b["cite"]["chunk_id"] for b in blocks_of(work).values()
+                              if isinstance(b.get("cite"), dict) and isinstance(b["cite"].get("chunk_id"), int)))
+
+
+# ---------------------------------------------------------------- an earlier document copied (C-28, D-7, F20)
+def copied(work: dict, syllabus: dict, weeks: list[int]) -> dict:
+    """An earlier document's text as a new course's draft: a citation keeps its material and section as text, never its
+    passage (another course's), and its block is marked again until the teacher confirms it; an outcomes block holds the
+    new syllabus's outcomes of its section's weeks, as written."""
+    out = copy.deepcopy(work)
+    for s in out.get("sections", []):
+        for b in s["blocks"]:
+            if isinstance(b.get("cite"), dict):
+                b["cite"] = {**b["cite"], "chunk_id": None}
+                b["checked"] = b["edited"] = False
+            if b["type"] == "outcomes":
+                b["items"] = outcomes_of(syllabus, section_weeks(s, weeks))
+    return out
+
+
+# ---------------------------------------------------------------- a lab work's rubric for an assignment (C-26, F14)
+def _top(levels: list[dict]) -> int:
+    return max(range(len(levels)), key=lambda i: levels[i]["points"])
+
+
+def scaled_rubric(b: dict, maximum: float) -> dict:
+    """{criteria} of a rubric block for an assignment of ``maximum`` points: each level's points times maximum over the
+    block's own maximum, to the hundredth; the rounding's remainder goes to the top level of the criterion with the most
+    points, so the top levels add up to the maximum exactly (classwork's rule)."""
+    k = maximum / b["max_score"]
+    crits = [{"title": c["title"], "text": c["text"], "levels": [{"title": lv["title"], "points": round(lv["points"] * k, 2), "text": lv["text"]}
+                                                                 for lv in c["levels"]]} for c in b["criteria"]]
+    tops = [_top(c["levels"]) for c in crits]
+    rest = round(maximum - sum(c["levels"][t]["points"] for c, t in zip(crits, tops, strict=True)), 2)
+    if rest and crits:
+        i = max(range(len(crits)), key=lambda i: crits[i]["levels"][tops[i]]["points"])
+        top = crits[i]["levels"][tops[i]]
+        top["points"] = round(top["points"] + rest, 2)
+    return {"criteria": crits}
 
 
 # ---------------------------------------------------------------- drafting (batch B: C-11, C-13)

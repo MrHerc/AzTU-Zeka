@@ -299,28 +299,30 @@ def demo_pdf(lines: list[str]) -> bytes:
 
 
 # ---------------------------------------------------------------- materials
-def add_material(c, course_id, title, filename, text, user_id, created_at=None, file_id=None, replaces_id=None) -> dict:
+def add_material(c, course_id, title, filename, text, user_id, created_at=None, file_id=None, replaces_id=None, doc_id=None) -> dict:
+    """``doc_id``: the teaching document a publication made this material of (Task 53, F6); its sections carry the flag
+    the tutor searches second (F7)."""
     parts = engine.chunk_doc(text)
     if not parts:
         raise ValueError("Materialda mətn tapılmadı")
     terms = engine.glossary(text)
-    cur = c.execute("INSERT INTO materials(course_id,title,filename,text,chunk_count,term_count,uploaded_by,created_at,file_id,replaces_id)"
-                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (course_id, title, filename, text, len(parts), len(terms), user_id, created_at or iso(now()), file_id, replaces_id))
+    cur = c.execute("INSERT INTO materials(course_id,title,filename,text,chunk_count,term_count,uploaded_by,created_at,file_id,replaces_id,doc_id)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (course_id, title, filename, text, len(parts), len(terms), user_id, created_at or iso(now()), file_id, replaces_id, doc_id))
     if replaces_id:
         drop_chunks(c, replaces_id)                     # the tutor and search see the current version only (Task 22)
     mid = cur.lastrowid
-    _add_chunks(c, mid, course_id, title, parts)
+    _add_chunks(c, mid, course_id, title, parts, doc_id)
     return {"id": mid, "chunks": len(parts), "terms": len(terms), "chars": len(text),
             "headings": [p["heading"] for p in parts], "glossary": [t for t, _ in terms][:12]}
 
 
-def _add_chunks(c, mid, course_id, title, parts):
+def _add_chunks(c, mid, course_id, title, parts, doc_id=None):
     """``parts``: engine.chunk_doc's sections, with their page, section path and anchor (Task 51, T-10)."""
     for seq, p in enumerate(parts):
         cid = c.execute("INSERT INTO chunks(material_id,course_id,seq,heading,text,page,section,anchor) VALUES(?,?,?,?,?,?,?,?)",
                         (mid, course_id, seq, p["heading"], p["text"], p["page"], p["section"], p["anchor"])).lastrowid
-        engine.INDEX["chunks"].add(*_chunk_entry({"id": cid, "course_id": course_id, "material_id": mid, "material": title, **p}))
+        engine.INDEX["chunks"].add(*_chunk_entry({"id": cid, "course_id": course_id, "material_id": mid, "material": title, "doc_id": doc_id, **p}))
         log_index(c, "chunks", [cid])
 
 
@@ -357,13 +359,14 @@ def delete_material(c, material_id):
     c.execute("UPDATE materials SET replaces_id=? WHERE replaces_id=?", (m["replaces_id"] if m else None, material_id))
     prev = row(c, "SELECT * FROM materials WHERE id=?", (m["replaces_id"],)) if m and m["replaces_id"] else None
     if prev and not row(c, "SELECT 1 FROM materials WHERE replaces_id=?", (prev["id"],)):
-        _add_chunks(c, prev["id"], prev["course_id"], prev["title"], engine.chunk_doc(prev["text"]))   # current again (Checkpoint C, L1)
+        _add_chunks(c, prev["id"], prev["course_id"], prev["title"], engine.chunk_doc(prev["text"]), prev["doc_id"])   # current again (Checkpoint C, L1)
 
 
 def _chunk_entry(ch) -> tuple:
+    """``doc``: a section of a published teaching document's material (Task 53, F7: the tutor searches it second)."""
     return (ch["id"], ch["text"], {"course_id": ch["course_id"], "material_id": ch["material_id"], "heading": ch["heading"],
                                    "material": ch["material"], "text": ch["text"], "page": ch.get("page"),
-                                   "section": ch.get("section"), "anchor": ch.get("anchor")}, ch["heading"])
+                                   "section": ch.get("section"), "anchor": ch.get("anchor"), "doc": bool(ch.get("doc_id"))}, ch["heading"])
 
 
 def _terms_entry(co) -> tuple:
@@ -380,7 +383,7 @@ def _question_entry(q) -> tuple:
 
 
 _ENTRY_SQL = {
-    "chunks": ("SELECT ch.*, m.title AS material FROM chunks ch JOIN materials m ON m.id=ch.material_id WHERE ch.id=?", _chunk_entry),
+    "chunks": ("SELECT ch.*, m.title AS material, m.doc_id FROM chunks ch JOIN materials m ON m.id=ch.material_id WHERE ch.id=?", _chunk_entry),
     "campus": ("SELECT * FROM campus_kb WHERE id=? AND status='published'", _kb_entry),        # a draft is never searched (Task 32)
     "questions": ("SELECT id, course_id, text, topic, status FROM questions WHERE id=? AND purpose='practice'", _question_entry),   # never an exam's (Task 26)
     "tutor_terms": ("SELECT id, tutor_terms FROM courses WHERE id=?", _terms_entry),     # a course head's synonyms (Task 51, T-12)
@@ -428,7 +431,7 @@ def build_indexes(c):
     """Full build at process start (or after a demo reset); later changes arrive through sync_indexes()."""
     seq = c.execute("SELECT MAX(seq) FROM index_changes").fetchone()[0] or 0   # changes after this are applied again: harmless
     fresh = {k: type(v)() for k, v in engine.INDEX.items()}
-    for ch in rows(c, "SELECT ch.*, m.title AS material FROM chunks ch JOIN materials m ON m.id=ch.material_id"):
+    for ch in rows(c, "SELECT ch.*, m.title AS material, m.doc_id FROM chunks ch JOIN materials m ON m.id=ch.material_id"):
         fresh["chunks"].add(*_chunk_entry(ch))
     for kb in rows(c, "SELECT * FROM campus_kb WHERE status='published'"):
         fresh["campus"].add(*_kb_entry(kb))

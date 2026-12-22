@@ -688,6 +688,28 @@ def published_of_course(c, cid: int) -> dict | None:
     return {"id": v["id"], "version": v["version"], "data": J(v["data"], {}), "created_at": v["created_at"]} if v else None
 
 
+def version_data(c, svid: int | None) -> dict | None:
+    """A syllabus version's text by its id, read without a reader's check (Task 53, C-25: the literature a teaching
+    document's version was written against; the document's own reach is checked first)."""
+    v = repo.version_by_id(c, svid) if svid else None
+    return J(v["data"], {}) if v else None
+
+
+def heads_of(c, cid: int) -> list[int]:
+    """The department heads whose scope covers the course (Task 53, C-24: who hears of a teaching document's submission),
+    the timetable's rule, as a submitted syllabus's notice reads it."""
+    from ..timetable import service as timetable        # here: the timetable module loads after this one
+    sc = repo.course_scope(c, cid)
+    return timetable.heads_of(c, sc["department_id"], sc["faculty_id"], cid) if sc else []
+
+
+def scope_of(c, user) -> dict:
+    """What the session's role covers ({all, faculties, departments, courses}), the rule ``covers`` reads (Task 53, C-21:
+    a teaching document's review queue filters by it in SQL)."""
+    from ..timetable import builder
+    return builder.scope_of(c, user)
+
+
 def _earlier_offering(c, user, cid: int) -> bool:
     """SEC-8D5-1: a course's author reads the published syllabus of an earlier offering of the same course, the one
     ``sources`` offers to copy: what a copy brings into the draft is readable before it is copied."""

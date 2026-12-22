@@ -159,6 +159,17 @@ def test_duplicate_and_malformed_ids_and_bodies_are_refused_with_their_path():
         assert refused(bad, stored).where == where, bad
 
 
+def test_an_id_is_never_all_digits(monkeypatch):
+    """A path part of digits reaches a route as a number (core/web.py): «01287451» would name no block in /blocks/{bid}."""
+    stored = domain.template("lab_work", [1], SYL)
+    draws = iter(["01287451", "12345678", "0a1b2c3d"])
+    monkeypatch.setattr(domain.secrets, "token_hex", lambda n: next(draws))
+    assert domain.new_id(set()) == "0a1b2c3d"
+    raw = copy.deepcopy(stored["sections"])
+    raw[1]["blocks"] = [{"id": "0123", "type": "text", "text": "1"}]
+    assert refused(raw, stored).where == "sections.1.blocks.0.id"
+
+
 def test_unknown_keys_are_dropped_from_a_block_and_a_section():
     out = merge([{"title": "Bölmə", "style": "x", "key": "safety", "blocks": [{"type": "text", "text": "a", "html": "<b>", "class": "x"}]}],
                 {"sections": []})

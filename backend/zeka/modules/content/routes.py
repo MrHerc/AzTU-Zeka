@@ -7,13 +7,13 @@ from __future__ import annotations
 import functools
 import urllib.parse
 
-from ...core.i18n import E, localize
-from ...core.web import Response, Upload, json_resp
+from ...core.i18n import E, S, localize
+from ...core.web import Response, Upload, html_resp, json_resp
 from ...legacy import common, store
-from . import domain, draft, service
+from . import domain, draft, flow, links, printing, service
 
 BODY_MAX = 600 * 1024
-TEACHER, READERS = ("teacher",), service.ROLES
+TEACHER, READERS, FILE_READERS = ("teacher",), service.ROLES, service.FILE_ROLES
 
 
 def _out(req, value, status: int = 200) -> Response:
@@ -36,6 +36,9 @@ def R(method: str, pattern: str, **kw):
                 out = fn(req)
             except domain.Refused as r:
                 return json_resp({"error": localize(r.message, req.lang), "where": r.where}, 400)
+            except flow.Blocked as b:           # the gate: what to fix, each with its place (never traced, SA-C42)
+                return json_resp({"error": S("Sənəddə düzəldilməli problemlər var", req.lang), "code": "gate",
+                                  "checks": [x | {"text": localize(x["text"], req.lang)} for x in b.items]}, 409)
             return out if isinstance(out, Response) else _out(req, out)
         return common.R(method, pattern, **kw)(handler)
     return deco
@@ -133,6 +136,83 @@ def draft_doc(req):
 def assist(req):
     """«AI ilə yaz»: ``{rev, ack?}``, one section, one model call; refused or closed: the offline result and why."""
     return draft.assist(req.db, req.user, req.params["id"], str(req.params["sid"]), req.json())
+
+
+# ---------------------------------------------------------------- review, publication (C-20, C-21, C-22)
+def _step(action: str):
+    def handler(req):
+        return flow.STEPS[action](req.db, req.user, req.params["id"], req.params["vid"], req.json())
+    handler.__name__ = f"step_{action}"
+    handler.__doc__ = (f"The «{action}» step of the version named in the path (SA-C06): 404 out of reach, 403 for another role, "
+                       "400 for a bad body, 409 for another state or the gate's items, 429 over the limit, in that order (SA-C02).")
+    return handler
+
+
+for _action, _roles in (("submit", TEACHER), ("withdraw", TEACHER), ("approve", ("dept_head",)), ("return", ("dept_head",)),
+                        ("publish", TEACHER), ("retract", READERS)):
+    R("POST", f"/api/teaching-docs/{{id:int}}/versions/{{vid:int}}/{_action}", roles=_roles)(_step(_action))
+
+
+@R("GET", "/api/teaching-docs/queue", roles=("dept_head",))
+def queue(req):
+    """«Materialların təsdiqi»: ``?page=``, the submitted versions of the caller's scope ({items, total, page, pages})."""
+    return flow.queue(req.db, req.user, req.qint("page", 1, lo=1, hi=100000))
+
+
+@R("GET", "/api/teaching-docs/{id:int}/notes", roles=READERS)
+def notes(req):
+    return flow.notes(req.db, req.user, req.params["id"])
+
+
+@R("POST", "/api/teaching-docs/{id:int}/notes", roles=("dept_head",))
+def add_note(req):
+    """``{version, section, text}``: a department head's note on a section of a version they read."""
+    return _out(req, flow.add_note(req.db, req.user, req.params["id"], req.json()), 201)
+
+
+@R("POST", "/api/teaching-docs/{id:int}/notes/{nid:int}/resolve", roles=TEACHER)
+def resolve_note(req):
+    req.json()
+    return flow.resolve_note(req.db, req.user, req.params["id"], req.params["nid"])
+
+
+# ---------------------------------------------------------------- links (C-26, C-27) and copies (C-28)
+@R("POST", "/api/teaching-docs/{id:int}/assignment", roles=TEACHER)
+def link_assignment(req):
+    """A published lab work as a draft assignment (``{due_at, component, max_score}``) or an ungraded one's rubric
+    (``{assignment_id}``)."""
+    return _out(req, links.assignment(req.db, req.user, req.params["id"], req.json()), 201)
+
+
+@R("GET", "/api/teaching-docs/assignment/{aid:int}", roles=("teacher", "student"))
+def assignment_doc(req):
+    """«Lab işini aç»: the live lab work an assignment the caller reads is linked to."""
+    return links.assignment_doc(req.db, req.user, req.params["aid"])
+
+
+@R("POST", "/api/teaching-docs/{id:int}/questions", roles=TEACHER)
+def send_questions(req):
+    """«Test studiyasına göndər»: ``{count?, types?}``, draft questions of the passages the live version cites."""
+    return _out(req, links.send_questions(req.db, req.user, req.params["id"], req.json()), 201)
+
+
+@R("GET", "/api/teaching-docs/courses/{id:int}/copy-sources", roles=TEACHER)
+def copy_sources(req):
+    return service.copy_sources(req.db, req.user, req.params["id"])
+
+
+@R("POST", "/api/teaching-docs/courses/{id:int}/copy", roles=TEACHER)
+def copy(req):
+    """«Əvvəlki semestrdən köçür»: ``{from, weeks?, lab_no?}``, the caller's own earlier document as a new draft."""
+    return _out(req, service.copy(req.db, req.user, req.params["id"], req.json()), 201)
+
+
+# ---------------------------------------------------------------- the official look (C-25)
+@common.R("GET", "/teaching-doc/{id:int}", roles=FILE_READERS)
+def print_page(req):
+    """The printable document (``?v=``: a version, staff only): every value escaped, labels in Azerbaijani (C8)."""
+    service.read_limit(req.user)
+    return html_resp(printing.page(req.db, req.user, req.params["id"], req.qint("v", None, lo=1, hi=2 ** 62)))
 
 
 # ---------------------------------------------------------------- figures (C-06)

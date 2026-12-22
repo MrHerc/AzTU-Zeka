@@ -26,7 +26,7 @@ KINDS = {"request": S_("Müraciətlər"), "message": S_("Dekanlıqdan mesajlar")
          "exam": S_("İmtahanlar"), "assignment": S_("Tapşırıqlar"), "deadline": S_("Son tarixlər"), "grade": S_("Qiymətlər və rəylər"),
          "announcement": S_("Sinif elanları"), "comment": S_("Tapşırıq şərhləri"),
          "dm": S_("Şəxsi mesajlar"), "channel": S_("Sinif söhbətləri"), "moderation": S_("Mesaj şikayətləri"), "attendance": S_("Davamiyyət"),
-         "schedule": S_("Dərs cədvəli"), "syllabus": S_("Sillabus"), "news": S_("Xəbərlər"), "event": S_("Tədbirlər"), "quiz": S_("Testlər"),
+         "schedule": S_("Dərs cədvəli"), "syllabus": S_("Sillabus"), "content": S_("Tədris materialları"), "news": S_("Xəbərlər"), "event": S_("Tədbirlər"), "quiz": S_("Testlər"),
          "academy": S_("AI Akademiya"), "radar": S_("Zəka Radar"), "question": S_("Tələbə sualları"),
          "answer": S_("Suallarıma cavablar"), "plan": S_("Dəstək planı"), "security": S_("Hesabın təhlükəsizliyi")}
 OFF_BY_DEFAULT = frozenset({"news", "event", "quiz", "academy", "radar", "plan"})   # plan: a Radar support plan, like radar (CR-9)

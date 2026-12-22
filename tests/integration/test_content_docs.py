@@ -458,10 +458,11 @@ def test_writes_refuse_another_site_and_reads_write_nothing(head, syllabus):
 def test_every_route_of_the_module_is_for_its_roles_only():
     from tests.security.test_authz_matrix import current
     mine = {k: v for k, v in current().items() if "/api/teaching-docs" in k}
-    assert len(mine) == 18
+    assert len(mine) == 33
     assert [k for k, v in mine.items() if v["slow"]] == ["POST /api/teaching-docs/{id:int}/sections/{sid}/assist"], "only the model's call waits"
     assert all(set(v["access"]) <= {"teacher", "dept_head", "student"} for v in mine.values()), mine
-    assert [k for k, v in mine.items() if "student" in v["access"]] == ["GET /api/teaching-docs/files/{id:int}"]
+    assert sorted(k for k, v in mine.items() if "student" in v["access"]) == ["GET /api/teaching-docs/assignment/{aid:int}",
+                                                                               "GET /api/teaching-docs/files/{id:int}"]
     assert all(v.get("body") == 600 * 1024 for k, v in mine.items() if k.startswith(("POST", "PUT")) and "files" not in k)
     assert not any(v.get("stepup") or v["demo"] for v in mine.values())
 
