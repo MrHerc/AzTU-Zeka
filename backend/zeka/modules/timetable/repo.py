@@ -659,9 +659,11 @@ def course_rows(c, course_id: int) -> list[dict]:
     return rows(c, "SELECT * FROM timetable WHERE course_id=? AND active=1", (course_id,))
 
 
-def course_lessons(c, course_id: int, first: str, last: str) -> list[dict]:
-    return rows(c, "SELECT id, course_id, day, start, end, kind, room, timetable_id, status FROM lessons "
-                   "WHERE course_id=? AND day BETWEEN ? AND ?", (course_id, first, last))
+def course_lessons(c, course_id: int, first: str, last: str, slots: bool = False) -> list[dict]:
+    """A course's lessons between two days. With ``slots``, also one moved out of these days, as in ``student_lessons``."""
+    moved = " OR slot_day BETWEEN ? AND ?" if slots else ""
+    return rows(c, "SELECT id, course_id, day, start, end, kind, room, timetable_id, status, slot_day FROM lessons "  # nosec B608
+                   f"WHERE course_id=? AND (day BETWEEN ? AND ?{moved})", (course_id, first, last) + ((first, last) if slots else ()))
 
 
 def effective_of(c, version_ids: list[int]) -> dict[int, str]:

@@ -51,7 +51,7 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - `content`: A, B, C partiyaları bitib (`eeace91`), D qalır. `student`: B1–B3 bitib (`87d72a6`), B4 qalır. Sonra hər birində rəy, təkzib, düzəliş, yekun qəbul.
 >   - Davam: `Workflow({scriptPath, resumeFromRunId, args})`. `args` `workflow-args.json`-dadır (scratchpad), itibsə sessiya jurnalından götür.
 >   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539, portlar 5560–5569; run `wf_ec6651f1-1f1`, tapşırıq `wh3h399nq`; **Bitdi (2026-12-22): qəbulda yalnız ACC-C-1 (fokus) açıq idi, birləşmədə düzəldi (`core.js` `modal()`).**
->   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549, portlar 5580–5589; run `wf_d8bbdcd7-a95`, tapşırıq `wr971umze`. **Bitdi: PASS (`d297f05`, CI 12/12), `main`-ə birləşdi (2026-12-22).** Açıq qalan: müəllimin cədvəlində (`week_of`) başqa həftəyə köçürülən dərs köhnə vaxtında da görünə bilər (proqramdan əvvəlki səhv).
+>   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549, portlar 5580–5589; run `wf_d8bbdcd7-a95`, tapşırıq `wr971umze`. **Bitdi: PASS (`d297f05`, CI 12/12), `main`-ə birləşdi (2026-12-22).** Müəllimin cədvəlindəki köhnə səhv (başqa həftəyə köçürülən dərs köhnə vaxtında da görünürdü, `week_of`) düzəldi.
 >   - Hər biri bitəndə: `acceptance.md` PASS → iş budağına birləşdir, tam dəst (brauzerlə), `main`-ə push; FAIL → Opus düzəliş + ayrıca yoxlama.
 > - **Sonda:** hər proqramı `main`-ə birləşdir (birləşdirmədən sonra tam test dəsti), sonra ümumi brauzer qəbulu.
 

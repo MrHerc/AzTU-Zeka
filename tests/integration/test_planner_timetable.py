@@ -4,7 +4,7 @@
 enrolment in force), never the other subgroup's lab that ``week_of`` (every row of a course) gives, and no cancelled
 lesson, in two queries; ``/api/schedule`` gives a student the same classes and a teacher what it gave before.
 """
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -133,6 +133,11 @@ def test_a_lesson_moved_away_leaves_no_class_at_its_old_time(k, moved):
             days = {x["day"] for x in timetable.my_lessons(c, user, first, last) if x["id"] == r1}
             assert "2026-11-20" not in days, (first, last)
             assert (moved in days) == (first.isoformat() <= moved <= last.isoformat()), (first, last, days)
+        # the teacher's week: the same, and the week it came to keeps its own class too
+        for monday, own in ((date(2026, 11, 9), "2026-11-13"), (MONDAY, None), (date(2026, 11, 23), "2026-11-27")):
+            days = {x["day"] for x in timetable.week_of(c, [k["course"]], monday) if x["id"] == r1}
+            here = {moved} if monday.isoformat() <= moved <= (monday + timedelta(days=6)).isoformat() else set()
+            assert days == here | ({own} if own else set()), (monday, days)
     finally:
         c.close()
         run("UPDATE lessons SET day='2026-11-20' WHERE timetable_id=?", (r1,))
