@@ -28,11 +28,11 @@ export function marks(b) {
   const state = b.edited ? t("Redaktə olunub") : b.checked ? t("Müəllim təsdiqləyib") : b.type === "outcomes" ? "" : t("Yoxlanmayıb");
   return html`<span class="badge ${o[1]}">${o[0]}</span>${state ? html` <span class="badge ${marked(b) ? "b-amber" : "b-green"}">${state}</span>` : ""}`;
 }
-// «{material} › {section} · Slide 3»: a deck's page is a slide
+// «{material} › {section} · Slide 3»: a deck's page is a slide; a section's path that begins with the material's own title says it once
 export function citeLine(c) {
   if (!c || !c.material) return "";
   const page = c.page ? (/(^|[^\p{L}])(Slayd|Slide|Слайд)\s*\d/iu.test(String(c.section || "")) ? t("Slayd {n}", { n: c.page }) : t("Səh. {n}", { n: c.page })) : "";
-  return html`<div class="tiny muted td-cite">${ic("book", 13)} <span>${[c.material, c.section].filter(Boolean).join(" › ")}${page ? `${SEP}${page}` : ""}</span></div>`;
+  return html`<div class="tiny muted td-cite">${ic("book", 13)} <span>${[...new Set([c.material, ...String(c.section || "").split(" › ")])].filter(Boolean).join(" › ")}${page ? `${SEP}${page}` : ""}</span></div>`;
 }
 export const formula = (src) => {
   const m = tex(src, true);

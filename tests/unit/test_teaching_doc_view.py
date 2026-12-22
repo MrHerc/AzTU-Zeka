@@ -74,6 +74,15 @@ def test_the_checklist_offers_what_mends_a_finding():
     assert "data-back" not in (read := drawn(f"v.checkList({json.dumps([lost, changed])})")) and "data-adopt" not in read
 
 
+def test_a_source_names_its_material_once():
+    """A material's first heading is its title: the section's path repeated it («Mühazirə 2 › Mühazirə 2 › Kirxhof»)."""
+    def line(cite):
+        return re.sub(r"<[^>]+>", "", drawn(f"v.citeLine({json.dumps(cite)})")).replace("\xa0", " ").strip()
+    assert line({"material": "Mühazirə 2", "section": "Mühazirə 2 › Kirxhofun ikinci qanunu", "page": None}) == "Mühazirə 2 › Kirxhofun ikinci qanunu"
+    assert line({"material": "Mühazirə 2", "section": "Mühazirə 2", "page": 3}) == "Mühazirə 2 · Səh. 3"
+    assert line({"material": "Mühazirə 2", "section": "Əsas anlayışlar", "page": None}) == "Mühazirə 2 › Əsas anlayışlar"
+
+
 def test_a_published_table_is_read_as_a_table():
     """WALK-C-3: the material reader (core.js md) showed «| № | … |---|---|» as one line of text."""
     from zeka.legacy import engine

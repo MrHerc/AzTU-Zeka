@@ -82,7 +82,7 @@ h1 { text-align: center; font-size: 21px; letter-spacing: .14em; margin: 10px 0 
 .tdoc .people dt { color: #667089; margin-top: 10px; } .tdoc .people dd { margin: 2px 0 0; font-weight: 600; }
 .tdoc .people ul { margin: 0; padding-left: 18px; }
 .tdoc .approval { margin-top: auto; font: 13.5px Inter, sans-serif; color: #3a4463; }
-.tdoc .place { font: 600 14px Inter, sans-serif; }
+.tdoc .place { font: 600 14px Inter, sans-serif; } .tdoc .people + .place { margin-top: auto; }     /* the foot of the title page, with or without a protocol */
 .tdoc .toc h2, .tdoc .refs h2, .tdoc .figsrc h2 { font: 700 17px Inter, sans-serif; color: #1a2355; margin: 26px 0 10px; }
 .tdoc .toc ol { list-style: none; padding: 0; margin: 0; } .tdoc .toc li { margin: 3px 0; } .tdoc .toc li.l2 { padding-left: 22px; font-size: 14px; }
 .tdoc .toc a { color: #1a2355; text-decoration: none; } .tdoc .toc a:hover { text-decoration: underline; }
@@ -110,7 +110,7 @@ h1 { text-align: center; font-size: 21px; letter-spacing: .14em; margin: 10px 0 
 @page tdoc { size: A4; margin: 20mm 18mm 20mm 25mm; }        /* a named page: the other documents keep their own */
 @media print {
   .paper.tdoc { page: tdoc; width: auto; min-height: 0; padding: 0; overflow: visible; } .paper.tdoc::before { display: none; }
-  .tdoc .title-page { min-height: 240mm; break-after: page; } .tdoc .toc { break-after: page; }
+  .tdoc .title-page { min-height: 225mm; break-after: page; } .tdoc .toc { break-after: page; }
   .tdoc section h2, .tdoc section h3 { break-after: avoid; } .tdoc tr { break-inside: avoid; } .tdoc thead { display: table-header-group; }
   .tdoc .toc a { color: inherit; }
 }

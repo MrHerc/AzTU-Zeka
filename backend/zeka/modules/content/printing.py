@@ -31,7 +31,7 @@ e = html.escape
 
 KIND = {"lab_work": "Laboratoriya işi", "lecture_notes": "Mühazirə konspekti", "guide": "Metodik vəsait"}
 L = {"ministry": "Azərbaycan Respublikası Elm və Təhsil Nazirliyi", "faculty": "Fakültə", "department": "Kafedra", "course": "Fənn",
-     "authors": "Müəlliflər", "reviewers": "Rəyçilər", "toc": "Mündəricat", "refs": "İstifadə olunmuş ədəbiyyat və mənbələr",
+     "author": "Müəllif", "authors": "Müəlliflər", "reviewers": "Rəyçilər", "toc": "Mündəricat", "refs": "İstifadə olunmuş ədəbiyyat və mənbələr",
      "main": "Əsas ədəbiyyat", "extra": "Əlavə ədəbiyyat", "material": "İstifadə olunan kurs materialları", "figures": "Şəkillərin mənbələri",
      "table": "Cədvəl", "figure": "Şəkil", "lab_no": "№", "print": "Çap et / PDF kimi saxla", "made": "Zəka platformasında hazırlanıb",
      "version": "versiya", "published": "dərc tarixi", "work": "işçi nüsxə", "saved": "saxlanıb",
@@ -246,7 +246,7 @@ def page(c, user, did: int, vid: int | None) -> str:
     if meta.get("kind") == "lab_work" and meta.get("lab_no"):
         kind = f"{kind} {L['lab_no']} {meta['lab_no']}"
     city = meta.get("city") or uni.get("city") or ""
-    year = meta.get("year") or ""
+    year = meta.get("year") or (d["work_at"] if v is None else v["created_at"])[:4]        # a title page names its year
     disclose = DISCLOSE["llm"] if llm else DISCLOSE["assisted"] if assisted else ""
     state = (f"{L['work']} · {docs.dmy(d['work_at'])}" if v is None else
              " · ".join(x for x in (f"{L['version']} {v['version']}",
@@ -263,7 +263,7 @@ def page(c, user, did: int, vid: int | None) -> str:
 <div class="kind">{e(kind)}</div>
 <h1>{e(title)}</h1>
 <div class="course">{e(L['course'])}: {e(co['code'])} · {e(co['name'])}</div>
-<dl class="people">{f"<dt>{e(L['authors'])}</dt><dd>{e(', '.join(names))}</dd>" if names else ''}
+<dl class="people">{f"<dt>{e(L['authors' if len(names) > 1 else 'author'])}</dt><dd>{e(', '.join(names))}</dd>" if names else ''}
 {f"<dt>{e(L['reviewers'])}</dt><dd><ul>{reviewers}</ul></dd>" if reviewers else ''}</dl>
 {f'<p class="approval">{e(approval)}</p>' if approval else ''}
 <div class="place">{e(' — '.join(str(x) for x in (city, year) if x))}</div>

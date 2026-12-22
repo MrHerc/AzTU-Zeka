@@ -209,7 +209,7 @@ def test_the_title_page_contents_numbering_references_and_sources(head, kafedra,
     r = aysel.get(f"/teaching-doc/{did}")
     text, page = r.text, Page(r.text)
     for label in ("AZƏRBAYCAN RESPUBLİKASI ELM VƏ TƏHSİL NAZİRLİYİ", "AZƏRBAYCAN TEXNİKİ UNİVERSİTETİ", "Laboratoriya işi № 1",
-                  "Rəyçilər", "Müəlliflər", "protokol № 4, 18.11.2026", "Bakı — 2026", "Mündəricat", "Cədvəl 1. Müqavimətlər",
+                  "Rəyçilər", "Müəllif", "protokol № 4, 18.11.2026", "Bakı — 2026", "Mündəricat", "Cədvəl 1. Müqavimətlər",
                   "Şəkil 1. Dövrənin sxemi", "(1)", "Şəkillərin mənbələri", "CC BY 4.0", "İcazə ilə istifadə olunur", "ELM-2105"):
         assert label in page.text, label
     links = [a["href"] for tag, a in page.tags if tag == "a"]
@@ -302,6 +302,12 @@ def _playwright() -> bool:
                                          cwd=Path(__file__).resolve().parents[1] / "e2e").returncode == 0
 
 
+def test_a_title_page_names_its_year(head):
+    """Nobody typed a year: the title page takes the text's own."""
+    page = Page(head.get(f"/teaching-doc/{ready(head)['doc']['id']}").text)
+    assert "Bakı — 2026" in page.text and "Müəlliflər" not in page.text                # and one author is one
+
+
 @pytest.mark.skipif(not _playwright(), reason="node with Playwright is not installed")
 def test_the_page_in_a_browser(app_db, head, kafedra):
     did, _, _ = rich(head, kafedra)
@@ -322,3 +328,4 @@ def test_the_page_in_a_browser(app_db, head, kafedra):
         assert x["scrollWidth"] <= x["width"], (key, x)
         assert not x["overflow"], (key, x)                                           # no table wider than its page
     assert all(seen["print"]["avoid"]), seen["print"]                               # a table is never split across pages
+    assert seen["print"]["cover"] <= 257 / 25.4 * 96 and seen["print"]["foot"] <= 30, seen["print"]      # one page, the city at its foot

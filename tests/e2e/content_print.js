@@ -2,7 +2,8 @@
 //   node tests/e2e/content_print.js <base url> <document id>
 // Prints one JSON line: { "<390|1280|print>": {status, errors, math, tex_left, scrollWidth, width, overflow, avoid} }:
 // formulas drawn as MathML by doc-math.js (none left as TeX), no sideways scroll on a phone or a desktop, and in print on
-// A4 (the content width of the page's own margins) no table wider than the page and every table kept on one page.
+// A4 (the content width of the page's own margins) no table wider than the page and every table kept on one page. ``cover``:
+// how far down the title page ends (more than the page's 257 mm printed a blank page after it), ``foot``: the city under it.
 const { chromium } = require("playwright");
 
 const [base, doc] = process.argv.slice(2);
@@ -28,6 +29,8 @@ async function look(browser, width, media) {
       scrollWidth: document.documentElement.scrollWidth,
       width: window.innerWidth,
       overflow: tables.filter((t) => t.getBoundingClientRect().width > t.parentElement.getBoundingClientRect().width + 1).length,
+      cover: Math.round(document.querySelector(".title-page").getBoundingClientRect().bottom - document.querySelector(".tdoc").getBoundingClientRect().top),
+      foot: Math.round(document.querySelector(".title-page").getBoundingClientRect().bottom - document.querySelector(".place").getBoundingClientRect().bottom),
       avoid: tables.map((t) => getComputedStyle(t).breakInside === "avoid"),
     };
   });
