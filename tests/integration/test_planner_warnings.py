@@ -226,6 +226,32 @@ def test_the_sweep_waits_while_an_exam_is_open_and_drops_a_closed_term_s_rows(w)
     assert job(warnings.sweep) == "done today"
 
 
+def test_a_row_changed_behind_the_job_returns_to_the_journal_s_numbers(w):
+    """STA-13: a planner row is a copy, never a source: the daily sweep puts the journal's numbers back."""
+    sid = w["students"][0]
+    good = row(sid, w["course"])
+    run("UPDATE planner_warnings SET level='ok', facts='{\"left\": 9}' WHERE student_id=? AND course_id=? AND kind='attendance'", (sid, w["course"]))
+    run("DELETE FROM settings WHERE key='planner_sweep'")
+    job(warnings.sweep)
+    back = row(sid, w["course"])
+    assert (back["level"], json.loads(back["facts"])) == (good["level"], json.loads(good["facts"]))
+
+
+def test_an_account_no_longer_active_is_told_nothing(w, at):
+    """STA-07: a due notice of a deactivated student ends without a notice."""
+    sid = w["students"][1]
+    run("UPDATE planner_warnings SET level='watch', notified_level=NULL, notify_at=? WHERE student_id=? AND course_id=? AND kind='attendance'",
+        (store.iso(store.now()), sid, w["course"]))
+    run("UPDATE users SET status='inactive' WHERE id=?", (sid,))
+    try:
+        n = len(risks(sid))
+        job(warnings.tell)
+        assert len(risks(sid)) == n and row(sid, w["course"])["notify_at"] is None
+    finally:
+        run("UPDATE users SET status='active' WHERE id=?", (sid,))
+        job(lambda c: warnings.refresh(c, w["course"]))
+
+
 def test_a_student_off_the_course_loses_the_rows_and_the_card(w):
     sid = w["students"][1]
     mark(w, 1, 18)
