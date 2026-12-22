@@ -256,8 +256,8 @@ class Refused(Exception):
 def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], course: dict, lang: str = "az", chat=None) -> dict:
     """The model's answer (T-24): fixed instructions (``ai.domain.system_text``: no course, person or material in them),
     then the data as blocks under a code made for this request: the course's name, the teacher's notes (≤500
-    characters), at most 4 sources × 1500 characters and the question. The last 6 turns of the history go before it,
-    a student's turn that tries to instruct the model left out (SA-T14). The answer is checked before anyone sees it
+    characters), at most 4 sources × 1500 characters, the last 6 turns of the history and the question, all in one user
+    message; a turn that tries to instruct the model is left out, whoever's it is (SA-T14, SEC-T-3). The answer is checked before anyone sees it
     (citations, support in the sources, made-up numbers, the marker); a refusal raises ``Refused``. ``chat``: the
     question's own sender (``ai.service.sender``: masked, counted); without it the adapter, uncounted."""
     tag = secrets.token_hex(5)
@@ -266,10 +266,13 @@ def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], c
               ai_domain.data_block(tag, "TEACHER_NOTES", (course.get("tutor_rules") or "-")[:RULES_CHARS])]
     for i, h in enumerate(srcs):
         blocks.append(ai_domain.data_block(tag, f"SOURCE {i + 1}", f"{h['material']} › {h['heading']}\n{h['text'][:SOURCE_CHARS]}"))
+    # SEC-T-3: earlier turns are data blocks of the one user message too, never chat turns a model could take as
+    # instructions; a turn of either role that tries to instruct is left out (an answer may quote a flagged source)
+    turns = [m for m in history[-HISTORY_TURNS:] if m["role"] in ("user", "assistant") and not ai_domain.injection(m["content"])]
+    for i, m in enumerate(turns):
+        blocks.append(ai_domain.data_block(tag, f"EARLIER_{'STUDENT' if m['role'] == 'user' else 'TUTOR'} {i + 1}", m["content"][:TURN_CHARS]))
     blocks.append(ai_domain.data_block(tag, "QUESTION", question))
-    msgs = [{"role": m["role"], "content": m["content"][:TURN_CHARS]} for m in history[-HISTORY_TURNS:]
-            if m["role"] in ("user", "assistant") and not (m["role"] == "user" and ai_domain.injection(m["content"]))]
-    msgs.append({"role": "user", "content": "\n\n".join(blocks)})
+    msgs = [{"role": "user", "content": "\n\n".join(blocks)}]
     text = (chat or llm_chat)(ai_domain.system_text(mode, lang, CANARY), msgs)
     source_text = "\n".join(f"{h['heading']} {h['text'][:SOURCE_CHARS]}" for h in srcs)
     cross = (detect_lang(source_text) or "az") != lang          # another language than the sources: its known terms only
@@ -281,7 +284,7 @@ def llm_tutor(mode: str, question: str, hits: list[dict], history: list[dict], c
     order = [srcs[n - 1]["id"] for n in used]
     mapping = {str(n): str(i + 1) for i, n in enumerate(used)}
     clean = re.sub(r"\[(\d{1,3})\]", lambda m: f"[{mapping[str(int(m.group(1)))]}]", clean)
-    return {"text": clean, "cites": order, "meta": {"mode": mode, "topic": srcs[0]["heading"], "engine": "llm"}}
+    return {"text": clean, "cites": order, "meta": {"mode": mode, "topic": topic_of(srcs), "engine": "llm"}}
 
 
 def format_practice(q: dict, lang: str = "az") -> str:

@@ -665,7 +665,8 @@ def tutor_ask(req):
         hint = _assignment_hint(course, work, searched, hist) or _inherits_hint(work, hist, msg, tutor.topic_of(hits))
         if hint:
             mode = "socratic"                       # an open assignment's question: hints only, whatever was asked (T-23)
-        flagged = [h["id"] for h in hits if ai.injection(h["text"])]
+        # SEC-T-4: what goes to a model is checked, its title and heading too (a FAQ's heading is a student's topic title)
+        flagged = [h["id"] for h in hits if ai.injection(f"{h['material']}\n{h['heading']}\n{h['text']}")]
         safe = [h for h in hits if h["id"] not in flagged]
         if hits and safe and hits[0]["id"] not in flagged and not hint and not injected and not near:
             use, note = ai.gate(c, u)     # the operator's and the administrator's switches, the budget, a teacher's cap, the consent
