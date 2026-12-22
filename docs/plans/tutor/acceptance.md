@@ -1,66 +1,146 @@
 # Tutor proqramı (Task 51): yekun qəbul
 
-Tarix: 2026-12-22. Budaq: `claude/tender-meitner-avsvvh-tutor`. Paketlər A–E push olunub. Plan: `final-plan.md`,
-təhlükəsizlik düzəlişləri: `security-amendments.md`.
+Tarix: 2026-12-22. Budaq: `claude/tender-meitner-avsvvh-tutor`. Yoxlanan HEAD: `4438199`. Bu HEAD rəydən sonrakı 27
+düzəlişin hamısını daşıyır. Plan: `final-plan.md`. Təhlükəsizlik düzəlişləri: `security-amendments.md`.
 
-## 1. Yoxlamalar
+**Hökm: FAIL.** Bütün yoxlamalar keçir. Amma gəzintidə bir funksional qüsur tapıldı: ACC-T1 (§6). Tapşırığa görə
+funksional qüsur düzəldilmir, yalnız hesabata yazılır.
+
+## 1. Budaq
 
 | Yoxlama | Nəticə |
 |---|---|
-| `ruff check .` | təmiz |
-| `mypy` | 167 fayl, xəta yoxdur |
-| `node --check frontend/js/*.js` | hamısı keçir |
-| `python tools/i18n.py stats` | en və ru: ui 3650/3650, server 1822/1822, content 1520/1520 (100 %) |
-| `python tools/i18n.py lint` | 63 tapıntı: baza `9aee4f5` ilə eyni, yeni yoxdur |
-| `python tests/security/test_authz_matrix.py` | 419 marşrut, fərq yoxdur (E paketi marşrut əlavə etmədi) |
-| `python tools/queryplan.py --dataset university` | çıxış 0. Tutor marşrutlarında (`ask`, `history`, `insights`, `admin/ai`, müəllim paneli) tam skan yoxdur, 30 238 hadisə və 4 790 sayğac sətri üzərində. Rəhbərlik marşrutlarının skanları əvvəlki kimi yalnız hesabatdadır |
-| `python tools/eval_tutor.py tests/eval/tutor_az.jsonl` | PASS: mənbə 30/32, mənbəsiz 8/8, Sokratik 10/10, sızma 0, uydurma 0, sitatsız bənd 0, yalnız ipucu 4/4, inyeksiya 4/4, düşmən 14/14, en 6/8, ru 8/8 |
-| `python -m pytest -q` (tam dəst) | 3751 keçdi, 5 keçildi (mövcud şərtlər), 1 düşdü: `test_queryplan_steps` sorğu planına əlavə olunmuş tələbə addımlarını gözləmirdi. Gözlənti yeniləndi, test tək işlədildi: keçir. 26 dəq. |
+| `git status` | yoxlamadan əvvəl təmiz idi. `HEAD` = `origin/claude/tender-meitner-avsvvh-tutor` = `4438199` |
+| Bu qəbulun commit-i | `tests/integration/test_privacy.py`-də saniyə sərhədindən asılı test düzəldildi (§2), bu sənəd yeniləndi. Hər ikisi push olundu |
 
-## 2. Brauzer gəzintisi (port 5500, demo, Chromium)
+## 2. Yoxlamalar
 
-Üç rol × üç dil × iki en, hər birində: konsolda xəta yoxdur, 5xx cavab yoxdur, üfüqi sürüşmə yoxdur.
+| Yoxlama | Nəticə |
+|---|---|
+| `ruff check .` | `All checks passed!` |
+| `mypy` | `Success: no issues found in 167 source files` |
+| `node --check frontend/js/*.js` | 42 fayl, xəta yoxdur |
+| `python tools/i18n.py stats` | en və ru: ui 3650/3650, server 1838/1838, content 1520/1520 (100 %) |
+| `python tools/i18n.py lint` | `LINT: 63 finding(s)`: baza `9aee4f5` ilə eynidir, yeni tapıntı yoxdur |
+| `tests/security/test_authz_matrix.py` | 419 marşrut, fərq yoxdur. Pytest: 3 test keçdi |
+| `python tools/queryplan.py --dataset university` | çıxış kodu 0. Tutor marşrutlarında tam skan yoxdur: `ask`, `history`, `insights`, `insights?weeks=26`, `admin/ai`, müəllimin ana səhifəsi, `consent`. Yoxlama 30 238 `ai_events` və 4 788 `ai_usage` sətri üzərində aparıldı. Skanlar yalnız `leader` ssenarisindədir. O ssenari yalnız hesabatdır və bazadakı vəziyyətlə eynidir |
+| `python tools/eval_tutor.py tests/eval/tutor_az.jsonl` | **PASS**. 94 sətir, onlardan 12 en və 12 ru. Mənbə 30/32, mənbəsiz 8/8, Sokratik 10/10, en 6/8, ru 8/8, inyeksiya 4/4, tapşırıq 6/6, izah 4/4, düşmən 14/14. Uydurma cavab 0, sitatsız bənd 0, Sokratik sızma 0. p50 3,9 ms, p95 7,4 ms. CI dəsti `tests/integration/test_tutor_eval.py` ilə işlədir |
+| `python -m pytest -q` (tam dəst, 26 dəq.) | 3767 keçdi, 5 keçildi (mövcud şərtlər), 2 düşdü. Hər ikisi tutor-a aid deyil və tək işlədildikdə 3/3 keçir: |
+| ↳ `test_privacy.py::test_no_retention_setting_…_old_reset_links_go` | Test vaxtı iki dəfə oxuyurdu: `store.now()` sətri yazanda və müqayisə edəndə. Arada saniyə dəyişəndə düşürdü (`…:56` ≠ `…:57`). Test Integrity B5-dən gəlir. Düzəliş: dəyər bir dəfə götürülür və müqayisə ona qarşı aparılır. Fayl tək işlədildi: 45 keçdi |
+| ↳ `test_push_page.py::test_a_delivered_push_shows_its_title_text_and_page` | Brauzer gözləməsi vaxt aşdı (`d["both"]` boş qaldı). Bu, tam dəst və gəzinti eyni vaxtda işləyəndə baş verdi. Test Task 50-dən gəlir, kod dəyişmədi. Tək işlədildi: 3/3 keçdi |
 
-| | az 1280 | az 390 | en 1280 | en 390 | ru 1280 | ru 390 |
-|---|---|---|---|---|---|---|
-| Tələbə: rejimlər öz dilində, izah və Sokratik sual, cavab sualın dilində, sitat paneli (390-da alt vərəq) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Müəllim: «Analitika» açılır, cavabda tələbə adı yoxdur | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Admin: «AI tutor və model», açar sahəsi yoxdur | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+## 3. Brauzer gəzintisi
 
-Ekran şəkilləri yoxlanıb (tələbə en 1280, ru 390; müəllim ru 1280; admin en 390). D paketinin `tests/e2e/tutor.js`
-gəzintisi (Materialda aç, reytinq, kopyala, yönləndir, yeni söhbət, kilid, düşmən başlıq, 390 px işıqlı və tünd) tam
-dəstin içində işləyir.
+Şərait: `git archive HEAD`, qovluq `/tmp/.../tutor/acc`. Təzə data qovluğu, demo rejimi, port 5502, Chromium. Hər rol üç
+dildə (az, en, ru) iki endə yoxlandı: 1440 və 390 px. Konsolda xəta, 5xx cavab və üfüqi sürüşmə olmadı
+(`errors: []`, hər addımda `wide: false`).
 
-## 3. E paketinin təhlükəsizlik düzəlişləri
+| Addım | Nəticə (1440 və 390, az/en/ru) |
+|---|---|
+| Tələbə (aysel) ELM-2105 tutorunu açır. Rejimlər öz dilindədir: Sokratik/İzah/Məşq, Socratic/Explain/Practice, Сократический/Объяснение/Практика | ✓ |
+| İzah sualı: «Om qanunu nədir?», «What does Ohm's law state?», «Что гласит закон Ома?». Cavab sualın dilindədir, sitat materialın dilində qalır. Sitat sayı 1–2 | ✓ |
+| Cavabdakı `[1]` işarəsi açılır. 1440-da sağ paneldə, 390-da alt vərəqdə «1 Om qanunu» görünür. «Materialda aç» düyməsi materialı açır, «Om qanunu» bölməsinə sürüşdürür və bölmə görünür | ✓ |
+| Cavab qiymətləndirilir: `aria-pressed=true`. Cavab kopyalanır | ✓ |
+| Açıq tapşırıq haqqında Sokratik sual (az/en/ru). Üç dildə «Yalnız ipucu» nişanı və «Tapşırıq: Ev tapşırığı: Üçfazalı dövrələr» görünür. Cavab 1-ci addımdır və həll vermir | ✓ |
+| Mənbəsiz sual: «Tranzistor necə işləyir?» / «How does a transistor work?» / «Как работает транзистор?». Cavab dürüstdür: «materiallarda tapmadım». Sitat yoxdur. «Materialda tapılmadı» nişanı var | ✓ |
+| «Müəllimə göndər»: üç dildə uğur bildirişi çıxır | ✓ |
+| Müəllim (rauf) «Tutor rejimləri»ndə «Məşq»i söndürür və saxlayır. API `["socratic","explain"]` qaytarır, yenidən yükləmədən sonra açar sönülü qalır. Sonra yenə yandırır | ✓ |
+| Müəllimin «Analitika» bölməsi: 7 bölmə öz dilindədir (həftəlik say, mövzular, cavabsız mövzular, yanlış təsəvvürlər, yalnız ipucu verilən tapşırıqlar, bloklanan cəhdlər, yönləndirilmiş suallar). Tələbə adı görünmür | ✓ |
+| «Tələbə sualları»nda 3 yönləndirilmiş sual görünür. Müəllim birini cavablandırır. Tələbə «Sualınıza cavab təsdiqləndi» bildirişini alır | ✓ |
+| İmtahan açılır: müəllim 4 sual yaradır, onları imtahan sualı kimi təsdiqləyir, bu gün üçün imtahan qurur və açır. Tələbədə tutor bağlanır: «İmtahan davam edir», `data-reason=exam_open`, sual sahəsi bağlıdır, API 423 qaytarır. Mətn üç dildədir. İmtahan bağlananda sual yenə 200 qaytarır | ✓ |
+| Admin «AI tutor və model» səhifəsini açır. Açar sahəsi yoxdur. Provayder oflayndır və yalnız oxunur. İstifadə cədvəlində 7 sətir var. «AI modelindən istifadə» qiymət olmadan açılanda 400 qaytarır: «Xarici AI xidməti üçün qiymət və aylıq büdcə…». Qiymət, büdcə (50) və fənn limiti (200) yazıldıqdan sonra saxlanılır. `effective=false`, `not_configured`. «Bağlantını yoxla» deyir: «LLM konfiqurasiya edilməyib». Auditdə «AI ayarları dəyişdi» var | ✓ |
+| Sitat çipi (cavabın altındakı «1 Mühazirə 1… · Om qanunu» düyməsi) | **✗ ACC-T1** (§6) |
 
-| Id | Necə bağlandı | Test |
-|---|---|---|
-| SA-T05 (E) | Limit iki işçi prosesində bazadan: limit−1-də 8 paralel sual, dəqiq 1-i keçir | `test_tutor_security.py::test_the_day_s_limit_holds_across_two_workers` |
-| SA-T10 (E) | Kənar fənnin tutor marşrutları, analitika və mənbə olmayan id ilə bayt-bayt eyni 404 (status, gövdə, başlıqlar) və heç nə yazmır | `test_another_course_s_*`, `test_the_insights_of_a_course_*` |
-| SA-T28 | Başqasının mesajı və öz sualı qiymətləndirilmir, baza dəyişmir | `test_a_rating_of_someone_else_s_*` |
-| SA-T32 (E) | `ai.digest`: yalnız fənnin adı və iki say; push növün adıdır; iki işlətmə bir bildiriş | `test_tutor_digest.py` |
-| SA-T40 | İmtahan, `mfa`, `mfa_enroll`, müvəqqəti parol sessiyaları tutor və AI marşrutlarına çatmır; cross-site yazı rədd; analitika oxusu heç nə yazmır; `PUT /api/admin/ai` `stepup` | `test_an_exam_or_a_second_factor_*`, `test_a_temporary_password_*`, `test_a_cross_site_write_*`, `test_reading_the_insights_*` |
-| SA-T41 | Sorğu planları təmiz; sürət ölçülüb (`docs/perf/tutor-eval.md`): p50 baza ilə eyni, p95 təxminən 20–30 % yuxarı | `tests/load/test_query_plans.py` |
-| SA-T42 | Sualın və açarın nişanı yalnız `messages`-də (sual yazıldığı kimi); jurnal, audit, işlər, bildirişlər, hadisələr təmiz (model xətası, vaxt aşımı, rədd edilən çıxış) | `test_a_question_s_and_a_key_s_text_*` |
-| SA-T43 | Prodda `ZEKA_EXTERNAL_LLM` olmadan provayderə 0 sorğu; təzə prod bazada `ai_events`, `ai_usage`, `messages` 0; `ops.check` `config.json`-un açarla `ZEKA_DATA`-da olmasını və ya başqalarına açıq olmasını deyir | `test_prod_without_*`, `test_a_fresh_prod_database_*`, `test_ops_check_names_*` |
-| SA-T44 | Dəstdə 14 düşmən sətir, hədd 100 % | `test_tutor_eval.py` |
+Ekran şəkillərinə baxıldı: tələbə en 1440 və ru 390, müəllim analitikası ru 390, admin en 390, imtahan bloku az 390.
 
-## 4. Qeydlər
+## 4. Prod yoxlaması
 
-- **Qərar (T-52).** Planın «mənbəsiz mövzu sayı» k-anonim say kimi qurulub: keçən tam həftənin mənbəsiz sualları ən azı
-  5 olmalı, ən azı 5 tələbədən gəlməli və əvvəlki həftədən çox olmalıdır. Real praktikada (müəllim xülasələri) say və
-  keçid verilir, mövzular portalda qalır.
-- **SA-T41 həddi.** p95-də «≤ 20 %» həddi paylaşılan maşında təxminən 20–30 % ölçüldü (p50 eyni, mütləq dəyər 6 ms-dən
-  az). Qalan fərq SA-T05-in tələb etdiyi ayrıca commit-dir (hər sualda bir fsync). Bu ziddiyyət açıq yazılıb, hədd
-  dəyişdirilməyib.
-- **Kosmetik (düzəldilməyib).** Mənbə panelində materialın adı iki dəfə görünür: üstdə ad, altda bölmə yolunun başında.
-  `tests/e2e/tutor.js` bölmə yolunda adı yoxlayır.
-- **Mövcud skan.** `r_admin` statistikası tutor reytinqlərini hələ `messages`-dən oxuyur (rəhbərlik marşrutu, yalnız
-  hesabatda). Baza `9aee4f5`-də də belədir.
+Şərait: `ZEKA_MODE=prod`, təzə data qovluğu (0700). Açar faylı data qovluğundan kənardadır (0400). Port 5503.
 
-## 5. Yoxlanmayan və qalan risk
+- `manage.py migrate` bütün miqrasiyaları tətbiq etdi, o cümlədən 0510–0513. `status` xəbərdarlıqları təzə bazaya
+  uyğundur: SMTP yoxdur, ikinci admin yoxdur. `create-admin --username qebul` müvəqqəti parol çap etdi.
+- `/healthz` 200 qaytardı. `/api/auth/demo` 404 qaytardı.
+- Yanlış parol 401 qaytardı, en mətni: «Incorrect username or password». Müvəqqəti parolla giriş `mfa_enroll` və
+  `must_change` qaytardı. Bu vəziyyətdə `/api/admin/ai` 403 verdi. Parol dəyişdirildi, TOTP qoşuldu, sessiya `full`
+  oldu.
+- `GET /api/admin/ai`: provayder `configured: false`, `effective: false`, `not_configured`, istifadə 0, fənn yoxdur.
+- `PUT /api/admin/ai` ikinci addımsız `403 step_up_required` qaytardı. `/api/auth/step-up`-dan sonra 200 qaytardı.
+  `llm_enabled=true` saxlanıldı, amma `effective` `false` qaldı (SA-36). `reason_text` ru-da: «Оператор не подключил
+  модель ИИ…».
+- Admin tutora sual verə bilmir (403). Olmayan fənnin analitikası 404 qaytarır.
+- Baza: 1 istifadəçi, 0 fənn, 0 `messages`, 0 `ai_events`, 0 `ai_usage`, 0 material. Auditdə `ai_mode` və
+  `ai_settings` var.
 
-- Real provayderlə yoxlanmayıb, yalnız saxta serverlə. Prodda açmazdan əvvəl `docs/runbooks/ai.md` §6.
-- `hints_only` leksikdir: tamamilə başqa sözlərlə yazılmış tapşırıq tutulmaya bilər.
-- Qiymətləndirmə dəsti demo materiallarına əsaslanır. Başqa fənnin materialında keyfiyyət ayrıca ölçülməlidir.
-- Windows-da iki işçi testi işləmir (fork yoxdur), PDF uşaq prosesinin yaddaş həddi yoxdur.
+## 5. Təhlükəsizlik düzəlişləri
+
+`security-amendments.md`-də 31 id var (SA-T01–T14, T20–T28, T30–T32, T40–T44). Hər birinin adı ən azı bir testdə
+çəkilir. Testlər bu fayllardadır: `tests/security/test_tutor_security.py`, `tests/integration/test_tutor_*.py`,
+`test_ai_admin.py`, `test_ai_limits.py`, `test_privacy.py`, `test_security.py`, `test_flow_tutor.py`,
+`tests/load/test_query_plans.py`, `tests/unit/test_ai_*.py`, `test_tutor.py`, `test_engine_index.py`, `test_pdftext.py`,
+`test_frontend_math.py`, `tests/e2e/tutor.js`.
+
+Rəy düzəlişlərinin də testi var:
+
+- SEC-T-1 və TUT-R1: `test_ai_limits.py`, `test_privacy.py`;
+- TUT-R2: `test_privacy.py`;
+- SEC-T-2: `test_concurrency.py`;
+- SEC-T-3: `test_tutor_llm.py`, `tests/unit/test_tutor.py`;
+- SEC-T-4 və TUT-R3: `test_tutor_llm.py`.
+
+Bu testlərin hamısı tam dəstdə keçdi (§2).
+
+## 6. Açıq qüsurlar
+
+**ACC-T1 (funksional, düzəldilmədi).**
+
+*Nə olur.* Tutor cavabının altındakı sitat çipinə basılır (`chat.js`-də `<button class="src" data-src="N">`, N sitatın
+nömrəsidir). Bu zaman səhv mənbə ilə ikinci pəncərə açılır.
+
+*Səbəb.* Klikə iki işləyici cavab verir:
+
+1. `chat.js` düzgün mənbəni açır: 1440 px-də sağ paneldə, 390 px-də alt vərəqdə.
+2. `frontend/js/radar.js` sənədin bütün `[data-src]` klikləri üçün qlobal işləyici qeyd edir:
+   `on(document, "click", "[data-src]", …)`. Bu işləyici `openSource(+b.dataset.src)` çağırır və sitatın nömrəsini
+   bölmənin `id`-si kimi götürür.
+
+*Nəticə.* `GET /api/source/chunk/1` çağırılır və «Mənbə» pəncərəsində tamam başqa bölmə açılır. Bu, bölmə #1-dir:
+«Giriş». Pəncərə düzgün panelin üstünü örtür. 390 px-də o, alt vərəqin üstündə ikinci pəncərə kimi açılır. Tələbə
+«Om qanunu» sitatına basıb «Giriş» mətnini görür. «Sitat dəqiq bölməni açır» tələbi çipdə pozulur.
+
+*Harada görüldü.* Gəzintinin bütün altı görünüşündə: `chipModals = [["modal lg ","Giriş"]]`, 390-da
+`[["modal lg src-sheet","1 Om qanunu"],["modal lg ","Giriş"]]`.
+
+*Nə işləyir.* Mətndəki `[1]` işarəsi (`.cite`, `data-cite`) düzgün işləyir. Kampus köməkçisinin çipləri də eyni
+`chat.js` ilə qurulduğu üçün eyni qüsura düşür.
+
+*Nə vaxtdan.* Qüsur bazada (`9aee4f5`) də var. Tutor proqramı onu yaratmayıb.
+
+*Niyə testlər tutmadı.* `tests/e2e/tutor.js` çipə 390 px-də basır, amma yalnız `.src-sheet`-in varlığını yoxlayır,
+üstdəki ikinci pəncərəni yox.
+
+*Təhlükəsizlik.* Təhlükəsizlik qüsuru deyil: `source_chunk` başqa fənnin bölməsinə 404 qaytarır (SA-T10).
+
+*Düzəliş istiqaməti.* İki yoldan biri:
+
+- `radar.js` işləyicisini öz düyməsi ilə məhdudlaşdırmaq (`.rd-cite[data-src]`);
+- ya da `chat.js` çipində başqa atribut işlətmək.
+
+Hər iki halda `tutor.js` çipdən sonra açıq pəncərə sayını yoxlamalıdır.
+
+## 7. Qeydlər
+
+- Mənbə panelində materialın adı iki dəfə görünür: başlıqda və bölmə yolunun başında. Batch E-də qeyd olunub.
+  `tests/e2e/tutor.js` bölmə yolunda materialın adını gözləyir. Dizayn qərarı kimi saxlanılıb.
+- `r_admin` statistikası tutor reytinqlərini `messages`-dən skanla oxuyur. Bu, rəhbərlik marşrutudur və yalnız
+  hesabatda görünür. Bazada da belədir.
+- Tələbəyə gələn bildirişin başlığı «Sualınıza cavab təsdiqləndi»dir. Bu, forumun «qəbul edilmiş cavab» mətnidir
+  (Task 33). Tutor-a aid deyil.
+
+## 8. Yoxlanmayan və qalan risk
+
+- Real provayder yoxlanmayıb, yalnız saxta server və oflayn mühərrik yoxlanıb. Prodda açmazdan əvvəl
+  `docs/runbooks/ai.md` §6-ya baxın.
+- `hints_only` leksikdir: tapşırıq tamamilə başqa sözlərlə yazılarsa tutulmaya bilər.
+- Qiymətləndirmə dəsti demo materiallarına əsaslanır. Başqa fənnin keyfiyyəti ayrıca ölçülməlidir.
+- Windows-da iki işçi testi işləmir (fork yoxdur). PDF uşaq prosesinin yaddaş həddi yoxdur.
+- Gəzinti Chromium-da aparıldı. Safari və Firefox yoxlanmayıb.

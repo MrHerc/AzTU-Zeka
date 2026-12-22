@@ -550,7 +550,8 @@ def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_ol
     uid = q("SELECT id FROM users WHERE username='rauf'")[0]["id"]
     run("INSERT INTO integrity_alerts(rule,severity,actor_id,course_id,hour,count,detail,first_at,last_at) VALUES('bulk','high',?,1,?,1,'x',?,?)",
         (uid, old[:13], old, old))
-    for expires in (store.iso(store.now() - timedelta(days=31)), store.iso(store.now() - timedelta(days=29))):
+    fresh = store.iso(store.now() - timedelta(days=29))       # taken once: a later now() may be a second on
+    for expires in (store.iso(store.now() - timedelta(days=31)), fresh):
         run("INSERT INTO password_resets(user_id,kind,status,created_at,expires_at,ip) VALUES(?,'self','used',?,?,'10.0.0.1')", (uid, expires, expires))
     before = {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep}  # noqa: S608 - the names above
     assert before["grade_events"] and before["grade_statements"] and before["academic_orders"], "the demo's record is there"
@@ -561,8 +562,7 @@ def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_ol
     finally:
         c.close()
     assert {t: q(f"SELECT COUNT(*) n FROM {t}")[0]["n"] for t in keep} == before  # noqa: S608
-    assert [x["expires_at"] for x in q("SELECT expires_at FROM password_resets WHERE user_id=? AND ip='10.0.0.1'", (uid,))] == \
-        [store.iso(store.now() - timedelta(days=29))]
+    assert [x["expires_at"] for x in q("SELECT expires_at FROM password_resets WHERE user_id=? AND ip='10.0.0.1'", (uid,))] == [fresh]
     run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps(limits),))
     defaults = {k: d for k, (_, d, _, _) in privacy.RETENTION.items()}
     assert admin.put("/api/admin/settings/retention", {"value": defaults}).status == 200
