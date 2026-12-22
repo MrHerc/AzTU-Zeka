@@ -41,7 +41,7 @@ _HEADS = {                        # the material headings that fill a section of
                   "оборудован", "прибор"),
     "procedure": ("isin gedisi", "yerine yetirilme", "ardicillig", "prosedur", "procedure", "steps", "порядок", "ход работы"),
     "questions": ("sual", "ozunuyoxlama", "question", "вопрос"),
-    "glossary": ("anlayis", "lugət", "lugat", "glossary", "concepts", "vocabulary", "понят", "термин"),
+    "glossary": ("anlayis", "luget", "glossary", "concepts", "vocabulary", "понят", "термин"),
 }
 _EXAMPLE = re.compile(r"numune|misal|example|пример")
 _QUESTION = {"az": "{t} nədir?", "en": "What is {t}?", "ru": "Что такое {t}?"}
