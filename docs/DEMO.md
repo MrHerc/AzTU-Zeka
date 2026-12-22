@@ -235,7 +235,7 @@ düşmür.
 | 7 | Müəllim | **Tutor rejimləri**: rejimləri, kilidi, qaydaları və «Terminlər» sətirlərini (`termin = sinonim, sinonim`) dəyişin. «Tutoru sına» ilə sınayın: müəllimin söhbəti analitikaya düşmür. |
 | 8 | Admin | **AI tutor və model**: provayder yalnız oxunur, açar sahəsi yoxdur. Fənn üzrə gündəlik limiti dəyişin: **Audit jurnalı**nda «AI ayarları dəyişdi» görünür. Bu ayın istifadəsi və büdcə zolağı. |
 
-Bilinməli: tutorun keyfiyyəti `python tools/eval_tutor.py tests/eval/tutor_az.jsonl` ilə ölçülür (92 sual,
+Bilinməli: tutorun keyfiyyəti `python tools/eval_tutor.py tests/eval/tutor_az.jsonl` ilə ölçülür (94 sual,
 `docs/perf/tutor-eval.md`). Real modeli qoşmaq: `docs/runbooks/ai.md`.
 
 ---
