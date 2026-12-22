@@ -44,7 +44,7 @@ route("/teacher", async (el) => {
           ${main ? html`<a class="small" href="#/teacher/course/${main.id}?tab=insights">${t("Ətraflı")} ${ic("arrow", 13)}</a>` : ""}</div>
           <div class="card-b">${ins ? html`<div class="grid g-2">
             <div><div class="label mb-sm">${t("Ən çox soruşulan mövzular")}</div>
-              ${ins.top_topics.length ? ins.top_topics.map((x) => html`<div class="bar-row"><span class="ellipsis small" title="${x.topic}">${x.topic}</span>${progress((x.n / ins.top_topics[0].n) * 100, "", x.topic)}<b class="right small">${num(x.n)}</b></div>`)
+              ${ins.top_topics.length ? ins.top_topics.map((x) => html`<div class="bar-row"><span class="ellipsis small" title="${x.topic}">${x.topic}</span>${progress((x.students / ins.top_topics[0].students) * 100, "", x.topic)}<b class="right small">${t("{n} tələbə", { n: x.students })}</b></div>`)
                 : empty("message", t("Hələ sual yoxdur"), t("Tələbələr tutora sual verdikcə mövzular burada toplanacaq."))}</div>
             <div><div class="label mb-sm">${t("Həftəlik suallar")}</div>${sparkline(ins.weekly, "#2b5aa8", 260, 70)}
               <div class="row wrap mt"><span class="badge b-green">${t("{n}% faydalı", { n: ins.positive_rate ?? "—" })}</span><span class="badge b-amber">${t("Mənbəsiz: {n}%", { n: num(ins.no_source_rate, 1) })}</span></div></div></div>`
@@ -153,7 +153,7 @@ function materialsTab(tgt, c) {
         : html`<div class="card-b">${empty("file", t("Hələ material yoxdur"), t("Mühazirə və ya təqdimat faylı yükləyin — tutor və test studiyası məhz bu materiallara əsaslanır."))}</div>`}</div>
 
     <div class="stack"><div class="card" data-tour="upload"><div class="card-h"><h3>${ic("upload", 17)} ${t("Yeni material")}
-        ${infoTip(t("Dəstəklənən formatlar: Word (DOCX), PowerPoint (PPTX), mətn (TXT) və Markdown (MD). Maksimum ölçü {mb} MB. PDF dəstəyi pilot mərhələsində əlavə olunacaq.", { mb: MAX_MB }))}</h3></div>
+        ${infoTip(t("Dəstəklənən formatlar: Word (DOCX), PowerPoint (PPTX), PDF (mətn qatı olan), mətn (TXT) və Markdown (MD). Maksimum ölçü {mb} MB.", { mb: MAX_MB }))}</h3></div>
       <div class="card-b">
         <label class="dropzone" id="dz"><input type="file" id="file" accept="${FORMATS}" hidden><div style="color:var(--blue-700)">${ic("upload", 30)}</div>
           <b>${t("Faylı buraya sürükləyin və ya seçin")}</b><div class="small muted mt-sm">${t("DOCX, PPTX, PDF, TXT, MD · maksimum {mb} MB", { mb: MAX_MB })}</div></label>
@@ -223,7 +223,8 @@ function tutorTab(tgt, c) {
         <div class="grow"><b>${t("Tutoru müvəqqəti bağla")}</b><div class="small muted" id="lock-d">${c.tutor_policy_locked ? t("Sillabusun AI siyasəti süni intellekti qadağan edir: tutor bağlı qalır") : t("Məsələn, auditoriyada test və ya imtahan zamanı.")}</div></div></label>
       <div class="row"><button class="btn btn-primary" id="save">${ic("check", 15)} ${t("Yadda saxla")}</button></div></div></div>
     <div class="stack"><div class="notice ai">${ic("shield", 16)}<div><b>${t("Qoruyucu qaydalar həmişə aktivdir:")}</b>
-      <div class="small mt-sm">${[t("cavablar yalnız fənn materiallarına əsaslanır"), t("mənbəsiz fakt uydurulmur"), t("şəxsi məlumatlar maskalanır"), t("gündəlik limit: 50 sual")].map((x) => html`<div>· ${x}</div>`)}</div></div></div>
+      <div class="small mt-sm">${[t("cavablar yalnız fənn materiallarına əsaslanır"), t("mənbəsiz fakt uydurulmur"), t("şəxsi məlumatlar maskalanır"),
+        ...(c.tutor_limits ? [t("tələbənin gündəlik sual limiti: bu fənn üzrə {n}, bütün fənlər üzrə {d}", { n: c.tutor_limits.course, d: c.tutor_limits.day })] : [])].map((x) => html`<div>· ${x}</div>`)}</div></div></div>
       <div class="notice info">${ic("info", 16)}<div>${t("Məhdudiyyətsiz söhbət botu öyrənməyə zərər verə bilər; Sokratik və materiala bağlı tutor isə nəticəni əhəmiyyətli dərəcədə yaxşılaşdırır.")}</div></div></div></div>`);
   $("#save", tgt).addEventListener("click", async () => {
     const modes = $$("[data-mode]", tgt).filter((x) => x.checked).map((x) => x.dataset.mode);
@@ -275,7 +276,7 @@ async function insightsTab(tgt, c) {
           : empty("chart", t("Hələ məlumat yoxdur"), t("Tələbə sualları toplandıqca qrafik burada görünəcək."))}</div></div>
       <div class="card"><div class="card-h"><h3>${t("Mövzular üzrə suallar")}</h3>${infoTip(t("Mövzu materialın bölmə başlığıdır. Sıra tələbə sayına görədir."))}</div><div class="card-b">
         ${top ? i.top_topics.map((x) => html`<div class="bar-row"><span class="ellipsis small" title="${x.topic}">${x.topic}</span>${progress((x.students / top.students) * 100, "", x.topic)}
-          <b class="right small" title="${t("{s} tələbə, {n} sual", { s: x.students, n: x.n })}">${t("{s} tələbə", { s: num(x.students) })}</b></div>`)
+          <b class="right small" title="${t("{n} tələbə", { n: x.students })}, ${t("{n} sual", { n: x.n })}">${t("{n} tələbə", { n: x.students })}</b></div>`)
           : empty("message", t("Mövzu yoxdur"), t("Suallar toplandıqca ən çox soruşulan mövzular burada sıralanacaq."))}</div></div></div>
     <div class="grid g-2 mt"><div class="card"><div class="card-h"><h3>${ic("alert", 17)} ${t("Materialda cavabı olmayan mövzular")}</h3>
         ${infoTip(t("Ən azı 5 tələbənin soruşduğu, amma materiallarda cavabı tapılmayan sözlər. Sualların öz mətni göstərilmir."))}</div><div class="card-b">
@@ -295,9 +296,9 @@ async function insightsTab(tgt, c) {
       ${i.hints.assignments ? html`${i.hints.assignments.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Yalnız ipucu verilən tapşırıqlar")}"><table class="table">
           <thead><tr><th>${t("Tapşırıq")}</th><th>${t("Tələbə")}</th><th>${t("Sual")}</th></tr></thead><tbody>
           ${i.hints.assignments.map((a) => html`<tr><td class="small">${a.title}</td><td>${num(a.students)}</td><td>${num(a.questions)}</td></tr>`)}</tbody></table></div>` : ""}
-        ${i.hints.other ? html`<div class="small mt-sm"><span class="badge b-gray">${t("5-dən az")}</span> ${t("Digər tapşırıqlar (5-dən az tələbə): {n} sual", { n: num(i.hints.other) })}</div>` : ""}
+        ${i.hints.other ? html`<div class="small mt-sm"><span class="badge b-gray">${t("5-dən az")}</span> ${t("Digər tapşırıqlar (5-dən az tələbə): {n} sual", { n: i.hints.other })}</div>` : ""}
         ${!i.hints.total ? empty("check", t("Belə sual olmayıb"), t("Tələbələr açıq tapşırıqlarla bağlı sual verməyib.")) : ""}`
-        : html`<div class="small">${t("Cəmi: {n} sual", { n: num(i.hints.total) })}</div>`}</div></div>
+        : html`<div class="small">${t("Cəmi: {n} sual", { n: i.hints.total })}</div>`}</div></div>
       <div class="card"><div class="card-h"><h3>${ic("lock", 17)} ${t("Bloklanan cəhdlər")}</h3></div><div class="card-b stack">
         <div class="row between"><span class="small">${t("İmtahan vaxtı")}</span><b>${num(i.blocked.exam_open)}</b></div>
         <div class="row between"><span class="small">${t("Test vaxtı")}</span><b>${num(i.blocked.quiz_open)}</b></div>

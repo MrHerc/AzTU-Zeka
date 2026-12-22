@@ -16,6 +16,8 @@ const REASONS = {
   exam_open: [t("İmtahan davam edir"), t("İmtahan bitənə qədər AI tutor bağlıdır. Əvvəlki söhbəti oxuya bilərsiniz.")],
   quiz_open: [t("Bitməmiş testiniz var"), t("Test bitənə qədər AI tutor bağlıdır. Əvvəlki söhbəti oxuya bilərsiniz.")],
   limit: [t("Gündəlik limit bitib"), t("Bu gün üçün sual limitiniz bitib. Limit sabah yenilənir; əvvəlki söhbəti oxuya bilərsiniz.")],
+  // WALK-T5: only this course's limit: the other courses' tutors still answer
+  course_limit: [t("Bu fənn üzrə gündəlik limit bitib"), t("Bu fənn üzrə bugünkü sual limitiniz bitib. Digər fənlərin tutoru işləyir; limit sabah yenilənir.")],
 };
 
 // Where a cited section is in its file: a slide of a presentation, a page of a PDF (T-10); never a selector or markup (SA-T11).
@@ -119,7 +121,7 @@ export async function chatView(el, cfg) {
       const left = Math.max(0, Math.min(uu.limit - uu.used, cu ? cu.limit - cu.used : Infinity));
       box.innerHTML = html`<span class="usage ${left === 0 ? "spent" : left <= 2 ? "low" : ""}" title="${t("Gündəlik sual limiti")}">${ic("timer", 13)}
         ${cu ? html`${t("Bu fənn: {used}/{limit}", { used: cu.used, limit: cu.limit })} · ` : ""}${t("Bu gün: {used}/{limit} sual", { used: uu.used, limit: uu.limit })}</span>`.__html;
-      if (left === 0) lockComposer(t("Gündəlik sual limitiniz bitib. Limit sabah yenilənir."));
+      if (left === 0) lockComposer(uu.used >= uu.limit ? t("Gündəlik sual limitiniz bitib. Limit sabah yenilənir.") : REASONS.course_limit[0]);
     } else {
       box.textContent = "";
     }
@@ -183,6 +185,11 @@ export async function chatView(el, cfg) {
     mount(cs, st.messages.length ? html`${st.messages.map(msgHtml)}` : welcome());
     cs.scrollTop = cs.scrollHeight;
   }
+  // WALK-T1: below 720 px the chat grows with the page (.chat{height:auto}) and scrollTop does nothing: the page scrolls
+  // to the node instead, so a new answer is not left under the fixed composer
+  function reveal(node) {
+    if (node && isMobile() && cs.scrollHeight <= cs.clientHeight + 1) node.scrollIntoView({ block: "start" });
+  }
   async function typeOut(node, text) {
     const parts = text.split(/(\s+)/);
     const total = parts.length, step = Math.max(2, Math.ceil(total / 70));
@@ -206,6 +213,7 @@ export async function chatView(el, cfg) {
     render();
     cs.insertAdjacentHTML("beforeend", `<div class="msg ai" id="typing"><span class="avatar ai">${icon("sparkles", 16)}</span><div class="bubble"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span> <span class="small muted">${esc(t("Materiallarda axtarılır…"))}</span></div></div>`);
     cs.scrollTop = cs.scrollHeight;
+    reveal([...cs.querySelectorAll(".msg.user")].at(-1));         // the question, the «searching» bubble under it
     try {
       const [r] = await Promise.all([api.post(askUrl, { message: text, mode: st.mode }), sleep(650)]);
       st.messages[st.messages.length - 1] = r.user;
@@ -213,10 +221,12 @@ export async function chatView(el, cfg) {
       st.messages.push(r.answer);
       render();
       const node = cs.querySelector(`.msg[data-id="${r.answer.id}"]`);
+      reveal(node);
       if (node) {
         const full = node.querySelector(".body").innerHTML;
         await typeOut(node, r.answer.content);
         node.querySelector(".body").innerHTML = full;
+        reveal(cs.querySelector(`.msg[data-id="${r.answer.id}"]`));
       }
       setUsage(r.usage);
       // a phone opens the source as a sheet only when asked: it would cover the answer it explains

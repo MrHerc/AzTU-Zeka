@@ -75,6 +75,8 @@ def test_a_change_is_checked_and_audited_with_the_old_and_the_new_value(admin, f
         r = admin.put("/api/admin/ai", bad)
         assert r.status == 400, (bad, r.text)
         assert admin.put("/api/admin/ai", bad, lang="en").json["error"] != r.json["error"], bad
+        assert next(iter(bad)) not in r.json["error"], "WALK-T10: the field as the screen names it, never its key"
+    assert "Bir fənn üzrə tələbənin gündəlik sualı" in admin.put("/api/admin/ai", {"course_daily": 4}).json["error"]
     # SA-T04 a: an external provider with no price would never fill the budget
     r = admin.put("/api/admin/ai", {"llm_enabled": True, "monthly_budget": 20.0})
     assert r.status == 400 and "qiymət" in r.json["error"]
@@ -101,7 +103,7 @@ def test_the_switch_without_the_operator_s_says_why_it_is_not_in_use(app_db, fak
 def test_the_connection_test_goes_through_the_adapter_is_limited_and_names_the_kind_only(admin, fake, rate_limits):
     fake.reply.update(status=500, text=f"upstream said {KEY} at {fake.url}")
     r = admin.post("/api/admin/test-llm", {})
-    assert r.status == 200 and r.json["ok"] is False and KEY not in r.text and fake.url not in r.text and "http" in r.json["message"]
+    assert r.status == 200 and r.json["ok"] is False and KEY not in r.text and fake.url not in r.text and r.json["message"].endswith("xidmət xəta qaytardı")   # the kind, in words (LANG-T3)
     assert len(fake.requests) == 1 and "user" not in fake.requests[0]["body"]
     fake.reply.update(status=200, text="Hazıram")
     r = admin.post("/api/admin/test-llm", {})
@@ -160,3 +162,23 @@ def test_prod_audits_the_ai_mode_it_starts_in_once_per_change(app_db, monkeypatc
         assert [r["detail"] for r in rows][-1:] == ["local:openai:127.0.0.1"] and len(rows) == 1
     finally:
         f.close()
+
+
+def test_a_failed_connection_test_names_its_kind_in_the_page_s_language(admin, fake, monkeypatch):
+    """LANG-T3: the kind only (SA-T06), in words of each language, never the adapter's English code."""
+    def broken(*a, **k):
+        def chat(*a, **k):
+            raise provider.ProviderError("timeout")
+        return chat
+    monkeypatch.setattr(ai, "sender", broken)
+    said = {lang: admin.post("/api/admin/test-llm", {}, lang=lang).json["message"] for lang in ("az", "en", "ru")}
+    assert said["az"] == "Bağlantı alınmadı: vaxt bitdi", said
+    assert all("timeout" not in m for m in said.values()) and len(set(said.values())) == 3, said
+    assert "vaxt bitdi" not in said["en"] + said["ru"], said
+
+
+def test_the_teacher_s_tutor_tab_shows_the_limits_the_administrator_set(admin, teacher, student, fake):
+    """WALK-T11: the guardrail line reads the course's and the day's limits, never a fixed 50; a student is not told."""
+    assert admin.put("/api/admin/ai", {"course_daily": 40}).status == 200
+    assert teacher.get("/api/courses/1").json["tutor_limits"] == {"course": 40, "day": 50}
+    assert "tutor_limits" not in student.get("/api/courses/1").json

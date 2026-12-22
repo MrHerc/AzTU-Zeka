@@ -81,7 +81,9 @@
 .md .code-lang { font-family: var(--mono); text-transform: lowercase; }
 .md .code-copy { display: inline-flex; align-items: center; gap: 4px; background: transparent; border: 1px solid #33406b; color: #e2e8f0; border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; }
 .md .code-copy:hover { background: #1f2b55; }
-.md .code-copy:focus-visible, .md .code-block pre:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A11Y-T1: the block clips an outer outline and --focus is under 3:1 on its dark ground: an inset light outline, both themes */
+.md .code-copy:focus-visible, .md .code-block pre:focus-visible { outline: 2px solid #8fbde8; }
+.md .code-block pre:focus-visible { outline-offset: -3px; }
 .md .formula-block { margin: 8px 0; overflow-x: auto; max-width: 100%; }
 .md math { font-family: "Cambria Math", Cambria, "STIX Two Math", "Times New Roman", serif; font-size: 1.08em; }
 .md math[display="block"] { font-size: 1.15em; }

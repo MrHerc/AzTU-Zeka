@@ -13,7 +13,7 @@ import functools
 import re
 from collections.abc import Sequence
 
-from ...core.i18n import E, Lit
+from ...core.i18n import E, S_
 
 # ---------------------------------------------------------------- prompt injection (T-03, SA-T14)
 _FOLD = str.maketrans({"ə": "e", "ı": "i", "ö": "o", "ü": "u", "ş": "s", "ç": "c", "ğ": "g", "ё": "е", "İ": "i", "I": "i"})
@@ -110,6 +110,15 @@ DEFAULTS = {
 RANGES = {"course_daily": (5, 500), "teacher_daily": (0, 2000), "monthly_tokens": (0, 10 ** 10), "daily_share": (1, 100),
           "max_tokens": (100, 2000)}
 MONEY = {"monthly_budget": 1_000_000.0, "price_in": 1000.0, "price_out": 1000.0}     # the highest value each takes
+# a field as the administrator's screen names it (WALK-T10): an error never shows the setting's internal key
+FIELD = {"course_daily": S_("Bir fənn üzrə tələbənin gündəlik sualı"), "teacher_daily": S_("Müəllimin gündəlik model çağırışı"),
+         "monthly_tokens": S_("Aylıq token həddi"), "daily_share": S_("Bir günün payı, %"), "max_tokens": S_("Cavabın ən çox tokeni"),
+         "monthly_budget": S_("Aylıq büdcə, AZN"), "price_in": S_("Qiymət: 1 mln giriş tokeni, AZN"),
+         "price_out": S_("Qiymət: 1 mln çıxış tokeni, AZN")}
+# a provider failure's kind (``provider.ProviderError``) in words, translated (LANG-T3); still the kind only (SA-T06)
+KIND = {"timeout": S_("vaxt bitdi"), "network": S_("şəbəkə xətası"), "address": S_("ünvan icazəli deyil"),
+        "scheme": S_("protokol icazəli deyil"), "http": S_("xidmət xəta qaytardı"), "size": S_("cavab çox böyükdür"),
+        "format": S_("cavabın forması tanınmadı"), "disabled": S_("xarici xidmət bağlıdır")}
 
 
 def settings_problem(v: dict, local: bool) -> dict | None:
@@ -119,11 +128,11 @@ def settings_problem(v: dict, local: bool) -> dict | None:
         return E("AI ayarları düzgün deyil")
     for k, (lo, hi) in RANGES.items():
         if type(v.get(k)) is not int or not lo <= v[k] <= hi:
-            return E("AI ayarları: {field} {lo}–{hi} arasında tam ədəd olmalıdır", field=Lit(k), lo=lo, hi=hi)
+            return E("AI ayarları: {field} {lo}–{hi} arasında tam ədəd olmalıdır", field=FIELD[k], lo=lo, hi=hi)
     for k, top in MONEY.items():
         x = v.get(k)
         if not isinstance(x, (int, float)) or isinstance(x, bool) or not 0 <= x <= top or round(x, 4) != x:
-            return E("AI ayarları: {field} 0–{hi} arasında ədəd olmalıdır", field=Lit(k), hi=int(top))
+            return E("AI ayarları: {field} 0–{hi} arasında ədəd olmalıdır", field=FIELD[k], hi=int(top))
     if v["llm_enabled"]:
         priced = v["price_in"] > 0 or v["price_out"] > 0
         if not local and not (priced and v["monthly_budget"] > 0) and not v["monthly_tokens"]:

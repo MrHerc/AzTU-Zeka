@@ -78,10 +78,12 @@ def _month_bounds(day: str) -> tuple[str, str, str]:
 
 # ---------------------------------------------------------------- limits
 def usage(c, user: dict, course_id: int | None = None) -> dict:
+    """The day's questions and, for a student, the limits; staff are never refused, so no limit is shown (WALK-T6)."""
     day = _day()
-    out: dict = {"used": repo.asked(c, day, user["id"]), "limit": daily_limit(c)}
+    student = user["role"] == "student"
+    out: dict = {"used": repo.asked(c, day, user["id"]), "limit": daily_limit(c) if student else None}
     if course_id:
-        out["course"] = {"used": repo.asked_course(c, day, user["id"], course_id), "limit": settings(c)["course_daily"]}
+        out["course"] = {"used": repo.asked_course(c, day, user["id"], course_id), "limit": settings(c)["course_daily"] if student else None}
     return out
 
 
@@ -103,9 +105,9 @@ def reserve(c, user: dict, course_id: int | None, channel: str) -> dict:
             repo.add(k, day, uid, course_id or 0, channel, "", questions=1)
     if refused:
         raise HTTPError(429, refused)
-    out: dict = {"used": used + 1, "limit": lim}
+    out: dict = {"used": used + 1, "limit": lim if student else None}
     if course_id:
-        out["course"] = {"used": cused + 1, "limit": clim}
+        out["course"] = {"used": cused + 1, "limit": clim if student else None}
     return out
 
 
@@ -569,6 +571,11 @@ def admin_update(c, user: dict, body) -> tuple[str, object]:
     return "ok", admin_view(c)
 
 
+def failure(ex: Exception) -> str:
+    """A failed model call's kind in words, translated by the response (LANG-T3): a kind the map does not name is "network"."""
+    return domain.KIND.get(getattr(ex, "kind", ""), domain.KIND["network"])
+
+
 def test_llm(c, user: dict) -> dict:
     """«Bağlantını yoxla»: one short call through the adapter, counted like any other (channel ``test``); a failure
     names its kind only (SA-T06)."""
@@ -581,5 +588,5 @@ def test_llm(c, user: dict) -> dict:
     try:
         out = sender(c, user, None, "test")("Qısa cavab ver.", [{"role": "user", "content": "Salam! Bir sözlə cavab ver: hazırsan?"}], 20)
     except provider.ProviderError as ex:
-        return {"ok": False, "message": T3("Bağlantı alınmadı: {err}", err=Lit(ex.kind))}
+        return {"ok": False, "message": T3("Bağlantı alınmadı: {err}", err=failure(ex))}
     return {"ok": True, "message": T3("Bağlantı uğurludur: {out}", out=Lit(out[:80]))}

@@ -156,3 +156,24 @@ def test_md_keeps_links_images_and_html_as_text_and_renders_formulas_and_code():
     assert '<span class="code-lang">Kod</span>' in out[8]
     assert "<code>$x$</code>" in out[9] and "<math" not in out[9], "a formula inside inline code stays code"
     assert out[10].count("<math") == 50, "at most 50 formulas in one text"
+
+
+def _lum(hexc: str) -> float:
+    ch = [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in ch]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def test_a_code_block_s_focus_ring_is_inside_the_block_and_visible_on_its_dark_ground():
+    """A11Y-T1 (WCAG 2.4.7, 1.4.11): the block clips what is outside it, so the scrollable <pre>'s ring is inset, and its
+    colour is a fixed one at 3:1 at least on the block (#0b1330) and its header (#162042) in both themes."""
+    css = (ROOT / "frontend" / "css" / "m-student.css").read_text(encoding="utf-8")
+    rules = dict(re.findall(r"([^{}]*?pre:focus-visible[^{}]*)\{([^{}]*)\}", css))
+    body = " ".join(rules.values())
+    colour = re.search(r"outline:\s*2px solid (#[0-9a-fA-F]{6})", body)
+    assert colour, body
+    offset = re.search(r"outline-offset:\s*(-?\d+)px", body)
+    assert offset and int(offset.group(1)) < 0, "inset: an outer ring is clipped by the block's overflow"
+    for ground in ("#0b1330", "#162042"):
+        a, b = sorted((_lum(colour.group(1)), _lum(ground)), reverse=True)
+        assert (a + 0.05) / (b + 0.05) >= 3, (colour.group(1), ground)

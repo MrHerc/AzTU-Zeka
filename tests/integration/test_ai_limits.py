@@ -84,6 +84,8 @@ def test_the_day_s_and_the_course_s_limits_hold_and_a_new_chat_does_not_reset_th
     assert r.json["usage"] == {"used": 30, "limit": 50, "course": {"used": 30, "limit": 30}}
     r = s.post(f"/api/tutor/{a}/ask", {"message": QUESTION, "mode": "explain"})
     assert r.status == 429 and "fənn" in r.json["error"] and s.post(f"/api/tutor/{a}/ask", {"message": QUESTION}, lang="en").json["error"] != r.json["error"]
+    assert s.get(f"/api/tutor/{a}/history").json["blocked"] == {"reason": "course_limit"}, "WALK-T5: this course's only"
+    assert s.get(f"/api/tutor/{b}/history").json["blocked"] is None
     assert s.post(f"/api/tutor/{a}/clear").status == 200
     assert s.post(f"/api/tutor/{a}/ask", {"message": QUESTION}).status == 429, "a new chat does not reset the course's limit"
     for i in range(19):
@@ -95,6 +97,7 @@ def test_the_day_s_and_the_course_s_limits_hold_and_a_new_chat_does_not_reset_th
     assert s.post(f"/api/tutor/{b}/ask", {"message": QUESTION}).status == 429, "the day's limit survives a new chat"
     h = s.get(f"/api/tutor/{b}/history").json
     assert h["messages"] == [] and h["usage"] == {"used": 50, "limit": 50, "course": {"used": 19, "limit": 30}}
+    assert h["blocked"] == {"reason": "limit"}
     uid = s.user["id"]
     rows = {(r["channel"], r["course_id"]): r["questions"] for r in q("SELECT * FROM ai_usage WHERE day=? AND user_id=? AND provider=''",
                                                                        (store.now().date().isoformat(), uid))}
@@ -183,6 +186,8 @@ def test_a_teacher_has_no_question_limit_but_a_daily_cap_on_model_calls(app_db, 
     engines = [t.post(f"/api/tutor/{cid}/ask", {"message": f"{QUESTION} {i}", "mode": "explain"}).json["answer"]["meta"].get("engine")
                for i in range(101)]
     assert engines[:100] == ["llm"] * 100 and engines[100] is None and len(fake.requests) == 100
+    h = t.get(f"/api/tutor/{cid}/history").json            # WALK-T6: never refused, so no limit shown and nothing locks
+    assert h["blocked"] is None and h["usage"]["limit"] is None and h["usage"]["course"]["limit"] is None and h["usage"]["used"] >= 101
     day = store.now().date().isoformat()
     assert q("SELECT SUM(questions) n FROM ai_usage WHERE day=? AND user_id=? AND provider=''", (day, t.user["id"]))[0]["n"] >= 101
     assert q("SELECT SUM(questions) n FROM ai_usage WHERE day=? AND user_id=? AND provider<>''", (day, t.user["id"]))[0]["n"] == 100
@@ -264,7 +269,7 @@ def test_a_failed_or_timed_out_call_is_counted_and_the_offline_engine_answers(ap
     s = fresh_student(app_db)
     cid = course_ids(s)[0]
     r = s.post(f"/api/tutor/{cid}/ask", {"message": QUESTION, "mode": "explain"})
-    assert r.status == 200 and r.json["answer"]["meta"].get("engine") != "llm" and "timeout" in json.dumps(r.json["answer"]["meta"])
+    assert r.status == 200 and r.json["answer"]["meta"].get("engine") != "llm" and "(vaxt bitdi)" in r.json["answer"]["meta"]["note"]      # the kind, in words (LANG-T3)
     (row,) = provider_rows(s.user["id"])
     assert row["questions"] == 1 and row["tokens_in"] > 0 and row["tokens_out"] == 0 and row["cost_micro"] > 0
 

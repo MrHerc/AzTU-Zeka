@@ -1,7 +1,7 @@
 // University settings (Task 17): profile, grading scheme, attendance rules, journal cut-over, lesson times and holidays,
 // document register, sessions, single sign-on, activation codes. Each card saves one section; the server checks it.
 // List values are edited one item per line: "Name | max | attendance", "A 91", "10 9", "09:00-10:20", "2026-01-01".
-import { api, html, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin, progress, infoTip } from "./core.js";
+import { api, html, raw, mount, on, ic, toast, route, pageHead, loading, failed, $, t, S, secondAdmin, progress, infoTip } from "./core.js";
 import { HOME } from "./shell.js";
 
 const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -167,7 +167,7 @@ function aiView(d) {
       <label class="row switch-row"><span class="switch"><input type="checkbox" id="ai-on" aria-describedby="ai-on-d" ${s.llm_enabled ? "checked" : ""}><span></span></span>
         <div><b class="small">${t("AI modelindən istifadə")}</b><div class="tiny muted" id="ai-on-d">${t("Bağlı olduqda tutor oflayn mühərriklə işləyir. Büdcə bitdikdə model özü bağlanır.")}</div></div></label>
       <div class="grid g-2">${AI_NUM.map(([k, label, step, hint]) => html`<div class="field"><label class="label" for="ai-${k}">${label()}</label>
-        <input class="input" id="ai-${k}" data-k="${k}" type="number" min="0" step="${step}" value="${s[k]}">${hint() ? html`<span class="tiny muted">${hint()}</span>` : ""}</div>`)}</div>
+        <input class="input" id="ai-${k}" data-k="${k}" type="number" min="0" step="${step}" value="${s[k]}" ${hint() ? raw(`aria-describedby="ai-${k}-h"`) : ""}>${hint() ? html`<span class="tiny muted" id="ai-${k}-h">${hint()}</span>` : ""}</div>`)}</div>
       <p class="small muted" style="margin:0">${t("Tələbənin gündəlik ümumi limiti «İdarəetmə» səhifəsindədir.")} ${infoTip(t("Xarici xidmət yalnız qiymət və büdcə (və ya token həddi) ilə açılır: büdcə dolmayan model açılmır."))}</p></div></div>
   </div>`;
 }

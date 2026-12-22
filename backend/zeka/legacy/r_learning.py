@@ -13,7 +13,7 @@ from . import engine, refs, store, tutor
 from .common import (R, cite_list, cite_store, course_access, history, kb_cite_list, msg_out, q_load,
                      save_msg, search_chunks)
 from ..core import tenant
-from ..core.i18n import E, S, S_, T3, Lit
+from ..core.i18n import E, S, S_, T3
 from ..modules.directory import service as directory
 from ..modules.ai import domain as ai_domain
 from ..modules.ai import service as ai
@@ -159,6 +159,8 @@ def course_detail(req):
     out["tutor_rules"] = co["tutor_rules"] or ""
     if u["role"] != "student":
         out["tutor_terms"] = co["tutor_terms"] or ""          # T-12: the head's own synonym lines (the teacher's tutor tab)
+        # WALK-T11: the limits a student of the course meets, as the administrator set them (the tutor tab's guardrails)
+        out["tutor_limits"] = {"course": ai.settings(c)["course_daily"], "day": ai.daily_limit(c)}
     out["materials_list"] = rows(c, "SELECT m.id, m.title, m.filename, m.chunk_count, m.term_count, m.created_at, LENGTH(m.text) chars, "
                                     "m.file_id, m.replaces_id, NOT " + CURRENT + " replaced, u.full_name uploaded_by FROM materials m "
                                     "LEFT JOIN users u ON u.id=m.uploaded_by WHERE course_id=? ORDER BY m.id", (co["id"],))
@@ -605,8 +607,8 @@ def tutor_history(req):
     hs = history(req.db, req.user["id"], course["id"], "tutor", 40)
     usage = ai.usage(req.db, req.user, course["id"])
     reason = _closed_reason(req.db, req.user, course)
-    if not reason and req.user["role"] == "student" and (usage["used"] >= usage["limit"] or usage["course"]["used"] >= usage["course"]["limit"]):
-        reason = "limit"
+    if not reason and req.user["role"] == "student":     # the day's over every course, or this course's only (WALK-T5)
+        reason = "limit" if usage["used"] >= usage["limit"] else "course_limit" if usage["course"]["used"] >= usage["course"]["limit"] else None
     return {"course": course_card(req.db, course), "messages": [msg_out(m) for m in hs], "usage": usage,
             "engine": engine.engine_info(req.db), "blocked": {"reason": reason} if reason else None}
 
@@ -684,7 +686,7 @@ def tutor_ask(req):
                 except tutor.Refused:
                     note = T3("Modelin cavabı yoxlamadan keçmədi: cavabı oflayn mühərrik verdi.")
                 except Exception as ex:  # noqa: BLE001  network, address, size, format: the offline engine answers
-                    note = T3("LLM əlçatan olmadı ({err}); demo mühərrik istifadə edildi.", err=Lit(getattr(ex, "kind", type(ex).__name__)))
+                    note = T3("LLM əlçatan olmadı ({err}); demo mühərrik istifadə edildi.", err=ai.failure(ex))
         if result is None:
             graded = _graded_chunks(c, course["id"]) if mode == "explain" else frozenset()
             result = tutor.compose_tutor(
