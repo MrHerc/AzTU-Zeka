@@ -58,6 +58,7 @@ def plan_row(course: int, username: str, steps: list[dict], status: str = "open"
 
 @pytest.fixture(scope="module")
 def k(app_db):
+    run("DELETE FROM planner_blocks")                                   # the demo's own two (B5, test_planner_demo.py)
     k = build_class(app_db, "PL-541")
     g1, g2, _ = k["groups"]
     k["a"] = assignment(k["lead"], k["course"], title="Həftənin işi", max_score=5, due_at=due(2))["id"]

@@ -12,8 +12,8 @@ student's own work: ``service.warnings``):
   30 minutes (STA-12) and rose above the level told before (``notified_level``): one notice of the kind ``risk``, the
   course's name in the title, no number anywhere (the numbers are on the page only, §1.15).
 - ``planner.sweep`` (daily at 04:30, waits while an exam is open) walks every course of the term in progress 100 at a
-  time (a timetable, an enrolment or a syllabus limit changes a standing without a ledger event), drops the rows of a
-  course not in that term (a closed term), and the 'ok' rows older than 30 days.
+  time (a timetable, an enrolment or a syllabus limit changes a standing without a ledger event) and drops the rows of a
+  course not in that term (a closed term). The 'ok' rows of 30 days go with ``retention.purge`` (``service.purge``).
 - ``planner.digest`` (every 15 minutes from 08:00 to 12:00) gives each student who asked for it one notice a day with the
   day's numbers only (D14): classes, deadlines, study blocks; the warnings' count in the portal's copy only (STA-24).
 
@@ -110,6 +110,15 @@ def refresh(c, cid: int, at: datetime | None = None) -> int:
     return n
 
 
+def seed(c) -> None:
+    """The demo's warnings (``service.seed_demo``): every course of the term in progress, told to nobody."""
+    term = directory.current_term(c)
+    for cid in directory.term_course_ids(c, term["id"], 0, 1000) if term else []:
+        apply(c, cid, *compute(c, cid), now())
+    repo.settle(c)
+    repo.set_pointer(c, SEQ, journal.ledger_head(c))
+
+
 # ---------------------------------------------------------------- the jobs
 def run(c) -> str:
     """The job ``planner.warnings``: the changed courses, then the notices that are due."""
@@ -175,7 +184,7 @@ def sweep(c) -> str:
     started, n = time.monotonic(), 0
     live = bool(term and term["exam_end"] >= day)
     tid = term["id"] if term else 0
-    if after == 0:                                     # once a day: rows of a closed term's course, old 'ok' rows
+    if after == 0:                                     # once a day: the rows of a closed term's course
         keep = set()
         if live:
             last = 0
@@ -183,8 +192,9 @@ def sweep(c) -> str:
                 keep.update(part)
                 last = part[-1]
         repo.lock(c)
-        gone = sum(repo.drop_course(c, cid) for cid in repo.warning_courses(c) if cid not in keep)
-        gone += repo.drop_ok_before(c, iso(now() - timedelta(days=domain.OK_DAYS)))
+        for cid in repo.warning_courses(c):
+            if cid not in keep:
+                repo.drop_course(c, cid)
         repo.set_pointer(c, SWEEP, {"day": day, "after": 0})
         c.commit()
     while live:

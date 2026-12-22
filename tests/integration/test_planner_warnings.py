@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from zeka.core import clock
-from zeka.legacy import store
+from zeka.legacy import common, store
 from zeka.modules.classwork import service as classwork
 from zeka.modules.directory import service as directory
 from zeka.modules.planner import warnings
@@ -216,14 +216,50 @@ def test_the_sweep_waits_while_an_exam_is_open_and_drops_a_closed_term_s_rows(w)
         run("DELETE FROM exams WHERE id=?", (eid,))
     run("INSERT INTO planner_warnings(student_id,course_id,kind,level,facts,first_at,updated_at,level_since) VALUES(?,?,?,?,?,?,?,?)",
         (w["students"][0], 1_000_000, "score", "watch", "{}", "2020-01-01", "2020-01-01", "2020-01-01"))
-    run("INSERT INTO planner_warnings(student_id,course_id,kind,level,facts,first_at,updated_at,level_since) VALUES(?,?,?,?,?,?,?,?)",
-        (w["students"][2], w["course"], "score", "ok", "{}", "2020-01-01", "2020-01-01", "2020-01-01"))
     run("DELETE FROM settings WHERE key='planner_sweep'")
     assert job(warnings.sweep).startswith("courses ")
     assert row(w["students"][0], 1_000_000, "score") is None                 # a course of no term in progress
-    assert row(w["students"][2], w["course"], "score") is None               # an 'ok' row older than 30 days
     assert row(w["students"][0], w["course"])["level"] == "critical"          # the term's course recomputed, nothing lost
     assert job(warnings.sweep) == "done today"
+
+
+def test_a_run_cut_short_loses_no_course_and_tells_nobody_twice(w, at, monkeypatch):
+    """STA-46: the pointer moves only in the transaction of the course's own rows, so a run that dies between two courses
+    is taken up at the second, and the notice the finished one is due goes once."""
+    other = q("SELECT id, course_id FROM lessons WHERE course_id<>? AND status='scheduled' AND day<=? ORDER BY day DESC LIMIT 1",
+              (w["course"], store.now().date().isoformat()))[0]["course_id"]
+    sid = w["students"][0]
+    job(warnings.run)
+    run("UPDATE planner_warnings SET level='watch', notified_level=NULL WHERE student_id=? AND course_id=? AND kind='attendance'",
+        (sid, w["course"]))
+    n, start = len(risks(sid)), q("SELECT value FROM settings WHERE key='planner_seq'")[0]["value"]
+    head = int(json.loads(start))
+    changed = [(w["course"], head), (other, head + 5)]
+    monkeypatch.setattr(warnings.journal, "changed_courses", lambda c, after, limit: ([x for x in changed if x[1] >= after], head + 9))
+    seen: list[int] = []
+    real = warnings.compute
+
+    def dies(c, cid):
+        if cid == other and not seen.count(other):
+            seen.append(cid)
+            raise RuntimeError("the runner stops here")
+        seen.append(cid)
+        return real(c, cid)
+    monkeypatch.setattr(warnings, "compute", dies)
+    try:
+        with pytest.raises(RuntimeError):
+            job(warnings.run)
+        assert row(sid, w["course"])["level"] == "critical", "the first course's rows are kept"
+        assert json.loads(q("SELECT value FROM settings WHERE key='planner_seq'")[0]["value"]) == head + 5
+        job(warnings.run)
+        assert seen == [w["course"], other, other]
+        assert json.loads(q("SELECT value FROM settings WHERE key='planner_seq'")[0]["value"]) == head + 9
+        at(later(31))
+        job(warnings.tell)
+        job(warnings.tell)
+        assert len(risks(sid)) == n + 1
+    finally:
+        run("UPDATE settings SET value=? WHERE key='planner_seq'", (start,))
 
 
 def test_a_row_changed_behind_the_job_returns_to_the_journal_s_numbers(w):
@@ -511,7 +547,7 @@ def test_the_digest_waits_for_a_student_sitting_an_exam(w, at, monkeypatch):
 
 
 # ---------------------------------------------------------------- F-01, STA-20, STA-22
-def test_the_feed_carries_more_only_once_the_student_asks(w, at, app_db):
+def test_the_feed_carries_more_only_once_the_student_asks(w, at, app_db, monkeypatch):
     s, sid = w["s"][2], w["students"][2]
     at(REAL())
     n = len(q("SELECT 1 FROM notifications WHERE user_id=? AND kind='security'", (sid,)))
@@ -528,7 +564,11 @@ def test_the_feed_carries_more_only_once_the_student_asks(w, at, app_db):
     sug = next(x for d in s.get(f"{API}/week").json["days"] for x in d["items"] if x["type"] == "suggestion" and x["ref"] == str(a))
     blk = s.post(f"{API}/blocks", {"kind": "work", "ref": str(a), "day": sug["day"], "start": sug["start"]})
     assert blk.status in (200, 201), blk.text
+    ran: list[str] = []
+    monkeypatch.setattr(common, "_note_write", lambda req, sql, real=common._note_write: ran.append(sql) or real(req, sql))
     full = app_db.client().get(path).text
+    reads = [x for x in ran if re.match(r"\s*(SELECT|WITH)", x, re.I)]
+    assert 0 < len(reads) <= 12, (len(reads), reads)                          # STA-47: the feed with everything in it
     uids = re.findall(r"^UID:(.*)\r$", full, re.M)
     assert f"work-{a}@" in full and f"block-{blk.json['id']}@" in full
     assert all(re.fullmatch(r"[a-z]+-\d+(-[a-z]+)?@[\w.-]+", u) for u in uids), uids

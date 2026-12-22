@@ -426,7 +426,18 @@ def _fill(uid):
     run("INSERT INTO qa_replies(topic_id,author_id,text,created_at) VALUES(?,?,?,?)", (topic, 2, "müəllimin cavabı", t))
     run("INSERT INTO ical_feeds(user_id,token_hash,created_at) VALUES(?,?,?)", (uid, f"h{uid}", t))
     run("INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)", (uid, f"r{uid}"))
+    _planner_rows(uid, t)
     return tid, topic
+
+
+def _planner_rows(uid: int, t: str, day: str = "2026-11-20"):
+    """Task 54 (P-01): one row in each of the planner's four tables (a course of no enrolment: the job drops nothing here)."""
+    run("INSERT INTO planner_blocks(student_id,kind,ref,day,start,end,created_at,updated_at) VALUES(?,'work','1',?,'18:00','19:00',?,?)",
+        (uid, day, t, t))
+    run("INSERT INTO planner_skips(student_id,kind,ref,created_at) VALUES(?,'work','2',?)", (uid, t))
+    run("INSERT INTO planner_warnings(student_id,course_id,kind,level,facts,first_at,updated_at,level_since) "
+        "VALUES(?,900001,'score','watch','{\"pass_mark\":51}',?,?,?)", (uid, t, t, t))
+    run("INSERT INTO planner_prefs(student_id,data,updated_at) VALUES(?,'{\"mute\":[\"score\"]}',?) ON CONFLICT(student_id) DO NOTHING", (uid, t))
 
 
 def test_an_approved_deletion_follows_the_inventory_and_is_audited(app_db, registrar, office):
@@ -499,7 +510,60 @@ def test_a_refused_deletion_tells_the_person_and_nobody_decides_their_own(app_db
     assert registrar.post("/api/privacy/requests/999999/decide", {"approve": True}).status == 404
 
 
+def test_the_planner_is_exported_and_erased_with_its_calendar_feed(app_db):
+    """Task 54 (P-01, STA-41): the four planner tables are in the student's export, a warning's numbers too, and nobody
+    else's rows; after an erasure none of them, nor the calendar feed, is left and the feed's address answers 404."""
+    who = q("SELECT id, username FROM users WHERE synthetic=1 AND role='student' AND status='active' ORDER BY id LIMIT 2 OFFSET 13")
+    uid, other = who[0]["id"], who[1]["id"]
+    s = login_as(app_db, who[0]["username"])
+    path = "/ical/" + s.post("/api/me/calendar").json["url"].rsplit("/ical/", 1)[1]
+    assert app_db.client().get(path).status == 200
+    t = store.iso(store.now())
+    _planner_rows(uid, t)
+    _planner_rows(other, t)
+    out = s.get("/api/me/export").json["tables"]
+    for table in ("planner_blocks", "planner_skips", "planner_warnings", "planner_prefs"):
+        assert out[table] and {x["student_id"] for x in out[table]} == {uid}, table
+    assert '{"pass_mark":51}' in [x["facts"] for x in out["planner_warnings"]]
+    c = store.connect()
+    try:
+        repo.erase(c, uid)
+        c.commit()
+    finally:
+        c.close()
+    for table in ("planner_blocks", "planner_skips", "planner_warnings", "planner_prefs"):
+        assert not q(f'SELECT 1 FROM "{table}" WHERE student_id=?', (uid,)), table  # nosec B608 - constant names
+        assert q(f'SELECT 1 FROM "{table}" WHERE student_id=?', (other,)), table  # nosec B608
+    assert not q("SELECT 1 FROM ical_feeds WHERE user_id=?", (uid,))
+    assert app_db.client().get(path).status == 404
+
+
 # ---------------------------------------------------------------- retention
+def test_the_planner_s_rows_follow_their_periods(app_db):
+    """Task 54 (P-01, STA-42): a block 180 days after its day, a «Lazım deyil» row a year after it was made, an 'ok'
+    warning 30 days after its last change; a warning still standing stays whatever its age."""
+    uid = q("SELECT id FROM users WHERE role='student' AND status='active' ORDER BY id DESC LIMIT 1")[0]["id"]
+    t = store.now()
+    ago = lambda days: store.iso(t - timedelta(days=days))  # noqa: E731
+    for d in (181, 180, 1):
+        run("INSERT INTO planner_blocks(student_id,kind,ref,day,start,end,created_at,updated_at) VALUES(?,'work',?,?,'18:00','19:00',?,?)",
+            (uid, str(d), ago(d)[:10], ago(d), ago(d)))
+    for d in (366, 364):
+        run("INSERT INTO planner_skips(student_id,kind,ref,created_at) VALUES(?,'exam',?,?)", (uid, str(d), ago(d)))
+    for cid, level, d in ((900011, "ok", 31), (900012, "ok", 29), (900013, "watch", 31)):
+        run("INSERT INTO planner_warnings(student_id,course_id,kind,level,first_at,updated_at,level_since) VALUES(?,?,'score',?,?,?,?)",
+            (uid, cid, level, ago(d), ago(d), ago(d)))
+    c = store.connect()
+    try:
+        assert "planner: blocks" in periodic.retention_purge(c)
+    finally:
+        c.close()
+    assert [x["ref"] for x in q("SELECT ref FROM planner_blocks WHERE student_id=? AND kind='work' ORDER BY day", (uid,))] == ["180", "1"]
+    assert [x["ref"] for x in q("SELECT ref FROM planner_skips WHERE student_id=? AND kind='exam'", (uid,))] == ["364"]
+    assert [x["course_id"] for x in q("SELECT course_id FROM planner_warnings WHERE student_id=? AND course_id>900010 ORDER BY 1", (uid,))] \
+        == [900012, 900013]
+
+
 def test_the_retention_job_follows_the_university_settings(app_db, admin):
     value = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365, "classwork_years": 0,
              "messaging_days": 90}

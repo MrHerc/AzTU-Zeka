@@ -92,6 +92,8 @@ def retention_purge(c) -> str:
     planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
     hints, work_files = _classwork.purge_old(c, keep["classwork_years"])     # Task 50 (CW-50): hints after a year, files by the setting
     messaging = _messaging.purge(c, keep["messaging_days"])     # Task 52 (MSG-15): messages, deleted texts, report copies
+    from ..modules.planner import service as planner          # Task 54 (STA-42): study blocks, skips, settled warnings
+    planned_week = planner.purge(c)
     gone = (t - KEEP_CLOSURES).date().isoformat()                       # Task 52 (OH-03): a closed day's reason and a cancel's
     closures = purge(c, "office_closures", "day<?", (gone,))
     c.execute("UPDATE office_bookings SET cancel_reason=NULL WHERE status='cancelled' AND day<? AND cancel_reason IS NOT NULL", (gone,))
@@ -105,7 +107,7 @@ def retention_purge(c) -> str:
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
             f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · similarity hints {hints}"
             f" · work files {work_files} · closed office days {closures} · notifications {notes} · audit {logged} · events {events}"
-            f" · password links {links} · alert mail counters {counters} · messaging: {messaging}")
+            f" · password links {links} · alert mail counters {counters} · messaging: {messaging} · planner: {planned_week}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence

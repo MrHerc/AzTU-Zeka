@@ -1,9 +1,10 @@
-"""The planner's SQL (Task 54): its own tables only (``0540_planner.sql``). Every read names the student: a primary key
+"""The planner's SQL (Task 54): its own tables only (``0540``-``0542``). Every read names the student: a primary key
 or ``idx_planner_blocks_slot``."""
 from __future__ import annotations
 
 import json
 
+from ...legacy.store import purge as store_purge
 from ...legacy.store import row, rows, set_setting, setting
 
 
@@ -124,11 +125,23 @@ def drop_course(c, cid: int) -> int:
 
 
 def warning_courses(c) -> list[int]:
-    return [r["course_id"] for r in rows(c, "SELECT DISTINCT course_id FROM planner_warnings ORDER BY course_id")]
+    """The courses with a warning row: one index step per course, never a walk of every student's rows."""
+    return [r["id"] for r in rows(c, "WITH RECURSIVE w(id) AS (SELECT MIN(course_id) FROM planner_warnings UNION ALL "
+                                     "SELECT (SELECT MIN(course_id) FROM planner_warnings WHERE course_id > w.id) FROM w WHERE w.id IS NOT NULL) "
+                                     "SELECT id FROM w WHERE id IS NOT NULL")]
 
 
-def drop_ok_before(c, cutoff: str) -> int:
-    return c.execute("DELETE FROM planner_warnings WHERE level='ok' AND updated_at<?", (cutoff,)).rowcount
+def settle(c) -> int:
+    """End every waiting notice as told, without one (the demo's seed: a level found there tells nobody)."""
+    return c.execute("UPDATE planner_warnings SET notified_level=level, notify_at=NULL WHERE notify_at IS NOT NULL").rowcount
+
+
+# ---------------------------------------------------------------- retention (STA-42)
+def purge(c, block_day: str, skipped: str, ok: str) -> tuple[int, int, int]:
+    """Blocks of a day before ``block_day``, skips made before ``skipped``, 'ok' warnings unchanged since before ``ok``:
+    each by its index, in batches (``store.purge``)."""
+    return (store_purge(c, "planner_blocks", "day<?", (block_day,)), store_purge(c, "planner_skips", "created_at<?", (skipped,)),
+            store_purge(c, "planner_warnings", "level='ok' AND updated_at<?", (ok,)))
 
 
 def due_notices(c, at: str, limit: int) -> list[dict]:

@@ -17,7 +17,11 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
                # Task 52: the inbox's last row opens its second page, a free seat is booked, a sent message is read
                "/api/messaging/conversations": ("", json.dumps({"items": [{"id": 21, "last_at": "2026-11-01T09:00:00"}]}).encode()),
                "/api/office-hours/teachers/15/free": ("", json.dumps([{"hours_id": 31, "day": "2026-11-20", "start": "09:00"}]).encode()),
-               "/api/messaging/conversations/16/messages": ("", b'{"id": 41}')}
+               "/api/messaging/conversations/16/messages": ("", b'{"id": 41}'),
+               # Task 54: a suggestion of the week is accepted and its block moved, the feed is read at its own address
+               "/api/planner/week": ("", json.dumps({"days": [{"items": [{"type": "lesson"}, {"type": "suggestion", "kind": "work",
+                                                     "ref": "12", "day": "2026-11-20", "start": "14:00"}]}]}).encode()),
+               "/api/planner/blocks": ("", b'{"id": 51}'), "/api/me/calendar": ("", b'{"url": "http://h/ical/x7/key.ics"}')}
     tt = {"term": 1, "version": 2, "group": 3, "teacher": 4, "room": 5, "placement": {"id": 6, "weekday": 1, "period": 2, "room_id": 5},
           "programme": 8, "course": 9, "department": 10, "work_role": "DD-WRL-001", "verify": "ABCDEFGHJKMN", "qp_course": 11,
           "integrity": {"student": 11, "actor": 12, "day": "2026-09-01", "request": "ab" * 16},
@@ -51,7 +55,15 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         ("screens:office", "/api/timetable/courses/9/mine"), ("screens:dept_head", "/api/timetable/courses/11/mine"),
         ("screens:faculty_office", "/api/timetable/courses/11/mine")]
     later = [(name, method, re.sub(r"\d+", "N", path), cookie) for name, method, path, cookie, _ in seen if name != "mixed"]
-    assert later == [
+    planner = [("planner", m, x, c) for m, x, c in (                                                                # Task 54 (S-01)
+        *(("GET", f"/api/planner/{x}", "zeka_sid=other") for x in ("week", "week?offset=N", "week?offset=-N", "today", "deadlines",
+                                                                 "deadlines?course=N", "deadlines?open=N", "warnings", "prefs")),
+        ("GET", "/api/badges", "zeka_sid=other"), ("POST", "/api/planner/blocks", "zeka_sid=other"),
+        ("PUT", "/api/planner/blocks/N", "zeka_sid=other"), ("DELETE", "/api/planner/blocks/N", "zeka_sid=other"),
+        ("PUT", "/api/planner/skips", "zeka_sid=other"), ("DELETE", "/api/planner/skips", "zeka_sid=other"),
+        ("PUT", "/api/planner/prefs", "zeka_sid=other"), *[("POST", "/api/planner/ask", "zeka_sid=other")] * 4,
+        ("POST", "/api/me/calendar", "zeka_sid=other"), ("GET", "/ical/xN/key.ics", ""))]
+    assert later[:-len(planner)] == [
         ("exam", "POST", "/api/exams/N/enter", "zeka_sid=entry"), ("exam", "POST", "/api/exams/N/start", "zeka_sid=sitting"),
         ("exam", "PUT", "/api/exams/N/answers/N", "zeka_sid=sitting"), ("exam", "PUT", "/api/exams/N/answers/N", "zeka_sid=sitting"),
         ("exam", "GET", "/api/exams/N", "zeka_sid=sitting"), ("exam", "GET", "/api/exams/N/board?after=N", "zeka_sid=proctor"),
@@ -110,4 +122,5 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         ("tutor", "POST", "/api/auth/demo", "")] + [("tutor", "GET", x, "zeka_sid=leader") for x in (               # the teacher
         "/api/courses/N/tutor/insights", "/api/courses/N/tutor/insights?weeks=N", "/api/teacher/home")] + [
         ("tutor", "POST", "/api/auth/demo", ""), ("tutor", "GET", "/api/admin/ai", "zeka_sid=leader")]                  # the administrator
+    assert later[-len(planner):] == planner
     assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"

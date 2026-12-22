@@ -175,6 +175,17 @@ def _tail(ctx: Ctx, exclude: set):
             _attempt(ctx, uid, qz["title"], [i == 0 for i in range(k_q)], ctx.t0 - timedelta(days=ctx.rng.randint(3, 9), hours=ctx.rng.randint(1, 6)))
 
 
+def _limits(ctx: Ctx):
+    """The planner's attendance warnings (Task 54, docs/DEMO.md §14) whatever week the demo is seeded in: s030 has two
+    absences to spare in RİY-1101, s109 is one past the limit in İNG-1105 (as far as the lessons held allow)."""
+    for name, code, over in (("s030", "RİY-1101", -2), ("s109", "İNG-1105", 1)):
+        who = row(ctx.c, "SELECT id FROM users WHERE username=?", (name,))
+        planned = row(ctx.c, "SELECT COUNT(*) n FROM lessons WHERE course_id=?", (ctx.course[code]["id"],))["n"]
+        held = len(ctx.lessons(code))
+        n = min(held, planned // 4 + over)                       # the 25 % limit; every lesson is of equal length
+        _attendance(ctx, who["id"], code, absent={i * held // n for i in range(n)})
+
+
 def seed(c, t0) -> dict[str, int]:
     """The storylines; their students by key (none in a semester's first days)."""
     store.build_indexes(c)            # questions + chunks of this seed (plans cite them)
@@ -273,6 +284,7 @@ def seed(c, t0) -> dict[str, int]:
     _ask(ctx, la, elm, "Reaktiv müqavimət nədir?", "explain", t0 - timedelta(days=2, hours=3))
 
     _tail(ctx, set(picks.values()))
+    _limits(ctx)
     _ = q_kcl_mcq  # left unanswered on purpose: the live demo's practice step asks it (answer B — charge conservation)
     _plan(ctx, f, elm, rauf, f_plan, "open", note="Qayıblardan sonra Om qanunu mövzusunu bərpa etmək.")
     _plan(ctx, k, elm, rauf, k_plan, "completed", closed=k_plan + timedelta(days=9), note="Kollokviuma hazırlıq.")

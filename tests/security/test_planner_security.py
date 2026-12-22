@@ -28,9 +28,11 @@ from pathlib import Path
 import pytest
 
 from tests.integration.classfix import assignment, build_class, due, q, run, uid
+from tests.integration.racing import at_once
 from tests.integration.test_planner_week import exam_row, plan_row, roster
 from tests.security.test_grade_integrity import traced
 from zeka.legacy import common, store
+from zeka.modules.planner import service
 
 MATRIX = json.loads((Path(__file__).parent / "matrix.json").read_text(encoding="utf-8"))
 ROUTES = sorted(k for k in MATRIX if " /api/planner/" in k)
@@ -199,6 +201,23 @@ def test_two_writes_at_once_never_pass_the_rules(app_db, k):
             t.join()
         assert sorted(out) == ([201, 409] if refs[0] != refs[1] else [200, 201]), out
         assert q("SELECT COUNT(*) n FROM planner_blocks WHERE day=? AND start='20:00'", (DAY,))[0]["n"] == 1
+
+
+def test_two_settings_saved_at_once_are_both_kept(k, monkeypatch):
+    """The new row is made from the stored one: read under the write lock, or the second tab's save would put back what the
+    first has just changed (a muted kind shown again, the calendar feed's extras back on)."""
+    clean()
+    for i in range(8):
+        a, b = {"mute": ["attendance"] if i % 2 else []}, {"daily_max": 1 + i % 3}
+        out = at_once(lambda a=a: k["s1"].put(f"{API}/prefs", a), lambda b=b: k["s1"].put(f"{API}/prefs", b))
+        assert [r.status for r in out] == [200, 200]
+        now = k["s1"].get(f"{API}/prefs").json
+        assert (now["mute"], now["daily_max"]) == (a["mute"], b["daily_max"]), i
+    seen: list[bool] = []
+    real = service.prefs
+    monkeypatch.setattr(service, "prefs", lambda c, sid: seen.append(c.in_transaction) or real(c, sid))
+    assert k["s1"].put(f"{API}/prefs", {"daily_max": 3}).status == 200
+    assert seen and all(seen), "every read of the row stands under the lock"
 
 
 # ---------------------------------------------------------------- STA-04, STA-05

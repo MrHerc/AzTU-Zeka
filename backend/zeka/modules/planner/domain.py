@@ -35,6 +35,7 @@ LATE_DAYS = 14                                   # a late work still accepted ge
 DAY_CAP = 12                                     # accepted blocks a day, whatever the preference (D-5.3)
 SKIP_CAP = 200                                   # «Lazım deyil» rows a student keeps (STA-03)
 BLOCK_DAYS = 180                                 # an accepted block is kept this long after its day (final-plan §1.17)
+SKIP_DAYS = 365                                  # a «Lazım deyil» row is kept this long after it was made (STA-42)
 DEFAULTS: dict[str, Any] = {"from": "09:00", "to": "21:00", "days": [1, 2, 3, 4, 5, 6], "daily_max": 3, "mute": [], "feed_extra": False}
 PREF_KEYS = frozenset({"from", "to", "days", "daily_max", "mute", "digest", "feed_extra"})   # what PUT /api/planner/prefs takes
 DAILY_MAX = 6

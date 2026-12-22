@@ -346,7 +346,7 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `channel_notices.author_id` | Sinif söhbətinin yeni mesajı: üzvlərə bildiriş gözləyir (30 saniyəlik iş) | yox: bir neçə saniyəlik növbə | sil | iş göndərəndə | T |
 | `messaging_digests.user_id` | Gündəlik e-poçt xülasəsinin son günü və son sayılan mesaj | bəli | sil | hesabla | T |
 | `planner_blocks.student_id` | «Mənim həftəm»də tələbənin qəbul etdiyi hazırlıq blokları: element (iş, imtahan, plan addımı), gün, saat (Task 54) | bəli | sil | 180 gün (günündən sonra) | T |
-| `planner_skips.student_id` | Təklifləri söndürülmüş elementlər («Lazım deyil») | bəli | sil | elementin son vaxtından 180 gün, ən çox 365 gün | T |
+| `planner_skips.student_id` | Təklifləri söndürülmüş elementlər («Lazım deyil») | bəli | sil | 365 gün (yaranandan sonra) | T |
 | `planner_warnings.student_id` | Davamiyyət və bal xəbərdarlığı: səviyyə, tələbənin öz dərc olunmuş rəqəmləri (jurnalın surəti, mənbə deyil), bildirilən səviyyə | bəli | sil | şərt aradan qalxandan 30 gün; semestr bağlananda | T |
 | `planner_prefs.student_id` | Həftənin ayarları: boş vaxt, gündə blok sayı, susdurulan xəbərdarlıq növləri, səhər xülasəsi | bəli | sil | hesabla | T |
 

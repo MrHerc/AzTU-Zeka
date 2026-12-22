@@ -1207,6 +1207,13 @@ def seed_messaging(c, seeded: dict):
     office_hours.seed_demo(c, spec["office_hours"], seeded["at"])
 
 
+def seed_planner(c, seeded: dict):
+    """Task 54 (D-01): the demo student's two accepted study blocks and the term's warnings, last: they read the
+    timetable, the classwork, the support plans and the ledger as the seeds before left them; no notice, e-mail or push."""
+    from ..modules.planner import service as planner
+    planner.seed_demo(c, seeded["student"])
+
+
 LEGACY_SCHEMA_VERSION = 4   # PRAGMA user_version of demo databases created before the migration engine
 
 
@@ -1285,6 +1292,7 @@ def init(reset: bool = False):
             seed_classwork(c, seeded)
             seed_messaging(c, seeded)
             seed_integrity(c)
+            seed_planner(c, seeded)
             from . import radar_seed                     # Task 51 (T-30): the tutor insights' synthetic cohort
             radar_seed.tutor_events(c, seeded["at"])
         from ..modules.ai import service as ai     # Task 51: the counts of the seeded chats; the AI mode audited in prod (SA-T02)
@@ -1365,6 +1373,7 @@ def reseed():
         seed_classwork(c, seeded_demo)
         seed_messaging(c, seeded_demo)
         seed_integrity(c)
+        seed_planner(c, seeded_demo)
         from . import radar_seed
         radar_seed.tutor_events(c, seeded_demo["at"])
     except BaseException:

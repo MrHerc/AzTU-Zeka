@@ -18,7 +18,9 @@ Task 52 (SC-01): messaging's routes as a student, a teacher, the dean's office, 
 and the administrator (the inbox and its second page, a conversation's pages and polls, the search, the people lookup,
 the badge, a message twice with one key, a read mark, a report opened and decided, office hours booked and their
 statistics) over 200 000 messages, and messaging's jobs and retention (MSA-09, MSA-50, MSA-51: the exam check and the
-poll are indexed).
+poll are indexed). Task 54 (S-01): every route of the student's planner with its writes and questions, the badge and the
+calendar feed over 200 000 study blocks, 30 000 warnings and 10 000 preferences, and its three jobs and retention: the
+warnings of 200 changed courses, the sweep and 200 students' digests.
 """
 import json
 import os
@@ -39,7 +41,7 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
     assert run.returncode in (0, 1), run.stderr[-2000:]
     report = json.loads(run.stdout)
     assert report["statements"] > 50, report          # the routes really ran
-    assert {"mixed", "exam", "leader", "timetable", "syllabus", "classwork", "messaging", "jobs", "tutor"} <= set(report["scenarios"]), report["scenarios"]
+    assert {"mixed", "exam", "leader", "timetable", "syllabus", "classwork", "messaging", "jobs", "tutor", "planner"} <= set(report["scenarios"]), report["scenarios"]
     screens = {(s["role"], s["route"].split("?")[0]) for s in report["screens"]}
     assert {("teacher", "GET /api/syllabi/N/prerequisites"), ("teacher", "GET /api/syllabi/N/sources"), ("leader", "GET /api/frameworks/coverage"),
             ("academic_office", "GET /api/timetable/versions/N/hours"), ("dept_head", "GET /api/syllabi/queue"),
@@ -76,6 +78,17 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
     assert min(report["tutor_rows"].values()) > 1000, report["tutor_rows"]          # Task 51 (T-30, SA-T41): a scan of these would show
     assert {"GET /api/courses/N/tutor/insights", "GET /api/admin/ai", "GET /api/teacher/home", "POST /api/tutor/N/ask",
             "GET /api/tutor/N/history"} <= set(report["tutor_routes"]), report["tutor_routes"]
+    rows = report["planner_rows"]                                                   # Task 54 (S-01)
+    assert rows["planner_blocks"] >= 200_000 and rows["planner_warnings"] >= 30_000 and rows["planner_prefs"] >= 10_000, rows
+    assert rows["planner_skips"] > 1000, rows
+    assert {f"GET /api/planner/{x}" for x in ("week", "today", "deadlines", "deadlines?course=1", "deadlines?open=1", "warnings", "prefs")} \
+        | {"POST /api/planner/blocks", "PUT /api/planner/blocks/N", "DELETE /api/planner/blocks/N", "PUT /api/planner/skips",
+           "DELETE /api/planner/skips", "PUT /api/planner/prefs", "POST /api/planner/ask", "GET /api/badges", "GET /ical/KEY"} \
+        <= set(report["planner_routes"]), report["planner_routes"]
+    done = {k: v["answer"] for k, v in report["planner_jobs"].items()}
+    assert done["planner.warnings"].startswith("courses 200/200") and done["planner.warnings again"].startswith("courses 0/0"), done
+    assert done["planner.digest"] == "digests 200 of 200" and done["planner.sweep"].startswith(("courses", "waiting: ")), done
+    assert "blocks 0" not in done["retention.purge"] and "settled warnings 0" not in done["retention.purge"], done
     tt = {t for t, n in report["tt_rows"].items() if n > 1000}
     assert {"tt_availability", "tt_availability_status", "tt_placements", "tt_runs", "tt_unit_needs", "tt_unplaced"} <= tt, report["tt_rows"]
     scans = {k: v for k, v in report["scans"].items() if k != "leader"}

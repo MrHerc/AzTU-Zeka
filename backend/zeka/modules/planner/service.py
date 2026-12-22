@@ -438,12 +438,13 @@ def _skip_key(body) -> tuple[str, str]:
 def put_prefs(c, user, body) -> dict:
     """PUT /api/planner/prefs (PL-07): one handler for every preference, the muted kinds too (STA-04)."""
     sid = user["id"]
-    values, p = domain.prefs_input(dict(body), prefs(c, sid))
+    repo.lock(c)                                      # before the read the new row is made from: two tabs keep both changes
+    current = prefs(c, sid)
+    values, p = domain.prefs_input(dict(body), current)
     if p:
         raise HTTPError(400, p)
     assert values
-    was = prefs(c, sid)["feed_extra"]
-    repo.lock(c)
+    was = current["feed_extra"]
     _limit(c, sid)
     repo.put_prefs(c, sid, int(values.pop("digest")), values, iso(now()))
     if values["feed_extra"] != was:                   # STA-20: the feed carries more from now on (or no longer)
@@ -642,3 +643,30 @@ def calendar_events(c, user, first: str, last: str) -> list[dict]:
         add(f"block-{int(b['id'])}", (b["day"], b["start"], b["end"] if b["end"] != "24:00" else "23:59"),
             S("Hazırlıq · {course}", "az", course=Lit(cname)) if cname else S("Hazırlıq bloku", "az"))
     return out
+
+
+# ---------------------------------------------------------------- retention (P-01, STA-42)
+def purge(c) -> str:
+    """For ``retention.purge``: the blocks 180 days after their day, the skips a year after they were made, the 'ok'
+    warnings 30 days after their last change."""
+    t = now()
+    blocks, skipped, ok = repo.purge(c, (t - timedelta(days=domain.BLOCK_DAYS)).date().isoformat(),
+                                     iso(t - timedelta(days=domain.SKIP_DAYS)), iso(t - timedelta(days=domain.OK_DAYS)))
+    return f"blocks {blocks}, skips {skipped}, settled warnings {ok}"
+
+
+# ---------------------------------------------------------------- the demo (D-01)
+DEMO_BLOCKS = 2
+
+
+def seed_demo(c, student: int) -> None:
+    """The demo's planner, from ``store.seed_planner`` only (prod never seeds, STA-43): the demo student has accepted the
+    first two suggestions, and the warnings of the term in progress are computed once from the seeded journal. Nobody is
+    told: a level found here counts as told, and the job's pointer starts at the ledger's head."""
+    now_s = _now_s()
+    day = date.fromisoformat(now_s[:10])
+    _, sug, _ = _plan(_sources(c, {"id": student, "role": "student"}, day, day + timedelta(days=domain.HORIZON_DAYS)), now_s)
+    for s in sug[:DEMO_BLOCKS]:
+        repo.add_block(c, student, s["kind"], s["ref"], s["day"], s["start"], s["end"], iso(now()))
+    from . import warnings as jobs               # here: that module's digest imports this one
+    jobs.seed(c)
