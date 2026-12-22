@@ -27,6 +27,10 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > **CI (2026-12-22).** `main` 4 dekabrdan qırmızı idi (Windows işi və bandit), lokal testlər isə yalnız Linux-da işlədiyi üçün görünmürdü. `b79c547` düzəltdi: iki workflow da yaşıldır, müstəqil yoxlanıb.
 > - Qayda: hər `main` push-undan sonra GitHub Actions-ı da yoxla (`gh api repos/MrHerc/AzTU-Zeka/actions/runs?branch=main`), lokal dəst kifayət deyil.
 > - CI indi Python 3.14-ü və bütün brauzer testlərini də işlədir (əvvəl 206-dan 112-si heç vaxt işləmirdi).
+> - `b79c547` `main`-də Windows işində yenə düşdü: bir sınaqda keçən, o birində düşən real yarış xətası idi. Bir yaşıl nəticə təsadüfi ola bilər.
+> - Tapılan və düzələn (hər birinin testi köhnə kodda düşür, `course_tool` istisna): ikiqat klik 500 verirdi (`news_save`, `course_tool`), tədbirin sonuncu yerini iki nəfər tuturdu (`news_rsvp`), limitdən artıq yükləmədə cavab əvəzinə bağlantı kəsilirdi (`web.py`, `_linger`).
+> - Qayda: «oxu, sonra yaz» yerinə əvvəl yazan əmr (kilidi o götürür), sonra yoxlama.
+> - Windows işi üç hissədədir, Python 3.14 ilə.
 >
 > **Yeni mərhələ (2026-12-21 axşam, sahibin tapşırığı: «Hamısını qur, AI tutordan başla, qalan kiçik qeydləri də tamamla»).**
 > - Model bölgüsü əvvəlki kimidir:
