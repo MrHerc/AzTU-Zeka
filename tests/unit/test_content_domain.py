@@ -318,3 +318,19 @@ def test_the_domain_reads_no_other_modules_domain():
     """F3: content reaches the AI layer through its service only; its domain imports nothing of another module."""
     src = Path(domain.__file__).read_text(encoding="utf-8")
     assert not re.search(r"^from \.\.(?!\.)", src, re.M) and "ai.domain" not in src
+
+
+def test_comparing_two_documents_of_the_largest_size_stays_within_its_budget():
+    """SA-C35: blocks compared by id, words only within DIFF_DETAIL and DIFF_BUDGET: two ~500 KB versions with every block
+    changed, repeated words included (SequenceMatcher's worst case), in under 150 ms of CPU."""
+    import time
+    def doc(word: str, n: int, size: int) -> dict:
+        return merge([{"id": f"s{i}", "title": "S", "blocks": [{"id": f"b{i}x{j}", "type": "text", "text": " ".join([word] * size + [str(j)])}
+                                                               for j in range(n)]} for i in range(18)], {"sections": []})
+    for n, size in ((16, 790), (2, 6000)):                     # just under DIFF_DETAIL, and far over it
+        a, b = doc("a", n, size), doc("b", n, size)
+        assert domain.size(a) > 300_000
+        t = time.process_time()
+        out = domain.diff(a, b)
+        assert time.process_time() - t < 0.15
+        assert all(x["status"] == "changed" for s in out for x in s["blocks"])

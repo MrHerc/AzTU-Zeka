@@ -523,3 +523,20 @@ def test_an_erasure_takes_a_draft_and_keeps_a_submitted_document(app_db, head, u
     assert not q("SELECT 1 FROM content_figures WHERE doc_id=?", (draft,))
     assert q("SELECT 1 FROM content_docs WHERE id=?", (kept,)) and q("SELECT 1 FROM content_steps WHERE version_id=?", (vid,))
     assert fresh(head, kept)["doc"]["id"] == kept
+
+
+def test_versions_saved_by_hand_have_a_cap(head, syllabus):
+    """SA-C36: the 51st version saved by hand is refused with its reason (an automatic one is pruned instead)."""
+    doc = new_doc(head)
+    did = doc["doc"]["id"]
+    c = store.connect()
+    try:
+        c.executemany("INSERT INTO content_versions(doc_id, version, status, reason, data, meta, digest, author_id, created_at) "
+                      "VALUES(?,?, 'saved', 'manual', '{\"sections\":[]}', '{}', ?, 2, 'x')",
+                      [(did, i + 1, f"m{i}") for i in range(service.MANUAL_MAX)])
+        c.commit()
+    finally:
+        c.close()
+    r = head.post(f"{API}/{did}/versions")
+    assert r.status == 409 and r.json["code"] == "versions"
+    assert q("SELECT COUNT(*) n FROM content_versions WHERE doc_id=?", (did,))[0]["n"] == service.MANUAL_MAX
