@@ -47,7 +47,8 @@ messages) and ``messaging.digest`` (hourly, once a day per person who asked: the
 Task 54 ``planner.warnings`` (every 10 minutes: the attendance and score warnings of the courses with new ledger events,
 then the attendance notices due), ``planner.sweep`` (daily at 04:30: every course of the term in progress) and
 ``planner.digest`` (every 15 minutes from 08:00 to noon: the morning digest a student asked for) from the planner. ``retention.purge`` also drops
-the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
+the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50), and the
+planner's old study blocks, skips and settled warnings (Task 54, STA-42).
 """
 from __future__ import annotations
 

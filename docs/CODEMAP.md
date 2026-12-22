@@ -308,6 +308,24 @@ runbook `docs/runbooks/ai.md`; quality `docs/perf/tutor-eval.md`.
 | Screens | all | `frontend/js/chat.js` (source panel or sheet, «Materialda aç» by anchor, rate, copy, forward, check question, blocked reason, usage), `math.js` (LaTeX subset → MathML, no attributes), teacher's insights and terms tabs, admin «AI tutor və model». | frontend/js/chat.js, math.js, teacher.js, admin-settings.js |
 | Quality | CI | `tools/eval_tutor.py` over `tests/eval/tutor_az.jsonl` (94 cases, thresholds in the tool), `tests/integration/test_tutor_eval.py`; security regression `tests/security/test_tutor_security.py`. | docs/perf/tutor-eval.md |
 
+### 2.9 Student planner (Task 54, `backend/zeka/modules/planner/`)
+
+Written with the code, not by a slice reader. Plan, decisions and security amendments: `docs/plans/student/`; measures
+`docs/perf/planner.md`. Every route is the student's own; the module makes no academic record and reads the other
+modules through their services only.
+
+| Capability | Actor | What | Evidence |
+|---|---|---|---|
+| The week, today, the deadlines | student | Classes, assignments, exams, office-hours meetings, the open support plan's dates and the student's study blocks on one page, a fixed number of queries (14 statements for the week with the session's own); no score, feedback or risk score anywhere in an answer. `/api/schedule` reads the same lessons for a student. | planner/service.py `week`, `today`, `deadlines`, `_sources`; timetable/service.py `my_lessons` |
+| Study suggestions | student | Computed on every read, never stored: effort in hours by a written rule (`effort`), the earliest free hour in the student's own days and hours, 15 minutes clear of a class, at most `daily_max` a day and one an item, the reason in words, what did not fit counted. | planner/domain.py `effort`, `suggest`; service.py `_plan`, `_reason` |
+| Accepted blocks, «Lazım deyil», settings | student | One hour, on the half hour, in the next 14 days, before the due time, over no class, meeting or block (409), at most 12 a day; another's block is the 404 of a missing one; a repeated accept is the same row; 60 writes a minute; the settings' row is read under the write lock. | planner/service.py `add_block`, `move_block`, `skip`, `put_prefs`; migration 0540 |
+| Early warnings | student | Attendance (watch, critical, out: the journal's own standing) and scores (published ones only) kept by `planner.warnings` from new ledger events, `planner.sweep` daily; work past its due time read live. A card names the rule, the student's own numbers and one next step (teacher, office hours, tutor, absence request, the work itself); a kind can be muted. Nothing is decided here. | planner/warnings.py; domain.py `attendance_level`, `score_facts`, `next_step`; service.py `warnings` |
+| Notices and the morning digest | student | An attendance level that has held 30 minutes and rose above the one told: one `risk` notice, the course's name only. `planner.digest` from 08:00 to noon for those who asked: counts only. `tenant.planner.notices` turns both off. | planner/warnings.py `tell`, `digest`; comms/domain.py |
+| The assistant | student | «What today, tomorrow, this week, what is due, late, which warnings», in az, en and ru, from the student's own rows with `[n]` to each; nothing kept; refused during an exam; offline rules always, the university's own model only when `tenant.planner.model`, the consent and `ai.gate` allow it, its answer checked line by line. | planner/chat.py; domain.py `intent`, `check_answer`; `tests/eval/planner_az.jsonl` |
+| Calendar feed's extras | student | Off by default: due times, exams, accepted blocks in the student's own `.ics` feed; no warning, score or suggestion. | planner/service.py `calendar_events`; timetable/service.py `feed_events` |
+| Screens | student | `frontend/js/week.js` (three tabs, settings, export, the assistant's panel, the home page's «Bu gün» card), `frontend/css/m-week.css`; nothing kept in the browser. | tests/e2e/week.js |
+| Retention | system | Blocks 180 days after their day, «Lazım deyil» rows a year after they were made, settled warnings after 30 days (`retention.purge`); a closed term's warnings by the sweep. | planner/service.py `purge`; migration 0542 |
+
 ## 3. Data model notes
 
 One SQLite file, `data/campus.db` (WAL). All tables are declared in the `SCHEMA` string (app/store.py:~22-101): `INTEGER PRIMARY KEY` without `AUTOINCREMENT` (app/store.py:37-50), JSON kept in TEXT columns, no foreign keys, no CHECK constraints, no tenant or term column. A `synthetic` flag exists on `users`, `messages`, `attempts`, `support_tickets` and `feedback` but is never used to purge demo rows. "Seed only" below means: the only INSERT is in `store.seed()` and no route changes the rows.

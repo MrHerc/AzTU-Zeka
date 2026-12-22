@@ -55,7 +55,7 @@ def prefs(c, sid: int) -> dict:
 
 
 def _sources(c, user, first: date, last: date) -> dict:
-    """Every row a page reads, in a fixed number of queries (11 with ``with_week``): the student's work, courses and
+    """Every row a page reads, in a fixed number of queries (11): the student's work, courses and
     tests (3), exams (1), open plans (1), classes (2), meetings (1), blocks (1), skips (1), preferences (1)."""
     from ...legacy import radar           # here: the legacy layer imports the modules
     cw = classwork.planner_work(c, user)

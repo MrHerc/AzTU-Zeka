@@ -136,7 +136,7 @@ const SCREENS = X ? [
     await p.click("[data-ask]"); await p.waitForSelector("#wk-answer .wk-ref"); }],
   ["student-week-deadlines", "student", "/#/student/week?tab=deadlines", null, async (p) => { await p.click("#wk-open"); await p.waitForSelector(".wk-dl"); }],
   ["student-week-warnings", "student", "/#/student/week?tab=warnings", null, async (p) => { await p.click(".wk-warn.critical summary"); await p.waitForSelector("#wk-muted"); }],
-  ["student-week-move", "student", "/#/student/week", null, async (p) => { await p.click("[data-act-move]"); await p.waitForSelector("#wk-day");
+  ["student-week-move", "student", "/#/student/week", null, async (p) => { await p.locator(".wk-item.block", { hasText: "Həftənin hesabatı" }).locator("[data-act-move]").click(); await p.waitForSelector("#wk-day");   // the demo's own block is overdue work's: any day fits it
     await p.selectOption("#wk-day", { index: 14 }); await p.click(".modal-f .btn-primary"); await p.waitForSelector(".wk-err:not(:empty)"); }],
   ["student-week-settings", "student", "/#/student/week", null, async (p) => { await p.click("#wk-set"); await p.waitForSelector("#wk-max"); }],
   ["student-week-export", "student", "/#/student/week", null, async (p) => { await p.click("#wk-exp"); await p.waitForSelector("#wk-renew"); }],

@@ -240,6 +240,35 @@ Bilinməli: tutorun keyfiyyəti `python tools/eval_tutor.py tests/eval/tutor_az.
 
 ---
 
+## 14. Əlavə demo: «Mənim həftəm» və erkən xəbərdarlıqlar (≈ 4 dəq.)
+
+Səhifə tələbənin öz real sətirlərindən qurulur: dərslər, tapşırıqlar, imtahanlar, qəbul görüşləri, dəstək planı. Demo Ayselə
+qəbul edilmiş iki hazırlıq bloku səpir və davamiyyət və bal xəbərdarlıqlarını jurnaldan hesablayır
+(`planner.service.seed_demo`). Səpin heç kimə bildiriş, e-poçt və ya push göndərmir.
+
+Üç hekayə başqa tələbələrdədir. Demo rejimində onlara belə daxil olun (giriş kodu qoyulubsa, sonuna `&code=…` əlavə edin):
+
+| Tələbə | Keçid | Hekayə |
+|---|---|---|
+| `s030` | `/demo/login?user=s030&next=/%23/student/week?tab=warnings` | RİY-1101: həddə iki dərs ehtiyat qalıb, «Diqqət». |
+| `s109` | `/demo/login?user=s109&next=/%23/student/week?tab=warnings` | İNG-1105: hədd bir dərs keçilib, «Buraxılmır». |
+| `fidan` | `/demo/login?user=fidan&next=/%23/student/week` | Açıq dəstək planının addımı həftənin yanında görünür. |
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Tələbə (Aysel) | **Əsas** → «Bu gün» kartı: dərslər, 48 saat ərzində son vaxtlar, növbəti hazırlıq bloku, xəbərdarlıq. **Mənim həftəm**ə keçin (telefonda alt menyuda «Həftəm»). |
+| 2 | Tələbə | **Həftə**: qəbul edilmiş blok və «təklif» nişanlı bloklar bir siyahıdadır, hər təklifin səbəbi yazılıb. Təklifi **Qəbul et**, sonra **Köçür** ilə başqa vaxta keçirin. Dərsin üstünə köçürməyə çalışın: rədd səbəbi formada yazılır. **Lazım deyil** həmin işin təkliflərini söndürür, **Təklifləri qaytar** geri gətirir. «Təkliflər necə qurulur» qaydanı açır. |
+| 3 | Tələbə | **Son tarixlər**: bütün fənlərin tapşırıq, imtahan və plan müddətləri bir siyahıda, status sözlə. Bal və rəy burada yoxdur. |
+| 4 | Tələbə | **Xəbərdarlıqlar**: vaxtı keçmiş iş. **Necə hesablanıb** qaydanı və mənbəni göstərir, düymə növbəti addıma aparır. **Bu növü susdur** kartı, nişanı və bildirişi söndürür. |
+| 5 | Tələbə (`s030`, `s109`) | Davamiyyət kartı: neçə saat planlaşdırılıb, neçəsi buraxılıb, hədd nədir və növbəti addım. Rəqəmlər jurnaldandır. Risk balı heç yerdə görünmür. |
+| 6 | Tələbə (Aysel) | **Köməkçi** paneli: «Bu gün nə etməliyəm?». Hər sətirdə `[1]` öz sətrinə aparır. Fənn sualı versəniz, AI tutora yönləndirir. Sual və cavab saxlanılmır. |
+| 7 | Tələbə | **Ayarlar**: günlər, boş saatlar, gündəlik hədd, susdurulan növlər, səhər xülasəsi. **Təqvimə ixrac**: lentə son vaxtları, imtahanları və blokları da əlavə etmək olar. |
+
+Bilinməli: xəbərdarlıq heç nə qərarlaşdırmır, imtahana buraxılışı jurnal həll edir. Semestrin ilk həftələrində keçirilən
+dərslər az olduğu üçün `s109` hələ həddi keçmir. Köməkçi oflayn qaydalarla cavab verir (`tenant.planner.model` bağlıdır).
+
+---
+
 ## English quick start
 
 1. Run one of: `docker compose -f infra/compose.demo.yml up --build` · `./demo.sh` (macOS/Linux) · `demo.bat` (Windows) · `python backend/run.py --reset --port 5070`.
