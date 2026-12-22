@@ -6,6 +6,8 @@ düzəlişin hamısını daşıyır. Plan: `final-plan.md`. Təhlükəsizlik dü
 **Hökm: FAIL.** Bütün yoxlamalar keçir. Amma gəzintidə bir funksional qüsur tapıldı: ACC-T1 (§6). Tapşırığa görə
 funksional qüsur düzəldilmir, yalnız hesabata yazılır.
 
+Sonra ACC-T1 ayrıca commit-lə düzəldildi və reqressiya testi əlavə olundu (§6, «Düzəliş»).
+
 ## 1. Budaq
 
 | Yoxlama | Nəticə |
@@ -91,7 +93,7 @@ Bu testlərin hamısı tam dəstdə keçdi (§2).
 
 ## 6. Açıq qüsurlar
 
-**ACC-T1 (funksional, düzəldilmədi).**
+**ACC-T1 (funksional, sonradan düzəldildi: aşağıda «Düzəliş»).**
 
 *Nə olur.* Tutor cavabının altındakı sitat çipinə basılır (`chat.js`-də `<button class="src" data-src="N">`, N sitatın
 nömrəsidir). Bu zaman səhv mənbə ilə ikinci pəncərə açılır.
@@ -126,6 +128,28 @@ nömrəsidir). Bu zaman səhv mənbə ilə ikinci pəncərə açılır.
 - ya da `chat.js` çipində başqa atribut işlətmək.
 
 Hər iki halda `tutor.js` çipdən sonra açıq pəncərə sayını yoxlamalıdır.
+
+*Düzəliş.* İkinci yol seçildi. `chat.js`-də çip artıq `data-cite="N"` daşıyır, `data-src` yox. Söhbətin işləyicisi
+yalnız `[data-cite]`-ə cavab verir: çipə də, mətndəki `[1]` işarəsinə də (`core.js` onu `data-cite` ilə qurur).
+`data-src` indi yalnız Radar-dadır və həmişə bölmənin `id`-sidir: plan addımının sitatı (`.rd-cite`) və «Mənbə»
+düyməsi. `radar.js` dəyişmədi. `frontend/js` və `tests`-də `data-src`/`dataset.src` işlədən başqa yer yoxdur. Kampus
+köməkçisi eyni `chat.js` ilə qurulur, ona görə onun çipi də düzəldi.
+
+*Sübut.* `tests/e2e/tutor.js`-də yeni `chip()` addımı var. O, son cavabın ilk çipinə basır, sonra bunları qaytarır:
+açıq pəncərələr, `/api/source/chunk/` sorğularının sayı, sitat nömrəsi ilə gedən sorğular, göstərilən bölmənin çipin
+bölməsi olub-olmaması. `tests/integration/test_tutor_page.py` gözləyir: 1280 px-də pəncərə yoxdur, 390 px-də yalnız
+`modal lg src-sheet` var. Hər iki halda bir sorğu var, nömrə ilə sorğu yoxdur, bölmə düzgündür.
+
+- Köhnə `chat.js` ilə (`git show HEAD:frontend/js/chat.js`) 3 test düşdü: `test_the_student_s_chat` və
+  `test_the_screens_fit_a_phone[390/light|390/dark]`. 390 px-də nəticə belə idi: `{'dialogs': ['modal lg src-sheet',
+  'modal lg'], 'fetches': 2, 'byNumber': 1, 'shown': True}`.
+- Düzəlişlə: `test_tutor_page.py` 6 passed.
+- Tutor, Radar və `test_a11y.py` faylları birlikdə: 276 passed.
+- `ruff check .`, `mypy`, `node --check` (42 fayl) təmizdir.
+- Tam dəst: 3768 passed, 5 skipped, 1 failed, 1 error (31 dəq). Düşən test
+  `test_syllabus_review.py::test_a_return_answered_by_an_approval_or_a_publication_is_not_compared_again` idi. Səbəb
+  `ZEKA_TX_GUARD` idi: dərc yazı kilidini 227 ms saxladı, hədd 200 ms-dir. O vaxt maşında başqa iki test qaçışı da
+  gedirdi. Fayl tək qaçanda 13 passed. Bu dəyişiklik o koda toxunmur.
 
 ## 7. Qeydlər
 

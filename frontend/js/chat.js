@@ -157,7 +157,7 @@ export async function chatView(el, cfg) {
           <div class="body">${md(m.content)}</div>
           ${meta.check && lastAi ? html`<div class="check-card"><span class="small"><b>${t("Özünüzü yoxlayın")}</b> · ${t("Cavabınızı aşağıda yazın.")}</span>
             <button class="btn btn-sm btn-ghost" data-skip>${t("Keç")}</button></div>` : ""}
-          ${m.cites && m.cites.length ? html`<div class="src-list">${m.cites.map((c) => html`<button class="src" data-src="${c.n}" aria-label="${t("Mənbə {n}: {title}", { n: c.n, title: `${c.material} · ${c.heading}` })}">${raw(`<b>${c.n}</b>`)}<span class="ellipsis" style="max-width:260px">${c.material} · ${c.heading}</span></button>`)}</div>` : ""}
+          ${m.cites && m.cites.length ? html`<div class="src-list">${m.cites.map((c) => html`<button class="src" data-cite="${c.n}" aria-label="${t("Mənbə {n}: {title}", { n: c.n, title: `${c.material} · ${c.heading}` })}">${raw(`<b>${c.n}</b>`)}<span class="ellipsis" style="max-width:260px">${c.material} · ${c.heading}</span></button>`)}</div>` : ""}
           ${(meta.actions || []).length ? html`<div class="action-btns">${meta.actions.map((a) => a.type === "link"
             // any room code (İT-214, ƏK-101, EK.101); a link that is neither a room nor office hours is not drawn (SF-E15)
             ? (/^\/(r\/[\p{L}\p{N}._-]+|office-hours)$/u.test(a.href || "")
@@ -322,9 +322,10 @@ export async function chatView(el, cfg) {
     if (!inp.disabled) inp.focus();
   });
   const msgOf = (node) => st.messages.find((m) => String(m.id) === node.closest(".msg").dataset.id);
-  on(cs, "click", "[data-src], .cite", (e, b) => {
+  // a citation's number is data-cite, never data-src: radar.js opens any [data-src] on the page as a chunk id (ACC-T1)
+  on(cs, "click", "[data-cite]", (e, b) => {
     const m = msgOf(b);
-    const n = +(b.dataset.src || b.dataset.cite);
+    const n = +b.dataset.cite;
     const c = m && (m.cites || []).find((x) => x.n === n);
     const idx = st.messages.indexOf(m);
     const q = idx > 0 ? st.messages[idx - 1].content : "";

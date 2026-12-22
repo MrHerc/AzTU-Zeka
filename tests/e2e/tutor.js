@@ -48,6 +48,24 @@ const active = (p) => p.evaluate(() => { const a = document.activeElement; retur
 const clip = (p) => p.evaluate(() => navigator.clipboard.readText());
 const answers = (p) => p.$$eval("#cs .msg.ai[data-id]", (ns) => ns.length);
 
+// Clicks the last answer's first citation chip; answers the dialogs then open, the chunk fetches (the cited section's own
+// one, and any by the citation's number, which is not a chunk id), and whether `where` shows the chip's section.
+async function chip(p, where) {
+  const chunks = [];
+  const seen = (q) => { if (q.url().includes("/api/source/chunk/")) chunks.push(q.url().replace(base, "")); };
+  p.on("request", seen);
+  const sel = "#cs .msg.ai:last-of-type .src-list .src";
+  const [n, heading] = await p.$eval(sel, (b) => [b.querySelector("b").textContent, b.querySelector(".ellipsis").textContent.split(" · ").slice(1).join(" · ")]);
+  await p.click(sel);
+  await p.waitForSelector(`${where} .src-heading`);
+  await sleep(1000);                                         // a second handler's dialog and fetch would be here by now
+  p.off("request", seen);
+  return {
+    dialogs: await p.$$eval(".modal-back:not(.closing) .modal", (ns) => ns.map((n) => n.className.trim())),
+    fetches: chunks.length, byNumber: chunks.filter((u) => u.endsWith(`/chunk/${n}`)).length, shown: (await p.textContent(`${where} .src-heading`)).includes(heading),
+  };
+}
+
 async function ask(p, text, mode) {
   if (mode) await p.click(`[data-mode="${mode}"]`);
   await p.waitForSelector("#inp:not([disabled])");
@@ -89,6 +107,9 @@ async function student() {
     await p.keyboard.press("Escape");
     await sleep(400);
     out.backTo = await p.evaluate(() => (document.activeElement && document.activeElement.hasAttribute("data-open-mat")) || false);
+    // ACC-T1: the answer's citation chip shows its own section in the panel and opens nothing else (no «Mənbə» dialog,
+    // no chunk fetched by the citation's number)
+    out.chip = await chip(p, "#src");
     // rate, copy, forward
     const last = "#cs .msg.ai:last-of-type";
     await p.click(`${last} [data-rate="1"]`);
@@ -204,8 +225,7 @@ async function phoneView(view) {
       await sleep(800);
       if (role === "student") {
         await ask(p, X.slides, "explain");
-        await p.click("#cs .msg.ai:last-of-type .src-list [data-src]");
-        await p.waitForSelector(".src-sheet .src-heading");
+        out.chip = await chip(p, ".src-sheet");
         out.sheet = true;
         out.sheetOpen = !!(await p.$(".src-sheet [data-open-mat]"));
         out.wideSheet = await wide(p);

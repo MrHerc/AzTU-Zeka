@@ -114,6 +114,7 @@ def test_the_student_s_chat(seen):
     assert s["check"], "T-21: the explanation's check question offers «Keç»"
     assert s["place"] == "Slayd 1" and "Tranzistorlar" in s["path"], (s["place"], s["path"])
     assert s["opened"] == {"focused": True, "heading": "Slayd 1: Tranzistor nədir"} and s["backTo"], "«Materialda aç» and Escape"
+    assert s["chip"] == {"dialogs": [], "fetches": 1, "byNumber": 0, "shown": True}, ("ACC-T1: the chip shows its section in the panel only", s["chip"])
     assert s["rated"] == "true" and s["copied"] and s["forwarded"] is True
     assert seen["forwarded_rows"] == 1
     assert s["hint"] == {"note": True, "task": "Tapşırıq: Ev tapşırığı: Üçfazalı dövrələr", "badge": True}, s["hint"]
@@ -145,6 +146,7 @@ def test_the_administrator_s_ai_page(seen):
 def test_the_screens_fit_a_phone(seen, view):
     v = got(seen, view)
     assert v["sheet"] and v["sheetOpen"] and not v["wideSheet"], "the source opens as a sheet with «Materialda aç»"
+    assert v["chip"] == {"dialogs": ["modal lg src-sheet"], "fetches": 1, "byNumber": 0, "shown": True}, ("ACC-T1: one sheet, the cited section", v["chip"])
     assert v["answerSeen"], "WALK-T1: the new answer is scrolled into view above the composer"
     for role in ("student", "teacher", "admin"):
         assert not v[role]["wide"], (role, "a horizontal scroll")
