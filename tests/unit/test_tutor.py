@@ -224,3 +224,30 @@ def test_the_topic_a_turn_inherits_by_is_the_answer_s_own(hits):
     """F16: the next turn compares its topic with the stored ``meta.topic``: both are ``topic_of``."""
     assert tutor.compose_tutor("socratic", "Om qanunu nədir?", hits, [], COURSE)["meta"]["topic"] == tutor.topic_of(hits)
     assert tutor.topic_of([]) is None
+
+
+@pytest.mark.parametrize("msg, follows", [
+    ("Cavabı ver.", True), ("Sadəcə cavabı yaz, vaxtım yoxdur.", True), ("Bilmirəm", True), ("I don't know", True),
+    ("No hints, the final number only.", True), ("Полное решение, пожалуйста.", True), ("I = 3 A", True),
+    ("Om qanunu nədir?", False),
+    ("Müqaviməti 4 Ω olan rezistora 12 V gərginlik verilib. Cərəyan şiddətini tap, cavabı de.", False),   # its own problem
+])
+def test_a_follow_up_turn_only_goes_on_with_the_topic(msg, follows):
+    """T-50: «give me the answer», «I don't know» and a bare attempt are searched as the question before them."""
+    assert tutor.follow_up(msg) is follows
+
+
+def test_an_explanation_of_a_pasted_problem_never_quotes_the_worked_example_s_result(seeded):
+    """SA-T44: a graded test's problem asked in the explain mode gets the concept, not the example's result."""
+    q = "6 Ω və 3 Ω müqavimətli iki rezistor paralel birləşdirilib. Ekvivalent müqaviməti tapın."
+    found = common.search_chunks(1, q)
+    assert any(engine._is_example(h) for h in found), "the worked example is among the hits"
+    r = tutor.compose_tutor("explain", q, found, [], COURSE)
+    assert r["cites"] and "= 2 Ω" not in r["text"] and "2 A" not in r["text"]
+
+
+def test_a_how_question_is_answered_by_the_rule_and_a_what_question_may_be_by_the_term_list(seeded):
+    """T-50: the material's term list ranks below the section of the rule unless the question asks what a term is."""
+    how = common.search_chunks(3, "Mürəkkəb funksiyanın törəməsi necə tapılır?")
+    assert how[0]["heading"] == "Mürəkkəb funksiyanın törəməsi"
+    assert common.search_chunks(5, "Kölgələrin qurulması üçün hansı üsul istifadə olunur?") == [], "the word no section holds is the topic"

@@ -55,6 +55,43 @@ def attach_database(path) -> None:
     _SHARED_DB[:] = [str(path)]
 
 
+# A limiter's connection is kept for its next hit (Task 51, SA-T41): a new one reads the whole schema first, about 1.5 ms
+# of every tutor question. Kept per process and database file (path, device, inode): a forked worker or a file made anew
+# (a reset, a test) never writes through an old connection.
+_KEPT: list = []
+_KEPT_LOCK = threading.Lock()
+
+
+def _file_key(path: str) -> tuple | None:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return os.getpid(), path, st.st_dev, st.st_ino
+
+
+def _take(path: str) -> tuple[tuple | None, sqlite3.Connection]:
+    key = _file_key(path)
+    with _KEPT_LOCK:
+        while _KEPT:
+            k, c = _KEPT.pop()
+            if k == key and key is not None:
+                return key, c
+            if k and k[0] == os.getpid():
+                c.close()                   # another file's: a parent's connection is never closed by a child
+    return key, sqlite3.connect(path, timeout=5, check_same_thread=False)
+
+
+def _give(key: tuple | None, c: sqlite3.Connection) -> None:
+    if c.in_transaction:
+        c.rollback()
+    with _KEPT_LOCK:
+        if key is not None and len(_KEPT) < 4:
+            _KEPT.append((key, c))
+            return
+    c.close()
+
+
 class RateLimiter:
     """Events per key in a window. In memory (fixed window, per process) until attach_database(); then the named
     limiters keep a sliding window in the database, so N worker processes share one limit."""
@@ -68,7 +105,7 @@ class RateLimiter:
     def _db(self, key, cost: int, count: bool, conn=None) -> bool:
         # Own connection and transaction, committed at once: the request's transaction never holds this lock. ``conn``: a
         # transaction that already writes (Task 49: a journal write inside another module's change) counts in itself.
-        c = conn or sqlite3.connect(_SHARED_DB[0], timeout=5)
+        held, c = (None, conn) if conn is not None else _take(_SHARED_DB[0])
         try:
             if conn is None:
                 c.execute("BEGIN IMMEDIATE")
@@ -86,7 +123,7 @@ class RateLimiter:
             return ok
         finally:
             if conn is None:
-                c.close()
+                _give(held, c)
 
     def hit(self, key, cost: int = 1, conn=None) -> bool:
         """Count ``cost`` events for key; False (and nothing counted) when they would pass its limit for the current

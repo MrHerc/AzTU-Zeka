@@ -648,6 +648,11 @@ def tutor_ask(req):
         result = practice_turn(c, course, masked, hist, lang)
     elif result is None:
         hits = search_chunks(course["id"], searched)
+        if not hits and tutor.follow_up(msg):   # «give me the answer», «I don't know»: the question before it, one step on
+            for prev in [m["content"] for m in hist if m["role"] == "user"][::-1][:4]:
+                hits = search_chunks(course["id"], ai.mask(engine.mask_pii(prev)[0], ai.tokens_of(c, u["id"])))
+                if hits:
+                    break
         work = _open_work(c, u, course)
         hint = _assignment_hint(course, work, searched, hist) or _inherits_hint(work, hist, msg, tutor.topic_of(hits))
         if hint:

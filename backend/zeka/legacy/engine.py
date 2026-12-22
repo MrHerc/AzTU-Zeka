@@ -48,7 +48,8 @@ define describe tell give show between difference mean meaning
 что такое как какой какая какие каков почему зачем где когда это этот эта эти в во на по с со из к о об от для и или а
 но не ли же бы мне меня ты вы он она они объясни объясните расскажи расскажите скажи скажите пожалуйста между разница
 чем является означает
-""".split())
+sadəcə cavab cavabı cavabını just answer only final просто дай дайте ответ ответь чему равна равно равен равны найди найдите
+""".split())      # the last line: words that ask for an answer, never its topic (T-50)
 _CASE = ("ndan", "nden", "dan", "den", "tan", "ten", "nda", "nde", "da", "de", "ta", "te", "nin", "nun")
 
 
@@ -73,6 +74,7 @@ def tokens(s: str) -> list[str]:
 _RU_END = re.compile(r"(?:ами|ями|ого|его|ому|ему|ов|ев|ей|ой|ий|ый|ая|яя|ое|ее|ые|ие|ом|ем|ам|ям|ах|ях|[аяуюыиеоьйё])$")
 
 
+@functools.lru_cache(maxsize=1 << 16)          # pure and called for every word of every search and answer (SA-T41)
 def stem(tok: str) -> str:
     t = tok.translate(_FOLD)
     if t.isdigit():
@@ -249,6 +251,9 @@ COVER = 0.5                   # the share of the question's weight the best sect
 COVER_MORE = 0.34             # ... and every further section
 SAME_MATERIAL = 2             # sections of one material among the hits
 _EXAMPLE_HEAD = re.compile(r"(?:nümunə|misal|example|worked example|пример)\b")
+_GLOSSARY_HEAD = re.compile(r"(?:əsas anlayışlar|əsas lüğət|key vocabulary|key concepts|glossary|основные понятия)\b")
+_DEFINE = re.compile(r"(nədir|nə deməkdir|nəyə deyilir|nə adlanır|what (is|are|does .* mean)|define|meaning of|что (такое|означает)|"
+                     r"дайте определение)", re.I)
 LEX_WEIGHT = 2.0              # a known technical term is the question's topic: it weighs twice its words
 EXPANSION = 0.6               # a synonym's or a translation's weight beside the question's own words
 
@@ -412,6 +417,7 @@ def _weights(index: BM25, cs: list[dict], foreign: bool) -> list[float]:
         known.append(sum(index.idf(t) for t in alt) / len(alt) * len(c["orig"]) if alt else None)
     present = [w for w, c in zip(known, cs, strict=True) if w is not None and not _digits(c)]
     mean = sum(present) / len(present) if present else 1.0
+    most = max(present, default=1.0)
     out = []
     for w, c in zip(known, cs, strict=True):
         if _digits(c):
@@ -420,7 +426,7 @@ def _weights(index: BM25, cs: list[dict], foreign: bool) -> list[float]:
             w *= LEX_WEIGHT
         elif w is None:
             c["absent"] = True
-            w = sum(index.idf(t) for t in c["orig"]) if c["lex"] else mean * len(c["orig"]) * (0.5 if foreign else 1.0)
+            w = sum(index.idf(t) for t in c["orig"]) if c["lex"] else (0.5 * mean if foreign else most) * len(c["orig"])
         out.append(w)
     return out
 
@@ -461,7 +467,7 @@ def retrieve(index: BM25, query: str, k: int = 4, where=None, extra: Groups | No
     cands = index.search_weighted(dict(list(weights.items())[:MAX_QUERY_TERMS]), max(24, k * 6), where)
     if not cands:
         return []
-    foreign, numeric = detect_lang(query) in ("en", "ru"), bool(re.search(r"\d", query))
+    foreign, numeric, define = detect_lang(query) in ("en", "ru"), bool(re.search(r"\d", query)), bool(_DEFINE.search(query))
     cw = _weights(index, cs, foreign)
     if any(c["absent"] and c["hard"] for c in cs) or not any(cw):
         return []                       # a known term no material has ("sinif" in a course without classes): no source
@@ -477,6 +483,8 @@ def retrieve(index: BM25, query: str, k: int = 4, where=None, extra: Groups | No
         h["_rank"] = h["score"] / top + h["coverage"] + 0.3 * sum(w for w, c in zip(cw, cs, strict=True) if any(set(a) <= head for a in c["alts"])) / total
         if not numeric and _EXAMPLE_HEAD.match(az_lower(h.get("heading") or "")):
             h["_rank"] -= 0.3                                 # a question without numbers is answered by the concept first
+        if not define and _GLOSSARY_HEAD.match(az_lower(h.get("heading") or "")):
+            h["_rank"] -= 0.3                                 # «how», «why», «which»: the section of the rule, not the term list
     cands.sort(key=lambda h: (-h["_rank"], h["id"]))
     for h in cands[:8]:                                       # proximity only where it can change the order
         matched = [{t for a in c["alts"] for t in a} for c, m in zip(cs, h["_hit"], strict=True) if m]
@@ -827,13 +835,14 @@ def result_numbers(text: str) -> set[str]:
     return numbers(" ".join(solved)) - numbers(" ".join(given))
 
 
-def concept_atoms(text: str, extra: Groups | None = None) -> list[frozenset[str]]:
+@functools.lru_cache(maxsize=4096)    # an open assignment's text is compared at every question (SA-T41); ``extra`` by identity
+def concept_atoms(text: str, extra: Groups | None = None) -> tuple[frozenset[str], ...]:
     """The content concepts of a text, each as the stems of every way the term list and the course's lines say it
     (numbers left out): two texts share a concept when its sets meet, whatever language and phrasing each uses ("the
     capacitor's charging" and «kondensatorun dolması»; an English or Russian rewording of an assignment, SA-T23)."""
     qw = list({st: (st, w) for st, w in reversed(words(_PLACEHOLDER.sub(" ", text or "")))}.values())[::-1]
-    return [frozenset(t for a in c["alts"] for t in a if not t.isdigit()) for c in concepts(qw, [lexicon(), *([extra] if extra else [])])
-            if not _digits(c)]
+    return tuple(frozenset(t for a in c["alts"] for t in a if not t.isdigit()) for c in concepts(qw, [lexicon(), *([extra] if extra else [])])
+                 if not _digits(c))
 
 
 def concept_keys(text: str, extra: Groups | None = None, lex_only: bool = False) -> set[str]:

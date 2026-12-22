@@ -24,8 +24,9 @@ _MERGE = ("INSERT INTO ai_usage(day,user_id,course_id,channel,provider,questions
 @contextmanager
 def own():
     """A connection of its own in one IMMEDIATE transaction, committed at once: the reservation of a question and the
-    cost of a model call stand whatever the request does afterwards (SA-T04 b, SA-T05), and across the workers."""
-    c = store.connect()
+    cost of a model call stand whatever the request does afterwards (SA-T04 b, SA-T05), and across the workers. A kept
+    connection (``store.take``): a new one would read the whole schema first (T-51, SA-T41)."""
+    c = store.take()
     try:
         c.execute("BEGIN IMMEDIATE")
         yield c
@@ -34,7 +35,7 @@ def own():
         c.rollback()
         raise
     finally:
-        c.close()
+        store.give(c)
 
 
 # ---------------------------------------------------------------- usage

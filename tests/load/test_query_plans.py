@@ -56,7 +56,8 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
     assert {"GET /api/classes/department", "GET /api/classes/department/N", "GET /api/submissions/N", "GET /api/courses/N/weeks",
             "GET /api/courses/N/assignments/sources", "GET /api/me/work", "GET /api/classes"} <= set(report["classwork_routes"])
     assert min(report["tutor_rows"].values()) > 1000, report["tutor_rows"]          # Task 51 (T-30, SA-T41): a scan of these would show
-    assert {"GET /api/courses/N/tutor/insights", "GET /api/admin/ai", "GET /api/teacher/home"} <= set(report["tutor_routes"]), report["tutor_routes"]
+    assert {"GET /api/courses/N/tutor/insights", "GET /api/admin/ai", "GET /api/teacher/home", "POST /api/tutor/N/ask",
+            "GET /api/tutor/N/history"} <= set(report["tutor_routes"]), report["tutor_routes"]
     tt = {t for t, n in report["tt_rows"].items() if n > 1000}
     assert {"tt_availability", "tt_availability_status", "tt_placements", "tt_runs", "tt_unit_needs", "tt_unplaced"} <= tt, report["tt_rows"]
     scans = {k: v for k, v in report["scans"].items() if k != "leader"}

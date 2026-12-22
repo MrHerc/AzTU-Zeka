@@ -17,6 +17,23 @@ from ..modules.ai import domain as ai_domain
 _DIRECT = re.compile(r"(cavab\w* (de|yaz|ver|göstər)|hazır cavab|həll\w* (yaz|ver|de|göstər)|sadəcə cavab|tam həll|"
                      r"give me the answer|just (give|tell)( me)? the answer|full solution|solve it for me|"
                      r"дай(те)? ответ|просто ответ|полное решение|реши(те)? (за меня|задачу)|скажи(те)? ответ)", re.I)
+_STUCK = re.compile(r"(?:bilmirəm|bilmədim|başa düşmədim|anlamadım|davam et|növbəti addım|ipucu ver|kömək et|"
+                    r"i don'?t know|not sure|don'?t understand|next step|give me a hint|final (answer|number|result)|no hints|"
+                    r"не знаю|не понимаю|дальше|подскажи|только ответ|без подсказок)", re.I)
+_ATTEMPT_WORDS = re.compile(r"[^\W\d_]{2,}")
+
+
+def follow_up(msg: str) -> bool:
+    """A turn that only goes on with the topic before it (T-21): «give me the answer», «I don't know» (at most eight words),
+    the student's own attempt (a number with at most three words). When such a turn finds no section of its own, the student's last question
+    that finds one (of the four before it) is searched, so the ladder climbs on the same topic instead of answering «no
+    source»."""
+    words = len(_ATTEMPT_WORDS.findall(msg))
+    if _DIRECT.search(msg) or _STUCK.search(msg):
+        return words <= 8                    # a question of its own that also asks for the answer is no follow-up
+    return bool(re.search(r"\d", msg)) and words <= 3
+
+
 _GREET = re.compile(r"^(salam|hello|hi|hey|good (morning|afternoon|evening)|sabahınız xeyir|günortanız xeyir|axşamınız xeyir|"
                     r"привет|здравствуй(те)?|добрый (день|вечер)|доброе утро)\b", re.I)
 _THANKS = re.compile(r"(sağ ol|təşəkkür|thank|спасибо|благодарю)", re.I)
@@ -69,11 +86,13 @@ def compose_tutor(mode: str, question: str, hits: list[dict], history: list[dict
     term = next((t for t, _ in gl if set(terms(t)) & qset), gl[0][0] if gl else None)
 
     if mode == "explain":
-        sents = top_sentences(ordered, q, 6, max_other=2)
+        # a problem's numbers (a graded test's question pasted in): the worked example's results are not quoted (SA-T44)
+        hidden = set().union(*(result_numbers(h["text"]) for h in examples)) - numbers(q) if numbers(q) else set()
+        sents = [x for x in top_sentences(ordered, q, 6, max_other=2) if not numbers(x[1]) & hidden]
         for sent in split_sentences(top["text"]):              # at least three points while the section has them
             if len(sents) >= 3:
                 break
-            if (0, sent) not in sents:
+            if (0, sent) not in sents and not numbers(sent) & hidden:
                 sents.append((0, sent))
         parts = [s("**{topic}** — materiallar əsasında qısa izah:", topic=topic) + "\n"]
         for hi, sent in sents:

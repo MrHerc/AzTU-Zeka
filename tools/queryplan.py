@@ -120,7 +120,7 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
     yield "syllabus", "GET", f"/api/syllabi/overview?term={term}&q=QP", _sid(back, "syllabus: dean's office"), None
     yield "syllabus", "GET", f"/verify/syllabus/{tt['verify']}", "", None        # the public check of a printed syllabus (SA-6)
     yield from _classwork(other, tt["classwork"])
-    yield from _tutor(tt["tutor"])
+    yield from _tutor(tt["tutor"], other)
     yield from _screens(tt)
 
 
@@ -507,8 +507,15 @@ def bulk_tutor(data: Path, cw: dict, n: int = 30000) -> dict:
         db.close()
 
 
-def _tutor(tutor: dict):
-    """Task 51: the course's tutor insights as its teacher (8 and 26 weeks) and the administrator's AI page."""
+def _tutor(tutor: dict, student: str):
+    """Task 51: a student's question to the course's tutor and the chat's history (SA-T41: the question path and its
+    limits, events and open assignments over 30 000 events), the course's tutor insights as its teacher (8 and 26
+    weeks) and the administrator's AI page."""
+    back, _ = yield "tutor", "POST", "/api/auth/demo", "", {"role": "student", "user": student}
+    sid = _sid(back, "tutor: student")
+    yield "tutor", "POST", "/api/consent", sid, {"ai": True}
+    yield "tutor", "POST", f"/api/tutor/{tutor['course']}/ask", sid, {"message": "Om qanunu nədir?", "mode": "explain"}
+    yield "tutor", "GET", f"/api/tutor/{tutor['course']}/history", sid, None
     back, _ = yield "tutor", "POST", "/api/auth/demo", "", {"role": "teacher"}
     teacher = _sid(back, "tutor: demo login")
     for path in (f"/api/courses/{tutor['course']}/tutor/insights", f"/api/courses/{tutor['course']}/tutor/insights?weeks=26", "/api/teacher/home"):

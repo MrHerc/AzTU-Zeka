@@ -9,7 +9,9 @@
 """
 from __future__ import annotations
 
+import functools
 import re
+from collections.abc import Sequence
 
 from ...core.i18n import E, Lit
 
@@ -62,6 +64,7 @@ def _fold(text: str) -> str:
     return text.translate(_FOLD).lower().translate(_FOLD)
 
 
+@functools.lru_cache(maxsize=4096)    # a section's text is checked at every question that finds it (SA-T41)
 def injection(text: str) -> bool:
     """True when the text tries to instruct the model; it is then data only (flagged, never sent to a model)."""
     return bool(text) and bool(_RX.search(_fold(text[:20000])))
@@ -193,7 +196,7 @@ def same_run(a: str, b: str, n: int = RUN) -> bool:
     return any(a[i:i + n] in parts for i in range(len(a) - n + 1))
 
 
-def matches(q_concepts: list[frozenset], a_concepts: list[frozenset], title_concepts: list[frozenset], q_text: str, a_text: str) -> bool:
+def matches(q_concepts: Sequence[frozenset], a_concepts: Sequence[frozenset], title_concepts: Sequence[frozenset], q_text: str, a_text: str) -> bool:
     """Whether a question is about an open assignment (any one is enough): at least half of the question's content
     concepts are the assignment's and at least three are shared; the question repeats 40 characters of the assignment's
     text; or every concept of the assignment's title (at least two) is in the question. A concept is the set of stems of
