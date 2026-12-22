@@ -333,3 +333,28 @@ def test_0253_keeps_a_publication_s_decision(tmp_path, mdir):
         c.execute("UPDATE syllabus_versions SET status='published', decided_at='2026-02-01', decided_by=3 WHERE id=?", (appr,))
     finally:
         c.close()
+
+
+def test_0153_keeps_a_number_already_held_twice_and_refuses_a_new_double(tmp_path, mdir):
+    """The races audit: an existing database may hold duplicates, so the migration must not fail on them."""
+    files = [(v, path) for v, _, path in migrate.discover() if v <= 153]
+    for v, path in files:
+        if v < 153:
+            put(mdir, path.name, path.read_text(encoding="utf-8"))
+    c = sqlite3.connect(tmp_path / "no.db")
+    try:
+        migrate.apply(c, mdir)
+        add = "INSERT INTO users(username,full_name,role,student_no) VALUES(?,'Ad','student',?)"
+        a, b, other = (c.execute(add, x).lastrowid for x in (("a", "S-1"), ("b", "S-1"), ("c", "S-2")))
+        c.commit()
+        put(mdir, files[-1][1].name, files[-1][1].read_text(encoding="utf-8"))
+        assert migrate.apply(c, mdir) == [153]
+        c.execute("UPDATE users SET full_name='Yeni', student_no='S-1' WHERE id=?", (b,))         # its own number: still editable
+        for sql, args in ((add, ("d", "S-2")), ("UPDATE users SET student_no='S-1' WHERE id=?", (other,))):
+            with pytest.raises(sqlite3.IntegrityError):
+                c.execute(sql, args)
+        c.execute("UPDATE users SET student_no='S-3' WHERE id=?", (a,))
+        c.execute(add, ("e", None))
+        c.execute(add, ("f", None))
+    finally:
+        c.close()

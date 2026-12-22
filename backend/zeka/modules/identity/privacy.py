@@ -171,6 +171,7 @@ def requests(c, user: dict, status: str | None) -> list[dict]:
 
 def decide(c, user: dict, rid: int, approve: bool, note: str) -> tuple[str, object]:
     """An approved request deletes or anonymises the person's rows by the inventory; a refused one tells the person why."""
+    repo.begin(c)                    # of two administrators' requests approved at once, the second sees the last one left
     r = repo.privacy_request(c, rid)
     if not r or not _covers(c, user, r["user_id"]):
         return "missing", None
@@ -179,7 +180,7 @@ def decide(c, user: dict, rid: int, approve: bool, note: str) -> tuple[str, obje
     target = repo.user(c, r["user_id"])
     if approve and target["username"] in (setting(c, "demo_logins", {}) or {}).values():
         return "invalid", E("Demo girişinin hesabı silinmir")
-    if approve and target["role"] == "admin" and not repo.other_active_admins(c, target["id"]):     # Checkpoint F (SEC-F4)
+    if approve and repo.active_admins(c) == [target["id"]]:     # Checkpoint F (SEC-F4)
         return "invalid", E("Son aktiv administratorun hesabı silinmir: əvvəlcə başqa administrator təyin edin")
     if not repo.decide_privacy_request(c, rid, "done" if approve else "rejected", user["id"], iso(now()), note):
         return "decided", E("Bu sorğu haqqında qərar artıq verilib")

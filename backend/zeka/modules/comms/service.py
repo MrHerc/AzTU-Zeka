@@ -215,6 +215,7 @@ def set_prefs(c, user, body) -> tuple[str, object]:
     changes, problem = domain.settings_input(body)
     if problem:
         return "invalid", problem
+    begin(c)
     p = J(repo.user(c, user["id"])["prefs"], {}) or {}
     for channel in ("email", "push"):
         if channel in changes:
