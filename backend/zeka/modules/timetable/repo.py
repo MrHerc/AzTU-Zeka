@@ -186,7 +186,8 @@ def teacher_lessons(c, uid: int, first: str, last: str) -> list[dict]:
 
 def student_lessons(c, uid: int, first: str, last: str) -> list[dict]:
     """The lessons of the units a student attends: an enrolment in force on the day, the unit's group and subgroup."""
-    return rows(c, "SELECT l.id, l.day, l.start, l.end, l.kind, l.room, l.room_id, l.status, l.note, co.name course FROM enrollments e "
+    return rows(c, "SELECT l.id, l.course_id, l.timetable_id, l.day, l.start, l.end, l.kind, l.room, l.room_id, l.status, l.note, "
+                   "co.name course FROM enrollments e "
                    "JOIN users s ON s.id=e.user_id JOIN lessons l ON l.course_id=e.course_id JOIN courses co ON co.id=l.course_id "
                    "LEFT JOIN teaching_units u ON u.id=l.unit_id WHERE e.user_id=? AND l.day BETWEEN ? AND ? "
                    "AND (e.begin_date IS NULL OR e.begin_date<=l.day) AND (e.end_date IS NULL OR e.end_date>l.day) "
@@ -194,6 +195,20 @@ def student_lessons(c, uid: int, first: str, last: str) -> list[dict]:
                    "(SELECT 1 FROM teaching_unit_groups g WHERE g.unit_id=l.unit_id) OR EXISTS (SELECT 1 FROM teaching_unit_groups g "
                    "WHERE g.unit_id=l.unit_id AND g.group_id=COALESCE(e.group_id, s.group_id))) ORDER BY l.day, l.start",
                 (uid, first, last))
+
+
+def student_rows(c, uid: int) -> list[dict]:
+    """The active weekly rows of the student's courses that the student attends (the unit's group and subgroup, as
+    ``student_lessons``), with the enrolment's dates, the course term's teaching days and the publishing version's
+    effective date (Task 54, TT-01): one query on the primary key and the course index."""
+    return rows(c, "SELECT t.id, t.course_id, t.weekday, t.start, t.end, t.kind, t.room, t.room_id, t.weeks, t.unit_id, "
+                   "t.version_id, co.name course, e.begin_date, e.end_date, tr.teaching_start, tr.teaching_end, v.effective_from "
+                   "FROM enrollments e JOIN users s ON s.id=e.user_id JOIN timetable t ON t.course_id=e.course_id AND t.active=1 "
+                   "JOIN courses co ON co.id=t.course_id LEFT JOIN academic_terms tr ON tr.id=co.term_id "
+                   "LEFT JOIN tt_versions v ON v.id=t.version_id LEFT JOIN teaching_units u ON u.id=t.unit_id WHERE e.user_id=? "
+                   "AND (u.subgroup IS NULL OR u.subgroup=e.subgroup) AND (t.unit_id IS NULL OR NOT EXISTS "
+                   "(SELECT 1 FROM teaching_unit_groups g WHERE g.unit_id=t.unit_id) OR EXISTS (SELECT 1 FROM teaching_unit_groups g "
+                   "WHERE g.unit_id=t.unit_id AND g.group_id=COALESCE(e.group_id, s.group_id)))", (uid,))
 
 
 # ---------------------------------------------------------------- the timetable builder (Task 48, slice 2)

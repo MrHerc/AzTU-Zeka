@@ -257,7 +257,11 @@ def schedule(req):
     t = now()
     off = 1 if req.query.get("week") == "1" else 0          # this week or the next (a moved lesson shows from the next)
     monday = t.date() - timedelta(days=t.isoweekday() - 1) + timedelta(weeks=off)
-    tt = week_timetable(c, cs, off)
+    if u["role"] == "student":              # Task 54 (TT-02): their own group's and subgroup's classes, as «Mənim həftəm»
+        from ..modules.timetable import service as timetable
+        tt = [x for x in timetable.my_week(c, u, monday) if x["course_id"] in cs]
+    else:
+        tt = week_timetable(c, cs, off)
     days = []
     for i in range(5):
         d = monday + timedelta(days=i)
