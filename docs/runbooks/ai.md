@@ -128,7 +128,7 @@ Test dəsti real provayderə qoşulmur, yalnız saxta serverlə yoxlanır. Model
 
 ## 7. Keyfiyyət, müəllimin xülasəsi, saxlama
 
-- **Keyfiyyət:** `tools/eval_tutor.py` 92 sualla oflayn mühərriki ölçür, CI hər dəfə işlədir. Material əlavə edəndə və ya
+- **Keyfiyyət:** `tools/eval_tutor.py` 94 sualla oflayn mühərriki ölçür, CI hər dəfə işlədir. Material əlavə edəndə və ya
   lüğəti (`content/terms-xl.json`, `content/synonyms.json`) dəyişəndə işlədin. Hədd pozulanda lüğət və sıralama düzəlir,
   hədd endirilmir.
 - **Müəllimin həftəlik xülasəsi:** `ai.digest` (həftədə bir). Fənnin baş müəllimi bir bildiriş alır, əgər keçən həftə

@@ -47,7 +47,7 @@ by with about into which who when where this that these those it its me my you y
 define describe tell give show between difference mean meaning
 что такое как какой какая какие каков почему зачем где когда это этот эта эти в во на по с со из к о об от для и или а
 но не ли же бы мне меня ты вы он она они объясни объясните расскажи расскажите скажи скажите пожалуйста между разница
-чем является означает
+чем является означает при
 sadəcə cavab cavabı cavabını just answer only final просто дай дайте ответ ответь чему равна равно равен равны найди найдите
 """.split())      # the last line: words that ask for an answer, never its topic (T-50)
 _CASE = ("ndan", "nden", "dan", "den", "tan", "ten", "nda", "nde", "da", "de", "ta", "te", "nin", "nun")

@@ -205,6 +205,17 @@ def same_run(a: str, b: str, n: int = RUN) -> bool:
     return any(a[i:i + n] in parts for i in range(len(a) - n + 1))
 
 
+_CYR = re.compile(r"^[а-яё]{3,}$")
+
+
+def _inflected(concept: frozenset, atoms: frozenset) -> bool:
+    """A Russian stem that the term list's shorter stem begins (WALK-T4: «фазным» -> 'фазны', the list's «фаза» -> 'фаз'):
+    the stemmer keeps a case ending the list's form does not have. Cyrillic only: an Azerbaijani or English stem of three
+    letters is too often the start of another word ('yük', 'yüksək')."""
+    cyr = [a for a in atoms if _CYR.match(a)]
+    return any(_CYR.match(x) and any(x.startswith(a) or a.startswith(x) for a in cyr) for x in concept)
+
+
 def matches(q_concepts: Sequence[frozenset], a_concepts: Sequence[frozenset], title_concepts: Sequence[frozenset], q_text: str, a_text: str) -> bool:
     """Whether a question is about an open assignment (any one is enough): at least half of the question's content
     concepts are the assignment's and at least three are shared; the question repeats 40 characters of the assignment's
@@ -213,7 +224,7 @@ def matches(q_concepts: Sequence[frozenset], a_concepts: Sequence[frozenset], ti
     reworded assignment matches too."""
     a_atoms = frozenset().union(*a_concepts)
     q_atoms = frozenset().union(*q_concepts)
-    shared = sum(1 for c in q_concepts if c & a_atoms)
+    shared = sum(1 for c in q_concepts if c & a_atoms or _inflected(c, a_atoms))
     if q_concepts and shared >= COMMON and shared >= SHARE * len(q_concepts):
         return True
     if len(title_concepts) >= TITLE_MIN and all(c & q_atoms for c in title_concepts):

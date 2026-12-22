@@ -250,3 +250,18 @@ def test_a_teacher_s_own_trial_is_never_limited_nor_counted(app_db, teacher, rc)
     on, a = hint(ask(teacher, RC[1], mode="explain"))
     assert not on and a["meta"]["mode"] == "explain"
     assert not q("SELECT 1 FROM ai_events WHERE user_id=?", (teacher.user["id"],))
+
+
+@pytest.mark.parametrize("question, lang", [
+    ("Ulduz və üçbucaq birləşmələrində xətt və faza gərginlikləri arasındakı əlaqəni necə çıxarım?", "az"),     # docs/DEMO.md §12 step 4
+    ("How do I derive the relation between line and phase voltages in star and delta connections?", "en"),
+    ("Как вывести связь между линейным и фазным напряжениями при соединении звездой и треугольником?", "ru"),
+])
+def test_the_demo_s_open_assignment_gets_hints_from_its_lecture_in_every_language(student, question, lang):
+    """WALK-T3, WALK-T4: the demo's open three-phase assignment has a lecture section, so the step gives a hint with its
+    source (not «not found»); its English and Russian wordings are recognised as the assignment too."""
+    student.post("/api/tutor/1/clear")
+    a = ask(student, question, lang=lang).json["answer"]
+    assert a["meta"].get("hints_only") and a["meta"]["assignment"]["title"] == "Ev tapşırığı: Üçfazalı dövrələr", a["meta"]
+    assert not a["meta"].get("no_source") and a["cites"], a["content"]
+    assert "√3 · 127" not in a["content"] and "220 V" not in a["content"], "the worked example's result is not handed over"
