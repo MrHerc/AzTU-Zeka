@@ -569,6 +569,8 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
         # socketserver's default listen backlog is 5: at 300 simultaneous clients the kernel dropped connection attempts
         # and clients hung in SYN retries for up to a minute (measured: 94 connection errors, p99 61 s).
         request_queue_size = 1024
+        # On Windows SO_REUSEADDR lets a second program share a port that is in use; without it the bind fails, as elsewhere
+        allow_reuse_address = os.name != "nt"
 
         def server_bind(self):
             if reuse_port:              # several worker processes share the port; the kernel spreads connections

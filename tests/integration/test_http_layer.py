@@ -2,6 +2,7 @@
 import json
 import re
 import socket
+from pathlib import Path
 
 import pytest
 
@@ -36,6 +37,12 @@ def post(path: str, body: bytes, extra: str = "") -> bytes:
 
 
 GET_CONTACT = b"GET /api/contact HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n"
+
+
+def test_a_port_in_use_is_refused_not_shared(server):
+    """On Windows SO_REUSEADDR let a second program bind the same port, and requests went to either of the two."""
+    with pytest.raises(OSError):
+        web.make_server(server.port, web.Router(), Path(__file__).parent, None, None).server_close()
 
 
 # ---------------------------------------------------------------- keep-alive

@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $Work = 'C:\zeka-smoke'; $Clone = "$Work\Zeka"; $Base = "http://127.0.0.1:$Port"
 $script:failed = @()
 
-function Git { $ErrorActionPreference = 'Continue'; & git.exe @args 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE) { throw "git $args" } }
+function Git { $ErrorActionPreference = 'Continue'; & git.exe -c safe.directory=* @args 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE) { throw "git $args" } }
 function Status([string]$url, [hashtable]$more = @{}) {
     try { [int](Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 -Uri $url @more).StatusCode }
     catch { if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 } }
@@ -29,12 +29,17 @@ New-Item -ItemType Directory -Force $Work | Out-Null
 Git clone -q --bare . "$Work\origin.git" | Out-Null
 Git -C "$Work\origin.git" update-ref refs/heads/main HEAD | Out-Null
 Git clone -q --branch main "$Work\origin.git" $Clone | Out-Null
+# a clone made in an administrator's window belongs to somebody else than the task's user: git refuses it by default
+icacls $Clone /setowner 'NT AUTHORITY\LOCAL SERVICE' /Q | Out-Null
+icacls "$Clone\.git" /setowner 'NT AUTHORITY\LOCAL SERVICE' /Q | Out-Null
+$ErrorActionPreference = 'Continue'; git -C $Clone status 2>&1 | Out-Null; $refused = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
+Check 'git refuses the foreign clone (the test means something)' ($refused -ne 0)
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "$Clone\infra\windows\zeka-server.ps1" -Domain zeka.example.az -Port $Port -Install
 if ($LASTEXITCODE) { throw 'install failed' }
 
 Wait-For 'the task starts the server' 240 { Worker }
-$l = Listeners
+$l = @(Listeners)
 Check 'it listens once, on 127.0.0.1 only' ($l.Count -eq 1 -and $l[0].LocalAddress -eq '127.0.0.1')
 
 $code = (Get-Content "$Clone\data\access-code.txt" -Raw).Trim()
@@ -54,17 +59,34 @@ Git -C $Clone push -q origin main | Out-Null
 $new = Git -C $Clone rev-parse HEAD
 Git -C $Clone reset -q --hard HEAD~1 | Out-Null
 Wait-For 'a new commit on the branch is served' 180 { $w = Worker; $w -and $w -ne $old -and (Git -C $Clone rev-parse HEAD) -eq $new }
-Check 'one server after the update' ((Listeners).Count -eq 1)
+Check 'one server after the update' (@(Listeners).Count -eq 1)
 
+$old = Worker
 Stop-ScheduledTask Zeka
-Wait-For 'Stop-ScheduledTask stops the server' 30 { -not (Listeners) }
 Start-ScheduledTask Zeka
-Wait-For 'Start-ScheduledTask brings it back' 120 { Worker }
-Check 'one server after the restart' ((Listeners).Count -eq 1)
+Wait-For 'the task stopped and started: a new server' 120 { $w = Worker; $w -and $w -ne $old }
+Check 'one server after the restart' (@(Listeners).Count -eq 1)
+powershell -NoProfile -ExecutionPolicy Bypass -File "$Clone\infra\windows\zeka-server.ps1" -Stop
+Wait-For '-Stop stops the server' 30 { -not (Listeners) }
+Start-Sleep -Seconds 70
+Check 'it stays stopped' (-not (Listeners))
+
+# the port taken by another program: the server gives up instead of sharing it, and comes up when it is free
+$other = Start-Process python -ArgumentList '-c', "`"import socket,time; s=socket.socket(); s.bind(('127.0.0.1',$Port)); s.listen(); time.sleep(600)`"" -PassThru
+Wait-For 'another program holds the port' 20 { Listeners }
+Start-ScheduledTask Zeka
+Start-Sleep -Seconds 45
+Check 'the port is not shared' (@(Listeners).Count -eq 1 -and @(Listeners)[0].OwningProcess -eq $other.Id)
+Stop-Process -Id $other.Id -Force
+Wait-For 'the server comes up once the port is free' 150 { Worker }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "$Clone\infra\windows\zeka-server.ps1" -Domain zeka.example.az -Port $Port -Install
+Wait-For 'installed again over a running one' 120 { Worker }
+Check 'one server after the second install' (@(Listeners).Count -eq 1)
 Check 'the access code is kept' ((Get-Content "$Clone\data\access-code.txt" -Raw).Trim() -eq $code)
 
 Write-Host "`n--- task"; Get-ScheduledTask Zeka | Get-ScheduledTaskInfo | Format-List LastRunTime, LastTaskResult
-foreach ($f in 'server.err', 'import.err') { Write-Host "--- $f"; Get-Content "$Clone\data\$f" -Tail 30 -ErrorAction SilentlyContinue }
+foreach ($f in 'server.err', 'import.err', 'update.err') { Write-Host "--- $f"; Get-Content "$Clone\data\$f" -Tail 30 -ErrorAction SilentlyContinue }
 if (Test-Path "$Clone\logs\errors.log") { Write-Host '--- errors.log'; Get-Content "$Clone\logs\errors.log" -Tail 30 -Encoding UTF8 }
 if ($script:failed) { Write-Host "`n$($script:failed.Count) failed"; exit 1 }
 Write-Host "`nall passed"
