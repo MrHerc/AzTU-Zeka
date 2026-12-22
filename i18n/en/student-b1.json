@@ -1,5 +1,5 @@
 {
- "Keçmiş vaxta blok qoymaq olmaz": "A block cannot be placed in the past",
+ "Keçmiş vaxta blok qoymaq mümkün deyil": "A block cannot be placed in the past",
  "Blok ən çox {n} gün irəliyə qoyula bilər": {
   "one": "A block can be placed at most {n} day ahead",
   "other": "A block can be placed at most {n} days ahead"

@@ -152,7 +152,7 @@ def place_problem(day: str, start: str, end: str, now: str, due: str | None, lat
     """What makes a block's time wrong on its own (400): in the past, beyond the horizon, after the item's due time
     (a late work: any time). ``now``: ``YYYY-MM-DDTHH:MM``."""
     if f"{day}T{start}" < now[:16]:
-        return E("Keçmiş vaxta blok qoymaq olmaz")
+        return E("Keçmiş vaxta blok qoymaq mümkün deyil")
     if day > (date.fromisoformat(now[:10]) + timedelta(days=HORIZON_DAYS)).isoformat():
         return E("Blok ən çox {n} gün irəliyə qoyula bilər", n=HORIZON_DAYS)
     if not late and due and f"{day}T{end}" > due[:16]:

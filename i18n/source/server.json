@@ -1518,7 +1518,7 @@
  "Dərs qeydi cəmlənmədi: fənn, semestr, qeyd və saat lazımdır": "domain.py:141",
  "Eyni dərsin qeydi təkrarlanır: cəmə iki dəfə düşməz": "domain.py:149",
  "«{field}» sahəsinin dəyəri oxunmadı: {value}": "domain.py:115",
- "Keçmiş vaxta blok qoymaq olmaz": "domain.py:155",
+ "Keçmiş vaxta blok qoymaq mümkün deyil": "domain.py:155",
  "Blok ən çox {n} gün irəliyə qoyula bilər": "domain.py:157",
  "Blok son vaxtdan sonra ola bilməz": "domain.py:159",
  "Ən azı bir gün seçin": "domain.py:85",
