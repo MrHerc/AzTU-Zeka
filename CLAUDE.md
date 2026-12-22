@@ -40,7 +40,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 4700 tests, about 30 min; uses a temp database, never touches data/
+python -m pytest -q                               # 4911 tests, about 30 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -455,7 +455,21 @@ rather than share it between, say, a load type and a tip label.
   (teacher `sebine`, seeded after the ledger's genesis by `store.seed_content`; `kafedra` holds a grant on that course):
   a test counting syllabi, the review queue or materials counts those too; ELM-2105 has no syllabus on purpose.
 
-## Branch state (2026-11-25)
+- **Joint acceptance (2026-12-22, `docs/review/joint-acceptance-2026-12-22.md`).** All programs walked together, 72 findings
+  fixed; what to keep:
+  - *Issued documents never change.* A payload carries its version `v`; `r_services._stored` gives an old version the old
+    defaults, so it prints byte for byte as issued. New documents invent nothing: `docs.missing` refuses at preview and issue
+    and names what the registry lacks. The holder's faculty and specialty come from the group (`store.holder`).
+  - *An edit form reads the stored words.* A read that fills a form sets `req.raw_i18n = True`; otherwise saving in en or ru
+    writes the translation over the university's Azerbaijani text.
+  - *Prod shows no demo.* `test_acceptance_prod.py` opens every role's menu on an empty prod university and fails on a console
+    error or on «demo», «sintetik», «pilot». Sample articles are drafts in prod until the university publishes them.
+  - *The exam lock covers every channel*: messages, tutor, planner, the forum and the clubs.
+  - *A score is told once*: the journal's publication sends one notice; a graded work not returned
+    yet stays a draft cell. An erasure also removes the person's name from others' notices.
+  - *An import's empty or absent optional column is «not stated»*: it erases nothing and is no conflict.
+
+## Branch state (2026-11-25; the newest state is `docs/handover.md`)
 
 The working branch `claude/tender-meitner-avsvvh` contains `main` plus all five open PRs (#1 audit, #2 docs, #3 security,
 #4 Zəka Radar, #5 tests and CI), merged in the order #3, #5, #4, #2, #1 with their conflicts resolved, plus the spec, plan
