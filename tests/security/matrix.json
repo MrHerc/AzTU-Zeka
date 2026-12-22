@@ -61,6 +61,18 @@
   "perm": null,
   "slow": false
  },
+ "DELETE /api/messaging/messages/{id:int}": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "DELETE /api/news/{id:int}": {
   "access": [
    "admin",
@@ -166,6 +178,15 @@
   "slow": false
  },
  "GET /api/admin/classwork": {
+  "access": [
+   "admin"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/admin/messaging": {
   "access": [
    "admin"
   ],
@@ -1233,6 +1254,115 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/messaging/channels/options": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/conversations": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/conversations/{id:int}": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/conversations/{id:int}/members": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/files/{id:int}": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/people": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/messaging/reports": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "GET /api/messaging/reports/{id:int}": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "GET /api/messaging/reports/{id:int}/files/{fid:int}": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "GET /api/messaging/search": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/news": {
   "access": "any",
   "audit_read": null,
@@ -1287,6 +1417,26 @@
    "dept_head",
    "student",
    "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/office-hours/closed": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/office-hours/stats": {
+  "access": [
+   "dept_head",
+   "office"
   ],
   "audit_read": null,
   "demo": false,
@@ -3093,6 +3243,126 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/messaging/channels": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/conversations": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/conversations/{id:int}/messages": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/conversations/{id:int}/read": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/conversations/{id:int}/silence": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/files": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "upload": 26214400
+ },
+ "POST /api/messaging/messages/{id:int}/hide": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/messages/{id:int}/report": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/messaging/reports/{id:int}/decide": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false
+ },
+ "POST /api/messaging/reports/{id:int}/incident": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false,
+  "stepup": true
+ },
+ "POST /api/messaging/reports/{id:int}/open": {
+  "access": [
+   "academic_office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": "messaging.moderate",
+  "slow": false,
+  "stepup": true
+ },
  "POST /api/news": {
   "access": [
    "admin",
@@ -3148,6 +3418,26 @@
   "access": [
    "dept_head",
    "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/office-hours/close": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/office-hours/reopen": {
+  "access": [
+   "dept_head",
    "teacher"
   ],
   "audit_read": null,
@@ -3848,6 +4138,40 @@
  },
  "PUT /api/me/prefs": {
   "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/messaging/conversations/{id:int}/mute": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/messaging/conversations/{id:int}/state": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/messaging/messages/{id:int}": {
+  "access": [
+   "dept_head",
+   "office",
+   "student",
+   "teacher"
+  ],
   "audit_read": null,
   "demo": false,
   "perm": null,

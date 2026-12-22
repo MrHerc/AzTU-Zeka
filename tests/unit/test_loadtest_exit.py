@@ -20,6 +20,11 @@ def test_exam_expects_4xx_but_not_a_failed_board_poll_or_a_lost_answer():
     assert loadtest.errors(rep(**{"5xx": 2}), {"lost": -1, "board_errors": 0, "exam_verify": 1}, "exam") == 4
 
 
+def test_chat_counts_a_lost_or_doubled_message_and_a_delivery_gap():
+    assert loadtest.errors(rep(), {"errors_by_route": {}, "lost": 0, "duplicates": 0, "delivery_gaps": 0}, "chat") == 0
+    assert loadtest.errors(rep(), {"errors_by_route": {}, "lost": 1, "duplicates": 1, "delivery_gaps": 1}, "chat") == 3
+
+
 def test_main_exits_1_on_a_503(monkeypatch):
     """main's own decision, with the dataset, the server and the clients replaced: one 503 among the answers."""
     class Pool:

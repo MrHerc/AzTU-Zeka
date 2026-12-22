@@ -144,3 +144,29 @@ def test_classwork_sends_no_work_to_an_llm_or_the_search_index():
         assert not any(x in src for x in ("llm_chat", "INDEX[", "log_index", "legacy.engine", "import engine")), f.name
     mods = _imports(ZEKA / "modules" / "classwork" / "textx.py")
     assert not [m for m in mods if m.startswith("zeka") or m.split(".")[0] in ("socket", "http", "urllib", "sqlite3", "subprocess")], mods
+
+
+MESSAGING_TABLES = ("conversation_messages", "message_terms", "conversation_members", "conversation_targets", "channel_reads",
+                    "message_files", "message_reports", "conversations")
+
+
+def test_messages_never_reach_the_ai_its_index_or_an_outside_service():
+    """Task 52 (MSA-32): messaging takes only the tokeniser and the stemmer of the engine; it calls no LLM, no tutor index,
+    no webhook or export; its tables are read by its repo (and the privacy inventory) only, and the AI's modules, the
+    integrations and the leadership's indicators never import it."""
+    import re
+    for f in (ZEKA / "modules" / "messaging").glob("*.py"):
+        src = f.read_text(encoding="utf-8")
+        assert not any(x in src for x in ("llm_chat", "INDEX[", "log_index", "webhooks", "integration")), f.name
+        assert set(re.findall(r"\bengine\.(\w+)", src)) <= {"tokens", "stem"}, f.name
+    sql = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+(" + "|".join(MESSAGING_TABLES) + r")\b")
+    bad = {}
+    for f in ZEKA.rglob("*.py"):
+        rel = f.relative_to(ZEKA).as_posix()
+        if rel.startswith(("legacy/tutor", "legacy/engine", "modules/assistant", "modules/ai", "modules/integration", "modules/insight")):
+            assert not [m for m in _imports(f) if m.startswith("zeka.modules.messaging")], rel
+        if rel not in ("modules/messaging/repo.py", "modules/identity/repo.py"):
+            found = sorted(set(sql.findall(f.read_text(encoding="utf-8"))))
+            if found:
+                bad[rel] = found
+    assert not bad, bad

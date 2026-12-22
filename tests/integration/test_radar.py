@@ -264,6 +264,23 @@ def test_the_leadership_dashboard_and_the_staff_badge_read_the_summary_never_the
     _db(radar.summarize)
 
 
+def test_a_teacher_s_badge_is_the_summary_s_count_of_their_courses(teacher, monkeypatch):
+    """Task 52 (SC-02): every page polls the badges each 30 s; the live analysis per teacher (its cache held 24 entries)
+    took the handler gate under 40 teachers. The badge is the last radar.summary's count of the teacher's courses."""
+    ids = _db(lambda c: [r[0] for r in c.execute("SELECT id FROM courses WHERE teacher_id=?", (teacher.user["id"],))])
+    live = _db(lambda c: radar.analysis(c, ids).counts()["high"])
+    _db(radar.summarize)
+
+    def analysed(*_a, **_k):
+        raise AssertionError("the analysis ran in a request")
+    monkeypatch.setattr(radar, "analysis", analysed)
+    assert live and teacher.get("/api/badges").json["radar"] == live
+    _db(lambda c: c.execute("DELETE FROM settings WHERE key='radar_course_high'"))     # before the job's first run
+    assert "radar" not in teacher.get("/api/badges").json
+    monkeypatch.undo()
+    _db(radar.summarize)
+
+
 def test_the_dashboard_s_radar_card_is_the_summary_too(leader, monkeypatch):
     """Checkpoint F (F1): the dashboard's Radar card asked GET /api/radar, the live campus-wide analysis (seconds on a
     university's data), and could disagree with the summary line above it. /api/analytics carries the summary."""

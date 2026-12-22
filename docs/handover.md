@@ -33,12 +33,22 @@ Yenilənib: 2026-12-21, 09:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 > - Skript: `/root/.claude/projects/-home-user-AzTU-Zeka/24f86abd-a307-5440-b233-35fa8609f137/workflows/scripts/program-build-v2-wf_ad43d0d5-00d.js`. Arqumentləri bu sessiyanın Workflow çağırışlarındadır. Baza `9aee4f5`-dir. Hər proqramın öz budağı və worktree-si var: `.claude/worktrees/<key>`.
 > - **1-ci dalğa (işləyir):**
 >   - `tutor`, Task 51: miqrasiyalar 0510–0519, portlar 5500–5509; run `wf_ad43d0d5-00d`, tapşırıq `w0ohkwskh`;
->   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`;
+>   - `messaging`, Task 52: miqrasiyalar 0520–0529, portlar 5520–5529; run `wf_241aa45e-bb3`, tapşırıq `waj0bmuyv`. **Bitdi: PASS, main-ə birləşdi (aşağıda).**
 >   - `cleanup`: test sırası, universitet yük testindəki 503-lər, `--fail-on-errors`; portlar 5540–5549; run `wf_bdb4cdcb-a39`, tapşırıq `wm2si94wt`. **Bitdi (2026-12-22 01:05 Bakı): ayrıca yoxlandı, working branch-ə və main-ə birləşdi (`839c705`).**
 > - **2-ci dalğa (tutor `main`-ə düşəndən sonra, onun AI qatı üzərində):**
 >   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539;
 >   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549.
 > - **Sonda:** hər proqramı `main`-ə birləşdir (birləşdirmədən sonra tam test dəsti), sonra ümumi brauzer qəbulu.
+
+> **Mesajlaşma proqramı (Task 52, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-messaging` (worktree `.claude/worktrees/messaging`), baza `9aee4f5`. B1–B5 bitib.
+> - Planlar `docs/plans/messaging/`-dadır: `decisions.md`, `final-plan.md`, `security-amendments.md`, `acceptance.md`.
+> - Kod: `backend/zeka/modules/messaging/`, qəbul saatları `modules/qa`-da. Miqrasiyalar 0520–0523.
+> - Ekranlar: `frontend/js/inbox.js` və `office-hours.js`. Runbook: `docs/runbooks/messaging-moderation.md`.
+> - Ölçülər `docs/perf/messaging.md`-dədir. 200 000 mesajda skan yoxdur. `chat` ssenarisi 300 istifadəçi ilə 300 s işlədi: xəta 0, itmiş mesaj 0.
+> - Demo `content/messaging.json`-dan səpilir: `docs/DEMO.md` §12.
+> - Proqramdan kənar bir düzəliş var: müəllimin Radar nişanı artıq sorğuda analizi hesablamır, `radar.summary` işinin `radar_course_high` ayarını oxuyur.
+> - Yekun qəbul PASS (`acceptance.md`, HEAD `97a4fd6`): rəyin 21 tapıntısından 20-si təsdiqləndi, hamısı düzəldi. 2026-12-22-də iş budağına və `main`-ə birləşdi.
+
 Vəziyyət dəyişəndə bu faylı yenilə, commit et və `claude/tender-meitner-avsvvh`-a push et.
 
 ## 1. Sahibin qaydaları

@@ -67,6 +67,14 @@ def plain(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch)[0] != "C")
 
 
+_AZ_LOWER = str.maketrans({"İ": "i", "I": "ı"})
+
+
+def fold(text: str) -> str:
+    """A name for a case-insensitive match in Azerbaijani (İ/i and I/ı are pairs): a teacher's search of their students."""
+    return plain(text).translate(_AZ_LOWER).lower().strip()
+
+
 def due_input(due) -> str | None:
     return due if isinstance(due, str) and DUE.fullmatch(due) and _real_date(due) else None
 

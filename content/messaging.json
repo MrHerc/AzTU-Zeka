@@ -1,0 +1,39 @@
+{
+ "_comment": "Task 52 (SC-03): the demo's conversations and office hours, seeded by store.seed_messaging through messaging.service.seed_demo after the demo's classwork. People by username, a class by course code and group name; 'minutes' are from the seed's clock (negative: before it). 'read' is how many of the conversation's messages each member has read (the rest are unread). No notice, e-mail or push is made. Person-written text: shown as written, never translated.",
+ "direct": [
+  {"people": ["aysel", "rauf"],
+   "messages": [
+    {"from": "aysel", "minutes": -2900, "text": "Salam, müəllim. Kirxhof qanunları üzrə hesablama işində ikinci konturun istiqamətini necə seçmək lazımdır? Saat əqrəbi istiqamətində götürdüm, amma bir cərəyan mənfi çıxdı."},
+    {"from": "rauf", "minutes": -2840, "text": "Salam, Aysel. İstiqaməti istənilən cür seçə bilərsiniz: mənfi cərəyan sadəcə həqiqi istiqamətin seçdiyinizin əksinə olduğunu göstərir. Nəticəni **güc balansı** ilə yoxlayın."},
+    {"from": "aysel", "minutes": -2830, "text": "Aydındır, təşəkkür edirəm!"},
+    {"from": "aysel", "minutes": -95, "text": "Müəllim, laboratoriya işinə yenidən baxılması üçün qeydinizi oxudum. Ampermetrin daxili müqavimətini cədvələ ayrıca sütun kimi əlavə edim, yoxsa mətndə izah etmək kifayətdir?"}
+   ],
+   "read": {"aysel": 4, "rauf": 3}},
+  {"people": ["aysel", "leyla"],
+   "messages": [
+    {"from": "leyla", "minutes": -1500, "text": "Aysel, növbəti məşğələyə qədər `for` dövrü ilə bağlı 3-cü tapşırığı bitirin. Sualınız olsa, qəbul saatlarıma yazıla bilərsiniz."},
+    {"from": "aysel", "minutes": -1440, "text": "Oldu, müəllim. Siyahının elementlərini tərsinə çap edən hissədə `range` funksiyasının üçüncü parametrini istifadə etmək olar?"},
+    {"from": "leyla", "minutes": -1380, "text": "Bəli, olar: `range(len(a) - 1, -1, -1)`. Amma `reversed(a)` daha oxunaqlıdır."}
+   ],
+   "read": {"aysel": 3, "leyla": 3}},
+  {"people": ["kafedra", "rauf"],
+   "messages": [
+    {"from": "kafedra", "minutes": -4300, "text": "Rauf müəllim, ELM-2105 üzrə sillabusun yeni versiyasında həftə mövzularını yoxladım. Kafedra iclasına qədər təqdim etsəniz, protokola daxil edək."},
+    {"from": "rauf", "minutes": -4200, "text": "Bu həftə təqdim edəcəyəm, Vüsal müəllim."}
+   ],
+   "read": {"kafedra": 2, "rauf": 2}}
+ ],
+ "channel": {
+  "course": "ELM-2105", "group": "İT-25-1", "by": "rauf", "minutes": -5800,
+  "messages": [
+   {"from": "rauf", "minutes": -5760, "text": "Salam, İT-25-1. Bu söhbətdə fənnə aid elanları yazacağam, suallarınızı da burada verə bilərsiniz. Şəxsi məsələ üçün mənə ayrıca yazın."},
+   {"from": "rauf", "minutes": -1700, "text": "Cümə günü laboratoriya 305-ci otaqda keçiriləcək. Ölçmə cədvəlinin şablonunu özünüzlə gətirin."},
+   {"from": "s001", "minutes": -1650, "text": "Müəllim, şablonu çap edib gətirmək lazımdır, yoxsa dəftərə köçürmək olar?"},
+   {"from": "rauf", "minutes": -1620, "mentions": ["s001"], "text": "Dəftərə köçürmək də olar, əsas odur ki, bütün sütunlar olsun."}
+  ],
+  "read": {"rauf": 4, "s001": 4, "aysel": 2}},
+ "office_hours": [
+  {"teacher": "rauf", "weekday": 3, "start": "14:00", "end": "16:00", "slot_min": 20, "capacity": 2, "place": "1-ci korpus, 305"},
+  {"teacher": "leyla", "weekday": 4, "start": "11:00", "end": "12:00", "slot_min": 15, "capacity": 1, "online_url": "https://meet.aztu.edu.az/leyla-hesenova"}
+ ]
+}

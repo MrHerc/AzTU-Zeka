@@ -160,6 +160,8 @@ hissələrlə silinir və hər hissədən sonra tranzaksiya təsdiqlənir: müdd
 | `audit_days` | 1825 | 365–3650 | `audit` |
 | `classwork_years` (`limits.classwork_keep_years`) | 0 | 0–30 il | Təhvil verilmiş işlərin faylları (`files`, son tarixi bu qədər il əvvəl olan tapşırıqlar): 0 müddətsiz saxlayır, müddəti sahib təyin edir (Task 50, SA-50). Versiyanın mətni, qəbzi və fayl siyahısı qalır (yalnız əlavə olunur), silinmiş fayl siyahıda görünmür |
 | — (sabit) | 365 gün | — | `submission_flags`: oxşarlıq işarələri, tapşırığın son tarixindən 365 gün sonra (Task 50, CW-43) |
+| `messaging_days` (`limits.messaging_keep_days`) | 730 | 90–3650 | `conversation_messages` (mesajlar, terminləri, fayl bağlantıları; fayl və bloku `messaging.files` silir), boş qalmış birbaşa söhbətlər, bitmiş `messaging_restrictions`, bağlanmış `message_reports` (Task 52). Baxılmaqda olan şikayətin mesajı və faylı, insidentin söhbəti (365 gün) qalır |
+| — (sabit) | 30 gün | — | Silinmiş mesajın mətni və faylı (yalnız fayllı mesajınkı da), redaktədən əvvəlki bütün mətnlər (`first_text`); bağlanmış şikayətin surəti və şikayətçinin qeydi qərardan 30 gün sonra (insidentdə saxlama bitəndə) (Task 52, MSA-10, MSA-37) |
 
 Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blocks` (1 gün), `sessions` (boş qalma həddi),
 `sso_pending` (10 dəqiqə). "Q-müddət": qanunun tələb etdiyi müddət; platforma bu qeydləri silmir, müddəti sahib təyin edir.
@@ -255,9 +257,10 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `news_rsvp.user_id` | Tədbirə qeydiyyat | bəli | sil | hesab qədər | T |
 | `news_saved.user_id` | Saxlanmış xəbərlər | bəli | sil | hesab qədər | T |
 | `notifications.user_id` | Bildirişlər | bəli | sil | `notifications_days` | T |
-| `office_bookings.student_id` | Qəbul saatına yazılış | bəli | sil | hesab qədər | T |
+| `office_bookings.student_id` | Qəbul saatına yazılış (mövzu və ləğvin səbəbi ilə; səbəb 90 gündən sonra silinir) | bəli | sil | hesab qədər | T |
 | `office_bookings.teacher_id` | Müəllimin qəbul saatına yazılanlar | yox: sətir tələbənindir | saxla | yazılış qədər | İ |
 | `office_bookings.cancelled_by` | Yazılışı ləğv edən | yox: icraçı | saxla | yazılış qədər | İ |
+| `office_closures.teacher_id` | Müəllimin bağladığı qəbul günü və səbəbi (səbəbi yalnız həmin günün tələbələri qəbul saatları ekranında görür; bildirişdə, e-poçtda, iCal-da və statistikada yoxdur) | bəli | sil | 90 gün | T |
 | `office_hours.teacher_id` | Müəllimin qəbul saatları | bəli | saxla | hesab qədər | T |
 | `outbox.user_id` | Göndərilən e-poçt məktubları | bəli | sil | `logs_days` | T |
 | `outcome_items.mapped_by` | Təlim nəticəsinə çərçivə bəndini əlavə edən | yox: iş məhsulu | saxla | fənn qədər | İ |
@@ -324,6 +327,22 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `tt_versions.created_by` | Cədvəl versiyasını yaradan | yox: icraçı | saxla | Q-müddət | İ |
 | `tt_versions.published_by` | Cədvəli dərc edən | yox: icraçı | saxla | Q-müddət | İ |
 | `webhooks.created_by` | Webhook-u yaradan admin | yox: icraçı | saxla | webhook qədər | İ |
+| `conversations.a_user_id` | Birbaşa söhbətin tərəfi (cütün açarı; Task 52) | yox: üzvün sətri ilə (`conversation_members`) | saxla (qarşı tərəfin qeydi) | `messaging_keep_days` | T |
+| `conversations.b_user_id` | Birbaşa söhbətin o biri tərəfi | yox: üzvün sətri ilə | saxla | `messaging_keep_days` | T |
+| `conversations.opened_by` | Söhbəti (sinif söhbətini) açan | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `conversation_members.user_id` | Birbaşa söhbətin üzvü: oxu nişanı, oxunmamış say, susdurma | bəli | sil | `messaging_keep_days` | T |
+| `channel_reads.user_id` | Sinif söhbətində oxu nişanı, susdurma, müəllimin məhdudiyyəti | bəli | sil | `messaging_keep_days` | T |
+| `channel_reads.silenced_by` | Tələbəni sinif söhbətində susduran müəllim | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `conversation_messages.author_id` | Öz mesajları (mətn, qeyd olunanlar, vaxtlar). Mesajlar bazada şifrələnmədən saxlanır. Silinmiş mesajın mətni və redaktədən əvvəlki mətn yalnız şikayət üçün 30 gün serverdə qalır, heç bir marşrut və ixrac onu vermir | bəli (silinmiş mesajın mətni və redaktədən əvvəlki mətn yox) | saxla (qarşı tərəfin qeydi; ad hesabla birlikdə anonimləşir) | `messaging_keep_days` | T |
+| `conversation_messages.hidden_by` | Mesajı gizlədən müəllim | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `message_reports.reporter_id` | Şəxsin mesaj şikayəti (səbəb, qeyd, vəziyyət, nəticə) | bəli: səbəb, qeyd və vəziyyət (surət, nəticə, tədbir, insident saxlanması, moderatorun səbəbi, qeydi və adı olmadan; qərar 22) | saxla (moderasiya qeydi) | qərardan sonra surət 30 gün, sətir `messaging_keep_days` | İ |
+| `message_reports.author_id` | Şikayət olunan mesajın müəllifi | yox: şikayətçinin qeydi; müəllifin ixracına düşmür (şikayətçi gizlidir, MSA-19) | saxla | `messaging_keep_days` | İ |
+| `message_reports.opened_by` | Şikayəti səbəb yazaraq açan moderator | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `message_reports.decided_by` | Qərarı verən moderator | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `messaging_restrictions.user_id` | Moderatorun tələbəyə yazma məhdudiyyəti (ən çox 30 gün) | bəli (moderatorsuz) | sil | bitəndən sonra `messaging_keep_days` | İ |
+| `messaging_restrictions.set_by` | Məhdudiyyəti qoyan moderator | yox: icraçı | saxla | `messaging_keep_days` | İ |
+| `channel_notices.author_id` | Sinif söhbətinin yeni mesajı: üzvlərə bildiriş gözləyir (30 saniyəlik iş) | yox: bir neçə saniyəlik növbə | sil | iş göndərəndə | T |
+| `messaging_digests.user_id` | Gündəlik e-poçt xülasəsinin son günü və son sayılan mesaj | bəli | sil | hesabla | T |
 
 Şəxsi sütunu olmayan cədvəllər: `exam_answers` (cavablar `exam_attempts` ilə şəxsə bağlıdır: ixrac yalnız açıqlamadan
 sonra, silmə: saxla), `request_events`, `request_messages`, `support_messages` (yuxarıda). `tt_availability` və
@@ -339,6 +358,21 @@ akkreditasiya sübutudur: `retention.purge` onlara toxunmur, müddəti "Q-müdd�
 `protocol_no`, `protocol_date` (kafedra iclasının protokolu), `verify_code` (çap olunan doğrulama kodu) və `digest`
 (dərcin SHA-256 möhürü). Çapdakı adlar vəzifə sahibləridir və yalnız daxil olmuş istifadəçiyə görünür; ictimai
 doğrulama səhifəsində (`/verify/syllabus/{code}`) heç bir şəxs yoxdur.
+
+Mesajlaşma (Task 52, MSA-34). Mesajlar bazada şifrələnmədən saxlanır: uçdan-uca şifrələmə yoxdur və vəd olunmur. Mesajı
+söhbətin üzvlərindən başqa yalnız iki yolla oxumaq olar, hər ikisi auditlidir: akademik ofis şikayət olunmuş mesajın və
+ətrafındakı 5+5 mesajın dondurulmuş surətini səbəb yazaraq açır (`messaging_review`; sinif söhbətində üçüncü üzvlər «Üzv N»
+yazılır, faylları surətə düşmür), insidentdə isə `manage.py messaging-extract` yalnız şikayətçinin və müəllifin mesajlarını
+fayla yazır (`messaging_extract`; akademik ofisin rəhbərinin yazılı icazəsi ilə, `docs/runbooks/messaging-moderation.md`).
+Ümumi oxuma yoxdur: administrator və rəhbərlik yalnız universitet üzrə cəmləri görür. Silinmiş mesajın mətni və faylı,
+redaktədən əvvəlki mətn 30 gün serverdə qalır (bu müddətdə qarşı tərəf onu şikayət edə bilir), heç bir marşrut və ixrac
+onları vermir; sonra `retention.purge` silir. Şifrəli ehtiyat nüsxələrdə silinmiş mesaj nüsxənin öz saxlanma müddəti
+qədər qalır. Mesajın mətni bildirişə, e-poçta və push-a düşmür (push-da yalnız növün adı: «Şəxsi mesajlar», «Sinif
+söhbətləri»; gündəlik e-poçt xülasəsində yalnız saylar), AI indeksinə, LLM-ə və vebhuka getmir. Şəxsin ixracında onun
+mesajları və birbaşa söhbətlərinin hər iki tərəfi var (silinmiş və gizlədilmiş başqasının mətni yox); silmədə birbaşa
+söhbətdəki mesajları qalır (qarşı tərəfin qeydi, ad «#id» olur), sinif söhbətindəki mesajları «silinib» olur (mətn və
+terminlər dərhal, faylları ən çox bir gün sonra `messaging.files` işində). Açıq şikayətin surəti və insidentin söhbəti bağlanana
+qədər qalır: sübut silmə ilə itməsin.
 
 ## Qərarlar
 

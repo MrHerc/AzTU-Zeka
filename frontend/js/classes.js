@@ -119,7 +119,8 @@ route("/teacher/class/:course/:group", async (el, p, q) => {
   const tabLink = (x) => `#${base}${base.includes("?") ? "&" : "?"}tab=${x}`;
   mount(el, html`${pageHead(groupName(here), html`${k.course.name} · ${k.course.code} · ${t("{n} tələbə", { n: k.students.length })}`,
       html`<button class="btn btn-primary" id="cl-new">${ic("plus", 15)} ${t("Yeni tapşırıq")}</button>
-        <button class="btn" id="cl-copy">${ic("copy", 15)} ${t("Əvvəlkindən köçür")}</button>`, crumbs([`${k.course.code} · ${groupName(here)}`]))}
+        <button class="btn" id="cl-copy">${ic("copy", 15)} ${t("Əvvəlkindən köçür")}</button>
+        <a class="btn" href="#/messages/class?course=${k.course.id}&group=${k.group_id}${k.subgroup ? `&sub=${k.subgroup}` : ""}">${ic("message", 15)} ${t("Sinif söhbəti")}</a>`, crumbs([`${k.course.code} · ${groupName(here)}`]))}
     <nav class="tabs" aria-label="${t("Sinif bölmələri")}">${[["stream", t("Lent"), "megaphone"], ["work", t("Tapşırıqlar"), "list"], ["students", t("Tələbələr"), "users"]]
       .map(([x, l, i]) => html`<a class="tab ${x === tab ? "active" : ""}" href="${tabLink(x)}" ${x === tab ? 'aria-current="page"' : ""}>${ic(i, 15)} ${l}</a>`)}</nav>
     <div id="cl-body"></div>`);

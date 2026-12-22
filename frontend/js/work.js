@@ -125,10 +125,10 @@ route("/student/work/:id", async (el, p) => {
 });
 
 // ---------------------------------------------------------------- the work form: text and files, uploaded one at a time
-export function sendFile(file, onProgress) {
+export function sendFile(file, onProgress, url = "/api/classwork/files") {      // messaging's own raw route too (Task 52)
   const xhr = new XMLHttpRequest();
   const promise = new Promise((res, rej) => {
-    xhr.open("POST", `/api/classwork/files?name=${encodeURIComponent(file.name)}`);
+    xhr.open("POST", `${url}?name=${encodeURIComponent(file.name)}`);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.setRequestHeader("X-Lang", LANG);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };

@@ -4,7 +4,8 @@
   their retention periods (university settings, Task 40), spent one-time keys, rate-limit events, old sign-in blocks,
   sessions past every idle limit and events older than a year (Task 39).
 - ``reminders.sla``, every 15 minutes: a request about to pass its SLA and one past it (to the dean's office), a support
-  ticket past its SLA (to whoever holds it), office hours within two hours; each threshold once per object. An
+  ticket past its SLA (to whoever holds it), an office-hours meeting 24 hours and 1 hour before (each side, out of its
+  quiet hours; Task 52, OH-04); each threshold once per object. An
   assignment's due time is the classwork module's ``classwork.remind`` (Task 50, CW-30: per student and tier).
 - ``lessons.generate``, daily: the current term's lessons from tomorrow on, as Task 19 makes them (idempotent).
 - ``radar.snapshot``, weekly: this week's Zəka Radar counts, which only the demo seed wrote before.
@@ -34,7 +35,9 @@ Task 26 adds ``exam.autosubmit`` from the exam module; Task 36 ``outbox.send`` a
 from the comms module; Task 50 ``classwork.files`` (hourly: uploads never handed in, spooled bodies), ``classwork.remind``
 (every 5 minutes: the due-time reminders, 48, 24 and 2 hours before and at it), ``classwork.digest`` (hourly, once a
 day per teacher: the work to check), ``classwork.publish`` (every minute: scheduled assignments) and
-``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork. ``retention.purge`` also drops
+``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
+(hourly: message uploads never sent), ``messaging.notify`` (every 30 s: a class conversation's members told of its new
+messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging. ``retention.purge`` also drops
 the hints a year after their due time and, once the university sets a period, old work files (Task 50, CW-50).
 """
 from __future__ import annotations
@@ -54,6 +57,7 @@ from ..modules.comms import service as _comms  # noqa: F401  registers outbox.se
 from ..modules.identity import recovery as _recovery  # noqa: F401  registers password.links (Task 49, I-18)
 from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
 from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
+from ..modules.messaging import service as _messaging  # registers messaging.files, .notify, .digest (Task 52)
 
 DAY = timedelta(days=1)
 
@@ -78,6 +82,11 @@ def retention_purge(c) -> str:
     pushes = purge(c, "push_outbox", "created_at<?", ((clock.now() - KEEP_PUSHES).isoformat(timespec="seconds"),))
     planned = purge(c, "classwork_reminders", "due_at<?", ((t - KEEP_REMINDERS).strftime("%Y-%m-%dT%H:%M"),))
     hints, work_files = _classwork.purge_old(c, keep["classwork_years"])     # Task 50 (CW-50): hints after a year, files by the setting
+    messaging = _messaging.purge(c, keep["messaging_days"])     # Task 52 (MSG-15): messages, deleted texts, report copies
+    gone = (t - KEEP_CLOSURES).date().isoformat()                       # Task 52 (OH-03): a closed day's reason and a cancel's
+    closures = purge(c, "office_closures", "day<?", (gone,))
+    c.execute("UPDATE office_bookings SET cancel_reason=NULL WHERE status='cancelled' AND day<? AND cancel_reason IS NOT NULL", (gone,))
+    c.commit()
     notes = purge(c, "notifications", "created_at<?", (iso(t - timedelta(days=keep["notifications_days"])),))
     logged = purge(c, "audit", "ts<?", (iso(t - timedelta(days=keep["audit_days"])),))
     events = purge(c, "events", "created_at<?", (iso(t - KEEP_EVENTS),))
@@ -86,12 +95,13 @@ def retention_purge(c) -> str:
     c.execute("DELETE FROM active_days WHERE day<?", (iso(t - KEEP_EVENTS)[:10],))   # the days of those events (Task 42); WITHOUT ROWID, so not store.purge
     return (f"chats {chats} · keys {keys} · rate hits {hits} · sign-in blocks {blocks} · sessions {sessions} · job runs {runs} · mails {mails}"
             f" · club messages {club} · webhook deliveries {hooks} · pushes {pushes} · reminders {planned} · similarity hints {hints}"
-            f" · work files {work_files} · notifications {notes} · audit {logged} · events {events}"
-            f" · password links {links} · alert mail counters {counters}")
+            f" · work files {work_files} · closed office days {closures} · notifications {notes} · audit {logged} · events {events}"
+            f" · password links {links} · alert mail counters {counters} · messaging: {messaging}")
 
 
 KEEP_EVENTS = timedelta(days=365)       # Task 39: one academic year of activity for the measured indicators and the evidence
 KEEP_PUSHES = timedelta(days=30)        # Task 50 (CW-50): a push's row, without its text, for the delivery counts
+KEEP_CLOSURES = timedelta(days=90)      # Task 52 (OH-05): a closed office-hours day and its reason; the statistics read 30 days
 KEEP_REMINDERS = timedelta(days=60)     # Task 50 (CW-30): a due time's reminder tiers, kept 60 days after it (0502)
 
 
@@ -126,7 +136,7 @@ def reminders_sla(c) -> str:
                    f"/staff/support/{k['id']}")
             sent += 1
     from ..modules.qa import office_hours                     # here: that module imports the legacy layer
-    sent += office_hours.remind(c, _once)                     # office hours within two hours (Task 34)
+    sent += office_hours.remind(c, _once)                     # office hours, 24 h and 1 h before (Task 34; Task 52, OH-04)
     return f"reminders {sent}"
 
 
@@ -181,6 +191,8 @@ def ops_title(x: dict):
         return T3("Dərc olunmuş sillabusun bütövlük yoxlaması keçmədi: {names}", names=Lit(", ".join(x["versions"])))
     if x["key"] == "integrity":
         return T3("Qiymət dəftərinin qorunması: {problems}", problems=Lit(", ".join(x["problems"])))
+    if x["key"] == "reports":
+        return T3("Baxa biləcək moderatoru olmayan mesaj şikayətləri: {n}", n=x["n"])
     if x["key"] == "push":
         return (T3("Push bildirişlərinin açarı oxunmur: push söndürülüb") if x["key_ok"] is False
                 else T3("Push xidmətləri son sutkada {n} bildirişi rədd edib", n=x["rejected"]))
@@ -207,6 +219,8 @@ def ops_marks(x: dict) -> list[str]:
 
 def ops_check(c) -> str:
     bad = ops.problems(c, store.DATA)
+    if n := _messaging.unseen(c):                  # Task 52 (MSA-11): a report no academic office may review (a number only)
+        bad.append({"key": "reports", "ok": False, "n": n})
     told = 0
     to = admins(c)
     day = now().date().isoformat()

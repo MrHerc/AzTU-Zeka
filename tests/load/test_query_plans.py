@@ -14,6 +14,11 @@ a department head, review notes and «Cədvəlim» as each reviewer, and the pub
 grade ledger, the integrity alerts and the audit log's filters over thousands of rows each, and the term's statements
 list over 1 500 statements. The classroom's screens (Task 50) run as the teacher, a student and the
 department head over large classwork tables, and its jobs and the push channel's (scenario ``jobs``, SA-61) over the same.
+Task 52 (SC-01): messaging's routes as a student, a teacher, the dean's office, the academic office, a department head
+and the administrator (the inbox and its second page, a conversation's pages and polls, the search, the people lookup,
+the badge, a message twice with one key, a read mark, a report opened and decided, office hours booked and their
+statistics) over 200 000 messages, and messaging's jobs and retention (MSA-09, MSA-50, MSA-51: the exam check and the
+poll are indexed).
 """
 import json
 import os
@@ -34,7 +39,7 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
     assert run.returncode in (0, 1), run.stderr[-2000:]
     report = json.loads(run.stdout)
     assert report["statements"] > 50, report          # the routes really ran
-    assert {"mixed", "exam", "leader", "timetable", "syllabus", "classwork", "jobs"} <= set(report["scenarios"]), report["scenarios"]
+    assert {"mixed", "exam", "leader", "timetable", "syllabus", "classwork", "messaging", "jobs"} <= set(report["scenarios"]), report["scenarios"]
     screens = {(s["role"], s["route"].split("?")[0]) for s in report["screens"]}
     assert {("teacher", "GET /api/syllabi/N/prerequisites"), ("teacher", "GET /api/syllabi/N/sources"), ("leader", "GET /api/frameworks/coverage"),
             ("academic_office", "GET /api/timetable/versions/N/hours"), ("dept_head", "GET /api/syllabi/queue"),
@@ -55,6 +60,19 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
             "submission_texts", "submission_flags", "push_subscriptions", "push_outbox", "classwork_reminders"} <= cw, report["classwork_rows"]
     assert {"GET /api/classes/department", "GET /api/classes/department/N", "GET /api/submissions/N", "GET /api/courses/N/weeks",
             "GET /api/courses/N/assignments/sources", "GET /api/me/work", "GET /api/classes"} <= set(report["classwork_routes"])
+    assert report["messaging_rows"]["conversation_messages"] >= 200_000, report["messaging_rows"]     # Task 52 (SC-01)
+    small = {t: n for t, n in report["messaging_rows"].items() if n <= 1000}
+    assert not small, small
+    assert {"GET /api/messaging/conversations", "GET /api/messaging/conversations/N", "GET /api/messaging/conversations/N?after=999999999",
+            "GET /api/messaging/conversations/N/members", "GET /api/messaging/channels/options",
+            "GET /api/messaging/people?q=Test", "GET /api/messaging/reports", "GET /api/messaging/reports/N", "GET /api/badges",
+            "POST /api/messaging/conversations/N/messages", "POST /api/messaging/conversations/N/read", "POST /api/messaging/messages/N/report",
+            "POST /api/messaging/reports/N/open", "POST /api/messaging/reports/N/decide", "POST /api/messaging/messages/N/hide",
+            "GET /api/office-hours/stats", "GET /api/office-hours/teachers/N/free", "POST /api/office-hours/book",
+            "GET /api/admin/messaging"} <= set(report["messaging_routes"]), report["messaging_routes"]
+    for prefix in ("GET /api/messaging/search?q=", "GET /api/messaging/conversations/N?before=", "GET /api/messaging/conversations/N?after="):
+        assert any(r.startswith(prefix) for r in report["messaging_routes"]), prefix
+    assert any(r.startswith("GET /api/messaging/conversations?before_at=") for r in report["messaging_routes"])
     tt = {t for t, n in report["tt_rows"].items() if n > 1000}
     assert {"tt_availability", "tt_availability_status", "tt_placements", "tt_runs", "tt_unit_needs", "tt_unplaced"} <= tt, report["tt_rows"]
     scans = {k: v for k, v in report["scans"].items() if k != "leader"}

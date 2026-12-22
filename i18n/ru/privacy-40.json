@@ -1,7 +1,7 @@
 {
  "Suallarımın və söhbətlərimin AI tutor və kampus köməkçisi tərəfindən fənn materialları əsasında universitet platformasında emalına razıyam.": "Я согласен(а) на обработку моих вопросов и переписки ИИ-тьютором и помощником по кампусу на платформе университета на основе материалов дисциплин.",
  "Maskalanmış suallarımın cavab hazırlamaq üçün universitetin qoşduğu xarici AI xidmətinə, o cümlədən ölkə xaricinə göndərilməsinə razıyam. Bu razılığı istənilən vaxt geri götürə bilərəm.": "Я согласен(а) на передачу моих замаскированных вопросов для подготовки ответов внешнему ИИ-сервису, подключённому университетом, в том числе за пределы страны. Я могу отозвать это согласие в любое время.",
- "Saxlama müddətləri gün sayıdır: söhbətlər 30–3650, klub mesajları 1–3650, texniki jurnallar 7–3650, bildirişlər 30–3650, audit jurnalı 365–3650": "Сроки хранения указываются в днях: переписка 30–3650, сообщения клубов 1–3650, технические журналы 7–3650, уведомления 30–3650, журнал аудита 365–3650",
+ "Saxlama müddətləri gün sayıdır: söhbətlər 30–3650, klub mesajları 1–3650, texniki jurnallar 7–3650, bildirişlər 30–3650, audit jurnalı 365–3650, mesajlar 90–3650": "Сроки хранения указываются в днях: переписка 30–3650, сообщения клубов 1–3650, технические журналы 7–3650, уведомления 30–3650, журнал аудита 365–3650, сообщения 90–3650",
  "Razılıq seçimi düzgün deyil": "Выбор согласия указан неверно",
  "Razılıq mətni yenilənib: səhifəni yeniləyib mətni yenidən oxuyun": "Текст согласия обновлён: обновите страницу и прочитайте текст заново",
  "Silmə sorğunuza artıq baxılır": "Ваш запрос на удаление уже рассматривается",

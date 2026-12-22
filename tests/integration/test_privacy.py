@@ -490,8 +490,9 @@ def test_a_refused_deletion_tells_the_person_and_nobody_decides_their_own(app_db
 
 # ---------------------------------------------------------------- retention
 def test_the_retention_job_follows_the_university_settings(app_db, admin):
-    value = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365, "classwork_years": 0}
-    for bad in ({**value, "chats_days": 5}, {**value, "audit_days": "365"}, {k: v for k, v in value.items() if k != "logs_days"},
+    value = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365, "classwork_years": 0,
+             "messaging_days": 90}
+    for bad in ({**value, "chats_days": 5}, {**value, "messaging_days": 89}, {**value, "messaging_days": 3651}, {**value, "audit_days": "365"}, {k: v for k, v in value.items() if k != "logs_days"},
                 {**value, "extra": 1}, {**value, "community_days": True}, {**value, "classwork_years": 31}, {**value, "classwork_years": -1},
                 {**value, "classwork_years": False}):
         assert admin.put("/api/admin/settings/retention", {"value": bad}).status == 400, bad
@@ -531,7 +532,7 @@ def test_no_retention_setting_removes_the_academic_record_or_its_evidence_and_ol
     keep = ("grade_events", "integrity_alerts", "admin_requests", "grade_statements", "grade_statement_rows", "grade_corrections",
             "academic_orders", "integrity_roots")
     short = {"chats_days": 30, "community_days": 10, "notifications_days": 30, "logs_days": 7, "audit_days": 365,
-             "classwork_years": 0}                                  # Task 50's setting: a PUT names every period
+             "classwork_years": 0, "messaging_days": 90}            # Task 50's and 52's settings: a PUT names every period
     assert admin.put("/api/admin/settings/retention", {"value": short}).status == 200
     limits = json.loads(q("SELECT value FROM settings WHERE key='limits'")[0]["value"])
     run("UPDATE settings SET value=? WHERE key='limits'", (json.dumps({**limits, "retention_days": 30}),))

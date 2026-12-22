@@ -1,7 +1,7 @@
 {
  "Suallarımın və söhbətlərimin AI tutor və kampus köməkçisi tərəfindən fənn materialları əsasında universitet platformasında emalına razıyam.": "I consent to the AI tutor and the campus assistant processing my questions and chats on the university platform, based on the course materials.",
  "Maskalanmış suallarımın cavab hazırlamaq üçün universitetin qoşduğu xarici AI xidmətinə, o cümlədən ölkə xaricinə göndərilməsinə razıyam. Bu razılığı istənilən vaxt geri götürə bilərəm.": "I consent to my masked questions being sent, to prepare answers, to the external AI service the university has connected, including outside the country. I can withdraw this consent at any time.",
- "Saxlama müddətləri gün sayıdır: söhbətlər 30–3650, klub mesajları 1–3650, texniki jurnallar 7–3650, bildirişlər 30–3650, audit jurnalı 365–3650": "Retention periods are numbers of days: chats 30–3650, club messages 1–3650, technical logs 7–3650, notifications 30–3650, audit log 365–3650",
+ "Saxlama müddətləri gün sayıdır: söhbətlər 30–3650, klub mesajları 1–3650, texniki jurnallar 7–3650, bildirişlər 30–3650, audit jurnalı 365–3650, mesajlar 90–3650": "Retention periods are numbers of days: chats 30–3650, club messages 1–3650, technical logs 7–3650, notifications 30–3650, audit log 365–3650, messages 90–3650",
  "Razılıq seçimi düzgün deyil": "The consent choice is not valid",
  "Razılıq mətni yenilənib: səhifəni yeniləyib mətni yenidən oxuyun": "The consent text has been updated: reload the page and read the text again",
  "Silmə sorğunuza artıq baxılır": "Your deletion request is already being reviewed",

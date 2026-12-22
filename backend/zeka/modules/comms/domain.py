@@ -24,12 +24,16 @@ from ...core.i18n import E, S_
 # kind -> label (store.notify's second argument)
 KINDS = {"request": S_("Müraciətlər"), "message": S_("Dekanlıqdan mesajlar"), "support": S_("Dəstək sorğuları"),
          "exam": S_("İmtahanlar"), "assignment": S_("Tapşırıqlar"), "deadline": S_("Son tarixlər"), "grade": S_("Qiymətlər və rəylər"),
-         "announcement": S_("Sinif elanları"), "comment": S_("Tapşırıq şərhləri"), "attendance": S_("Davamiyyət"),
+         "announcement": S_("Sinif elanları"), "comment": S_("Tapşırıq şərhləri"),
+         "dm": S_("Şəxsi mesajlar"), "channel": S_("Sinif söhbətləri"), "moderation": S_("Mesaj şikayətləri"), "attendance": S_("Davamiyyət"),
          "schedule": S_("Dərs cədvəli"), "syllabus": S_("Sillabus"), "news": S_("Xəbərlər"), "event": S_("Tədbirlər"), "quiz": S_("Testlər"),
          "academy": S_("AI Akademiya"), "radar": S_("Zəka Radar"), "question": S_("Tələbə sualları"),
          "answer": S_("Suallarıma cavablar"), "plan": S_("Dəstək planı"), "security": S_("Hesabın təhlükəsizliyi")}
 OFF_BY_DEFAULT = frozenset({"news", "event", "quiz", "academy", "radar", "plan"})   # plan: a Radar support plan, like radar (CR-9)
 EMAIL_OFF = OFF_BY_DEFAULT | {"assignment", "announcement", "comment"}             # Task 50 (§1.18): in the portal and by push
+# Task 52 (MSA-20): a message is never e-mailed (its notices go with email=False); turning "dm" on by e-mail asks for the
+# daily digest of the unread counts (messaging.digest), which starts off
+EMAIL_OFF |= {"dm", "channel"}
 PUSH_OFF = OFF_BY_DEFAULT
 PUSH_BODY = frozenset({"deadline", "assignment", "announcement", "news", "event"})  # a lock screen shows only these texts
 # MRG-SEC-6 (SA-28, SA-33): the kinds whose titles were written for a lock screen (a course, an assignment, a public news

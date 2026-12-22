@@ -21,6 +21,12 @@ def q(sql, args=()):
 @pytest.fixture(scope="module")
 def oh(app_db):
     admin, teacher = app_db.client("admin"), app_db.client("teacher")
+    c = store.connect()
+    try:                                    # the demo's office hours (content/messaging.json): these tests start from none
+        c.execute("DELETE FROM office_hours")
+        c.commit()
+    finally:
+        c.close()
     cid = q("SELECT id FROM courses WHERE code='ELM-2105'")[0]["id"]
     gid = q("SELECT group_id FROM users WHERE username='aysel'")[0]["group_id"]
     names = {}
@@ -107,7 +113,8 @@ def test_a_teacher_s_cancel_tells_the_student_and_a_student_holds_at_most_two(oh
     made = [oh["aysel"].post("/api/office-hours/book", {"hours_id": s["hours_id"], "day": s["day"], "start": s["start"]}) for s in free[:3]]
     assert [m.status for m in made] == [200, 200, 400]
     bid = made[0].json["id"]
-    assert oh["teacher"].post(f"/api/office-hours/bookings/{bid}/cancel").status == 200
+    assert oh["teacher"].post(f"/api/office-hours/bookings/{bid}/cancel").status == 400, "a teacher names the reason (Task 52, OH-03)"
+    assert oh["teacher"].post(f"/api/office-hours/bookings/{bid}/cancel", {"reason": "Kafedra iclası"}).status == 200
     told = q("SELECT title FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (oh["aysel"].user["id"],))[0]["title"]
     assert "ləğv olundu" in told
 
@@ -266,8 +273,10 @@ def test_only_the_owner_ends_the_hours_and_their_bookings_are_cancelled(app_db, 
     assert stranger.user["id"] != tid
     assert stranger.post(f"/api/office-hours/{hid}/end").status == 404
     assert q("SELECT status FROM office_bookings WHERE id=?", (bid,))[0]["status"] == "booked"
-    assert t.post(f"/api/office-hours/{hid}/end").status == 200
-    b = q("SELECT status, student_id FROM office_bookings WHERE id=?", (bid,))[0]
+    assert t.post(f"/api/office-hours/{hid}/end").status == 400, "its bookings are cancelled: the teacher names the reason (OH-03)"
+    assert t.post(f"/api/office-hours/{hid}/end", {"reason": "Cədvəl dəyişdi"}).status == 200
+    b = q("SELECT status, student_id, cancel_reason FROM office_bookings WHERE id=?", (bid,))[0]
+    assert b["cancel_reason"] == "Cədvəl dəyişdi"
     assert b["status"] == "cancelled"
     told = q("SELECT title FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1", (b["student_id"],))[0]["title"]
     assert "ləğv olundu" in told

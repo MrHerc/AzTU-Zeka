@@ -168,9 +168,23 @@ LIMITS = {
     "cw_submit": RateLimiter(20, 3600),     # versions a student hands in to one assignment per hour: append-only rows (SA-12)
     "cw_post": RateLimiter(10, 3600),       # class posts per teacher and course per hour (SA-40)
     "cw_remind": RateLimiter(5, 3600),      # «Xatırlat» presses per teacher and assignment per hour (SA-40)
+    # Task 52 (messaging, decision 20): counted per person across the workers, for a message that is written only
+    "msg_send": RateLimiter(30, 60),        # messages per minute
+    "msg_day": RateLimiter(600, 86400),     # messages per day
+    "msg_start": RateLimiter(20, 3600),     # new direct conversations per hour
+    "msg_report": RateLimiter(10, 3600),    # reports of messages per hour
+    "oh_book": RateLimiter(10, 3600),       # a student's office-hours bookings and cancels per hour (Task 52, MSA-44)
+    "msg_review": RateLimiter(30, 3600),    # a moderator's readings of a report's copy per hour (MSA-12)
+    "msg_upload_mb": RateLimiter(100, 86400),        # megabytes of message files a student uploads per day (MSA-52)
+    "msg_upload_mb_staff": RateLimiter(300, 86400),  # megabytes of message files a member of staff uploads per day
+    # MSA-51: reads, counted in each process's memory (a named limit would open a write transaction at every poll)
+    "msg_poll": RateLimiter(120, 60),       # reads of conversations per person per minute
+    "msg_search": RateLimiter(30, 60),      # searches per person per minute
+    "msg_people": RateLimiter(30, 60),      # people searches per person per minute
 }
+MEMORY_ONLY = ("msg_poll", "msg_search", "msg_people")
 for _name, _lim in LIMITS.items():
-    _lim.name = _name
+    _lim.name = None if _name in MEMORY_ONLY else _name
 
 
 # ---------------------------------------------------------------- request helpers

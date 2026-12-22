@@ -2,6 +2,7 @@
 import { t, tl, LANG, L10N, locale } from "./i18n.js";
 
 export { t, tl, LANG };
+export { mdLite } from "./mdlite.js";        // a message's safe Markdown (Task 52, UI-01)
 export const S = { user: null, app: null, theme: localStorage.getItem("zeka-theme") || "light", lang: LANG };
 export const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 

@@ -16,7 +16,10 @@ department head, review notes and «Cədvəlim» as each reviewer), each GET sen
 the classroom's screens (Task 50, scenario ``classwork``: the teacher's classes, review queue, class, an assignment's
 status, a work with its hints, the syllabus weeks, the copy sources and the feed; the student's «İşlərim» and feed; the
 department head's counts) over ``bulk_classwork``'s tables, then the classroom's and the push channel's jobs (scenario
-``jobs``: classwork.remind, .digest, .publish, .similarity, .files, push.send, the retention of hints and work files). Records each SQL statement the handlers run and prints, as
+``jobs``: classwork.remind, .digest, .publish, .similarity, .files, push.send, the retention of hints and work files); and
+messaging (Task 52, scenario ``messaging``: the inbox, a conversation's pages and polls, the search, the badge, a message,
+a report opened and decided, office hours and their statistics, as each role that uses them) over ``bulk_messaging``'s
+200 000 messages, then its jobs (messaging.notify, .digest, .files, the purge, the office-hours reminders). Records each SQL statement the handlers run and prints, as
 JSON, every statement whose EXPLAIN QUERY PLAN scans a table that has more than --min-rows rows, by scenario, and the
 slowest routes. Exit 1 when a read, mixed or exam route scans one; the leader's routes are reported, not failed: the
 dashboard counts every course's rows and the Radar page reads every student's records by design (docs/perf/task42.md).
@@ -120,6 +123,7 @@ def _routes(student: str, news: list[int], exam: tuple[int, list[str], str], tt:
     yield "syllabus", "GET", f"/api/syllabi/overview?term={term}&q=QP", _sid(back, "syllabus: dean's office"), None
     yield "syllabus", "GET", f"/verify/syllabus/{tt['verify']}", "", None        # the public check of a printed syllabus (SA-6)
     yield from _classwork(other, tt["classwork"])
+    yield from _messaging(other, tt["messaging"])
     yield from _screens(tt)
 
 
@@ -144,6 +148,59 @@ def _classwork(student: str, cw: dict):
         yield "classwork", "GET", path, head, None
 
 
+def _messaging(student: str, mg: dict):
+    """Task 52 (SC-01): the inbox, a conversation's pages and polls, the search, the people lookup, the badge, a message,
+    a read mark, a report and the office hours as the scenario's student; the inbox, a class conversation, its options,
+    members and a hidden message, the office hours as the demo teacher; the report queue, a report opened and decided as
+    the academic office; the office hours' statistics as the dean's office and the department head; the administrator's
+    totals. Over bulk_messaging's tables."""
+    api, d, ch = "/api/messaging", mg["direct"], mg["chat"]
+    _, raw = yield "messaging", "GET", f"{api}/conversations", student, None
+    box = json.loads(raw)
+    tail = box["items"][-1]
+    for path in (f"{api}/conversations?before_at={urllib.parse.quote(tail['last_at'])}&before_id={tail['id']}", f"{api}/conversations/{d}",
+                 f"{api}/conversations/{d}?before={mg['before']}", f"{api}/conversations/{d}?after={mg['before']}",
+                 f"{api}/conversations/{d}?after=999999999", f"{api}/conversations/{ch}", f"{api}/conversations/{ch}/members",
+                 f"{api}/search?q={urllib.parse.quote(mg['word'])}", f"{api}/search?q={urllib.parse.quote(mg['word'] + ' söz7')}",
+                 f"{api}/people?q=Test", "/api/badges", "/api/office-hours/teachers", "/api/office-hours/bookings"):
+        yield "messaging", "GET", path, student, None
+    _, raw = yield "messaging", "GET", f"/api/office-hours/teachers/{mg['teacher']}/free", student, None
+    slot = json.loads(raw)[0]
+    yield "messaging", "POST", "/api/office-hours/book", student, {"hours_id": slot["hours_id"], "day": slot["day"], "start": slot["start"]}
+    _, raw = yield "messaging", "POST", f"{api}/conversations/{d}/messages", student, {"text": "Yük sınağı: sual", "key": "qp-student-1"}
+    mid = json.loads(raw)["id"]
+    yield "messaging", "POST", f"{api}/conversations/{d}/messages", student, {"text": "Yük sınağı: sual", "key": "qp-student-1"}   # MSA-08
+    yield "messaging", "POST", f"{api}/conversations/{d}/read", student, {"up_to": mid}
+    yield "messaging", "POST", f"{api}/conversations/{ch}/messages", student, {"text": "Sinifdə sual", "key": "qp-student-2"}
+    yield "messaging", "POST", f"{api}/conversations/{ch}/read", student, {"up_to": 999999999}
+    yield "messaging", "POST", f"{api}/messages/{mg['student_msg']}/report", student, {"reason": "spam"}
+    back, _ = yield "messaging", "POST", "/api/auth/demo", "", {"role": "teacher"}
+    teacher = _sid(back, "messaging: demo teacher")
+    for path in (f"{api}/conversations", f"{api}/conversations/{d}", f"{api}/conversations/{ch}", f"{api}/conversations/{ch}?after=0",
+                 f"{api}/channels/options", f"{api}/conversations/{ch}/members", f"{api}/search?q={urllib.parse.quote(mg['word'])}",
+                 f"{api}/people?q=Test", "/api/badges", "/api/office-hours", "/api/office-hours/bookings", "/api/office-hours/closed"):
+        yield "messaging", "GET", path, teacher, None
+    yield "messaging", "POST", f"{api}/conversations/{d}/messages", teacher, {"text": "Cavab", "key": "qp-teacher-1"}
+    yield "messaging", "POST", f"{api}/messages/{mg['student_msg']}/hide", teacher, {}
+    back, _ = yield "messaging", "POST", "/api/auth/demo", "", {"role": "office"}
+    office = _sid(back, "messaging: dean's office")
+    for path in ("/api/office-hours/stats", f"{api}/conversations", f"{api}/people?q=Test", "/api/badges"):
+        yield "messaging", "GET", path, office, None
+    back, _ = yield "messaging", "POST", "/api/me/role", office, {"role": "academic_office"}
+    ao, rid = _sid(back, "messaging: academic office"), mg["report"]
+    for path in (f"{api}/reports", f"{api}/reports?status=closed", f"{api}/reports?status=closed&before=2026-11-05T10:00:00",
+                 f"{api}/reports/{rid}", "/api/badges"):
+        yield "messaging", "GET", path, ao, None
+    yield "messaging", "POST", f"{api}/reports/{rid}/open", ao, {"reason": "Yük sınağı: şikayətə baxış"}
+    yield "messaging", "POST", f"{api}/reports/{rid}/decide", ao, {"outcome": "unfounded"}
+    back, _ = yield "messaging", "POST", "/api/auth/demo", "", {"role": "dept_head"}
+    head = _sid(back, "messaging: department head")
+    for path in ("/api/office-hours/stats", f"{api}/conversations", f"{api}/people?q=Test", "/api/badges"):
+        yield "messaging", "GET", path, head, None
+    back, _ = yield "messaging", "POST", "/api/auth/demo", "", {"role": "admin"}
+    yield "messaging", "GET", "/api/admin/messaging", _sid(back, "messaging: administrator"), None
+
+
 def _jobs(c) -> None:
     """SA-61: the classroom's and the push channel's periodic jobs over the same tables, in this process."""
     from zeka.modules.classwork import service as classwork
@@ -159,6 +216,21 @@ def _jobs(c) -> None:
         classwork.purge_old(c, 1)
     finally:
         classwork.exam.open_count = exam_open
+    from zeka.modules.messaging import service as messaging           # Task 52 (SC-01): messaging's jobs and retention
+    from zeka.legacy import periodic
+    from zeka.modules.qa import office_hours
+    morning, messaging.now = messaging.now, lambda: morning().replace(hour=messaging.DIGEST_HOUR + 1)
+    try:
+        for job in (messaging.notify_channels, messaging.digest, messaging.clean_files):
+            job(c)
+            c.commit()
+        messaging.unseen(c)                                 # ops.check's count of reports no academic office may review
+        messaging.totals(c)
+        messaging.purge(c, 120)
+        office_hours.remind(c, periodic._once)
+        c.commit()
+    finally:
+        messaging.now = morning
 
 
 def _screens(tt: dict):
@@ -471,6 +543,156 @@ def bulk_classwork(data: Path, n: int = 1500) -> dict:
     finally:
         db.close()
 
+def bulk_messaging(data: Path, cw: dict, n: int = 200_000) -> dict:
+    """Task 52 (SC-01) at university scale: ``n`` messages (about 160 000 in 20 000 direct conversations of the load
+    students and teachers, the rest in a class conversation per load course), three search terms each, read marks,
+    files, reports in every state, restrictions, waiting notices and digests; the scenario's student with 40 direct
+    conversations (a second page) and 300 messages with the demo teacher, a class conversation of 500; office hours,
+    bookings and closed days of every load teacher. Every messaging table is large."""
+    import random
+    rng = random.Random(52)
+    db = sqlite3.connect(data / "campus.db")
+    try:
+        teacher = db.execute("SELECT id FROM users WHERE username='rauf'").fetchone()[0]
+        me = db.execute("SELECT id FROM users WHERE role='student' ORDER BY id LIMIT 1 OFFSET 1").fetchone()[0]
+        students = [r[0] for r in db.execute("SELECT id FROM users WHERE username LIKE 'lt_s%' ORDER BY id")]
+        teachers = [r[0] for r in db.execute("SELECT id FROM users WHERE username LIKE 'lt_t%' ORDER BY id")]
+        words = ("salam", "sual", "laboratoriya", "imtahan", "tapşırıq", "qrafik", "hesabat", "mühazirə", "kollokvium", "dərslik")
+        day = lambda k: f"2026-{10 + k % 2:02d}-{1 + k % 28:02d}T{8 + k % 10:02d}:{k % 60:02d}:00"        # noqa: E731
+        msgs: list[tuple] = []
+        terms: list[tuple] = []
+        next_id = (db.execute("SELECT MAX(id) FROM conversation_messages").fetchone()[0] or 0) + 1
+
+        def say(cid: int, author: int, k: int, at: str | None = None) -> int:
+            nonlocal next_id
+            mid, next_id = next_id, next_id + 1
+            w = (words[k % len(words)], words[(k * 7 + 3) % len(words)], f"söz{k % 500}")
+            msgs.append((mid, cid, author, " ".join(w) + f" {k}", at or day(k)))
+            terms.extend((cid, t, mid) for t in dict.fromkeys(w))
+            return mid
+
+        def direct(a: int, b: int, by: int, at: str) -> int:
+            lo, hi = sorted((a, b))
+            return int(db.execute("INSERT INTO conversations(kind,a_user_id,b_user_id,opened_by,created_at,last_at) VALUES('direct',?,?,?,?,?)",
+                                  (lo, hi, by, at, at)).lastrowid or 0)
+
+        pairs: list[tuple[int, int, int]] = []                       # (conversation, student, teacher)
+        for i in range(20_000):
+            s_, t_ = students[i % len(students)], teachers[(i + i // len(students)) % len(teachers)]
+            pairs.append((direct(s_, t_, s_, day(i)), s_, t_))
+        for i in range(40):                                          # the scenario's student: a second page of the list
+            pairs.append((direct(me, teachers[i], me, day(i)), me, teachers[i]))
+        for i in range(40):                                          # and the demo teacher's own
+            pairs.append((direct(students[i], teacher, students[i], day(i)), students[i], teacher))
+        mine = direct(me, teacher, me, "2026-11-01T09:00:00")
+        per = (n - 40_000 - 800) // len(pairs)
+        for k, (cid, s_, t_) in enumerate(pairs):
+            for j in range(per):
+                say(cid, s_ if j % 2 == 0 else t_, k * per + j)
+        for j in range(300):
+            say(mine, me if j % 2 == 0 else teacher, j, f"2026-11-{1 + j // 20:02d}T{8 + j % 10:02d}:{j % 60:02d}:00")
+        pairs.append((mine, me, teacher))
+        # the class conversations: the demo teacher's class (the demo's own one when it is seeded) and one per load course
+        cid0, group = cw["course"], cw["group"]
+        row = db.execute("SELECT conversation_id FROM conversation_targets WHERE course_id=? AND group_id=? AND IFNULL(subgroup, 0)=0",
+                         (cid0, group)).fetchone()
+        chat = row[0] if row else int(db.execute("INSERT INTO conversations(kind,course_id,opened_by,created_at,last_at) VALUES('channel',?,?,?,?)",
+                                             (cid0, teacher, "2026-11-01T09:00:00", "2026-11-01T09:00:00")).lastrowid or 0)
+        if not row:
+            db.execute("INSERT INTO conversation_targets(conversation_id,course_id,group_id,subgroup) VALUES(?,?,?,NULL)", (chat, cid0, group))
+        classmates = [r[0] for r in db.execute("SELECT e.user_id FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.course_id=? "
+                                               "AND u.group_id=? AND u.role='student'", (cid0, group))]
+        for j in range(500):
+            say(chat, teacher if j % 5 == 0 else classmates[j % len(classmates)], j, f"2026-11-{1 + j // 30:02d}T{8 + j % 10:02d}:{j % 60:02d}:00")
+        load = db.execute("SELECT co.id, co.teacher_id, (SELECT u.group_id FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.course_id=co.id "
+                          "AND u.username LIKE 'lt_s%' ORDER BY e.user_id LIMIT 1) FROM courses co WHERE co.code LIKE 'LT-%' ORDER BY co.id").fetchall()
+        chats = []
+        for k, (course, tid, g) in enumerate(load):
+            if not g or db.execute("SELECT 1 FROM conversation_targets WHERE course_id=? AND group_id=?", (course, g)).fetchone():
+                continue
+            ch = int(db.execute("INSERT INTO conversations(kind,course_id,opened_by,created_at,last_at) VALUES('channel',?,?,?,?)",
+                                (course, tid, day(k), day(k))).lastrowid or 0)
+            db.execute("INSERT INTO conversation_targets(conversation_id,course_id,group_id,subgroup) VALUES(?,?,?,NULL)", (ch, course, g))
+            roster = [r[0] for r in db.execute("SELECT user_id FROM enrollments WHERE course_id=? ORDER BY user_id LIMIT 30", (course,))]
+            chats.append((ch, tid, roster))
+        rest = max(1, (n - len(msgs)) // max(1, len(chats)))
+        for k, (ch, tid, roster) in enumerate(chats):
+            for j in range(rest):
+                say(ch, tid if j % 4 == 0 else roster[j % len(roster)], k * rest + j)
+        while len(msgs) < n:                                         # the remainder, so that ``n`` stay after the purge
+            say(chats[0][0], chats[0][1], len(msgs))
+        for k in range(1500):                                        # the retention period's old messages
+            say(pairs[k][0], pairs[k][1], k, f"2026-01-{1 + k % 28:02d}T10:00:00")
+        db.executemany("INSERT INTO conversation_messages(id,conversation_id,author_id,text,created_at) VALUES(?,?,?,?,?)", msgs)
+        db.executemany("INSERT OR IGNORE INTO message_terms(conversation_id,term,message_id) VALUES(?,?,?)", terms)
+        db.execute("UPDATE conversations SET last_id=(SELECT MAX(id) FROM conversation_messages m WHERE m.conversation_id=conversations.id), "
+                   "last_at=(SELECT MAX(created_at) FROM conversation_messages m WHERE m.conversation_id=conversations.id) "
+                   "WHERE EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id)")
+        last = dict(db.execute("SELECT id, last_id FROM conversations"))
+        members = []
+        for cid, s_, t_ in pairs:
+            top = last.get(cid) or 0
+            members += [(cid, s_, top, 0, day(cid)), (cid, t_, max(0, top - 2), 1 + cid % 3, day(cid))]
+        db.executemany("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id,last_read_id,unread,last_at) VALUES(?,?,?,?,?)", members)
+        db.executemany("INSERT OR IGNORE INTO channel_reads(conversation_id,user_id,last_read_id,notified_id,muted) VALUES(?,?,?,?,?)",
+                       [(ch, u, max(0, last.get(ch, 0) - k % 7), last.get(ch, 0), int(k % 11 == 0)) for ch, _, roster in chats
+                        for k, u in enumerate(roster)])
+        db.execute("INSERT OR IGNORE INTO channel_reads(conversation_id,user_id,last_read_id) VALUES(?,?,?)", (chat, teacher, last[chat] - 3))
+        # files: a message's attachments, and uploads never sent (the clean-up's job)
+        mids = [m[0] for m in msgs[::60]]
+        fids = [db.execute("INSERT INTO files(owner_id,filename,mime,size,sha256,path,created_at,purpose) VALUES(?,?,?,?,?,?,?,'message')",
+                           (msgs[i * 60][2], f"qeyd{i}.pdf", "application/pdf", 2000, f"{i:064x}", f"qp-{i}.bin", "2026-11-01T09:00:00")).lastrowid
+                for i in range(len(mids))]
+        db.executemany("INSERT INTO message_files(message_id,file_id,position) VALUES(?,?,0)", list(zip(mids, fids, strict=True)))
+        db.executemany("INSERT INTO files(owner_id,filename,mime,size,sha256,path,created_at,purpose) VALUES(?,?,?,?,?,?,?,'message')",
+                       [(students[i], f"yarım{i}.pdf", "application/pdf", 100, f"{i:064x}", f"qp-orphan-{i}.bin", "2026-11-01T09:00:00")
+                        for i in range(200)])
+        # reports in every state, restrictions, the notices the job works, the digests
+        rep, channels = [], {chat, *(ch for ch, _, _ in chats)}
+        for i in range(3000):
+            m = msgs[i * 50]
+            status = "open" if i % 30 == 0 else "reviewing" if i % 30 == 1 else "closed"
+            closed = status == "closed"
+            rep.append((m[0], m[1], "channel" if m[1] in channels else "direct", students[(i + 1) % len(students)], m[2], "spam",
+                        json.dumps([{"id": m[0], "text": m[3]}]) if i % 3 else None, json.dumps([m[2], students[(i + 1) % len(students)]]),
+                        "[1]", 1, status, teacher if status != "open" else None, "2026-11-10T10:00:00" if status != "open" else None,
+                        "yoxlama üçün" if status != "open" else None, "unfounded" if closed else None, teacher if closed else None,
+                        "2026-11-11T10:00:00" if closed else None, f"2026-11-0{1 + i % 9}T10:00:00"))
+        db.executemany("INSERT INTO message_reports(message_id,conversation_id,kind,reporter_id,author_id,reason,snapshot,parties,faculties,"
+                       "author_student,status,opened_by,opened_at,open_reason,outcome,decided_by,decided_at,created_at) "
+                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rep)
+        db.executemany("INSERT INTO messaging_restrictions(user_id,until,set_by,created_at) VALUES(?,?,?,?)",
+                       [(students[i], f"2026-{9 + i % 6:02d}-15T10:00:00", teacher, "2026-09-01T10:00:00") for i in range(2000)])
+        db.executemany("INSERT INTO channel_notices(conversation_id,message_id,author_id,teacher,created_at) VALUES(?,?,?,0,?)",
+                       [(ch, last[ch], roster[0], "2026-11-18T09:00:00") for ch, _, roster in chats[:80] for _ in range(25)])
+        db.executemany("INSERT OR IGNORE INTO messaging_digests(user_id,day,upto) VALUES(?,?,?)",
+                       [(u, "2026-11-01", 0) for u in students[:2000]])
+        # office hours: the demo teacher every weekday, each load teacher six ranges, bookings and closed days
+        hours = [db.execute("INSERT INTO office_hours(teacher_id,weekday,start,end,slot_min,place,capacity,created_at) "
+                            "VALUES(?,?,'09:00','10:00',20,'EK-305',2,'2026-09-01T09:00:00')", (teacher, wd)).lastrowid for wd in range(1, 7)]
+        for t_ in teachers:
+            for wd in range(1, 7):
+                hours.append(db.execute("INSERT INTO office_hours(teacher_id,weekday,start,end,slot_min,place,capacity,created_at) "
+                                        "VALUES(?,?,'14:00','16:00',20,'EK-1',2,'2026-09-01T09:00:00')", (t_, wd)).lastrowid)
+        hmap = dict(db.execute("SELECT id, teacher_id FROM office_hours"))
+        book = []
+        for i in range(20_000):
+            h = hours[6 + i % (len(hours) - 6)]
+            d = f"2026-{10 + i % 3:02d}-{1 + i % 28:02d}"
+            book.append((h, hmap[h], students[i % len(students)], d, f"{14 + i % 2:02d}:{(i // 2 % 3) * 20:02d}", "booked" if i % 4 else "cancelled",
+                         "2026-09-15T09:00:00"))
+        db.executemany("INSERT OR IGNORE INTO office_bookings(hours_id,teacher_id,student_id,day,start,end,status,created_at) "
+                       "VALUES(?,?,?,?,?,'00:00',?,?)", book)
+        db.executemany("INSERT OR IGNORE INTO office_closures(teacher_id,day,reason,created_at) VALUES(?,?,'Konfrans','2026-09-01T09:00:00')",
+                       [(teachers[i % len(teachers)], f"2026-{10 + i % 3:02d}-{1 + i // len(teachers) % 28:02d}") for i in range(1500)])
+        db.commit()
+        report = db.execute("SELECT id FROM message_reports WHERE status='open' ORDER BY id LIMIT 1").fetchone()[0]
+        word = rng.choice(words)
+        return {"teacher": teacher, "direct": mine, "chat": chat, "report": report, "word": word,
+                "before": msgs[[m[1] for m in msgs].index(mine) + 50][0], "student_msg": next(m[0] for m in reversed(msgs) if m[1] == chat and m[2] not in (teacher, me))}
+    finally:
+        db.close()
+
 
 def _pct(ms: list[float], p: float) -> float:
     s = sorted(ms)
@@ -481,6 +703,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--dataset", choices=sorted(loadtest.SIZES), default="university")
     ap.add_argument("--min-rows", type=int, default=1000)
+    ap.add_argument("--port", type=int, default=0, help="the in-process server's port (default: a free one)")
     ap.add_argument("--repeat", type=int, default=1, help="send each GET of the screens scenario this many times: p50/p95 per route")
     args = ap.parse_args(argv)
     os.environ.pop("ZEKA_TX_GUARD", None)              # it installs its own trace callback on every connection
@@ -495,6 +718,7 @@ def main(argv=None) -> int:
         from zeka.legacy import api, store
         tt = bulk_screens(data, tt)
         tt["classwork"] = bulk_classwork(data)
+        tt["messaging"] = bulk_messaging(data, tt["classwork"])
         security.LIMITS["login"] = security.RateLimiter(1000, 60)    # one client signs in as every role here
         seen: list[str] = []
         origin: dict[str, str] = {}                      # statement -> the scenario that first ran it
@@ -509,7 +733,7 @@ def main(argv=None) -> int:
 
         store.connect = traced                          # the read routes never search: no BM25 build needed
         store.take = traced                             # every request's own connection, never a kept one (Task 49, I-31)
-        srv = web.make_server(0, api.R, ROOT / "frontend", api.before, api.after, lambda _msg: None)
+        srv = web.make_server(args.port, api.R, ROOT / "frontend", api.before, api.after, lambda _msg: None)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         port = srv.server_address[1]
         try:
@@ -525,7 +749,9 @@ def main(argv=None) -> int:
                 timing.append({"scenario": name, "route": f"{method} {re.sub(r'/[0-9]+', '/N', path)}",
                                "ms": round((time.perf_counter() - t) * 1000), "statements": len(seen) - first})
                 origin.update({sql: name for sql in seen[first:] if sql not in origin})
-                if status != 200:
+                if timing[-1]["ms"] > 1000 and name != "leader":       # a slow route names what it ran
+                    timing[-1]["sql"] = [q[:300] for q in seen[first:]]
+                if status not in (200, 201):                     # 201: a new message, conversation or report (Task 52)
                     raise SystemExit(f"{name}: {method} {path}: HTTP {status}: {raw[:300].decode('utf-8', 'replace')}")
                 answer = back, raw
                 if name.startswith("screens:") and method == "GET":
@@ -568,6 +794,12 @@ def main(argv=None) -> int:
                                                                  "enrollments", "submission_texts", "submission_flags", "push_subscriptions",
                                                                  "push_outbox", "classwork_reminders")},
                       "classwork_routes": sorted({r["route"] for r in timing if r["scenario"] == "classwork"}),
+                      "messaging_rows": {t: sizes[t] for t in ("conversations", "conversation_members", "conversation_targets", "channel_reads",
+                                                                 "conversation_messages", "message_files", "message_terms", "message_reports",
+                                                                 "messaging_restrictions", "channel_notices", "messaging_digests", "office_hours",
+                                                                 "office_bookings", "office_closures")},
+                      "messaging_routes": sorted({r["route"] for r in timing if r["scenario"] == "messaging"}),
+                      "messaging_timing": [r for r in timing if r["scenario"] == "messaging"],
                       "scans": bad, "slowest": timing[:8],
                       "screens": screens},
                      ensure_ascii=False, indent=1))

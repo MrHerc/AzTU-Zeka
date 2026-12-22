@@ -1167,6 +1167,16 @@ def seed_classwork(c, seeded: dict):
                         ungraded=set(seeded["story"].values()))
 
 
+def seed_messaging(c, seeded: dict):
+    """Task 52 (SC-03): the demo's conversations (two of the demo student's, a member of staff's, a class conversation)
+    and two teachers' office hours, after the demo's classwork: no notice, e-mail or push."""
+    from ..modules.messaging import service as messaging
+    from ..modules.qa import office_hours
+    spec = _load("messaging.json")
+    messaging.seed_demo(c, spec, seeded["at"])
+    office_hours.seed_demo(c, spec["office_hours"], seeded["at"])
+
+
 LEGACY_SCHEMA_VERSION = 4   # PRAGMA user_version of demo databases created before the migration engine
 
 
@@ -1242,6 +1252,7 @@ def init(reset: bool = False):
         _ensure_baseline(c)
         if seeded:
             seed_classwork(c, seeded)
+            seed_messaging(c, seeded)
             seed_integrity(c)
         from ..modules.integrity import service as integrity
         integrity.sink_roots(c)                     # the start's roots, once committed (prod: the genesis root outside)
@@ -1312,6 +1323,7 @@ def reseed():
         seeded_demo = seed(c)
         _ensure_baseline(c)
         seed_classwork(c, seeded_demo)
+        seed_messaging(c, seeded_demo)
         seed_integrity(c)
     except BaseException:
         c.rollback()

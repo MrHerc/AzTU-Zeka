@@ -250,7 +250,7 @@ def badge_count(c, u) -> int | None:
     ids = [r["id"] for r in rows(c, "SELECT id FROM courses WHERE teacher_id=?", (u["id"],))]
     if not ids:
         return 0
-    return radar.analysis(c, ids).counts()["high"]
+    return radar.teacher_high(c, ids)          # Task 52 (SC-02): the summary's per-course list, never the analysis in a request
 
 
 def leader_insight(c):

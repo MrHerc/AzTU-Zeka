@@ -18,6 +18,7 @@ from ..core.web import HTTPError, Response, json_resp, redirect
 from ..modules.classwork import service as classwork
 from ..modules.comms import service as comms
 from ..modules.identity import privacy, sso
+from ..modules.messaging import service as messaging
 
 
 def _login(req, role, code, user=None):
@@ -172,6 +173,10 @@ def badges(req):
     rb = badge_count(c, u)
     if rb is not None:
         out["radar"] = rb
+    if u["role"] in messaging.INBOX:
+        out["messages"] = messaging.unread(c, u)                # Task 52: unread direct messages and class conversations
+    if u["role"] == "academic_office":
+        out["reports"] = messaging.report_badge(c, u)           # Task 52 (MSG-13): the message reports it reviews
     if u["role"] in ("office", "admin"):
         out["support"] = row(c, "SELECT COUNT(*) n FROM support_tickets WHERE status='open'")["n"]
     else:

@@ -122,6 +122,13 @@ SYLLABUS_BANNED = [
 ]
 
 
+MESSAGING_BANNED = [
+    (re.compile(r"\w+(anda|əndə|andan sonra|əndən sonra)\b"), "LA-1: a time clause with -dıqda, -dıqdan sonra (style.md §3)"),
+    (re.compile(r"\b(düşmür|düşür|düşməyib)\b"), "LA-1: «daxil edilmir», «yazılır» (style.md §4)"),
+    (re.compile(r"\bgəlməyəcək\b"), "LA-1: «göndərilməyəcək» (style.md §4)"),
+]
+
+
 def test_the_style_guides_forms_hold_in_the_interface_and_server_texts():
     """A banned form anywhere in the text, a word of its own too («veriləndə», not only «…veriləndə»)."""
     keys = [k for f in ("ui", "server") for k in json.loads((ROOT / "i18n" / "source" / f"{f}.json").read_text(encoding="utf-8"))]
@@ -132,6 +139,12 @@ def test_the_style_guides_forms_hold_in_the_interface_and_server_texts():
     assert len(own) > 100
     bad = [(why, k[:80]) for k in own for pat, why in SYLLABUS_BANNED if pat.search(k)]
     assert not bad, bad
+    # the messaging program's texts (LA-1 of its review, 2026-12): its catalogue files, with the spoken forms it used
+    own = [k for f in sorted((ROOT / "i18n" / "en").glob("messaging-*.json")) for k in json.loads(f.read_text(encoding="utf-8"))]
+    assert len(own) > 100
+    bad = [(why, k[:80]) for k in own for pat, why in SYLLABUS_BANNED + MESSAGING_BANNED if pat.search(k)]
+    assert not bad, bad
+    assert MESSAGING_BANNED[0][0].search("Müəllim söhbəti açanda") and MESSAGING_BANNED[0][0].search("qəbula yazılandan sonra")
 
 
 def test_azerbaijani_achievements_quote_with_guillemets():
