@@ -181,7 +181,7 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   const rootEl = document.getElementById("modal-root");
   const wrap = document.createElement("div");
   wrap.className = "modal-back";
-  const prevFocus = document.activeElement;
+  let prevFocus = document.activeElement;
   const parent = prevFocus && prevFocus.closest ? prevFocus.closest(".modal-back") : null;   // opened by another dialog's action
   // where the focus goes back: the opener, or, when a closed dialog took it with it, that dialog's own opener (A11Y-1)
   wrap._back = () => (prevFocus && prevFocus.isConnected ? prevFocus : parent && parent._back ? parent._back() : null);
@@ -228,7 +228,12 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   onMount && onMount(wrap, close);
   const f = wrap.querySelector(".modal-b input:not([type=checkbox]):not([type=radio]), .modal-b textarea, .modal-b select") || wrap.querySelector("[data-act], [data-close]");
   // a field somebody has already chosen keeps the focus: what they type would go into the first one
-  f && setTimeout(() => { if (!wrap.contains(document.activeElement)) f.focus(); }, 60);
+  f && setTimeout(() => {
+    const at = document.activeElement;
+    if (wrap.contains(at)) return;
+    if (prevFocus === document.body) prevFocus = at;        // opened inside a request that held the page: its button is focused again by now (ACC-C-1)
+    f.focus();
+  }, 60);
   return { el: wrap, close };
 }
 // The second factor again (Task 49, I-09): one dialog for every request refused at once; true once the code is accepted.
@@ -489,6 +494,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     try { await navigator.clipboard.writeText(code ? code.textContent : ""); toast(t("Kopyalandı"), "ok"); } catch { toast(t("Kopyalamaq mümkün olmadı"), "err"); }
   });
 }
+const cells = (l) => l.trim().replace(/\\\|/g, "\u0002").replace(/^\||\|$/g, "").split("|").map((x) => x.trim().replaceAll("\u0002", "|"));
 export function md(src) {
   const blocks = [];
   let formulas = 0;
@@ -504,9 +510,18 @@ export function md(src) {
   let list = null, para = [];
   const fp = () => { if (para.length) { out.push(`<p>${inline(para.join(" "), held)}</p>`); para = []; } };
   const fl = () => { if (list) { out.push(`<${list.t}>${list.items.map((i) => `<li>${inline(i, held)}</li>`).join("")}</${list.t}>`); list = null; } };
-  for (const rawLine of text.split("\n")) {
-    const l = rawLine.trimEnd();
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trimEnd();
     let m;
+    if (/^\s*\|/.test(l) && /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/.test(lines[i + 1] || "")) {
+      const rows = [cells(l)];
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(cells(lines[i]));
+      i--; fp(); fl();
+      const tr = (r, tag) => `<tr>${rows[0].map((_, j) => `<${tag}>${inline(r[j] || "", held)}</${tag.slice(0, 2)}>`).join("")}</tr>`;
+      out.push(`<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(t("Məlumat cədvəli"))}"><table class="table">${rows[0].some(Boolean) ? `<thead>${tr(rows[0], 'th scope="col"')}</thead>` : ""}<tbody>${rows.slice(1).map((r) => tr(r, "td")).join("")}</tbody></table></div>`);
+      continue;
+    }
     if ((m = l.match(/^\u0000(\d+)\u0000$/))) { fp(); fl(); out.push(blocks[+m[1]]); continue; }
     if (!l.trim()) { fp(); fl(); continue; }
     if ((m = l.match(/^#{1,4}\s+(.*)/))) { fp(); fl(); out.push(`<h4>${inline(m[1], held)}</h4>`); continue; }

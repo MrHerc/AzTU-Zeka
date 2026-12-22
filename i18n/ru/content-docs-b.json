@@ -1,0 +1,13 @@
+{
+ "AI modeli indi əlçatan deyil: bölmə materialdan oflayn dolduruldu.": "Модель ИИ сейчас недоступна: раздел заполнен из материала офлайн.",
+ "Modelin cavabı yoxlamadan keçmədi: bölmə materialdan oflayn dolduruldu.": "Ответ модели не прошёл проверку: раздел заполнен из материала офлайн.",
+ "Materialda bu bölmə üçün modelə göndərilə bilən hissə yoxdur: bölmə materialdan oflayn dolduruldu.": "В материале нет части для этого раздела, которую можно отправить модели: раздел заполнен из материала офлайн.",
+ "Bu hissədə köçürüləcək mətn yoxdur": "В этой части нет текста для копирования",
+ "Bu bölmə materialdan doldurulmur: onu sillabus, şablon və ya müəllif yazır": "Этот раздел не заполняется из материала: его пишет силлабус, шаблон или автор",
+ "Təhlükəsizlik qaydalarını model yazmır: bu bölməni yalnız material və ya müəllim doldurur": "Модель не пишет правила техники безопасности: этот раздел заполняет только материал или преподаватель",
+ "Bu sənəd üçün model artıq işləyir: bir az gözləyin": "Модель уже работает над этим документом: подождите немного",
+ "Axtarış sözü 2–{n} simvol olmalıdır": "Текст поиска должен содержать от 2 до {n} символов",
+ "Sənəd çox böyükdür (maks. {n} blok, {kb} KB)": "Документ слишком большой (не более {n} блоков, {kb} КБ)",
+ "Kurs materialının hissələri universitetin qoşduğu xarici AI xidmətinə göndəriləcək: təsdiq edin": "Части материала курса будут отправлены во внешний сервис ИИ, подключённый университетом: подтвердите",
+ "LLM əlçatan olmadı ({err}); bölmə materialdan oflayn dolduruldu.": "LLM недоступна ({err}); раздел заполнен из материала офлайн."
+}

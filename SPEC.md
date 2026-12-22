@@ -79,6 +79,7 @@ Modul id-ləri sabitdir. Asılılıq bir istiqamətlidir, dövr yoxdur.
 | `comms` | Bildiriş (tətbiqdaxili, e-poçt, şifrəli Web Push), xəbər, tədbir | `identity` | Var: e-poçt növbəsi (Task 36), push (Task 50: VAPID, abunə, `push.send`) |
 | `messaging` | Müəllim↔tələbə və heyət↔heyət şəxsi yazışması, sinif söhbəti, fayl, axtarış, oxundu işarəsi, şikayət və moderasiya, saxlama (Task 52) | `identity`, `directory`, `classwork`, `journal`, `comms`, `exam` | Var (Task 52) |
 | `planner` | Tələbənin planlayıcısı «Mənim həftəm» (Task 54): həftə, son tarixlər, hazırlıq bloku təklifləri, davamiyyət və bal xəbərdarlıqları, səhər xülasəsi, təqvim lentinin əlavələri, köməkçi. Akademik qeyd yaratmır | `timetable`, `classwork`, `exam`, `qa`, `journal`, `radar`, `comms`, `ai` | Var (Task 54) |
+| `content` | Müəllimin tədris sənədləri: laboratoriya işi, mühazirə konspekti, metodik vəsait; sillabusdan və fənnin materiallarından qaralama, kafedranın təsdiqi, dərc, çap, tapşırıq və test bağlantısı (Task 53) | `syllabus`, `learning`, `ai`, `classwork`, `qa`, `comms` | Var (Task 53) |
 | `radar` | Erkən xəbərdarlıq, dəstək planı | `journal`, `learning` | Var (PR #4-dən birləşdirilib); nümunə məlumatdan qidalanır |
 | `insight` | Hadisə jurnalı, ölçülmüş göstəricilər, akkreditasiya sübut paketi, sorğu | hamısı | Qismən: bəzi rəqəmlər sabit yazılıb |
 | `integration` | İdxal və ixrac, iCal, SSO bağlantıları, API açarı, webhook, tətbiq paneli | `directory` | Yoxdur |
@@ -87,7 +88,7 @@ Modul id-ləri sabitdir. Asılılıq bir istiqamətlidir, dövr yoxdur.
 
 Qurulma sırası:
 `platform` → `identity` → `directory` → `facilities`, `timetable` → `journal` → `syllabus`, `learning` → `exam`
-→ `assistant`, `qa`, `services` → `community`, `comms` → `classwork` → `messaging` → `radar`, `insight` → `planner` → `integration`.
+→ `assistant`, `qa`, `services` → `community`, `comms` → `classwork` → `messaging`, `content` → `radar`, `insight` → `planner` → `integration`.
 `migration` kəşf mərhələsi ilə birinci gündən paralel gedir.
 İstisna: iş icraçısı və e-poçt növbəsi (T36) və sənədin bütövlüyü (T45) `exam`-dan əvvəl qurulur. `exam` zəncirin kökünü e-poçtla göndərir və protokolu saxlanmış yüklə verir.
 
@@ -265,6 +266,7 @@ V1 o zaman hazırdır ki, aşağıdakıların hamısı testlə və ya ölçmə i
 | `services` | Verilmiş sənəd verilmə anında saxlanmış yükdən göstərilir: sonradan dəyişən ad, qrup və ya bal onu dəyişmir. `/verify` hash-i saxlanmış yükdən yenidən hesablayır və uyğunsuzluqda "sənəd dəyişdirilib" göstərir. Reyestr nömrəsi paralel verilmədə təkrarlanmır və boşluqsuzdur. Hər təsdiq addımını yalnız həmin addıma təyin olunmuş rol irəli aparır. Cavab mətni təsir iddia edən növ həmin təsiri icra edir; etməyənin cavabı faktiki şablondur. Prod rejimində yalnız adminin açdığı müraciət növləri təklif olunur. |
 | `community` | Mesaj yalnız üzvlərə görünür. Şikayət olunan mesaj `community.moderate` icazəsi olanların növbəsinə düşür. Hər moderasiya addımı auditdədir. |
 | `messaging` | Tələbə yalnız onu bu gün tədris edən müəllimlə, müəllim yalnız öz tədris vahidlərinin tələbələri ilə yazışır; tələbə↔tələbə yoxdur. Sinif söhbətinin üzvləri hər sorğuda hesablanır. Əhatədən kənar id mövcud olmayanın 404-üdür. Mesajın mətni bildirişə, e-poçta, push-a, AI-a getmir. Şikayəti yalnız tədris hissəsi səbəb yazaraq, auditlə açır; ümumi oxuma yoxdur. 200 000 mesajda tam oxunma yoxdur (`tools/queryplan.py`); `chat` yük ssenarisində (300 istifadəçi, 300 s) 5xx, 503, itmiş və ikiləşmiş mesaj 0-dır (`docs/perf/messaging.md`). |
+| `content` | Sənədi yalnız fənni tədris edən müəllim və əhatəsində olan kafedra müdiri açır; tələbə yalnız öz fənninin dərc olunmuş versiyasını oxuyur; kənar id mövcud olmayanın 404-üdür. Maşının yazdığı hissə müəllim təsdiqləməyincə və boş yer doldurulmayınca versiya göndərilmir. Göndərilmiş versiya bazada da dəyişmir (trigger). Hər istinad materialdakı mətnə hərfi uyğundur. Prodda xarici model bağlı olanda bütün axın oflayn işləyir. |
 | `comms` | E-poçt növbəsi: uğursuz göndəriş təkrar cəhd edir; istifadəçi kanalı bağlaya bilir. Push: yük RFC 8291 ilə şifrələnir və RFC 8292 VAPID ilə imzalanır (təmiz Python, dərc olunmuş vektorlarla test olunur). Abunə yalnız tanınan push xidmətlərinə qəbul olunur; kilid ekranında bal, rəy və şəxsi mətn görünmür. |
 | `planner` | Tələbə yalnız öz sətirlərini görür; yad element mövcud olmayanın 404-üdür. Heç bir cavabda bal, rəy və risk balı yoxdur. Təklif heç bir dərs, görüş və ya blokla kəsişmir. Xəbərdarlığın qaydası və tələbənin öz rəqəmləri kartda yazılır; səviyyə 30 dəqiqə dayanandan sonra bir dəfə bildirilir, bildirişdə rəqəm yoxdur. Köməkçinin sualı heç yerdə saxlanmır, xarici model çağırılmır. 200 000 blokda tam oxunma yoxdur (`tools/queryplan.py`), həftə səhifəsinin p95-i 150 ms-dən azdır (`docs/perf/planner.md`). |
 | `insight` | Paneldə kodda sabit yazılmış göstərici qalmır; hər rəqəm hadisə jurnalından hesablanır. |

@@ -145,8 +145,9 @@ route("/student/course/:id", async (el, p) => {
       <div class="stack">
         <div class="card" data-tour="materials"><div class="card-h"><h3>${ic("layers", 17)} ${t("Mühazirə materialları")}</h3><span class="small muted">${t("{n} material", { n: c.materials_list.length })}</span></div>
           <div class="card-b list">${c.materials_list.length ? c.materials_list.map((m) => html`<div class="list-item click" data-mat="${m.id}"><span class="stat-ic ic-blue" style="width:36px;height:36px">${ic("file", 17)}</span>
-            <div class="grow"><b class="small">${m.title}</b><div class="tiny muted">${t("{n} bölmə", { n: m.chunk_count })} · ${t("{n} anlayış", { n: m.term_count })} · ${fmtDate(m.created_at)}${m.refs ? html` · ${t("{n} əlavə mənbə", { n: m.refs })}` : ""}</div></div>
+            <div class="grow"><b class="small">${m.title}</b>${m.doc_id ? html` <span class="badge b-navy">${t("Tədris sənədi")}</span>` : ""}<div class="tiny muted">${t("{n} bölmə", { n: m.chunk_count })} · ${t("{n} anlayış", { n: m.term_count })} · ${fmtDate(m.created_at)}${m.refs ? html` · ${t("{n} əlavə mənbə", { n: m.refs })}` : ""}</div></div>
             ${m.file_id ? html`<a class="btn btn-sm btn-icon" href="/api/materials/${m.id}/file" data-nomat aria-label="${t("Orijinal faylı endir")}" title="${t("Orijinal faylı endir")}">${ic("download", 14)}</a>` : ""}
+            ${m.doc_id ? html`<a class="btn btn-sm" href="/teaching-doc/${m.doc_id}" target="_blank" rel="noopener" data-nomat>${ic("printer", 14)} ${t("Rəsmi görünüş")}</a>` : ""}
             <button class="btn btn-sm">${ic("eye", 14)} ${t("Oxu")}</button></div>`)
             : empty("file", t("Hələ material yoxdur"), t("Müəllim material yüklədikcə burada görünəcək."))}</div></div>
         <div class="card"><div class="card-h"><h3>${ic("quiz", 17)} ${t("Testlər")}</h3></div><div class="card-b list">

@@ -85,8 +85,9 @@ def test_the_demo_department_head_and_academic_office_sign_in_and_reach_the_queu
     for who in ("head", "office"):
         assert walk[who].get("/api/syllabi/queue").status == 200
     dep = q("SELECT department_id FROM courses WHERE code='ELM-2105'")[0]["department_id"]
-    assert dep and q("SELECT scope_type, scope_id FROM role_grants WHERE user_id=? AND role='dept_head'",
-                     (walk["head"].user["id"],)) == [{"scope_type": "department", "scope_id": dep}]
+    physics = q("SELECT id FROM courses WHERE code='FİZ-1103'")[0]["id"]         # Task 53 (C-40): the demo's teaching documents
+    assert dep and q("SELECT scope_type, scope_id FROM role_grants WHERE user_id=? AND role='dept_head' ORDER BY id",
+                     (walk["head"].user["id"],)) == [{"scope_type": "department", "scope_id": dep}, {"scope_type": "course", "scope_id": physics}]
 
 
 def test_the_demo_courses_have_forma3_hours_so_a_draft_is_prefilled_and_a_change_is_a_difference(walk):

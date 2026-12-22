@@ -144,12 +144,13 @@ function materialsTab(tgt, c) {
     <div class="card" data-tour="mat-list"><div class="card-h"><h3>${ic("layers", 17)} ${t("Fənn materialları")}</h3><span class="small muted">${t("{n} material", { n: c.materials_list.length })}</span></div>
       ${c.materials_list.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Material")}</th><th>${t("Bölmə")}</th><th>${t("Anlayış")}</th><th>${t("Yüklənib")}</th><th></th></tr></thead><tbody>
       ${c.materials_list.map((m) => html`<tr class="click" data-view="${m.id}"><td><div class="row"><span class="stat-ic ic-blue" style="width:34px;height:34px">${ic("file", 16)}</span>
-        <div><b class="small">${m.title}</b>${m.replaced ? html` <span class="badge b-gray">${t("köhnə versiya")}</span>` : m.replaces_id ? html` <span class="badge b-blue">${t("yeni versiya")}</span>` : ""}<div class="tiny muted">${m.filename} · ${t("{n}K simvol", { n: num(Math.round(m.chars / 100) / 10, 1) })}${m.refs ? html` · ${t("{n} əlavə mənbə", { n: m.refs })}` : ""}</div></div></div></td>
+        <div><b class="small">${m.title}</b>${m.doc_id ? html` <span class="badge b-navy">${t("Tədris sənədi")}</span>` : ""}${m.replaced ? html` <span class="badge b-gray">${t("köhnə versiya")}</span>` : m.replaces_id ? html` <span class="badge b-blue">${t("yeni versiya")}</span>` : ""}<div class="tiny muted">${m.filename} · ${t("{n}K simvol", { n: num(Math.round(m.chars / 100) / 10, 1) })}${m.refs ? html` · ${t("{n} əlavə mənbə", { n: m.refs })}` : ""}</div></div></div></td>
         <td>${num(m.chunk_count)}</td><td>${num(m.term_count)}</td><td class="small">${fmtDate(m.created_at)}</td>
         <td class="right nowrap">${m.file_id ? html`<a class="btn btn-sm btn-icon" href="/api/materials/${m.id}/file" aria-label="${t("Orijinal faylı endir")}" title="${t("Orijinal faylı endir")}">${ic("download", 14)}</a>` : ""}
-          ${m.replaced ? "" : html`<button class="btn btn-sm" data-version="${m.id}">${t("Yeni versiya")}</button>`}
+          ${m.doc_id ? html`<a class="btn btn-sm" href="/teaching-doc/${m.doc_id}" target="_blank" rel="noopener">${ic("printer", 14)} ${t("Rəsmi görünüş")}</a>` : ""}
+          ${m.replaced || m.doc_id ? "" : html`<button class="btn btn-sm" data-version="${m.id}">${t("Yeni versiya")}</button>`}
           <button class="btn btn-sm" data-view="${m.id}">${ic("eye", 14)} ${t("Oxu")}</button>
-          <button class="btn btn-sm btn-danger btn-icon" data-del="${m.id}" aria-label="${t("Sil")}">${ic("trash", 14)}</button></td></tr>`)}</tbody></table></div>`
+          ${m.doc_id ? "" : html`<button class="btn btn-sm btn-danger btn-icon" data-del="${m.id}" aria-label="${t("Sil")}">${ic("trash", 14)}</button>`}</td></tr>`)}</tbody></table></div>`
         : html`<div class="card-b">${empty("file", t("Hələ material yoxdur"), t("Mühazirə və ya təqdimat faylı yükləyin — tutor və test studiyası məhz bu materiallara əsaslanır."))}</div>`}</div>
 
     <div class="stack"><div class="card" data-tour="upload"><div class="card-h"><h3>${ic("upload", 17)} ${t("Yeni material")}

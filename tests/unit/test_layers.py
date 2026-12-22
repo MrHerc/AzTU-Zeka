@@ -203,3 +203,12 @@ def test_the_planner_reaches_a_model_only_through_the_ai_service():
         assert not [m for m in mods if m in ("zeka.legacy.engine", "zeka.legacy.tutor") or m.endswith(".provider")], (f.name, mods)
         assert "provider.chat" not in f.read_text(encoding="utf-8"), f.name
     assert "zeka.modules.ai.service" in _imports(ZEKA / "modules" / "planner" / "chat.py")
+
+
+def test_the_teaching_documents_reach_the_ai_only_through_its_service():
+    """Task 53 (F3, C-12): the content module calls ``ai.service`` (gate, reserve, compose, the event) and never the AI's
+    domain, provider or repo: the prompt, the masking, the counting and the output check are the AI module's."""
+    bad = {str(f.relative_to(ZEKA)): m for f in (ZEKA / "modules" / "content").glob("*.py") for m in _imports(f)
+           if m.startswith("zeka.modules.ai.") and not m.startswith("zeka.modules.ai.service")}
+    assert not bad, bad
+    assert any(m.startswith("zeka.modules.ai.service") for m in _imports(ZEKA / "modules" / "content" / "draft.py"))

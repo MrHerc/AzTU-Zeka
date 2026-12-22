@@ -92,6 +92,7 @@ route("/student/work/:id", async (el, p) => {
           <div class="tiny muted mt">${t("Maksimum bal: {n}", { n: num(a.max_score, 2) })}${a.week ? html` · ${t("Həftə {n}", { n: a.week })}${a.topic ? ": " + a.topic : ""}` : ""}
             · ${a.late_rule === "refuse" ? t("Son tarixdən sonra qəbul olunmur") : t("Gecikmiş göndəriş qəbul olunur və «gecikib» kimi qeyd edilir")}</div>
           ${a.files.length ? html`<h4 class="small mt">${t("Müəllimin faylları")}</h4><div class="stack-sm">${a.files.map((f) => html`<div>${fileLink(f)}</div>`)}</div>` : ""}
+          <div id="as-lab"></div>
         </div></section>
         ${a.rubric ? html`<section class="card" aria-labelledby="rub-h"><div class="card-h"><h3 id="rub-h">${ic("list", 17)} ${t("Rubrika")}</h3></div>
           <div class="card-b">${rubricTable(a.rubric, sub && sub.state === "returned" ? sub.rubric_marks : null)}
@@ -118,11 +119,23 @@ route("/student/work/:id", async (el, p) => {
         <div class="card-b" id="thread"></div></section></div>
     </div>`);
   on(el, "click", "[data-copy]", (e, b) => copyText(b.dataset.copy));
+  labLink($("#as-lab", el), a.id);
   if (open && !refused) workForm($("#work-form", el), a, latest);
   else mount($("#work-form", el), html`<p class="small muted" style="margin:0">${refused ? t("Son tarix keçib: bu tapşırıq gecikmiş göndərişi qəbul etmir")
     : t("İş qaytarılıb: dəyişmək üçün müəllim onu yenidən işləməyə qaytarmalıdır.")}</p>`);
   thread($("#thread", el), a);
 });
+
+// Task 53 (C-26): the published lab work a teaching document linked to this assignment, for a reader of the assignment
+// (none linked or live: doc_id null, nothing is shown)
+export async function labLink(box, aid) {
+  if (!box) return;
+  let d;
+  try { d = await api.get(`/api/teaching-docs/assignment/${aid}`); } catch { return; }
+  if (!d.doc_id) return;
+  mount(box, html`<div class="row wrap mt-sm"><a class="btn btn-sm" href="${d.url}" target="_blank" rel="noopener">${ic("book", 14)} ${t("Lab işini aç")}</a>
+    <span class="tiny muted">${d.title}</span></div>`);
+}
 
 // ---------------------------------------------------------------- the work form: text and files, uploaded one at a time
 export function sendFile(file, onProgress, url = "/api/classwork/files") {      // messaging's own raw route too (Task 52)
@@ -135,7 +148,7 @@ export function sendFile(file, onProgress, url = "/api/classwork/files") {      
     xhr.onload = () => {
       let d = null;
       try { d = JSON.parse(xhr.responseText); } catch { d = null; }
-      if (xhr.status === 200 && d) res(d);
+      if (xhr.status >= 200 && xhr.status < 300 && d) res(d);
       else rej(new Error((d && d.error) || t("Xəta baş verdi ({status})", { status: xhr.status })));
     };
     xhr.onerror = () => rej(new Error(t("Serverlə əlaqə yoxdur. İnternet bağlantısını yoxlayın.")));

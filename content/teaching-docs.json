@@ -1,0 +1,135 @@
+{
+ "_comment": "Task 53 (C-40, F8): the demo's teaching documents, seeded by store.seed_content through syllabus.service.seed_demo and content.service.seed_demo after the grade ledger's genesis (prod never seeds). One course: its syllabus, published with the grading scheme the course already has (nothing is regraded), then a published lab work, a lecture-notes draft and a submitted lab work for the department head's queue. 'days' are before the seed's clock. 'fill' gives a section's blocks by the template's key, added after the template's own blocks; 'cite' is [material title, heading] and its text is that passage word for word. ELM-2105 stays without a syllabus (docs/DEMO.md §9). Person-written text: shown as written, never translated.",
+ "course": "FİZ-1103",
+ "head": "kafedra",
+ "office": "tedris",
+ "syllabus": {
+  "days": {"write": 75, "submit": 74, "approve": 72, "publish": 71},
+  "protocol_no": "1",
+  "data": {
+   "aim": "Tələbəyə mexanikanın əsas qanunlarını mühəndislik məsələlərinə tətbiq etmək və fiziki ölçmələri düzgün aparmaq bacarığı vermək.",
+   "description": "Kinematika, Nyuton qanunları, qüvvələr, iş və enerji.\nHər həftə bir mühazirə, bir məşğələ və bir laboratoriya dərsi keçirilir.",
+   "outcomes": [
+    {"id": "N1", "text": "Kinematikanın düsturlarını düzxətli hərəkətin məsələlərinə tətbiq edir", "bloom": "apply"},
+    {"id": "N2", "text": "Cismə təsir edən qüvvələri Nyuton qanunları əsasında təhlil edir", "bloom": "analyze"},
+    {"id": "N3", "text": "Saxlanma qanunları ilə iş, enerji və impuls məsələlərini həll edir", "bloom": "apply"},
+    {"id": "N4", "text": "Mexaniki kəmiyyətləri laboratoriya qurğusunda ölçür", "bloom": "apply"},
+    {"id": "N5", "text": "Təcrübədə alınan nəticənin xətasını qiymətləndirir", "bloom": "evaluate"},
+    {"id": "N6", "text": "Fırlanma və rəqs hərəkətinin qanunauyğunluqlarını izah edir", "bloom": "understand"}
+   ],
+   "plan": [
+    {"week": 1, "topic": "Kinematika: yerdəyişmə, sürət və təcil", "outcomes": ["N1"], "activity": "Məsələ həlli: vahidlərin çevrilməsi"},
+    {"week": 2, "topic": "Bərabərtəcilli hərəkət və sərbəst düşmə", "outcomes": ["N1", "N4", "N5"], "activity": "Laboratoriya işi 1"},
+    {"week": 3, "topic": "Nyuton qanunları və qüvvələr", "outcomes": ["N2"], "activity": "Məsələ həlli: əvəzləyici qüvvə"},
+    {"week": 4, "topic": "Sürtünmə qüvvəsi", "outcomes": ["N2", "N4", "N5"], "activity": "Laboratoriya işi 2"},
+    {"week": 5, "topic": "Ümumdünya cazibə qanunu", "outcomes": ["N2"], "activity": "Məsələ həlli"},
+    {"week": 6, "topic": "Çevrə üzrə hərəkət", "outcomes": ["N1", "N2"], "activity": "Sərbəst iş 1-in təqdimi"},
+    {"week": 7, "topic": "İmpuls və impulsun saxlanması qanunu", "outcomes": ["N3"], "activity": "Kollokvium 1"},
+    {"week": 8, "topic": "Mexaniki iş və güc", "outcomes": ["N3"], "activity": "Məsələ həlli"},
+    {"week": 9, "topic": "Mexaniki enerji və enerjinin saxlanması qanunu", "outcomes": ["N3", "N4", "N5"], "activity": "Laboratoriya işi 3"},
+    {"week": 10, "topic": "Elastiki və qeyri-elastiki toqquşmalar", "outcomes": ["N3"], "activity": "Məsələ həlli"},
+    {"week": 11, "topic": "Bərk cismin fırlanma hərəkəti", "outcomes": ["N6"], "activity": "Məsələ həlli"},
+    {"week": 12, "topic": "İmpuls momenti və onun saxlanması", "outcomes": ["N6"], "activity": "Sərbəst iş 2-nin təqdimi"},
+    {"week": 13, "topic": "Rəqsi hərəkət: riyazi və yaylı rəqqas", "outcomes": ["N4", "N5", "N6"], "activity": "Laboratoriya işi 4"},
+    {"week": 14, "topic": "Mexaniki dalğalar", "outcomes": ["N6"], "activity": "Kollokvium 2"},
+    {"week": 15, "topic": "Fənnin yekunu və imtahana hazırlıq", "outcomes": ["N1", "N2", "N3", "N6"], "activity": "Məsələ həlli"}
+   ],
+   "assessment": [
+    {"name": "Davamiyyət", "kind": "attendance", "weight": 10, "outcomes": []},
+    {"name": "Sərbəst iş 1", "kind": "component", "weight": 5, "outcomes": ["N1", "N2"]},
+    {"name": "Sərbəst iş 2", "kind": "component", "weight": 5, "outcomes": ["N3", "N6"]},
+    {"name": "Laboratoriya / məşğələ", "kind": "component", "weight": 10, "outcomes": ["N4", "N5"]},
+    {"name": "Kollokvium 1", "kind": "component", "weight": 10, "outcomes": ["N1", "N2"]},
+    {"name": "Kollokvium 2", "kind": "component", "weight": 10, "outcomes": ["N3", "N6"]},
+    {"name": "İmtahan", "kind": "exam", "weight": 50, "outcomes": ["N1", "N2", "N3", "N6"]}
+   ],
+   "rules": {
+    "attendance_limit": 25,
+    "late_policy": "Laboratoriya işinin hesabatı növbəti laboratoriya dərsinə qədər təhvil verilir.",
+    "ai_policy": "allowed",
+    "ai_note": "AI tutordan izah və məşq üçün istifadə olunur; ölçmə nəticələrini və hesabatı tələbə özü yazır."
+   },
+   "prerequisites": ["Ali riyaziyyat I (paralel)"],
+   "literature": [
+    {"title": "University Physics Volume 1. OpenStax, Rice University", "kind": "main"},
+    {"title": "8.01SC Classical Mechanics (Fall 2016). MIT OpenCourseWare", "kind": "extra"}
+   ],
+   "workload": {"lecture": 30, "seminar": 30, "lab": 30, "independent": 60}
+  }
+ },
+ "docs": [
+  {
+   "state": "published",
+   "kind": "lab_work", "weeks": [2], "lab_no": 1,
+   "title": "Laboratoriya işi № 1. Sərbəst düşmə təcilinin təyini",
+   "days": {"write": 62, "submit": 61, "approve": 60, "publish": 59},
+   "protocol_no": "2",
+   "fill": {
+    "aim": [{"type": "text", "text": "Verilmiş hündürlükdən düşən kürəciyin düşmə müddətini ölçmək, sərbəst düşmə təcilini hesablamaq və alınan qiyməti məlum qiymətlə müqayisə etmək."}],
+    "theory": [
+     {"type": "text", "cite": ["Mühazirə 1. Kinematika: yerdəyişmə, sürət və təcil", "Sərbəst düşmə"], "text": "Hava müqaviməti nəzərə alınmadıqda bütün cisimlər Yer səthi yaxınlığında eyni təcillə düşür. Sərbəst düşmə təcili g hərfi ilə işarə olunur və təxminən 9,8 m/s²-ə bərabərdir."},
+     {"type": "text", "text": "Başlanğıc sürəti sıfır olan cismin t müddətində düşdüyü hündürlük bərabərtəcilli hərəkətin düsturu ilə tapılır:"},
+     {"type": "formula", "tex": "h = \\frac{g t^2}{2}", "caption": "Düşmə hündürlüyü"}
+    ],
+    "equipment": [{"type": "text", "text": "- Elektromaqnitli tutqacı olan şaquli ştativ\n- Polad kürəcik\n- İki fotodatçiki olan elektron saniyəölçən (dəqiqliyi 0,001 s)\n- Ölçü xətkeşi (dəqiqliyi 1 mm)"}],
+    "safety": [{"type": "text", "text": "- İşə icazə aldıqdan sonra başlayın.\n- Ştativi masanın kənarından ən azı 20 sm aralı qoyun və möhkəm bərkidin.\n- Kürəcik düşən yerə əlinizi uzatmayın, qutunu əvvəlcədən yerinə qoyun.\n- Elektromaqniti ölçmələr arasında söndürün: uzun müddət qoşulu qaldıqda qızır.\n- Zədələnmiş naqil gördükdə qurğunu şəbəkədən ayırın və dərhal xəbər verin."}],
+    "procedure": [{"type": "text", "text": "1. Fotodatçiklər arasındakı məsafəni xətkeşlə 0,50 m təyin edin.\n2. Elektromaqniti qoşun, kürəciyi tutqaca bərkidin.\n3. Saniyəölçəni sıfırlayın və elektromaqniti söndürün.\n4. Düşmə müddətini cədvələ yazın, ölçməni daha iki dəfə təkrar edin.\n5. Təcrübəni 0,75 m və 1,00 m hündürlük üçün təkrar edin.\n6. Hər hündürlük üçün orta müddəti və təcili hesablayın."}],
+    "tables": [{"type": "table", "replace": true, "caption": "Düşmə müddətinin ölçülməsi", "header": true, "rows": [["№", "h, m", "t₁, s", "t₂, s", "t₃, s", "t (orta), s", "g, m/s²"], ["1", "0,50", "", "", "", "", ""], ["2", "0,75", "", "", "", "", ""], ["3", "1,00", "", "", "", "", ""]]}],
+    "calculations": [
+     {"type": "text", "text": "Hər hündürlük üçün təcili orta müddətə görə hesablayın, sonra üç qiymətin ortasını tapın."},
+     {"type": "formula", "tex": "g = \\frac{2 h}{t^2}", "caption": "Sərbəst düşmə təcili"},
+     {"type": "formula", "tex": "\\varepsilon = \\frac{\\Delta h}{h} + 2 \\frac{\\Delta t}{t}", "caption": "Nisbi xəta"}
+    ],
+    "questions": [{"type": "questions", "items": [
+     {"text": "Sərbəst düşmə hansı hərəkət növüdür?", "answer": "Başlanğıc sürəti sıfır olan bərabərtəcilli hərəkətdir."},
+     {"text": "Düşmə müddəti kürəciyin kütləsindən asılıdırmı? Cavabınızı əsaslandırın.", "answer": "Hava müqaviməti nəzərə alınmadıqda asılı deyil: bütün cisimlər eyni təcillə düşür."},
+     {"text": "Müddətin ölçmə xətası nəticəyə niyə hündürlüyün xətasından daha çox təsir edir?", "answer": "Düsturda müddət kvadratdadır, ona görə onun nisbi xətası ikiqat toplanır."}
+    ]}]
+   }
+  },
+  {
+   "state": "draft",
+   "kind": "lecture_notes", "weeks": [3, 5], "lab_no": null,
+   "title": "Mühazirə konspekti. Nyuton qanunları və cazibə",
+   "days": {"write": 1},
+   "fill": {
+    "w3.text": [
+     {"type": "text", "checked": true, "cite": ["Mühazirə 2. Nyuton qanunları və qüvvələr", "Nyutonun birinci qanunu"], "text": "Cismə təsir edən qüvvələrin əvəzləyicisi sıfıra bərabərdirsə, cisim sükunət halını və ya bərabərsürətli düzxətli hərəkətini saxlayır. Bu qanun ətalət qanunu da adlanır."},
+     {"type": "text", "cite": ["Mühazirə 2. Nyuton qanunları və qüvvələr", "Nyutonun ikinci qanunu"], "text": "Cismin təcili ona təsir edən qüvvələrin əvəzləyicisi ilə düz, kütləsi ilə tərs mütənasibdir. Təcilin istiqaməti əvəzləyici qüvvənin istiqaməti ilə üst-üstə düşür."},
+     {"type": "formula", "tex": "F = m a", "caption": "Nyutonun ikinci qanunu"},
+     {"type": "text", "cite": ["Mühazirə 2. Nyuton qanunları və qüvvələr", "Nyutonun üçüncü qanunu"], "text": "İki cisim bir-birinə modulca bərabər və istiqamətcə əks olan qüvvələrlə təsir edir. Bu qüvvələr müxtəlif cisimlərə tətbiq olunduğu üçün bir-birini tarazlaşdırmır."}
+    ],
+    "w3.selfcheck": [{"type": "questions", "items": [{"text": "Əvəzləyici qüvvə sıfırdırsa, cisim hərəkət edə bilərmi?", "answer": "Bəli, bərabərsürətli düzxətli hərəkətini saxlayır."}]}],
+    "w5.text": [{"type": "gap"}],
+    "w5.concepts": [{"type": "gap"}],
+    "w5.selfcheck": [{"type": "gap"}]
+   }
+  },
+  {
+   "state": "submitted",
+   "kind": "lab_work", "weeks": [4], "lab_no": 2,
+   "title": "Laboratoriya işi № 2. Sürüşmə sürtünmə əmsalının təyini",
+   "days": {"write": 3, "submit": 2},
+   "fill": {
+    "aim": [{"type": "text", "text": "Üfüqi səthdə bərabərsürətli çəkilən tircik üçün sürtünmə qüvvəsini ölçmək və sürüşmə sürtünməsi əmsalını hesablamaq."}],
+    "theory": [
+     {"type": "text", "cite": ["Mühazirə 2. Nyuton qanunları və qüvvələr", "Sürtünmə qüvvəsi"], "text": "Sürüşmə sürtünməsi qüvvəsi səthə perpendikulyar təzyiq qüvvəsi ilə sürtünmə əmsalının hasilinə bərabərdir. Üfüqi səthdə təzyiq qüvvəsi ağırlıq qüvvəsinə bərabərdir."},
+     {"type": "text", "text": "Tircik bərabərsürətli çəkildikdə dinamometrin göstərdiyi qüvvə sürtünmə qüvvəsinə bərabər olur."},
+     {"type": "formula", "tex": "F = \\mu N", "caption": "Sürüşmə sürtünməsi qüvvəsi"}
+    ],
+    "equipment": [{"type": "text", "text": "- Taxta lövhə və qarmaqlı taxta tircik\n- Dinamometr (0–5 N, bölgüsü 0,1 N)\n- 100 qramlıq dörd yük\n- Tərəzi"}],
+    "safety": [{"type": "text", "text": "- İşə müəllimin icazəsi ilə başlayın.\n- Yükləri masanın kənarına qoymayın.\n- Dinamometri ölçü həddindən (5 N) artıq dartmayın.\n- İş bitdikdən sonra yükləri qutuya yığın."}],
+    "procedure": [{"type": "text", "text": "1. Tirciyin kütləsini tərəzi ilə ölçün.\n2. Tirciyi lövhənin üzərinə qoyun və dinamometrlə üfüqi istiqamətdə bərabərsürətli çəkin.\n3. Dinamometrin göstərişini cədvələ yazın.\n4. Tirciyin üzərinə növbə ilə bir, iki, üç və dörd yük qoyaraq ölçməni təkrar edin.\n5. Hər hal üçün təzyiq qüvvəsini və sürtünmə əmsalını hesablayın."}],
+    "tables": [{"type": "table", "replace": true, "caption": "Sürtünmə qüvvəsinin ölçülməsi", "header": true, "rows": [["№", "Yüklərin sayı", "m, kq", "N, N", "F, N", "μ"], ["1", "0", "", "", "", ""], ["2", "1", "", "", "", ""], ["3", "2", "", "", "", ""], ["4", "3", "", "", "", ""], ["5", "4", "", "", "", ""]]}],
+    "calculations": [
+     {"type": "formula", "tex": "\\mu = \\frac{F}{m g}", "caption": "Sürtünmə əmsalı"},
+     {"type": "text", "text": "Beş ölçmə üzrə əmsalın orta qiymətini tapın və F-in N-dən asılılıq qrafikini qurun."}
+    ],
+    "questions": [{"type": "questions", "items": [
+     {"text": "Sürtünmə əmsalı tirciyin kütləsindən asılıdırmı?", "answer": "Asılı deyil: kütlə artdıqca təzyiq və sürtünmə qüvvələri eyni nisbətdə artır."},
+     {"text": "Tircik niyə bərabərsürətli çəkilməlidir?", "answer": "Yalnız bu halda dartı qüvvəsi sürtünmə qüvvəsinə bərabərdir."}
+    ]}]
+   }
+  }
+ ]
+}

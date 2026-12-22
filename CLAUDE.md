@@ -40,7 +40,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 4500 tests, about 30 min; uses a temp database, never touches data/
+python -m pytest -q                               # 4700 tests, about 30 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -51,10 +51,11 @@ python tools/loadtest.py --scenario chat --users 300 --seconds 300 --dataset fac
 python tools/queryplan.py --dataset university    # full scans of tables > 1 000 rows on the read routes and the timetable builder's (must be none)
 python tools/eval_assistant.py tests/eval/assistant_az.jsonl   # campus assistant: 50 questions, at least 45 right (Task 32)
 python tools/eval_tutor.py tests/eval/tutor_az.jsonl [--json] # AI tutor on the offline engine: 94 cases, thresholds in the tool, exit 1 on a broken one (Task 51)
+python tools/eval_content.py tests/eval/content_az.jsonl    # teaching documents' offline drafts: sources, gaps, citations word for word, exit 1 on a broken threshold (Task 53)
 python tools/ttbench.py --units 1250 [--groups 300 --teachers 90 --rooms 60 --iters 50000]   # timetable solver timings (Task 48, docs/perf/timetable.md)
 python backend/manage.py jobs run                  # also one chunk of the oldest queued timetable builder run (job timetable.work, every 30 s; pages /admin/timetable/build, /dept/timetable, /office/timetable, /teacher/availability) and, daily, timetable.health
 
-python tools/i18n.py lint                 # user-visible strings not wrapped for translation (72 known: official documents are Azerbaijani)
+python tools/i18n.py lint                 # user-visible strings not wrapped for translation (73 known: official documents are Azerbaijani)
 python tools/i18n.py extract              # refresh i18n/source/*, write untranslated keys to i18n/todo/*.json
 python tools/i18n.py build                # i18n/{en,ru}/*.json -> frontend/locales/*.json + backend/zeka/core/locales/*.json
 python tools/i18n.py stats                # coverage per language (must stay 100%)
@@ -431,6 +432,27 @@ rather than share it between, say, a load type and a tip label.
   question set `tests/eval/tutor_az.jsonl` and `tools/eval_tutor.py` run in CI: a retrieval or ladder change re-runs
   it; a miss fixes the term list or the ranking, never a threshold. `ai.digest` tells a course's head weekly (counts
   only). The named rate limiters and `ai.repo.own()` keep their connections (per process and database file).
+
+- **Teaching documents (Task 53, `modules/content`, migrations `0530`–`0532`; `docs/plans/content/`).** A block's
+  `origin`, `cite`, `checked` and `edited` are the server's: `domain.merge` takes them from the stored copy, never from a
+  client. A machine's block (`MARKED`) stops the submission until the teacher edits or confirms it; a `gap` until they
+  write it. Sources are the course's own uploaded materials: never the FAQ, a replaced version or a material published
+  from a document (`materials.doc_id`; the syllabus assistant leaves those out too). A citation is the material's text
+  word for word (`tools/eval_content.py`); a miss fixes the rule, never the threshold. A document's reach is
+  `service.reach`, read again under the write lock; a department head sees submitted versions only. Steps name their
+  version in the path and check in the order 404, 403, 400, 409, 429. A published version is the course's one material of
+  the document (`flow`): `INSERT INTO materials` has two writers (a test counts them), and any material published in one
+  course moves the search's term weights in all of them: re-run `tools/eval_tutor.py` after a change of the demo's texts.
+  Versions and steps are guarded by triggers (`contentfix.move` walks the chain in tests). A version is written of the
+  text its page saw (`rev`), the title page over the one its form was opened with (`meta_rev`), a submission as an
+  automatic version (it never meets the 50 kept by hand); a department head, the queue, the lists and every notice show
+  the title of the newest version past `saved` (`seen_meta`), never the working one; live is `repo.LIVE` (a retracted
+  newer edition leaves nothing live). «Yeni sillabusa uyğunlaşdır» (`adopt`) and a copy to other weeks rewrite the
+  outcomes and the week keys. A refused autosave marks its place and moves nobody (`markInvalid` in the editor). The model is asked only by
+  «AI ilə yaz», one section a call, outside the write lock (`assist_until` claims the document). `content_docs.authors` is
+  a JSON list: triggers copy it to `content_authors` (0532) for the person's export. The demo's documents are FİZ-1103's
+  (teacher `sebine`, seeded after the ledger's genesis by `store.seed_content`; `kafedra` holds a grant on that course):
+  a test counting syllabi, the review queue or materials counts those too; ELM-2105 has no syllabus on purpose.
 
 ## Branch state (2026-11-25)
 

@@ -127,6 +127,15 @@
   "perm": null,
   "slow": false
  },
+ "DELETE /api/teaching-docs/{id:int}": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /.well-known/security.txt": {
   "access": "public",
   "audit_read": null,
@@ -1941,6 +1950,114 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/teaching-docs/assignment/{aid:int}": {
+  "access": [
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/courses": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/courses/{id:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/courses/{id:int}/copy-sources": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/files/{id:int}": {
+  "access": [
+   "dept_head",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/queue": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/{id:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/{id:int}/compare": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/{id:int}/notes": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/{id:int}/sources": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/teaching-docs/{id:int}/versions/{vid:int}": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/timetable": {
   "access": [
    "academic_office",
@@ -2248,6 +2365,17 @@
    "dept_head",
    "leader",
    "office",
+   "student",
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /teaching-doc/{id:int}": {
+  "access": [
+   "dept_head",
    "student",
    "teacher"
   ],
@@ -3902,6 +4030,207 @@
   "perm": null,
   "slow": false
  },
+ "POST /api/teaching-docs/courses/{id:int}/copy": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/courses/{id:int}/docs": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/files": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false,
+  "upload": 5242880
+ },
+ "POST /api/teaching-docs/{id:int}/assignment": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/blocks/{bid}/confirm": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/draft": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/notes": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/notes/{nid:int}/resolve": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/questions": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/sections/{sid}/assist": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": true
+ },
+ "POST /api/teaching-docs/{id:int}/sections/{sid}/quote": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/syllabus": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/approve": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/publish": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/restore": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/retract": {
+  "access": [
+   "dept_head",
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/return": {
+  "access": [
+   "dept_head"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/submit": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "POST /api/teaching-docs/{id:int}/versions/{vid:int}/withdraw": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "POST /api/timetable": {
   "access": [
    "academic_office",
@@ -4364,6 +4693,26 @@
    "teacher"
   ],
   "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/teaching-docs/{id:int}": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "PUT /api/teaching-docs/{id:int}/meta": {
+  "access": [
+   "teacher"
+  ],
+  "audit_read": null,
+  "body": 614400,
   "demo": false,
   "perm": null,
   "slow": false

@@ -345,6 +345,17 @@ Ayarsız qısa müddətlər: `doc_keys` (5 dəqiqə), `rate_hits` və `login_blo
 | `messaging_restrictions.set_by` | Məhdudiyyəti qoyan moderator | yox: icraçı | saxla | `messaging_keep_days` | İ |
 | `channel_notices.author_id` | Sinif söhbətinin yeni mesajı: üzvlərə bildiriş gözləyir (30 saniyəlik iş) | yox: bir neçə saniyəlik növbə | sil | iş göndərəndə | T |
 | `messaging_digests.user_id` | Gündəlik e-poçt xülasəsinin son günü və son sayılan mesaj | bəli | sil | hesabla | T |
+| `content_docs.created_by` | Tədris sənədini (lab işi, konspekt, metodik vəsait) yaradan müəllim (Task 53) | bəli: sənəd sətri (işçi nüsxə ilə) | saxla, əgər təqdim olunubsa; heç vaxt təqdim olunmamış qaralama versiyaları və şəkil bağlantıları ilə silinir | Q-müddət | İ |
+| `content_docs.work_by` | İşçi nüsxəni son saxlayan | yox: icraçı | saxla | Q-müddət | İ |
+| `content_authors.user_id` | Sənədin titul vərəqində müəllif kimi göstərilən müəllim (`content_docs.authors` siyahısının nüsxəsi) | bəli: həmin sənədin adı və titulu; başqasının sənədində işçi nüsxə və rəyçilər göstərilmir | saxla | sənəd qədər | İ |
+| `content_versions.author_id` | Tədris sənədinin versiyasını yazan (mətn və titul ilə) | bəli | saxla (təqdim olunmuş versiya kafedranın qeydidir); qaralama yaradanla silinir | Q-müddət | İ |
+| `content_versions.decided_by` | Versiya haqqında qərar verən kafedra müdiri | yox: icraçı | saxla | Q-müddət | İ |
+| `content_steps.user_id` | Təqdimetmə, təsdiq, qaytarma, dərc addımını atan | yox: icraçı (yalnız əlavə olunur) | saxla | Q-müddət | İ |
+| `content_notes.author_id` | Kafedra müdirinin sənədin bölməsinə qeydi (mətni ilə) | bəli; sənədi yaradanın ixracında da var, yazan yalnız rolla göstərilir | saxla | Q-müddət | İ |
+| `content_notes.resolved_by` | Qeydi həll edən baş müəllim | yox: icraçı | saxla | Q-müddət | İ |
+| `content_figures.added_by` | Şəkli sənədə əlavə edən | yox: icraçı | saxla | sənəd qədər | İ |
+| `content_figures.confirmed_by` | Üçüncü tərəfin şəklinə icazəni təsdiq edən müəllim | yox: icraçı | saxla | sənəd qədər | İ |
+| `content_links.created_by` | Dərc olunmuş sənədi tapşırığa və ya sual bankına bağlayan | yox: icraçı | saxla | Q-müddət | İ |
 | `planner_blocks.student_id` | «Mənim həftəm»də tələbənin qəbul etdiyi hazırlıq blokları: element (iş, imtahan, plan addımı), gün, saat (Task 54) | bəli | sil | 180 gün (günündən sonra) | T |
 | `planner_skips.student_id` | Təklifləri söndürülmüş elementlər («Lazım deyil») | bəli | sil | 365 gün (yaranandan sonra) | T |
 | `planner_warnings.student_id` | Davamiyyət və bal xəbərdarlığı: səviyyə, tələbənin öz dərc olunmuş rəqəmləri (jurnalın surəti, mənbə deyil), bildirilən səviyyə | bəli | sil | şərt aradan qalxandan 30 gün; semestr bağlananda | T |
@@ -379,6 +390,15 @@ mesajları və birbaşa söhbətlərinin hər iki tərəfi var (silinmiş və gi
 söhbətdəki mesajları qalır (qarşı tərəfin qeydi, ad «#id» olur), sinif söhbətindəki mesajları «silinib» olur (mətn və
 terminlər dərhal, faylları ən çox bir gün sonra `messaging.files` işində). Açıq şikayətin surəti və insidentin söhbəti bağlanana
 qədər qalır: sübut silmə ilə itməsin.
+
+Tədris sənədləri (Task 53, SA-C43). `content_docs.authors` titul vərəqinin müəlliflərini fənn müəllimlərinin id-ləri kimi
+(JSON siyahı) saxlayır: ad təqdimetmədə versiyanın `meta`-sına köçür, silmədə ad hesabla birlikdə anonimləşir (id qalır).
+`content_docs.reviewers` rəyçinin adı, elmi dərəcəsi və iş yeridir: müəllimin titula yazdığı üçüncü şəxsdir, sistem
+istifadəçisi deyil, e-poçt və telefon qəbul olunmur. Təqdim olunmuş sənəd, versiyaları, addımları və qərarları kafedranın
+qeydidir: silmədə qalır (`syllabus_steps` kimi). Heç vaxt təqdim olunmamış qaralama yaradanı ilə birlikdə dərhal silinir,
+şəkil faylları isə ən çox bir gün sonra `content.clean` işində (sətri və diskdəki baytları). Şəkil
+yüklənəndə metadata (EXIF, GPS, XMP, IPTC, şərhlər) kəsilir; sənədə düşməyən şəkil bir gündən sonra `content.clean` işində
+silinir. Sənədin mətni və promptu tələbə məlumatı daşımır.
 
 ## Qərarlar
 

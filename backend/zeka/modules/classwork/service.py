@@ -585,6 +585,24 @@ def extend(c, user, aid: int, body) -> tuple[str, object]:
     return "ok", teacher_view(c, user, aid)
 
 
+def reached(c, user, aid: int) -> dict | None:
+    """{id, course_id, title, published, ever_graded} of an assignment the user reads by this module's own rule (a teacher of
+    some of its students, a draft too; a student of its audience, published only), None otherwise (Task 53, SA-C39: the
+    teaching document a lab assignment links answers only where the assignment does)."""
+    m = _mine(c, user, aid) if user["role"] in TEACHERS else None
+    a = m[0] if m else (f[0] if (f := _for_student(c, user, aid)) else None)
+    if a is None:
+        return None
+    return {"id": a["id"], "course_id": a["course_id"], "title": a["title"], "published": bool(a["published_at"]),
+            "max_score": a["max_score"], "ever_graded": repo.ever_graded(c, aid) if m else None}
+
+
+def rubric_problem(raw, maximum: float) -> dict | None:
+    """Why a rubric is not one an assignment of this maximum takes (its domain.rubric_input), None when it is (Task 53,
+    F14: a lab work's assessment block checked before it becomes an assignment's rubric)."""
+    return domain.rubric_input(raw, maximum)[1]
+
+
 def view(c, user, aid: int) -> dict | None:
     """The assignment page: the teacher's view, or the student's with their own work, its versions and their files."""
     if user["role"] in TEACHERS:

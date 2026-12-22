@@ -21,13 +21,19 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
                # Task 54: a suggestion of the week is accepted and its block moved, the feed is read at its own address
                "/api/planner/week": ("", json.dumps({"days": [{"items": [{"type": "lesson"}, {"type": "suggestion", "kind": "work",
                                                      "ref": "12", "day": "2026-11-20", "start": "14:00"}]}]}).encode()),
-               "/api/planner/blocks": ("", b'{"id": 51}'), "/api/me/calendar": ("", b'{"url": "http://h/ical/x7/key.ics"}')}
+               "/api/planner/blocks": ("", b'{"id": 51}'), "/api/me/calendar": ("", b'{"url": "http://h/ical/x7/key.ics"}'),
+               # Task 53: a new document is drafted, the teacher's own one is saved as a version and that version submitted
+               "/api/teaching-docs/courses/11/docs": ("", b'{"doc": {"id": 51}, "rev": 0}'),
+               "/api/teaching-docs/52": ("", b'{"rev": 1, "sections": [], "versions": [{"id": 53}]}'),
+               "/api/teaching-docs/52/versions/53/submit": ("", b'{"versions": [{"id": 53}]}')}
     tt = {"term": 1, "version": 2, "group": 3, "teacher": 4, "room": 5, "placement": {"id": 6, "weekday": 1, "period": 2, "room_id": 5},
           "programme": 8, "course": 9, "department": 10, "work_role": "DD-WRL-001", "verify": "ABCDEFGHJKMN", "qp_course": 11,
           "integrity": {"student": 11, "actor": 12, "day": "2026-09-01", "request": "ab" * 16},
           "classwork": {"course": 11, "assignment": 12, "group": 3, "post": 13, "submission": 14},
           "messaging": {"teacher": 15, "direct": 16, "chat": 17, "report": 18, "word": "sual", "before": 19, "student_msg": 20},
-          "tutor": {"course": 11}}
+          "tutor": {"course": 11},
+          "content": {"course": 11, "assignment": 12, "copy": 54, "first": {
+              "published": {"id": 55, "vid": 56, "file": 57}, "submitted": {"id": 58, "vid": 59, "file": 60, "section": "s1"}, "saved": {"id": 52, "file": 61}}}}
     steps, answer, seen = queryplan._routes("zeka_sid=student", [7], (3, ["zeka_sid=entry"], "zeka_sid=proctor"), tt, "zeka_sid=other"), None, []
     while True:
         try:
@@ -121,6 +127,26 @@ def test_every_exam_request_and_the_leader_s_sign_in_is_a_step(monkeypatch):
         ("tutor", "GET", "/api/tutor/N/history", "zeka_sid=other"),
         ("tutor", "POST", "/api/auth/demo", "")] + [("tutor", "GET", x, "zeka_sid=leader") for x in (               # the teacher
         "/api/courses/N/tutor/insights", "/api/courses/N/tutor/insights?weeks=N", "/api/teacher/home")] + [
-        ("tutor", "POST", "/api/auth/demo", ""), ("tutor", "GET", "/api/admin/ai", "zeka_sid=leader")]                  # the administrator
+        ("tutor", "POST", "/api/auth/demo", ""), ("tutor", "GET", "/api/admin/ai", "zeka_sid=leader")] + [              # the administrator
+        ("content", m, x, c) for m, x, c in (                                                                       # Task 53 (C-41): the teacher
+            ("POST", "/api/auth/demo", ""),
+            *(("GET", x, "zeka_sid=leader") for x in (
+                "/api/teaching-docs/courses", "/api/teaching-docs/courses/N", "/api/teaching-docs/N", "/api/teaching-docs/N/versions/N",
+                "/api/teaching-docs/N/compare?a=N&b=N", "/api/teaching-docs/N/notes", "/api/teaching-docs/N/sources?q=qanun",
+                "/api/teaching-docs/courses/N/copy-sources", "/api/teaching-docs/files/N", "/api/teaching-docs/assignment/N", "/teaching-doc/N")),
+            ("POST", "/api/teaching-docs/courses/N/copy", "zeka_sid=leader"), ("POST", "/api/teaching-docs/courses/N/docs", "zeka_sid=leader"),
+            ("POST", "/api/teaching-docs/N/draft", "zeka_sid=leader"), ("GET", "/api/teaching-docs/N", "zeka_sid=leader"),
+            ("PUT", "/api/teaching-docs/N", "zeka_sid=leader"), ("POST", "/api/teaching-docs/N/versions", "zeka_sid=leader"),
+            ("GET", "/api/teaching-docs/N", "zeka_sid=leader"), ("POST", "/api/teaching-docs/N/versions/N/submit", "zeka_sid=leader"),
+            ("POST", "/api/auth/demo", ""),                                                                         # the department head
+            *(("GET", x, "zeka_sid=leader") for x in (
+                "/api/teaching-docs/queue", "/api/teaching-docs/queue?page=N", "/api/teaching-docs/courses", "/api/teaching-docs/courses/N",
+                "/api/teaching-docs/N", "/api/teaching-docs/N/notes", "/api/teaching-docs/files/N", "/teaching-doc/N")),
+            ("POST", "/api/teaching-docs/N/notes", "zeka_sid=leader"),
+            *(("POST", x, "zeka_sid=leader") for x in (
+                "/api/teaching-docs/N/versions/N/approve", "/api/teaching-docs/N/versions/N/publish", "/api/teaching-docs/N/questions",
+                "/api/teaching-docs/N/assignment")),
+            *(("GET", x, "zeka_sid=other") for x in ("/teaching-doc/N", "/api/teaching-docs/files/N", "/api/teaching-docs/assignment/N", "/api/courses/N")),
+            ("POST", "/api/teaching-docs/N/versions/N/retract", "zeka_sid=leader"))]
     assert later[-len(planner):] == planner
     assert len(seen) - len(later) == 6, "the mixed scenario's read and write routes (a teacher's /api/classes is classwork's)"

@@ -19,5 +19,6 @@ from ..modules.insight import routes as _insight  # noqa: F401  (Task 39)
 from ..modules.integrity import routes as _integrity  # noqa: F401  (Task 49, I-23)
 from ..modules.messaging import routes as _messaging  # noqa: F401  (Task 52)
 from ..modules.ai import routes as _ai  # noqa: F401  (Task 51)
+from ..modules.content import routes as _content  # noqa: F401  (Task 53)
 from ..modules.planner import routes as _planner  # noqa: F401  (Task 54)
 from .common import BASE_URL, R, after, before  # noqa: F401

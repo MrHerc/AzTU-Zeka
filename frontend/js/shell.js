@@ -29,11 +29,11 @@ export const NAV = {
                            ["heart", t("Dəstək planım"), "/student/plan", "plan"], ["message", t("Sual-cavab"), "/qa"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"]]],
             [t("Xidmətlər"), [["grid", t("E-xidmətlər"), "/student/services"], ["inbox", t("Müraciətlərim"), "/student/requests", "requests"], ["help", t("Kampus köməkçisi"), "/student/campus"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
-  dept_head: [[t("Kafedra"), [["inbox", t("Müraciətlər"), "/office"], ["message", t("Mesajlar"), "/messages", "messages"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["calcheck", t("Elektron jurnal"), "/journal"],
+  dept_head: [[t("Kafedra"), [["inbox", t("Müraciətlər"), "/office"], ["message", t("Mesajlar"), "/messages", "messages"], ["check", t("Sillabus təsdiqi"), "/syllabi"], ["file", t("Materialların təsdiqi"), "/dept/docs"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["target", t("Çərçivə əhatəsi"), "/frameworks/coverage"], ["calcheck", t("Elektron jurnal"), "/journal"],
               ["users", t("Siniflərim"), "/teacher/classes"], ["layers", t("Kafedranın sinifləri"), "/dept/classes"], ["calendar", t("Kafedra cədvəli"), "/dept/timetable"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"], ["clock", t("Qəbul saatları"), "/office-hours"], ["chart", t("Qəbul statistikası"), "/staff/office-hours"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   proctor: [[t("İmtahan"), [["shield", t("İmtahan nəzarəti"), "/proctor"]]], UNI_STAFF, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"]]]],
   teacher: [[t("Əsas"), [["home", t("Əsas səhifə"), "/teacher"], ["calendar", t("Dərs cədvəli"), "/teacher/schedule"], ["message", t("Mesajlar"), "/messages", "messages"], ["clock", t("Məşğulluq vaxtlarım"), "/teacher/availability"]]],
-            [t("Tədris"), [["users", t("Siniflərim"), "/teacher/classes"], ["calcheck", t("Elektron jurnal"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["book", t("Fənlərim"), "/teacher/courses"], ["layers", t("Sillabus"), "/teacher/syllabus"], ["wand", t("Test studiyası"), "/teacher/studio"], ["inbox", t("Tələbə sualları"), "/qa", "questions"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]],
+            [t("Tədris"), [["users", t("Siniflərim"), "/teacher/classes"], ["calcheck", t("Elektron jurnal"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["book", t("Fənlərim"), "/teacher/courses"], ["file", t("Tədris materialları"), "/teacher/docs"], ["layers", t("Sillabus"), "/teacher/syllabus"], ["wand", t("Test studiyası"), "/teacher/studio"], ["inbox", t("Tələbə sualları"), "/qa", "questions"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"], ["shield", t("İmtahan nəzarəti"), "/proctor"]]],
             [t("Peşəkar inkişaf"), [["cap", t("AI Akademiya"), "/teacher/academy"], ["cpu", t("Texnoloji həllər"), "/teacher/tools"]]],
             UNI, [t("Kömək"), [["buoy", t("Bələdçi"), "/guide"], ["grid", t("Tətbiqlər"), "/apps"], ["ticket", t("Dəstək"), "/support", "support"]]]],
   office: [[t("Dekanlıq"), [["inbox", t("Müraciətlər"), "/office", "office"], ["message", t("Mesajlar"), "/messages", "messages"], ["calcheck", t("Davamiyyət"), "/journal"], ["activity", t("Zəka Radar"), "/radar", "radar"], ["qr", t("Sənəd reyestri"), "/office/registry"], ["calendar", t("Fakültə cədvəli"), "/office/timetable"], ["shield", t("İmtahan-qiymət cədvəlləri"), "/office/exams"], ["check", t("Qiymət cədvəlləri"), "/office/statements"], ["edit", t("Düzəliş sorğuları"), "/office/corrections"], ["list", t("Sillabus icmalı"), "/syllabi/overview"], ["ticket", t("Dəstək sorğuları"), "/staff/support", "support"], ["alert", t("Forum şikayətləri"), "/staff/qa"], ["users", t("Klublar və şikayətlər"), "/staff/clubs"], ["chart", t("Qəbul statistikası"), "/staff/office-hours"]]],
@@ -60,7 +60,7 @@ const BOTTOM = {
 const QUICK = {
   student: [["file", t("Arayış sifariş et"), "/student/services?new=enrollment_certificate"], ["heart", t("Qayıbı üzrlü et (həkim arayışı)"), "/student/services?new=absence_excuse"],
             ["calcheck", t("Dərslərdən icazə istə"), "/student/services?new=leave_permission"], ["sparkles", t("AI tutora sual ver"), "/student/tutor"], ["ticket", t("Dəstəyə yaz"), "/support?tab=new"]],
-  teacher: [["activity", t("Zəka Radar: riskli tələbələr"), "/radar"], ["wand", t("AI ilə test yarat"), "/teacher/studio"], ["upload", t("Material yüklə"), "/teacher/courses"], ["layers", t("Sillabus hazırla"), "/teacher/syllabus"], ["cap", t("Akademiyada davam et"), "/teacher/academy"]],
+  teacher: [["activity", t("Zəka Radar: riskli tələbələr"), "/radar"], ["wand", t("AI ilə test yarat"), "/teacher/studio"], ["upload", t("Material yüklə"), "/teacher/courses"], ["layers", t("Sillabus hazırla"), "/teacher/syllabus"], ["file", t("Lab işi hazırla"), "/teacher/docs?new=lab_work"], ["cap", t("Akademiyada davam et"), "/teacher/academy"]],
   office: [["inbox", t("Yeni müraciətlər"), "/office"], ["megaphone", t("Xəbər dərc et"), "/staff/news?new=1"], ["qr", t("Sənədi yoxla"), "/office/registry"], ["ticket", t("Dəstək sorğuları"), "/staff/support"]],
   leader: [["chart", t("Pilot paneli"), "/leader"], ["smile", t("Rəylər və məmnuniyyət"), "/staff/feedback"], ["megaphone", t("Xəbər dərc et"), "/staff/news?new=1"]],
   admin: [["sliders", t("LLM tənzimləmələri"), "/admin"], ["list", t("Audit jurnalı"), "/admin/audit"], ["ticket", t("Dəstək sorğuları"), "/staff/support"]],
@@ -69,7 +69,8 @@ const QUICK = {
 const N_ICON = { request: ["inbox", "ic-blue"], attendance: ["calcheck", "ic-green"], news: ["news", "ic-coral"], event: ["calendar", "ic-coral"], quiz: ["quiz", "ic-navy"],
   question: ["help", "ic-amber"], answer: ["message", "ic-green"], message: ["message", "ic-blue"], academy: ["cap", "ic-violet"], sla: ["alert", "ic-red"],
   report: ["chart", "ic-amber"], exam: ["clock", "ic-amber"], support: ["ticket", "ic-blue"], plan: ["heart", "ic-violet"], radar: ["activity", "ic-red"],
-  dm: ["message", "ic-blue"], channel: ["users", "ic-navy"], moderation: ["shield", "ic-amber"], risk: ["alert", "ic-amber"], digest: ["list", "ic-blue"] };
+  dm: ["message", "ic-blue"], channel: ["users", "ic-navy"], moderation: ["shield", "ic-amber"], risk: ["alert", "ic-amber"], digest: ["list", "ic-blue"],
+  content: ["file", "ic-blue"] };
 export const notifIcon = (kind) => N_ICON[kind] || ["bell", "ic-navy"];
 let badgeTimer = null;
 const isMobile = () => window.matchMedia("(max-width: 980px)").matches;
@@ -337,7 +338,7 @@ document.addEventListener("keydown", (e) => {
 // Detail pages light up the menu section they were opened from, not the role's home page ("/student/course/1" -> "Fənlərim").
 const NAV_ALIAS = [[/^\/student\/course\//, "/student/courses"], [/^\/student\/apply\//, "/student/services"], [/^\/student\/work\//, "/student/work"],
   [/^\/student\/(quiz|attempt)\//, "/student/quizzes"], [/^\/teacher\/course\//, "/teacher/courses"],
-  [/^\/teacher\/(class|assignment|grade)\/|^\/teacher\/review$/, "/teacher/classes"], [/^\/dept\/classes\//, "/dept/classes"]];
+  [/^\/teacher\/(class|assignment|grade)\/|^\/teacher\/review$/, "/teacher/classes"], [/^\/dept\/classes\//, "/dept/classes"], [/^\/teacher\/doc\//, "/teacher/docs"], [/^\/dept\/doc\//, "/dept/docs"]];
 export function setActiveNav(path) {
   const alias = NAV_ALIAS.find(([rx]) => rx.test(path));
   if (alias) path = alias[1];

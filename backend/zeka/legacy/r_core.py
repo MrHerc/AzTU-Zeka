@@ -39,10 +39,10 @@ def _login(req, role, code, user=None):
     if not isinstance(role, str) or role not in logins:
         raise HTTPError(400, "Naməlum rol")
     u = row(c, "SELECT * FROM users WHERE username=?", (logins[role],))
-    if user and role == "student":              # demo storylines (Zəka Radar): sign in as one of the synthetic students
-        u = row(c, "SELECT * FROM users WHERE username=? AND role='student'", (str(user)[:40],))
+    if user and role in ("student", "teacher"):     # demo storylines: one of the synthetic students (Zəka Radar), another
+        u = row(c, "SELECT * FROM users WHERE username=? AND role=?", (str(user)[:40], role))      # demo teacher (Task 53)
         if not u:
-            raise HTTPError(404, "Tələbə tapılmadı")
+            raise HTTPError(404, "Tələbə tapılmadı" if role == "student" else "Müəllim tapılmadı")
     sid, headers = start_session(req, u, f"demo rol: {role}")    # a role switch ends the previous session
     return u, sid, headers
 

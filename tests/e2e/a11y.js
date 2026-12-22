@@ -5,7 +5,8 @@
 //     "work": <an assignment the demo student handed a version in for>, "cw_course": <the demo teacher's ELM-2105>,
 //     "cw_group": <the demo student's group>, "rubric": <the demo's published assignment with a rubric>,
 //     "lesson": <a held lesson of the course>, "dm": <the demo student's conversation with the demo teacher>, "channel": <a class chat of hers>,
-//     "report": <her report of the teacher's answer>, "teacher_name": "<the demo teacher's first name>"}'
+//     "report": <her report of the teacher's answer>, "teacher_name": "<the demo teacher's first name>",
+//     "doc": <a submitted lab work of the demo teacher>, "doc_course": <its course>, "doc_section": "<its theory section>"}'
 // axe-core comes from AXE_CORE (the path of axe.min.js) or require.resolve("axe-core"). Each page is checked in
 // Azerbaijani after it has settled, with the tour and the consent modal already done: a main page on a desktop and on a
 // phone, a screen added since Checkpoint F at 1280 and 390 px, each in the light and the dark theme, the screen in the
@@ -140,6 +141,18 @@ const SCREENS = X ? [
     await p.selectOption("#wk-day", { index: 14 }); await p.click(".modal-f .btn-primary"); await p.waitForSelector(".wk-err:not(:empty)"); }],
   ["student-week-settings", "student", "/#/student/week", null, async (p) => { await p.click("#wk-set"); await p.waitForSelector("#wk-max"); }],
   ["student-week-export", "student", "/#/student/week", null, async (p) => { await p.click("#wk-exp"); await p.waitForSelector("#wk-renew"); }],
+  // Task 53 (C-35): the teacher's courses and documents, the editor on a drafted section with the checklist, the department
+  // head's queue and reading page with a note, the print view
+  ["teaching-docs", "teacher", "/#/teacher/docs", null, async (p) => { await p.waitForSelector("[data-course]"); }],
+  ["teaching-docs-course", "teacher", `/#/teacher/docs/${X.doc_course}`, null, async (p) => { await p.waitForSelector("[data-doc]"); }],
+  ["teaching-doc-editor", "teacher", `/#/teacher/doc/${X.doc}`, null, async (p) => {
+    await p.click("[data-panel=checks]"); await p.waitForSelector("#td-panel [data-jump]");
+    if (await p.$eval("#td-pick", (n) => !!n.offsetParent)) { await p.keyboard.press("Escape"); await p.selectOption("#td-pick", X.doc_section); }
+    else await p.click(`.td-secs [data-sec="${X.doc_section}"]`);
+    await p.waitForSelector("#td-mid .td-marked"); }],
+  ["teaching-docs-queue", "dept_head", "/#/dept/docs", null, async (p) => { await p.waitForSelector("#tr-queue [data-doc]"); }],
+  ["teaching-doc-review", "dept_head", `/#/dept/doc/${X.doc}`, null, async (p) => { await p.waitForSelector("[data-note]"); }],
+  ["teaching-doc-print", "teacher", `/teaching-doc/${X.doc}`],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

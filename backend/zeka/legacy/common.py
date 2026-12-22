@@ -388,12 +388,15 @@ def after(req, ok):
 # Not the second factor's question (audited as step_up_asked), a limit (its own alert) or an exam page (the exam's log).
 TRACED_WRITES = ("/api/journal/", "/api/exams/", "/api/academic/", "/api/integrity/", "/api/admin/", "/api/directory/", "/api/syllabi/",
                  "/api/syllabus/", "/api/lessons/", "/api/submissions/", "/api/assignments/", "/api/courses/", "/api/integration/",
-                 "/api/messaging/", "/api/planner/")
+                 "/api/messaging/", "/api/planner/", "/api/teaching-docs/")
 UNTRACED_CODES = frozenset({"step_up_required"})
 # Task 52 (MSA-07): of a refused message write only a reach for what is not the caller's (404) or a role's refusal (a 403
 # without a reason) is traced; an everyday refusal with its reason (not taught, wait for a reply) or a bad body is not:
 # its path names a conversation, and the audit is read by the administrator and the leadership
 TRACED_ONLY = {"/api/messaging/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code),
+               # Task 53 (SA-C42): of a teaching document only a reach for what is not the caller's or a role's refusal; a
+               # stale revision (autosave every 3 s), a gate's 409 or a refusal with its reason would eat refusal_trace
+               "/api/teaching-docs/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code),
                # Task 54 (STA-05): the same for the student's planner: a block placed in the past or over a class is
                # everyday, not an attempt, and the audit would hold the student's day
                "/api/planner/": lambda ex: ex.status == 404 or (ex.status == 403 and not ex.code)}
@@ -641,9 +644,12 @@ def msg_out(m, kb=False):
 
 def search_chunks(course_id, q, k=4):
     """The course's sections that answer ``q`` (Task 51, T-11: hybrid retrieval with the course head's own term lines);
-    [] is the honest "no source". The course filter is inside the search: no stage sees another course's section."""
-    return engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id,
-                           extra=engine.INDEX["tutor_terms"].docs.get(course_id))
+    [] is the honest "no source". The course filter is inside the search: no stage sees another course's section. The
+    uploaded materials first; only when they answer nothing, the course's published teaching documents (Task 53, F7: a
+    document quotes its lecture, so the lecture keeps the citation; a topic only a document's author wrote comes from it)."""
+    extra = engine.INDEX["tutor_terms"].docs.get(course_id)
+    return (engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id and not m.get("doc"), extra=extra)
+            or engine.retrieve(engine.INDEX["chunks"], q, k, where=lambda m: m["course_id"] == course_id and m.get("doc"), extra=extra))
 
 
 def q_load(c, qid):

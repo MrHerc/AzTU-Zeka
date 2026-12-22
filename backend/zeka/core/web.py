@@ -282,7 +282,7 @@ class Router:
         self.routes.append((method, re.compile(regex), fn, roles, auth))
 
     def __call__(self, method, pattern, roles=None, auth=True, demo=False, slow=False, perm=None, audit_read=None, scope=None,
-                 stepup=False, upload: Upload | None = None):
+                 stepup=False, upload: Upload | None = None, body: int | None = None):
         if perm and roles:
             raise ValueError(f"{method} {pattern}: give roles= or perm=, not both")
         if stepup and (not auth or method == "GET"):
@@ -296,6 +296,7 @@ class Router:
             fn.scope = scope           # Task 27: "exam" routes answer only a session scoped to that exam, and only they do
             fn.stepup = stepup         # Task 49: prod asks the second factor again (legacy/common.py, within STEPUP_WINDOW)
             fn.upload = upload         # Task 50: a raw upload, spooled to disk before a handler slot (CW-10)
+            fn.body_max = body         # Task 53 (SA-C34): a JSON body over this many bytes is refused before it is read
             self.add(method, pattern, fn, perms.roles_for(perm) if perm else roles, auth)
             if upload:
                 self.uploads.append((method, self.routes[-1][1], upload))
@@ -400,6 +401,8 @@ def make_server(port: int, router: Router, static_dir: Path, before, after, log=
                     req.route_scope = getattr(fn, "scope", None)
                     req.route_stepup = getattr(fn, "stepup", False)
                     req.endpoint = fn
+                    if getattr(fn, "body_max", None) and req.length > fn.body_max:
+                        raise HTTPError(413, E("Sorğu çox böyükdür (maks. {n} KB)", n=fn.body_max // 1024))
                     if up:
                         self._receive(req, roles, auth, up)
                     # a slow upload waits here on its own thread, never inside a handler slot; a request that cannot pass

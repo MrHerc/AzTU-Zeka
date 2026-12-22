@@ -9,7 +9,7 @@ import json
 import re
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from ...core.i18n import E, S, S_, T3, Lit
 from ...legacy.store import J, audit, iso, notify, now, set_setting, setting
@@ -682,6 +682,35 @@ def published_for(c, user, cid: int) -> dict | None:
     return _version(c, repo.published(c, cid))
 
 
+def published_of_course(c, cid: int) -> dict | None:
+    """The course's newest published version, read without a reader's check (Task 53, C-03): the teaching documents'
+    service checks its own reach first. {id, version, data, created_at} or None."""
+    v = repo.published(c, cid)
+    return {"id": v["id"], "version": v["version"], "data": J(v["data"], {}), "created_at": v["created_at"]} if v else None
+
+
+def version_data(c, svid: int | None) -> dict | None:
+    """A syllabus version's text by its id, read without a reader's check (Task 53, C-25: the literature a teaching
+    document's version was written against; the document's own reach is checked first)."""
+    v = repo.version_by_id(c, svid) if svid else None
+    return J(v["data"], {}) if v else None
+
+
+def heads_of(c, cid: int) -> list[int]:
+    """The department heads whose scope covers the course (Task 53, C-24: who hears of a teaching document's submission),
+    the timetable's rule, as a submitted syllabus's notice reads it."""
+    from ..timetable import service as timetable        # here: the timetable module loads after this one
+    sc = repo.course_scope(c, cid)
+    return timetable.heads_of(c, sc["department_id"], sc["faculty_id"], cid) if sc else []
+
+
+def scope_of(c, user) -> dict:
+    """What the session's role covers ({all, faculties, departments, courses}), the rule ``covers`` reads (Task 53, C-21:
+    a teaching document's review queue filters by it in SQL)."""
+    from ..timetable import builder
+    return builder.scope_of(c, user)
+
+
 def _earlier_offering(c, user, cid: int) -> bool:
     """SEC-8D5-1: a course's author reads the published syllabus of an earlier offering of the same course, the one
     ``sources`` offers to copy: what a copy brings into the draft is readable before it is copied."""
@@ -1016,3 +1045,32 @@ def drafts_work(c) -> str:
         _settle(c, cid, outcome)
         c.commit()
     return f"drafts {made}"
+
+
+# ---------------------------------------------------------------- the demo (Task 53, C-40, F8)
+def seed_demo(c, cid: int, spec: dict, head: int, office: int, at) -> int:
+    """The demo's published syllabus (content/teaching-docs.json), called by ``store.seed_content`` only (prod never
+    seeds): written and submitted by the course's teacher, approved by ``head`` with its protocol, published by ``office``,
+    each step as ``act`` leaves it, with its digest and code. Its scheme is the one the course already has, so no final
+    grade is recomputed; no notice and no audit row. Answers the version's id."""
+    co = repo.course(c, cid)
+    rules = _rules(c, co)
+    data, problem = domain.validate(spec["data"], rules)
+    if problem:
+        raise AssertionError(problem)                     # content/teaching-docs.json is broken: a developer's error, never a user's
+    when = {k: iso(at - timedelta(days=n)) for k, n in spec["days"].items()}
+    vid = repo.add_version(c, cid, json.dumps(data, ensure_ascii=False), co["teacher_id"], when["write"])
+    protocol = {"protocol_no": spec["protocol_no"], "protocol_date": when["approve"][:10]}
+    for action, was, new, by, seal in (("submit", "draft", "submitted", co["teacher_id"], {}),
+                                       ("approve", "submitted", "approved", head, protocol)):
+        repo.set_status(c, vid, was, new, "", by, when[action], **seal)
+        repo.add_step(c, vid, action, by, "", when[action])
+    repo.freeze_tags(c, vid, cid)
+    v = repo.version(c, cid, vid)
+    dig = digest(c, v)
+    _set_status(c, v, "published", "", office, when["publish"], {"digest": dig})
+    repo.add_step(c, vid, "publish", office, f"sha256:{dig}", when["publish"])
+    modes, locked = _tutor_after(co, None, data["rules"]["ai_policy"])
+    repo.publish_course(c, cid, json.dumps(domain.course_grading(data, rules["grading"]), ensure_ascii=False),
+                        data["rules"]["attendance_limit"], json.dumps(modes), locked)
+    return vid

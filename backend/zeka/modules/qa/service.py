@@ -16,6 +16,8 @@ from ...legacy.store import audit, iso, log_index, notify, now
 from ..learning import service as learning
 from . import domain, repo
 
+FAQ_FILE = repo.FAQ_FILE        # the FAQ material's file name: the teaching documents leave it out of their sources (Task 53, F6)
+
 
 def teaches(c, user, cid: int) -> bool:
     return learning.may_teach(c, user, cid)

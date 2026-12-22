@@ -241,8 +241,9 @@ def build_syllabus(c, co, weeks=None):
     total = (co["credits"] or 0) * per_credit
     labs, practice = bool(hours.get("lab")), bool(hours.get("lab") or hours.get("seminar"))
     english = co["code"].startswith(("İNG", "ING"))
-    mats = rows(c, "SELECT id, title, text FROM materials m WHERE course_id=? AND NOT EXISTS (SELECT 1 FROM materials n "
-                   "WHERE n.replaces_id=m.id) ORDER BY id", (co["id"],))      # the current versions (Task 22)
+    # the current versions (Task 22) of the uploaded lectures: a published teaching document is not one (Task 53, F6)
+    mats = rows(c, "SELECT id, title, text FROM materials m WHERE course_id=? AND doc_id IS NULL AND NOT EXISTS (SELECT 1 FROM materials n "
+                   "WHERE n.replaces_id=m.id) ORDER BY id", (co["id"],))
     lecs = _lectures(c, mats)
     outcomes = _outcomes(co, lecs, labs, english)
 

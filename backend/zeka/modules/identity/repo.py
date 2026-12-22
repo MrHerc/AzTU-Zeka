@@ -562,6 +562,21 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("messaging_restrictions", "set_by"): (None, K),
     ("channel_notices", "author_id"): (None, D),
     ("messaging_digests", "user_id"): ("user_id = :uid", D),
+    # Task 53 (SA-C43): a teaching document is the course's record once submitted: its creator and its versions' authors
+    # export what they wrote; the steps, decisions, notes' resolvers and links name their actor and are kept (as the
+    # syllabus's). A document never submitted goes with its creator (ERASE_FIRST); the title page's authors are ids in
+    # content_docs.authors (JSON, documented), its reviewers names a teacher typed (never a user)
+    ("content_docs", "created_by"): ("created_by = :uid", K),
+    ("content_docs", "work_by"): (None, K),
+    ("content_authors", "user_id"): ("user_id = :uid", K),     # 0532: the title page's authors, a copy of content_docs.authors
+    ("content_versions", "author_id"): ("author_id = :uid", K),
+    ("content_versions", "decided_by"): (None, K),
+    ("content_steps", "user_id"): (None, K),
+    ("content_notes", "author_id"): ("author_id = :uid", K),
+    ("content_notes", "resolved_by"): (None, K),
+    ("content_figures", "added_by"): (None, K),
+    ("content_figures", "confirmed_by"): (None, K),
+    ("content_links", "created_by"): (None, K),
     # Task 54 (STA-41): the student's planner rows are their own; a warning's facts are their own published numbers
     ("planner_blocks", "student_id"): ("student_id = :uid", D),
     ("planner_skips", "student_id"): ("student_id = :uid", D),
@@ -585,6 +600,10 @@ VIA = {
     "submission_revisions": "submission_id IN (SELECT id FROM submissions WHERE student_id = :uid)",
     # Task 52 (MSA-35): a direct conversation is both members' record: the other's messages of it too (SELECTS)
     "conversation_messages": "conversation_id IN (SELECT conversation_id FROM conversation_members WHERE user_id = :uid)",
+    # Task 53 (SA-C43): the documents whose title page names the person (content_authors, 0532) and the review notes on
+    # the documents they made (SELECTS)
+    "content_docs": "id IN (SELECT doc_id FROM content_authors WHERE user_id = :uid)",
+    "content_notes": "doc_id IN (SELECT id FROM content_docs WHERE created_by = :uid)",
 }
 MSG_COLS = ("id, conversation_id, author_id, CASE WHEN deleted_at IS NULL AND (hidden_at IS NULL OR author_id = :uid) THEN text END "
             "AS text, mentions, created_at, edited_at, deleted_at, hidden_at")
@@ -614,6 +633,14 @@ SELECTS = {
     "exam_attempts": "SELECT a.id, a.exam_id, a.student_id, a.started_at, a.deadline_at, a.submitted_at, a.auto, a.status, a.paused_at, "
                      "CASE WHEN e.status = 'released' THEN a.score END AS score, CASE WHEN e.status = 'released' THEN a.max_score END "
                      "AS max_score FROM exam_attempts a JOIN exams e ON e.id = a.exam_id WHERE a.student_id = :uid ORDER BY a.id",
+    # Task 53 (SA-C43): a colleague's document that only names the person comes without its working copy and reviewers
+    "content_docs": "SELECT id, course_id, kind, title, weeks, lab_no, authors, city, year, rev, work_at, llm, assisted, created_at, "
+                    "CASE WHEN created_by = :uid THEN created_by END AS created_by, CASE WHEN created_by = :uid THEN reviewers END AS reviewers, "
+                    f"CASE WHEN created_by = :uid THEN work END AS work FROM content_docs WHERE created_by = :uid OR {VIA['content_docs']} ORDER BY id",
+    # ... and another person's review note names its author's role (only a department head writes one), never the person
+    "content_notes": "SELECT id, doc_id, version_id, section, text, created_at, resolved_at, 'dept_head' AS author_role, "
+                     "CASE WHEN author_id = :uid THEN author_id END AS author_id FROM content_notes "
+                     f"WHERE author_id = :uid OR {VIA['content_notes']} ORDER BY id",
 }
 # Run before the person's own rows: what hangs off them is deleted (reports of their club messages, the replies and
 # reports of their forum topics, the messages of their support tickets), and the free text of the timetable rows that are
@@ -639,6 +666,12 @@ ERASE_FIRST = (
     "questions=questions+excluded.questions, tokens_in=tokens_in+excluded.tokens_in, tokens_out=tokens_out+excluded.tokens_out, "
     "cost_micro=cost_micro+excluded.cost_micro",
     "DELETE FROM ai_usage WHERE user_id = :uid",
+    # Task 53 (SA-C43): a teaching document never submitted is its creator's draft: its saved versions, figure links and
+    # the document go (a submitted one stays: the department decided on it)
+    *(f"DELETE FROM {t} WHERE doc_id IN (SELECT id FROM content_docs d WHERE d.created_by = :uid AND NOT EXISTS (SELECT 1 FROM "
+      "content_versions v WHERE v.doc_id = d.id AND v.status <> 'saved'))" for t in ("content_versions", "content_figures", "content_notes", "content_links")),
+    "DELETE FROM content_docs WHERE created_by = :uid AND NOT EXISTS (SELECT 1 FROM content_versions v WHERE v.doc_id = content_docs.id "
+    "AND v.status <> 'saved')",
 )
 # The users row stays (the kept records point at it) without what identifies or reaches the person; the student number
 # stays as the link to the state register (an owner's decision, docs/privacy/data-inventory.md).

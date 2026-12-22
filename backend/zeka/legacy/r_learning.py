@@ -10,6 +10,7 @@ import re
 from datetime import datetime, timedelta
 
 from . import engine, refs, store, tutor
+from . import questions as qbank
 from .common import (R, cite_list, cite_store, course_access, history, kb_cite_list, msg_out, q_load,
                      save_msg, search_chunks)
 from ..core import tenant
@@ -172,7 +173,7 @@ def course_detail(req):
         # WALK-T11: the limits a student of the course meets, as the administrator set them (the tutor tab's guardrails)
         out["tutor_limits"] = {"course": ai.settings(c)["course_daily"], "day": ai.daily_limit(c)}
     out["materials_list"] = rows(c, "SELECT m.id, m.title, m.filename, m.chunk_count, m.term_count, m.created_at, LENGTH(m.text) chars, "
-                                    "m.file_id, m.replaces_id, NOT " + CURRENT + " replaced, u.full_name uploaded_by FROM materials m "
+                                    "m.file_id, m.replaces_id, m.doc_id, NOT " + CURRENT + " replaced, u.full_name uploaded_by FROM materials m "
                                     "LEFT JOIN users u ON u.id=m.uploaded_by WHERE course_id=? ORDER BY m.id", (co["id"],))
     if u["role"] == "student":                         # Task 22: a student sees the current version of each material
         out["materials_list"] = [m for m in out["materials_list"] if not m["replaced"]]
@@ -1017,6 +1018,11 @@ def teacher_home(req):
             "drafts": row(c, "SELECT COUNT(*) n FROM questions q JOIN courses co ON co.id=q.course_id WHERE co.teacher_id=? AND q.status='draft'", (u["id"],))["n"]}
 
 
+# Task 53 (D-38, SA-C41): a published teaching document's material is the document's: only its own steps (a new
+# publication, a retraction) replace or remove it
+DOC_MATERIAL = "Bu material tədris sənədindən dərc olunub: onu «Tədris materialları» bölməsində dəyişin və ya dərcdən çıxarın"
+
+
 @R("POST", "/api/courses/{id:int}/materials", roles=("teacher",), slow=True)   # SEC-T-2: a PDF can take its 15 s extraction limit
 def upload_material(req):
     c = req.db
@@ -1048,9 +1054,11 @@ def upload_material(req):
     if replaces is not None:
         if not c.in_transaction:
             c.execute("BEGIN IMMEDIATE")                # two uploads replacing one version: the second sees the first
-        old = row(c, f"SELECT m.uploaded_by FROM materials m WHERE m.id=? AND m.course_id=? AND {CURRENT}", (replaces, co["id"]))  # nosec B608
+        old = row(c, f"SELECT m.uploaded_by, m.doc_id FROM materials m WHERE m.id=? AND m.course_id=? AND {CURRENT}", (replaces, co["id"]))  # nosec B608
         if not old:
             raise HTTPError(404, "Material tapılmadı")
+        if old["doc_id"]:
+            raise HTTPError(409, DOC_MATERIAL, code="teaching_doc")
         if co["teacher_id"] != req.user["id"] and old["uploaded_by"] != req.user["id"]:
             raise HTTPError(403, "Bu fənn sizə aid deyil")
     try:
@@ -1070,6 +1078,8 @@ def material_delete(req):
     co = course_access(req, m["course_id"])
     if co["teacher_id"] != req.user["id"] and m["uploaded_by"] != req.user["id"]:
         raise HTTPError(403, "Bu fənn sizə aid deyil")             # a unit's teacher removes only what that teacher uploaded
+    if m["doc_id"]:
+        raise HTTPError(409, DOC_MATERIAL, code="teaching_doc")
     store.delete_material(req.db, m["id"])
     audit(req.db, req.user["id"], "material_delete", "material", m["title"])
     return {"ok": True}
@@ -1154,21 +1164,7 @@ def studio_generate(req):
         raise HTTPError(400, "Əvvəlcə material yükləyin")
     course_gl = [g for m in rows(c, f"SELECT text FROM materials m WHERE course_id=? AND {CURRENT}", (co["id"],))  # nosec B608
                  for g in engine.glossary(m["text"])]
-    gen = engine.generate_questions(chunks, course_gl, count, types, seed=random.randint(1, 10 ** 6))
-    if not gen:
-        raise HTTPError(422, "Materialdan sual yaratmaq mümkün olmadı. Materialda «Termin — tərif» formatında anlayışlar olmalıdır.")
-    existing = rows(c, "SELECT text FROM questions WHERE course_id=? AND status='approved'", (co["id"],))
-    out = []
-    for g in gen:
-        flags = ["source_ok"] + (["similar"] if any(engine.similarity(g["text"], x["text"]) > 0.55 for x in existing) else [])
-        qid = c.execute("INSERT INTO questions(course_id,chunk_id,qtype,text,options,answer,unit,explanation,bloom,difficulty,topic,status,origin,flags,created_by,created_at)"
-                        " VALUES(?,?,?,?,?,?,?,?,?,?,?,'draft','ai',?,?,?)",
-                        (co["id"], g["chunk_id"], g["qtype"], g["text"], json.dumps(g["options"], ensure_ascii=False), json.dumps(g["answer"]),
-                         g.get("unit", ""), g["explanation"], g["bloom"], g["difficulty"], g["topic"], json.dumps(flags), u["id"], iso(now()))).lastrowid
-        q = row(c, "SELECT * FROM questions WHERE id=?", (qid,))
-        store.index_question(q)
-        store.log_index(c, "questions", [qid])
-        out.append(q_out(c, q))
+    out = [q_out(c, q) for q in qbank.add_generated(c, u, co, chunks, course_gl, count, types)]
     audit(c, u["id"], "ai_generate", "course", f"{co['code']}: {len(out)} sual")
     return {"questions": out, "engine": engine.engine_info(c)}
 

@@ -44,6 +44,7 @@ day per teacher: the work to check), ``classwork.publish`` (every minute: schedu
 ``classwork.similarity`` (every 2 minutes: the teachers' similarity hints) from classwork; Task 52 ``messaging.files``
 (hourly: message uploads never sent), ``messaging.notify`` (every 30 s: a class conversation's members told of its new
 messages) and ``messaging.digest`` (hourly, once a day per person who asked: the unread counts by e-mail) from messaging;
+Task 53 ``content.clean`` (hourly: teaching-document figures no document holds within a day) from content.
 Task 54 ``planner.warnings`` (every 10 minutes: the attendance and score warnings of the courses with new ledger events,
 then the attendance notices due), ``planner.sweep`` (daily at 04:30: every course of the term in progress) and
 ``planner.digest`` (every 15 minutes from 08:00 to noon: the morning digest a student asked for) from the planner. ``retention.purge`` also drops
@@ -68,6 +69,7 @@ from ..modules.identity import recovery as _recovery  # noqa: F401  registers pa
 from ..modules.identity import requests as _requests  # noqa: F401  registers admin_requests.expire (Task 49, I-17)
 from ..modules.classwork import service as _classwork  # registers classwork.files, .remind, .digest, .publish, .similarity (Task 50)
 from ..modules.messaging import service as _messaging  # registers messaging.files, .notify, .digest (Task 52)
+from ..modules.content import service as _content  # noqa: F401  registers content.clean (Task 53)
 
 DAY = timedelta(days=1)
 

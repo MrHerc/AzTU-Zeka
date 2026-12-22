@@ -57,7 +57,8 @@ def test_empty_prod_database_has_the_catalogue_and_no_people(prod):
         assert store.setting(c, "university")["short"] == "AzTU"
         assert store.row(c, "SELECT COUNT(*) n FROM request_types")["n"] == 14
         assert store.row(c, "SELECT COUNT(*) n FROM courses")["n"] == 0
-        for t in ("assignments", "submissions", "submission_versions", "class_posts", "submission_flags"):    # Task 50 (SA-60)
+        for t in ("assignments", "submissions", "submission_versions", "class_posts", "submission_flags",     # Task 50 (SA-60)
+                  "syllabus_versions", "content_docs", "content_versions", "materials"):                           # Task 53 (SA-C45)
             assert store.row(c, f'SELECT COUNT(*) n FROM "{t}"')["n"] == 0, t  # nosec B608
     finally:
         c.close()

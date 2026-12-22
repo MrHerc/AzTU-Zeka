@@ -138,7 +138,22 @@ Test dəsti real provayderə qoşulmur, yalnız saxta serverlə yoxlanır. Model
   (`ai.usage_roll`). Razılıq geri götürüləndə də belədir. Müəllim və admin fərdi söhbəti oxumur. Analitika anonimdir:
   5 tələbədən az olanda yalnız «5-dən az» göstərilir.
 
-## 8. Hadisə (şübhəli sızma)
+## 8. Müəllimin tədris sənədləri (`content` kanalı, Task 53)
+
+- **Nə vaxt işləyir:** müəllim redaktorda «AI ilə yaz» basanda. Düymə yalnız model qoşulu və açıq olanda görünür. Bir
+  çağırış bir bölmə yazır. Model bağlı olanda «Materialdan doldur» oflayn işləyir: proqram modelsiz tam istifadə olunur.
+- **Şərtlər:** operator, admin açarı, aylıq büdcə, müəllimin gündəlik limiti (`teacher_daily`) və xarici xidmət üçün
+  müəllimin razılığı. Xarici xidmətdə müəllim hər sənəd üçün bir dəfə də təsdiq verir (audit: `content_ai_ack`).
+- **Limitlər:** dəqiqədə 6, saatda 60 çağırış (`content_assist`, `content_assist_hour`). Bir sənəddə eyni anda bir çağırış
+  olur, ikincisi 409 alır.
+- **Modelə nə gedir:** sillabusun həftəsi və fənnin materiallarından seçilmiş hissələr. Tələbənin adı olan və ya modelə
+  təlimat verən hissə göndərilmir, müəllim bunu görür. Təhlükəsizlik qaydalarını model yazmır.
+- **Cavabın yoxlanması:** sitatsız cümlə, mənbədə olmayan ədəd və ya mənbəsiz iddia rədd olunur, yerinə oflayn mətn gəlir.
+  Modelin yazdığı hissə müəllim təsdiqləməyincə sənəd göndərilmir. Çapda AI-dan istifadə qeydi olur.
+- **İz:** hər çağırış `ai_usage` (kanal `content`), `ai_events` (növ `content`) və audit `content_ai` sətridir. Heç birində mətn yoxdur.
+- **Keyfiyyət:** `python tools/eval_content.py tests/eval/content_az.jsonl`. Hədd pozulanda qayda düzəlir, hədd endirilmir.
+
+## 9. Hadisə (şübhəli sızma)
 
 1. Admin modeli dərhal bağlayır (§4).
 2. Operator `ZEKA_EXTERNAL_LLM` / `ZEKA_LLM_LOCAL`-ı silir və açarı dəyişir (§5).
@@ -146,7 +161,7 @@ Test dəsti real provayderə qoşulmur, yalnız saxta serverlə yoxlanır. Model
    çağırışlara baxın: gün, fənn, sayı (mətn yoxdur).
 4. `docs/runbooks/incident.md` üzrə davam edin. Şəxsi məlumat varsa, `docs/privacy/` prosedurunu izləyin.
 
-## 9. Bilinən məhdudiyyətlər
+## 10. Bilinən məhdudiyyətlər
 
 - «Yalnız ipucu» tapşırığın mətni ilə leksik uyğunluğa əsaslanır. Tamamilə başqa sözlərlə yazılmış tapşırıq tutulmaya
   bilər. Sokratik rejim onsuz da son cavabı vermir.

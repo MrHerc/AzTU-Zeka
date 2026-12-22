@@ -238,8 +238,6 @@ düşmür.
 Bilinməli: tutorun keyfiyyəti `python tools/eval_tutor.py tests/eval/tutor_az.jsonl` ilə ölçülür (94 sual,
 `docs/perf/tutor-eval.md`). Real modeli qoşmaq: `docs/runbooks/ai.md`.
 
----
-
 ## 14. Əlavə demo: «Mənim həftəm» və erkən xəbərdarlıqlar (≈ 4 dəq.)
 
 Səhifə tələbənin öz real sətirlərindən qurulur: dərslər, tapşırıqlar, imtahanlar, qəbul görüşləri, dəstək planı. Demo Ayselə
@@ -266,6 +264,32 @@ qəbul edilmiş iki hazırlıq bloku səpir və davamiyyət və bal xəbərdarl�
 
 Bilinməli: xəbərdarlıq heç nə qərarlaşdırmır, imtahana buraxılışı jurnal həll edir. Semestrin ilk həftələrində keçirilən
 dərslər az olduğu üçün `s109` hələ həddi keçmir. Köməkçi oflayn qaydalarla cavab verir (`tenant.planner.model` bağlıdır).
+
+---
+
+## 15. Əlavə demo: tədris materialları (≈ 5 dəq.)
+
+Müəllim laboratoriya işini, mühazirə konspektini və metodik vəsaiti dərc olunmuş sillabusun həftələri üzrə hazırlayır.
+Qaralama yalnız fənnin öz materiallarından dolur və hər hissə mənbəsini göstərir. Material olmayan yerdə «müəllim
+yazmalıdır» qalır. Kafedra müdiri təsdiqləyir, müəllim dərc edir, tələbə oxuyur.
+
+Demo «Fizika I: Mexanika» (FİZ-1103) fənnində dərc olunmuş sillabus və üç sənəd səpir (`content/teaching-docs.json`): dərc olunmuş
+laboratoriya işi № 1, yarımçıq konspekt və təsdiq gözləyən laboratoriya işi № 2. Fənnin müəllimi Səbinə Kazımovadır:
+`/demo/login?role=teacher&user=sebine&next=/%23/teacher/docs` (giriş kodu varsa, `&code=...` əlavə edin).
+
+| # | Rol | Edin |
+|---|---|---|
+| 1 | Müəllim (Səbinə Kazımova) | **Tədris materialları** → «Fizika I»: üç sənəd üç vəziyyətdədir. Konspekti açın: işarəli hissələr təsdiq gözləyir, boş yerlər müəllimin mətnini istəyir, sağdakı siyahı təqdimetməyə nəyin mane olduğunu deyir. |
+| 2 | Müəllim | **Yeni sənəd** → laboratoriya işi → həftə. «Materialdan qaralama»: mətn fənnin materialındandır, hər abzasın mənbəsi var. Boş yerə öz mətninizi yazın, işarəli hissələri təsdiqləyin. «Blok əlavə et» ilə düstur (LaTeX) və şəkil əlavə edin: şəklin alt mətni və hüququ məcburidir. |
+| 3 | Müəllim | **Təsdiqə göndər**. Göndərilən versiya dəyişmir. Siyahıda «Təsdiq gözləyir» görünür. |
+| 4 | Kafedra müdiri (Vüsal Məmmədzadə) | **Materialların təsdiqi**: növbədə «Laboratoriya işi № 2» gözləyir. Açın, bölməyə qeyd yazın, **Geri qaytar** səbəb istəyir. Müdir mətni dəyişmir. |
+| 5 | Müəllim | Qeydi həll edin, düzəldin, yenidən göndərin. Müdir **Əvvəlki göndərişlə müqayisə et** ilə fərqi görür və protokolun nömrəsi, tarixi ilə təsdiqləyir. |
+| 6 | Müəllim | **Sənədi dərc et**. Sənəd fənnin materialı olur: AI tutor ona istinad edir. «Tapşırığa bağla» rubrikanı tapşırığa köçürür, «Test studiyasına sual göndər» sualları qaralama kimi göndərir. |
+| 7 | Tələbə (Aysel) | «Fizika I» → materiallar → laboratoriya işi № 1: titul, mündəricat, düsturlar, istinadlar və kafedranın protokolu. **Çap et** brauzerdən PDF verir. Qaralama və təsdiq gözləyən sənəd görünmür. |
+
+Bilinməli: susmaya görə oflayn mühərrik işləyir, «AI ilə yaz» düyməsi yalnız model qoşulanda görünür
+(`docs/runbooks/ai.md`). Model bir dəfəyə bir bölmə yazır və təhlükəsizlik qaydalarını heç vaxt yazmır. Demoda çapda
+«DEMO» damğası var. Dərc olunmuş versiya dəyişmir: düzəliş yeni versiyadır.
 
 ---
 

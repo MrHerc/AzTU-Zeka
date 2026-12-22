@@ -21,6 +21,10 @@ statistics) over 200 000 messages, and messaging's jobs and retention (MSA-09, M
 poll are indexed). Task 54 (S-01): every route of the student's planner with its writes and questions, the badge and the
 calendar feed over 200 000 study blocks, 30 000 warnings and 10 000 preferences, and its three jobs and retention: the
 warnings of 200 changed courses, the sweep and 200 students' digests.
+poll are indexed).
+Task 53 (C-41, SA-C44): the teaching documents' lists, a document and its versions, the review queue, the figure and the
+assignment link as the teacher, the department head and a student over 2 000 documents and 20 000 versions, a document's
+life from a save to a retraction, and the clean-up job; the queue and a course's list ask a constant number of queries.
 """
 import json
 import os
@@ -41,7 +45,7 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
     assert run.returncode in (0, 1), run.stderr[-2000:]
     report = json.loads(run.stdout)
     assert report["statements"] > 50, report          # the routes really ran
-    assert {"mixed", "exam", "leader", "timetable", "syllabus", "classwork", "messaging", "jobs", "tutor", "planner"} <= set(report["scenarios"]), report["scenarios"]
+    assert {"mixed", "exam", "leader", "timetable", "syllabus", "classwork", "messaging", "jobs", "tutor", "planner", "content"} <= set(report["scenarios"]), report["scenarios"]
     screens = {(s["role"], s["route"].split("?")[0]) for s in report["screens"]}
     assert {("teacher", "GET /api/syllabi/N/prerequisites"), ("teacher", "GET /api/syllabi/N/sources"), ("leader", "GET /api/frameworks/coverage"),
             ("academic_office", "GET /api/timetable/versions/N/hours"), ("dept_head", "GET /api/syllabi/queue"),
@@ -89,6 +93,15 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
     assert done["planner.warnings"].startswith("courses 200/200") and done["planner.warnings again"].startswith("courses 0/0"), done
     assert done["planner.digest"] == "digests 200 of 200" and done["planner.sweep"].startswith(("courses", "waiting: ")), done
     assert "blocks 0" not in done["retention.purge"] and "settled warnings 0" not in done["retention.purge"], done
+    assert report["content_rows"]["content_docs"] >= 2000 and report["content_rows"]["content_versions"] >= 20_000, report["content_rows"]
+    assert min(report["content_rows"].values()) > 1000, report["content_rows"]      # Task 53 (C-41): a scan of these would show
+    ct = {r["route"]: r["statements"] for r in report["content_timing"]}
+    assert {"GET /api/teaching-docs/courses", "GET /api/teaching-docs/N", "GET /api/teaching-docs/N/versions/N", "GET /api/teaching-docs/files/N",
+            "GET /api/teaching-docs/assignment/N", "GET /teaching-doc/N", "GET /api/teaching-docs/courses/N/copy-sources",
+            "POST /api/teaching-docs/N/draft", "POST /api/teaching-docs/N/versions/N/publish",
+            "POST /api/teaching-docs/N/versions/N/retract"} <= set(ct), sorted(ct)
+    assert ct["GET /api/teaching-docs/queue"] == ct["GET /api/teaching-docs/queue?page=2"] <= 10, ct    # 200 waiting documents
+    assert ct["GET /api/teaching-docs/courses/N"] <= 15, ct                         # 60 documents of one course: no query per document
     tt = {t for t, n in report["tt_rows"].items() if n > 1000}
     assert {"tt_availability", "tt_availability_status", "tt_placements", "tt_runs", "tt_unit_needs", "tt_unplaced"} <= tt, report["tt_rows"]
     scans = {k: v for k, v in report["scans"].items() if k != "leader"}

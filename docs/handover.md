@@ -50,10 +50,18 @@ Yenilənib: 2026-12-22, 08:10 UTC. Sessiya kontekstini sıxanda, konteyner dəyi
 >   - Sahib deməyincə yenidən başlatma. Hər ikisinin işi budağına push olunub, commit olunmamış heç nə yoxdur.
 >   - `content`: A, B, C partiyaları bitib (`eeace91`), D qalır. `student`: B1–B3 bitib (`87d72a6`), B4 qalır. Sonra hər birində rəy, təkzib, düzəliş, yekun qəbul.
 >   - Davam: `Workflow({scriptPath, resumeFromRunId, args})`. `args` `workflow-args.json`-dadır (scratchpad), itibsə sessiya jurnalından götür.
->   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539, portlar 5560–5569; run `wf_ec6651f1-1f1`, tapşırıq `wh3h399nq`;
+>   - `content`, Task 53: müəllimin laboratoriya, konspekt və metodik vəsait köməkçisi; miqrasiyalar 0530–0539, portlar 5560–5569; run `wf_ec6651f1-1f1`, tapşırıq `wh3h399nq`; **Bitdi (2026-12-22): qəbulda yalnız ACC-C-1 (fokus) açıq idi, birləşmədə düzəldi (`core.js` `modal()`).**
 >   - `student`, Task 54: tələbə köməkçisi, həftəlik plan, risk xəbərdarlığı; miqrasiyalar 0540–0549, portlar 5580–5589; run `wf_d8bbdcd7-a95`, tapşırıq `wr971umze`. **Bitdi: PASS (`d297f05`, CI 12/12), `main`-ə birləşdi (2026-12-22).** Açıq qalan: müəllimin cədvəlində (`week_of`) başqa həftəyə köçürülən dərs köhnə vaxtında da görünə bilər (proqramdan əvvəlki səhv).
 >   - Hər biri bitəndə: `acceptance.md` PASS → iş budağına birləşdir, tam dəst (brauzerlə), `main`-ə push; FAIL → Opus düzəliş + ayrıca yoxlama.
 > - **Sonda:** hər proqramı `main`-ə birləşdir (birləşdirmədən sonra tam test dəsti), sonra ümumi brauzer qəbulu.
+
+> **Tədris materialları proqramı (Task 53, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-content` (worktree `.claude/worktrees/content`), baza `386cdf0`, sonra `main` birləşdirilib. A–E paketləri bitib.
+> - Planlar `docs/plans/content/`-dadır: `decisions.md`, `final-plan.md`, `security-amendments.md`, `acceptance.md`.
+> - Kod: `backend/zeka/modules/content/`. Miqrasiyalar 0530–0532. Ekranlar: `teaching-docs.js`, `teaching-doc-editor.js`, `teaching-docs-review.js`.
+> - Demo: FİZ-1103-də dərc olunmuş sillabus və üç sənəd (`content/teaching-docs.json`), `docs/DEMO.md` §15.
+> - Miqyas: `tools/queryplan.py` ssenarisi `content`, 2 000 sənəd, 20 000 versiya, tam skan yoxdur.
+> - Açıq qalan: bir fəndə dərc olunan material (sənəd də) axtarışın söz çəkilərini bütün fənlərdə dəyişir (BM25 idf ümumidir). «Mənbə yoxdur» həddi buna həssasdır. Bu, proqramdan əvvəl də belə idi.
+> - Açıq qalan: real provayderlə yoxlama yoxdur, yalnız saxta server.
 
 > **Mesajlaşma proqramı (Task 52, 2026-12-22).** Budaq `claude/tender-meitner-avsvvh-messaging` (worktree `.claude/worktrees/messaging`), baza `9aee4f5`. B1–B5 bitib.
 > - Planlar `docs/plans/messaging/`-dadır: `decisions.md`, `final-plan.md`, `security-amendments.md`, `acceptance.md`.

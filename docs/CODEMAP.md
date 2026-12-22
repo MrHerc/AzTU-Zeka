@@ -326,6 +326,28 @@ modules through their services only.
 | Screens | student | `frontend/js/week.js` (three tabs, settings, export, the assistant's panel, the home page's «Bu gün» card), `frontend/css/m-week.css`; nothing kept in the browser. | tests/e2e/week.js |
 | Retention | system | Blocks 180 days after their day, «Lazım deyil» rows a year after they were made, settled warnings after 30 days (`retention.purge`); a closed term's warnings by the sweep. | planner/service.py `purge`; migration 0542 |
 
+### 2.10 Teaching documents (Task 53, `backend/zeka/modules/content/`)
+
+Written with the code. Plan, decisions and security amendments: `docs/plans/content/`; the model's side
+`docs/runbooks/ai.md` §8. Migrations `0530_content.sql`, `0531_content_notes.sql`, `0532_content_authors.sql` (who a title
+page names, kept by triggers: a person's export finds them by an index).
+
+| Capability | Actor | What | Evidence |
+|---|---|---|---|
+| Reach | teacher, dept head | A teacher who teaches the course, a department head whose scope covers it (only versions submitted for review, never the working copy); any other id answers the same 404 as a missing one; only the creator and the course's head write. | service.py `reach`, `_course`; repo.py `queue` |
+| A document | teacher | A lab work, lecture notes or a methodological guide for chosen weeks of the published syllabus; sections of blocks (text, table, formula, figure, questions, rubric) whose origin, citation and check are the server's; autosave under `rev` (409 on another's save), title page (409 on another's save), versions, comparison, restore, copy of one's own earlier document to weeks of the new syllabus, a newer syllabus taken over (`POST /api/teaching-docs/{id}/syllabus`), a deleted required section brought back from the checklist. | domain.py `template`, `merge`, `gate`, `copied`, `adopted`; service.py `save`, `create`, `copy`, `adopt`, `compare` |
+| Offline draft | teacher | The material's own sentences with their citations; nothing found is a gap for the teacher; the safety section only from a passage about safety. | draft.py `draft`, `fill` |
+| «AI ilə yaz» | teacher | One section a call through `ai.service` (switches, budget, `teacher_daily`, masking, output check), then `domain.strict`; the document's one open call (`assist_until`); an external service needs a confirmation per document; refused or closed: the offline result and why. | draft.py `assist`; ai/service.py `compose` |
+| Figures | teacher | PNG or JPG, metadata cut (`images.py`), alt text and rights required, a third party's needs its source, licence and permission; served by `/api/teaching-docs/files/{id}`; an unused upload goes in a day. | images.py; service.py `clean` |
+| Review | dept head, teacher | submit, withdraw, approve (the protocol is required for a guide and for one's own document), return with a reason, publish, retract; notes on a section; the queue 50 a page with constant queries. | flow.py; repo.py `queue` |
+| Publication | teacher, system | The version becomes the course's one material of the document, so the tutor cites it; a retraction removes it. The syllabus assistant and the document drafts never read such a material. | flow.py `STEPS`; domain.py `to_markdown` |
+| Links | teacher, student | A lab work's rubric to a classwork assignment (scaled), questions from the cited sections to the Test studio as drafts. | links.py |
+| Print | teacher, dept head, student | `/teaching-doc/{id}`: title page, contents, MathML formulas, numbered figures and tables, references, sources, the approval, the AI disclosure; students the live version only. | printing.py |
+| Integrity, jobs | system | Versions and steps are guarded by triggers; the job `content.clean` (orphan figures, a published text that differs from its material is audited once). | 0530_content.sql; service.py `clean`, `integrity` |
+| Privacy | system | Every person column in `INVENTORY`; a never-submitted draft goes with its creator, its figures within a day; an export names a note's author by role. | identity/repo.py; docs/privacy/data-inventory.md |
+| Screens | teacher, dept head | `#/teacher/docs`, `#/teacher/doc/:id` (the editor), `#/dept/docs`, `#/dept/doc/:id`. | frontend/js/teaching-docs.js, teaching-doc-editor.js, teaching-docs-review.js |
+| Demo | — | FİZ-1103's published syllabus and three documents (published, draft, submitted). | content/teaching-docs.json; syllabus/service.py and content/flow.py `seed_demo`; legacy/store.py `seed_content` |
+
 ## 3. Data model notes
 
 One SQLite file, `data/campus.db` (WAL). All tables are declared in the `SCHEMA` string (app/store.py:~22-101): `INTEGER PRIMARY KEY` without `AUTOINCREMENT` (app/store.py:37-50), JSON kept in TEXT columns, no foreign keys, no CHECK constraints, no tenant or term column. A `synthetic` flag exists on `users`, `messages`, `attempts`, `support_tickets` and `feedback` but is never used to purge demo rows. "Seed only" below means: the only INSERT is in `store.seed()` and no route changes the rows.
