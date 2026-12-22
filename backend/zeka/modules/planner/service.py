@@ -179,19 +179,23 @@ def _plan_dues(src: dict, items: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- reads (PL-04)
-def week(c, user, offset: int) -> dict:
-    """GET /api/planner/week: the seven days from the Monday of the week ``offset`` weeks from this one, each a list in
-    time order of classes, deadlines, exam windows, meetings, plan due times, accepted blocks and suggestions; the
-    hours that did not fit, the graded tests without a due time, the preferences and the rule in words."""
+AHEAD = 9                                        # this week and the 48 hours after its Sunday
+
+
+def week(c, user, offset: int, length: int = 7) -> dict:
+    """GET /api/planner/week: the seven days (``length`` for the readers of the next hours, which a Sunday does not end)
+    from the Monday of the week ``offset`` weeks from this one, each a list in time order of classes, deadlines, exam
+    windows, meetings, plan due times, accepted blocks and suggestions; the hours that did not fit, the graded tests
+    without a due time, the preferences and the rule in words."""
     now_s = _now_s()
     today = date.fromisoformat(now_s[:10])
     monday = today - timedelta(days=today.isoweekday() - 1) + timedelta(weeks=offset)
-    sunday = monday + timedelta(days=6)
+    sunday = monday + timedelta(days=length - 1)
     src = _sources(c, user, min(monday, today), max(sunday, today + timedelta(days=domain.HORIZON_DAYS)))
     items, sug, unfit = _plan(src, now_s)
     tiers = classwork.reminder_tiers()
     first, last = monday.isoformat(), sunday.isoformat()
-    days: dict[str, list[dict]] = {(monday + timedelta(days=i)).isoformat(): [] for i in range(7)}
+    days: dict[str, list[dict]] = {(monday + timedelta(days=i)).isoformat(): [] for i in range(length)}
     taken: dict[str, list[tuple[int, int]]] = {}
     for x in src["lessons"]:
         taken.setdefault(x["day"], []).append((domain.mins(x["start"]), domain.mins(x["end"])))
@@ -232,13 +236,15 @@ def week(c, user, offset: int) -> dict:
             "days": [{"date": d, "weekday": date.fromisoformat(d).isoweekday(), "today": d == today.isoformat(),
                       "items": sorted(v, key=lambda x: (x.get("start") or "", order[x["type"]]))} for d, v in days.items()],
             "unplaced": unfit, "undated": [{k: q[k] for k in ("id", "course_id", "course", "title")} for q in src["tests"] if not q["done"]],
-            "steps": steps, "skipped": [{"kind": k, "ref": r} for k, r in sorted(src["skips"])], "prefs": src["prefs"], "rule": RULE}
+            "steps": steps, "skipped": [{"kind": k, "ref": r, **{f: (items.get((k, r)) or {}).get(f) for f in ("course", "title")}}
+                                        for k, r in sorted(src["skips"])],
+            "prefs": src["prefs"], "rule": RULE}
 
 
 def today(c, user) -> dict:
     """GET /api/planner/today: the home page's card, ``week``'s projection on today: today's classes and meetings, the
     deadlines of the next 48 hours, the next accepted block (or the first suggestion)."""
-    w = week(c, user, 0)
+    w = week(c, user, 0, AHEAD)
     now_s, day = w["now"], w["today"]
     soon = (datetime.fromisoformat(now_s) + timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M")
     every = [x for d in w["days"] for x in d["items"]]

@@ -23,7 +23,7 @@ export const scopeName = (type, id) => (type ? `${({ faculty: t("Fakültə"), de
 const UNI = [t("Universitet"), [["news", t("Xəbərlər və tədbirlər"), "/news", "news"], ["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
 const UNI_STAFF = [t("Universitet"), [["trophy", t("Nailiyyətlər"), "/achievements"], ["phone", t("Əlaqə"), "/contact"]]];
 export const NAV = {
-  student: [[t("Əsas"), [["home", t("Əsas səhifə"), "/student"], ["calendar", t("Dərs cədvəli"), "/student/schedule"], ["message", t("Mesajlar"), "/messages", "messages"]]],
+  student: [[t("Əsas"), [["home", t("Əsas səhifə"), "/student"], ["list", t("Mənim həftəm"), "/student/week", "week"], ["calendar", t("Dərs cədvəli"), "/student/schedule"], ["message", t("Mesajlar"), "/messages", "messages"]]],
             [t("Təhsil"), [["file", t("İşlərim"), "/student/work", "work"], ["book", t("Fənlərim"), "/student/courses"], ["sparkles", t("AI tutor"), "/student/tutor"], ["quiz", t("Testlər"), "/student/quizzes"],
                            ["calcheck", t("Davamiyyət"), "/student/attendance", "absences"], ["target", t("Qiymətlərim"), "/student/grades"],
                            ["heart", t("Dəstək planım"), "/student/plan", "plan"], ["message", t("Sual-cavab"), "/qa"], ["clock", t("Qəbul saatları"), "/office-hours"], ["users", t("Klublar"), "/clubs"]]],
@@ -48,7 +48,7 @@ export const NAV = {
 };
 // Mobile bottom bar: 4 primary destinations per role (+ menu); a fourth element names the badge (Task 52: «Mesajlar»)
 const BOTTOM = {
-  student: [["home", t("Əsas"), "/student"], ["file", t("İşlərim"), "/student/work"], ["calendar", t("Cədvəl"), "/student/schedule"], ["message", t("Mesajlar"), "/messages", "messages"]],
+  student: [["home", t("Əsas"), "/student"], ["file", t("İşlərim"), "/student/work"], ["calendar", t("Həftəm"), "/student/week", "week"], ["message", t("Mesajlar"), "/messages", "messages"]],
   teacher: [["home", t("Əsas"), "/teacher"], ["activity", t("Radar"), "/radar"], ["book", t("Fənlər"), "/teacher/courses"], ["message", t("Mesajlar"), "/messages", "messages"]],
   office: [["inbox", t("Müraciətlər"), "/office"], ["qr", t("Reyestr"), "/office/registry"], ["ticket", t("Dəstək"), "/staff/support"], ["message", t("Mesajlar"), "/messages", "messages"]],
   leader: [["chart", t("Panel"), "/leader"], ["activity", t("Radar"), "/radar"], ["smile", t("Rəylər"), "/staff/feedback"], ["inbox", t("Xidmətlər"), "/office"]],
@@ -69,7 +69,7 @@ const QUICK = {
 const N_ICON = { request: ["inbox", "ic-blue"], attendance: ["calcheck", "ic-green"], news: ["news", "ic-coral"], event: ["calendar", "ic-coral"], quiz: ["quiz", "ic-navy"],
   question: ["help", "ic-amber"], answer: ["message", "ic-green"], message: ["message", "ic-blue"], academy: ["cap", "ic-violet"], sla: ["alert", "ic-red"],
   report: ["chart", "ic-amber"], exam: ["clock", "ic-amber"], support: ["ticket", "ic-blue"], plan: ["heart", "ic-violet"], radar: ["activity", "ic-red"],
-  dm: ["message", "ic-blue"], channel: ["users", "ic-navy"], moderation: ["shield", "ic-amber"] };
+  dm: ["message", "ic-blue"], channel: ["users", "ic-navy"], moderation: ["shield", "ic-amber"], risk: ["alert", "ic-amber"], digest: ["list", "ic-blue"] };
 export const notifIcon = (kind) => N_ICON[kind] || ["bell", "ic-navy"];
 let badgeTimer = null;
 const isMobile = () => window.matchMedia("(max-width: 980px)").matches;

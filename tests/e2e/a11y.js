@@ -129,6 +129,17 @@ const SCREENS = X ? [
   ["quiz-start", "student", `/#/student/quiz/${X.quizzes[0]}`, null, async (p) => { await p.waitForSelector("#quiz-start"); }],
   ["quiz-answers", "student", `/#/student/quiz/${X.quizzes[1]}`, null, async (p) => {
     await p.waitForSelector("#quiz-start, .q-card"); if (await p.$("#quiz-start")) await p.click("#quiz-start"); await p.waitForSelector(".q-card"); }],
+  // Task 54 (U-08): the home page's «Bu gün» card, the week with a block, suggestions and an answer, the deadlines, the
+  // warnings with their numbers open, and the three windows (a block's time, the settings, the calendar)
+  ["student-home", "student", "/#/student", null, async (p) => { await p.waitForSelector("#today-card li button"); }],
+  ["student-week", "student", "/#/student/week", null, async (p) => { await p.waitForSelector(".wk-item.block"); await p.waitForSelector(".wk-item.suggestion");
+    await p.click("[data-ask]"); await p.waitForSelector("#wk-answer .wk-ref"); }],
+  ["student-week-deadlines", "student", "/#/student/week?tab=deadlines", null, async (p) => { await p.click("#wk-open"); await p.waitForSelector(".wk-dl"); }],
+  ["student-week-warnings", "student", "/#/student/week?tab=warnings", null, async (p) => { await p.click(".wk-warn.critical summary"); await p.waitForSelector("#wk-muted"); }],
+  ["student-week-move", "student", "/#/student/week", null, async (p) => { await p.click("[data-act-move]"); await p.waitForSelector("#wk-day");
+    await p.selectOption("#wk-day", { index: 14 }); await p.click(".modal-f .btn-primary"); await p.waitForSelector(".wk-err:not(:empty)"); }],
+  ["student-week-settings", "student", "/#/student/week", null, async (p) => { await p.click("#wk-set"); await p.waitForSelector("#wk-max"); }],
+  ["student-week-export", "student", "/#/student/week", null, async (p) => { await p.click("#wk-exp"); await p.waitForSelector("#wk-renew"); }],
 ] : [];
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 const VIEWS = { desktop: { viewport: { width: 1366, height: 820 } }, mobile: devices["Pixel 7"],

@@ -155,7 +155,7 @@ def _warning_row(w: dict) -> dict:
 
 def _days(c, user, intent: str) -> tuple[list[dict], dict]:
     """The rows of a day's or the week's question and the head's parameters."""
-    w = service.week(c, user, 0)
+    w = service.week(c, user, 0, service.AHEAD if intent == "today" else 7)
     today, now_s = w["today"], w["now"]
     if intent == "tomorrow":
         day = (date.fromisoformat(today) + timedelta(days=1)).isoformat()

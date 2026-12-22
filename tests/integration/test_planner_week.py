@@ -15,7 +15,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from zeka.core import clock
 from zeka.legacy import common, store
+from zeka.modules.planner import chat, service
 
 from .classfix import assignment, build_class, due, enrol, q, run, typed_work, uid
 
@@ -170,6 +172,20 @@ def test_today_is_the_week_s_projection(k):
     assert t["block"] is None and t["suggestion"] == next(iter(items(w, "suggestion")), None)
 
 
+def test_on_a_sunday_the_next_48_hours_are_not_cut_at_the_week_s_end(k, monkeypatch):
+    """U-04: the home page's card and «Bu gün nə etməliyəm?» on Sunday name Tuesday morning's exam; the week stays seven days."""
+    at = datetime(2026, 11, 22, 6, 0, tzinfo=timezone.utc)                   # Sunday 10:00 in Baku; the exam opens on Tuesday at 09:00
+    monkeypatch.setattr(clock, "now", lambda: at)
+    c = store.connect()
+    try:
+        user = store.row(c, "SELECT * FROM users WHERE id=?", (k["s1"].user["id"],))
+        assert "Aralıq imtahan" in {x["title"] for x in service.today(c, user)["deadlines"]}
+        assert "Aralıq imtahan" in json.dumps(chat.ask(c, user, "Bu gün nə etməliyəm?", "az"), ensure_ascii=False)
+        assert len(service.week(c, user, 0)["days"]) == 7
+    finally:
+        c.close()
+
+
 def test_a_page_is_a_fixed_number_of_statements_whatever_the_students(app_db, k, statements):
     def count(path):
         statements.clear()
@@ -291,7 +307,7 @@ def test_not_needed_turns_off_the_item_s_suggestions_and_keeps_its_blocks(k):
     assert s.put(f"{API}/skips", {"kind": "work", "ref": ref}).status == 200                 # the same state again
     w = s.get(f"{API}/week").json
     assert not [x for x in items(w, "suggestion") if x["ref"] == ref] and [x for x in items(w, "block") if x["id"] == b["id"]]
-    assert {"kind": "work", "ref": ref} in w["skipped"]
+    assert {"kind": "work", "ref": ref, "course": "Sinif PL-541", "title": "Gec qəbul"} in w["skipped"]    # named for «Təklifləri qaytar»
     assert s.delete(f"{API}/skips", body={"kind": "work", "ref": ref}).json["skipped"] is False
     assert s.delete(f"{API}/skips", body={"kind": "work", "ref": ref}).status == 200
     clean(s.user["id"])
