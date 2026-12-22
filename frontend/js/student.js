@@ -155,7 +155,7 @@ route("/student/course/:id", async (el, p) => {
           ${c.quizzes.length ? c.quizzes.map((q) => html`<div class="list-item"><span class="course-ic sm" style="background:${avatarBg(c.color)}">${ic("quiz", 15)}</span>
             <div class="grow"><b class="small">${q.title}</b><div class="tiny muted">${t("{n} sual", { n: q.questions })} · ${t("{n} dəq.", { n: q.time_limit })} · ${t("cəhd {u}/{a}", { u: q.used, a: q.attempts })}</div></div>
             ${q.best != null ? html`<span class="badge b-green">${num(q.best)}%</span>` : ""}
-            ${q.can_start ? html`<button class="btn btn-sm btn-primary" data-go="/student/quiz/${q.id}">${t("Başla")}</button>`
+            ${q.can_start ? html`<button class="btn btn-sm btn-primary" data-go="/student/quiz/${q.id}">${q.open ? t("Davam et") : t("Başla")}</button>`
               : q.last_attempt ? html`<button class="btn btn-sm" data-go="/student/attempt/${q.last_attempt}">${t("Nəticə")}</button>` : html`<span class="badge b-gray">${t("Cəhd limiti bitib")}</span>`}</div>`)
             : empty("quiz", t("Hələ test yoxdur"), t("Müəllim test təyin etdikdə burada görünəcək."))}</div></div>
         <div id="stream"></div>
@@ -226,18 +226,21 @@ route("/student/quizzes", async (el) => {
       <div class="row between"><span class="badge ${q.kind === "graded" ? "b-coral" : "b-blue"}">${q.kind === "graded" ? t("Qiymətli") : t("Məşq")}</span>${q.best != null ? html`<span class="badge b-green">${t("Ən yaxşı: {n}%", { n: q.best })}</span>` : ""}</div>
       <h3 class="quiz-title">${q.title}</h3><div class="small muted">${q.course}</div>
       <div class="row wrap small muted mt quiz-meta">${ic("list", 14)} ${t("{n} sual", { n: q.questions })} <span>·</span> ${ic("clock", 14)} ${t("{n} dəq.", { n: q.time_limit })} <span>·</span> ${t("cəhd {u}/{a}", { u: q.used, a: q.attempts })}</div>
-      <div class="row mt wrap">${q.can_start ? html`<button class="btn btn-primary grow" data-go="/student/quiz/${q.id}">${ic("play", 14)} ${q.used ? t("Yenidən həll et") : t("Başla")}</button>`
+      <div class="row mt wrap">${q.can_start ? html`<button class="btn btn-primary grow" data-go="/student/quiz/${q.id}">${ic("play", 14)} ${q.open ? t("Davam et") : q.used ? t("Yenidən həll et") : t("Başla")}</button>`
         : html`<button class="btn grow" disabled>${t("Cəhd limiti bitib")}</button>`}
         ${q.last_attempt ? html`<button class="btn" data-go="/student/attempt/${q.last_attempt}">${t("Nəticə")}</button>` : ""}</div></div></div>`)}</div>`
       : empty("quiz", t("Hələ test yoxdur"), t("Müəllim test təyin etdikdə burada görünəcək. Bu arada materialları AI tutorla təkrarlaya bilərsiniz."), { label: t("Fənlərim"), go: "/student/courses", icon: "book", cls: "btn" })}`);
 });
 
+const QUIZ_DRAFT = "zeka-quiz";
 route("/student/quiz/:id", async (el, p) => {
   mount(el, loading(t("Test hazırlanır…")));
   let d;
   try { d = await api.post(`/api/quizzes/${p.id}/start`); } catch (e) { toast(e.message, "err"); return go("/student/quizzes"); }
-  const answers = {};
-  let cur = 0, timer = null, done = false;
+  let answers = {}, cur = 0, timer = null, done = false;
+  // the server gives back an unfinished attempt; its answers are kept here for a page closed by mistake (one attempt at a time)
+  try { const k = JSON.parse(localStorage.getItem(QUIZ_DRAFT) || "{}"); if (k.id === d.attempt_id) answers = k.answers; } catch { /* storage closed: the answers live in the page */ }
+  const keep = () => { try { localStorage.setItem(QUIZ_DRAFT, JSON.stringify({ id: d.attempt_id, answers })); } catch { /* the same */ } };
   const deadline = new Date(d.deadline).getTime();
   const draw = () => {
     const q = d.questions[cur];
@@ -265,18 +268,19 @@ route("/student/quiz/:id", async (el, p) => {
     if (left <= 0 && !done) submit(true);
   };
   timer = setInterval(() => { if (!document.body.contains(el) || !location.hash.includes(`/student/quiz/${p.id}`)) return clearInterval(timer); tick(); }, 1000);
-  const saveNum = () => { const n = $("#numans", el); if (n) { const v = n.value.trim(); if (v) answers[d.questions[cur].id] = v; else delete answers[d.questions[cur].id]; } };
+  const saveNum = () => { const n = $("#numans", el); if (n) { const v = n.value.trim(); if (v) answers[d.questions[cur].id] = v; else delete answers[d.questions[cur].id]; keep(); } };
   const submit = async (auto = false) => {
     if (done) return;
     saveNum();
     const missing = d.questions.length - Object.keys(answers).length;
-    const doIt = async () => { done = true; clearInterval(timer); mount(el, loading(t("Cavablar yoxlanılır…"))); try { const r = await api.post(`/api/attempts/${d.attempt_id}/submit`, { answers }); go(`/student/attempt/${r.id}`); } catch (err) { toast(err.message, "err"); go("/student/quizzes"); } };
+    const doIt = async () => { done = true; clearInterval(timer); mount(el, loading(t("Cavablar yoxlanılır…"))); try { const r = await api.post(`/api/attempts/${d.attempt_id}/submit`, { answers }); try { localStorage.removeItem(QUIZ_DRAFT); } catch { /* the same */ } go(`/student/attempt/${r.id}`); } catch (err) { toast(err.message, "err"); go("/student/quizzes"); } };
     if (auto) { toast(t("Vaxt bitdi — cavablar avtomatik göndərildi")); return doIt(); }
     modal({ title: t("Test bitirilsin?"), size: "sm", body: html`<p>${missing ? t("{n} sual cavabsız qalıb. Cavabları göndərmək istəyirsiniz?", { n: missing }) : t("Bütün suallar cavablandırılıb. Cavabları göndərmək istəyirsiniz?")}</p>`,
       actions: [{ label: t("Davam et") }, { label: t("Göndər"), cls: "btn-primary", onClick: doIt }] });
   };
-  on(el, "click", "[data-opt]", (e, b) => { answers[d.questions[cur].id] = +b.dataset.opt; draw(); });
-  on(el, "click", "[data-tf]", (e, b) => { answers[d.questions[cur].id] = b.dataset.tf === "true"; draw(); });
+  on(el, "click", "[data-opt]", (e, b) => { answers[d.questions[cur].id] = +b.dataset.opt; keep(); draw(); });
+  on(el, "click", "[data-tf]", (e, b) => { answers[d.questions[cur].id] = b.dataset.tf === "true"; keep(); draw(); });
+  on(el, "input", "#numans", saveNum);
   on(el, "click", "[data-i]", (e, b) => { saveNum(); cur = +b.dataset.i; draw(); });
   on(el, "click", "#prev", () => { saveNum(); cur = Math.max(0, cur - 1); draw(); });
   on(el, "click", "#next", () => { saveNum(); cur = Math.min(d.questions.length - 1, cur + 1); draw(); });

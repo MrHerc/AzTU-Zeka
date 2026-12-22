@@ -226,6 +226,12 @@ def _waiting(st: dict) -> bool:
     return bool(st.get("pending") or (st.get("confirmed_at") and not st.get("approved_at")))
 
 
+def _grid_stamp(st: dict, cells: list[dict]) -> str:
+    """Which grid the dean's office looks at: the pending one, else the one in force. A digest of the grid, not a time:
+    two changes within a second differ, and a change below the cap keeps ``confirmed_at``."""
+    return hashlib.sha256(json.dumps(J(st.get("pending")) or cells, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def group_for(c, user, t: dict, gid: int, write: bool) -> dict:
     """A group of the caller's faculties (a head reads the groups its units teach and never writes them)."""
     g = repo.groups_info(c, [gid]).get(gid)
@@ -499,7 +505,7 @@ def availability(c, user, tid: int, uid: int) -> dict:
             "status": {"confirmed_at": st.get("confirmed_at"), "pending": J(st.get("pending")), "pending_at": st.get("pending_at"),
                        "reopened_until": st.get("reopened_until"), "over_cap_cells": st.get("over_cap_cells"), "decided_at": st.get("decided_at"),
                        "approved_at": st.get("approved_at"), "return_note": st.get("return_note"), "waiting": _waiting(st)},
-            "due": dues(c, t)["availability"], "days": days, "periods": periods, "times": bell(c)[1][:periods],
+            "stamp": _grid_stamp(st, cells), "due": dues(c, t)["availability"], "days": days, "periods": periods, "times": bell(c)[1][:periods],
             "cap_pct": settings(c)["availability_cap_pct"], "load_pct": settings(c)["availability_load_factor_pct"],
             "can_decide": user["role"] == "office" and user["id"] != uid,
             "editable": (user["role"] != "dept_head" or user["id"] == uid)
@@ -550,35 +556,40 @@ def confirm_availability(c, user, tid: int, uid: int) -> dict:
     return {"confirmed_at": stamp}
 
 
-def decide_availability(c, user, tid: int, uid: int, approve: bool, note: str = "") -> dict:
+def decide_availability(c, user, tid: int, uid: int, approve: bool, note: str, stamp: str) -> dict:
     """The dean's office approves the grid waiting for it (a pending one above the cap is written then) or returns it
-    with a reason: the teacher enters and sends it again."""
+    with a reason: the teacher enters and sends it again. ``stamp`` names the grid the office looked at
+    (``availability``): one the teacher changed since is not decided."""
+    begin(c)
     t = term(c, tid)
     if user["id"] == uid:
         raise HTTPError(403, "Öz məşğulluq cədvəlinizi özünüz təsdiq edə bilməzsiniz")
     teacher_for(c, user, t, uid, write=True)
-    begin(c)
+    if not stamp:
+        raise HTTPError(400, E("Yanlış dəyər: {field}", field="stamp"))
     st = repo.availability_status_of(c, t["id"], uid) or {}
     if not _waiting(st):
         raise HTTPError(409, "Təsdiq gözləyən məşğulluq cədvəli yoxdur")
+    if stamp != _grid_stamp(st, repo.subject_availability(c, t["id"], "teacher", uid)):
+        raise HTTPError(409, "Müəllim bu müddətdə cədvəlini dəyişib: yeni cədvələ baxıb qərar verin", code="grid_changed")
     if not approve and not note:
         raise HTTPError(400, "Qaytarmanın səbəbini yazın")
-    stamp, over = iso(now()), st.get("over_cap_cells")
+    at, over = iso(now()), st.get("over_cap_cells")
     if approve:
         if st.get("pending"):
             days, periods = _grid_size(c)
             cells, problem = domain.availability_input(J(st["pending"], []), days, periods, domain.term_weeks(t))
             if problem:                               # the settings changed since: the teacher enters the grid again
                 raise HTTPError(409, "Gözləyən cədvəl cari ayarlara uyğun deyil: müəllim onu yenidən daxil etməlidir")
-            repo.replace_availability(c, t["id"], "teacher", uid, cells, user["id"], stamp)
+            repo.replace_availability(c, t["id"], "teacher", uid, cells, user["id"], at)
             over = _feedback(c, t, uid, cells)["over_cap"] or None
-        repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, over_cap_cells=over, decided_by=user["id"], decided_at=stamp,
-                                     approved_at=stamp, approved_by=user["id"], return_note=None,
+        repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, over_cap_cells=over, decided_by=user["id"], decided_at=at,
+                                     approved_at=at, approved_by=user["id"], return_note=None,
                                      confirmed_at=st.get("confirmed_at") or st.get("pending_at"), confirmed_by=st.get("confirmed_by") or uid)
         notify(c, [uid], "timetable", T3("Məşğulluq cədvəlinizi dekanlıq təsdiqlədi"), "", "/teacher/availability")
     else:
         repo.set_availability_status(c, t["id"], uid, pending=None, pending_at=None, confirmed_at=None, confirmed_by=None, approved_at=None,
-                                     approved_by=None, return_note=note, decided_by=user["id"], decided_at=stamp)
+                                     approved_by=None, return_note=note, decided_by=user["id"], decided_at=at)
         notify(c, [uid], "timetable", T3("Məşğulluq cədvəlinizi dekanlıq qaytardı"), note, "/teacher/availability")
     audit(c, user["id"], "tt_availability_decide", "user", f"{uid} · {'approved' if approve else 'returned'}")     # never the note
     return {"approved": approve, "over_cap_cells": over}

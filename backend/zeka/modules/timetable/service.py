@@ -61,10 +61,10 @@ def create_row(c, user, body):
         problem = domain.times_problem(values["start"], values["end"])
     if problem:
         return "invalid", problem
+    begin(c)
     u = repo.unit(c, _unit_id(body) or 0)
     if not u or not u["active"]:
         return "invalid", E("Tədris vahidi tapılmadı")
-    begin(c)
     if repo.publishing(c, u["term_id"]):
         return "busy", None
     cand = {**values, "id": None, "unit_id": u["id"], "teacher_id": u["teacher"], "subgroup": u["subgroup"]}
@@ -127,6 +127,7 @@ def update_row(c, user, rid: int, body):
 
 
 def deactivate_row(c, user, rid: int) -> str:
+    begin(c)
     cur = repo.row_by_id(c, rid)
     if not cur or not cur["active"]:
         return "missing"

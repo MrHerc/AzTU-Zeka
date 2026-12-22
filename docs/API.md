@@ -799,8 +799,8 @@ Club events use the existing news and registration flow.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/quizzes` | `student` | Published tests of the student's courses with attempts used, best score and whether a new attempt is allowed |
-| `POST` | `/api/quizzes/{id}/start` | `student` | Start an attempt |
+| `GET` | `/api/quizzes` | `student` | Published tests of the student's courses with attempts used, best score, the unfinished attempt still in its time (`open`) and whether the student can start or go on (`can_start`) |
+| `POST` | `/api/quizzes/{id}/start` | `student` | Start an attempt or go on with the unfinished one |
 | `POST` | `/api/attempts/{id}/submit` | `student` | Submit answers and get the graded result |
 | `GET` | `/api/attempts/{id}` | `student` | Result of one of the student's attempts |
 | `POST` | `/api/studio/generate` | `teacher` | Generate draft questions from course material |
@@ -811,7 +811,7 @@ Club events use the existing news and registration flow.
 | `POST` | `/api/quizzes` | `teacher` | Publish a test |
 | `GET` | `/api/quizzes/{id}/results` | `teacher` | Score distribution and per-question correct rate |
 
-**`POST /api/quizzes/{id}/start`.** Returns `attempt_id`, `quiz`, `questions` without answers (`id`, `qtype`, `text`, `options`, `unit`, `topic`, `bloom`) and `deadline` (start time plus the time limit). `409` when the attempt limit is used up.
+**`POST /api/quizzes/{id}/start`.** Returns `attempt_id`, `quiz`, `questions` without answers (`id`, `qtype`, `text`, `options`, `unit`, `topic`, `bloom`) and `deadline` (start time plus the time limit). While an unfinished attempt is inside its time limit it returns that same attempt, with its first deadline. An attempt counts from its start: one left unfinished past its time is used. `409` when the attempt limit is used up.
 
 **`POST /api/attempts/{id}/submit`.** Body: `{"answers": {"<question id>": <answer>}}`. Answers are a letter, an option index or the option text for `mcq`; `true`/`false` or words such as "Doğru", "Yanlış", "true", "false" for `tf` (with "deyil" or "not" negating them); a number (comma or dot) for `numeric`, accepted within 2%. Missing answers count as wrong. The server enforces the time limit: a submission more than two minutes after the deadline is stored without its answers, so every question counts as wrong. Submitting an attempt again returns the stored result. Response:
 

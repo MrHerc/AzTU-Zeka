@@ -113,10 +113,12 @@ route("/journal", async (el, p, q) => {
         } catch (err) { toast(err.message, "err"); return false; }
       } }] });
   };
+  // as a dialog's button (core.js): off while its request runs; a redrawn table brings a new button
+  const busy = async (b, act) => { b.disabled = true; try { await act(); } finally { b.disabled = false; } };
   const saveGrades = async (reason) => {
     const cells = [...edits].map(([k, v]) => { const [s, ...c] = k.split(":"); return { student_id: Number(s), component: c.join(":"), score: v }; });
     if (!cells.length) { toast(t("Dəyişiklik yoxdur"), "ok"); return; }
-    try { grid = await api.put(`/api/journal/courses/${course}/grades`, { cells, reason }); toast(t("Saxlanıldı"), "ok"); drawGrades(); }
+    try { grid = await api.put(`/api/journal/courses/${course}/grades`, { cells, reason }); toast(t("Saxlanıldı"), "ok"); await drawGrades(); }
     catch (err) {
       if (err.data && err.data.cells) {
         for (const x of err.data.cells) { const i = el.querySelector(`[data-s="${x.student_id}"][data-c="${CSS.escape(String(x.component))}"]`); if (i) { i.classList.add("bad"); i.title = x.reason; } }
@@ -192,13 +194,13 @@ route("/journal", async (el, p, q) => {
       if (target) { target.value = v.trim(); edits.set(`${target.dataset.s}:${target.dataset.c}`, v.trim()); }
     }));
   });
-  on(el, "click", "#g-save", () => saveGrades(""));
+  on(el, "click", "#g-save", (e, b) => busy(b, () => saveGrades("")));
   on(el, "click", "[data-submit]", (e, b) => submitSheet(Number(b.dataset.submit)));
   on(el, "click", "[data-fix]", (e, b) => askCorrection(Number(b.dataset.fix), Number(b.dataset.g)));
-  on(el, "click", "#g-publish", async () => {
-    try { grid = await api.post(`/api/journal/courses/${course}/grades/publish`); toast(t("Ballar dərc olundu"), "ok"); drawGrades(); }
+  on(el, "click", "#g-publish", (e, b) => busy(b, async () => {
+    try { grid = await api.post(`/api/journal/courses/${course}/grades/publish`); toast(t("Ballar dərc olundu"), "ok"); await drawGrades(); }
     catch (err) { toast(err.message, "err"); }
-  });
+  }));
   on(el, "click", "#g-log", async () => {
     let log = [];
     try { log = await api.get(`/api/journal/courses/${course}/grades/log`); } catch (err) { toast(err.message, "err"); return; }
@@ -272,9 +274,9 @@ route("/journal/lesson/:id", async (el, p) => {
     const body = body0();
     const why = $("#why", el);
     if (why) body.reason = why.value;
-    b.classList.add("loading");
+    b.disabled = true;
     try { v = await api.put(`/api/journal/lessons/${p.id}/attendance`, body); reset(); toast(t("Davamiyyət saxlanıldı"), "ok"); draw(); }
-    catch (err) { toast(err.message, "err"); b.classList.remove("loading"); }
+    catch (err) { toast(err.message, "err"); b.disabled = false; }
   });
   on(el, "click", "#substitute", async () => {
     let teachers = [];

@@ -21,10 +21,14 @@ from ..modules.identity import privacy
 from ..modules.journal import domain as journal_rules
 from ..modules.journal import service as journal
 from ..core.security import LIMITS
-from .store import J, audit, iso, notify, now, row, rows, setting
+from .store import J, audit, begin, iso, notify, now, row, rows, setting
 from ..core.web import HTTPError, Response, json_resp
 
 QUIZ_GRACE = timedelta(minutes=2)       # network / clock slack after a quiz time limit
+
+
+def _attempt_end(started_at: str, time_limit: int | None) -> datetime:
+    return datetime.fromisoformat(started_at) + timedelta(minutes=time_limit or 0)
 
 
 def _ai_quota(u):
@@ -515,7 +519,7 @@ def _tests_in_progress(c, uid: int, cid: int) -> tuple[bool, bool]:
     block = near = False
     for r in rows(c, "SELECT a.started_at, a.finished_at, q.time_limit, q.kind, q.course_id FROM attempts a JOIN quizzes q ON q.id=a.quiz_id "
                      "WHERE a.user_id=? AND a.started_at>=?", (uid, iso(t - timedelta(hours=4)))):
-        end = datetime.fromisoformat(r["started_at"]) + timedelta(minutes=r["time_limit"] or 0) + QUIZ_GRACE
+        end = _attempt_end(r["started_at"], r["time_limit"]) + QUIZ_GRACE
         if r["finished_at"]:
             end = min(end, datetime.fromisoformat(r["finished_at"]))
         elif t < end and (r["course_id"] == cid or r["kind"] == "graded"):
@@ -846,11 +850,14 @@ def quiz_out(c, qz, uid=None):
     co = row(c, "SELECT name, color FROM courses WHERE id=?", (qz["course_id"],))
     out["course"], out["color"] = co["name"], co["color"]
     if uid:
-        ats = rows(c, "SELECT * FROM attempts WHERE quiz_id=? AND user_id=? AND finished_at IS NOT NULL ORDER BY id DESC", (qz["id"], uid))
-        out["used"] = len(ats)
+        every = rows(c, "SELECT * FROM attempts WHERE quiz_id=? AND user_id=? ORDER BY id DESC", (qz["id"], uid))
+        ats = [a for a in every if a["finished_at"]]
+        # an attempt is used from its start: the one still in its time goes on (``open``), one left unfinished is over
+        out["open"] = next((a["id"] for a in every if not a["finished_at"] and now() < _attempt_end(a["started_at"], qz["time_limit"])), None)
+        out["used"] = min(len(every), qz["attempts"])
         out["best"] = round(100 * max(a["score"] / a["max_score"] for a in ats)) if ats else None
         out["last_attempt"] = ats[0]["id"] if ats else None
-        out["can_start"] = len(ats) < qz["attempts"]
+        out["can_start"] = bool(out["open"]) or len(every) < qz["attempts"]
     return out
 
 
@@ -867,7 +874,9 @@ def q_public(q):
 
 @R("POST", "/api/quizzes/{id:int}/start", roles=("student",))
 def quiz_start(req):
+    """A new attempt, or the one still in its time: a page opened again goes on with the same questions and the time left."""
     c, u = req.db, req.user
+    begin(c)
     qz = row(c, "SELECT * FROM quizzes WHERE id=? AND published=1", (req.params["id"],))
     if not qz:
         raise HTTPError(404, "Test tapılmadı")
@@ -875,10 +884,11 @@ def quiz_start(req):
     info = quiz_out(c, qz, u["id"])
     if not info["can_start"]:
         raise HTTPError(409, "Cəhd limiti bitib")
-    aid = c.execute("INSERT INTO attempts(quiz_id,user_id,answers,details,score,max_score,started_at) VALUES(?,?,?,?,?,?,?)",
-                    (qz["id"], u["id"], "{}", "[]", 0, info["questions"], iso(now()))).lastrowid
+    aid = info["open"] or c.execute("INSERT INTO attempts(quiz_id,user_id,answers,details,score,max_score,started_at) VALUES(?,?,?,?,?,?,?)",
+                                    (qz["id"], u["id"], "{}", "[]", 0, info["questions"], iso(now()))).lastrowid
+    started = rows(c, "SELECT started_at FROM attempts WHERE id=?", (aid,))[0]["started_at"]
     qs = [q_public(q_load(c, qid)) for qid in J(qz["question_ids"], [])]
-    return {"attempt_id": aid, "quiz": info, "questions": qs, "deadline": iso(now() + timedelta(minutes=qz["time_limit"]))}
+    return {"attempt_id": aid, "quiz": info, "questions": qs, "deadline": iso(_attempt_end(started, qz["time_limit"]))}
 
 
 def attempt_result(c, a):
@@ -898,7 +908,7 @@ def attempt_submit(req):
         return attempt_result(c, a)
     qz = row(c, "SELECT * FROM quizzes WHERE id=?", (a["quiz_id"],))
     answers = req.json().obj("answers")
-    late = now() > datetime.fromisoformat(a["started_at"]) + timedelta(minutes=qz["time_limit"] or 0) + QUIZ_GRACE
+    late = now() > _attempt_end(a["started_at"], qz["time_limit"]) + QUIZ_GRACE
     if late:        # the time limit is enforced here, not only by the browser timer: late answers are not graded
         answers = {}
     details, score = [], 0
@@ -1128,6 +1138,7 @@ def _own_question(req, q):
 @R("PUT", "/api/questions/{id:int}", roles=("teacher",))
 def question_update(req):
     c = req.db
+    begin(c)                                    # no exam opens between the check and the write; options and answer stay one edit's
     q = q_load(c, req.params["id"])
     _own_question(req, q)
     _exam_question_free(c, q)
@@ -1184,6 +1195,7 @@ def _check_answer(qtype, options, answer):
 
 @R("DELETE", "/api/questions/{id:int}", roles=("teacher",))
 def question_delete(req):
+    begin(req.db)
     q = q_load(req.db, req.params["id"])
     _own_question(req, q)
     _exam_question_free(req.db, q)

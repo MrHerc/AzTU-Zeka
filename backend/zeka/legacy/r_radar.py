@@ -43,6 +43,12 @@ def refresh(c, iv: dict) -> dict:
         return plan
     changed = radar.auto_progress(c, iv, plan)
     prog = radar.plan_progress(plan)
+    if (changed or prog["total"] and prog["done"] == prog["total"]) and not c.in_transaction:
+        # a page only reads until there is something to write; then the plan is read again under the lock: a step the
+        # student ticks meanwhile is kept, and of two pages at once one closes the plan and tells its author
+        begin(c)
+        iv.update(row(c, "SELECT * FROM interventions WHERE id=?", (iv["id"],)))
+        return refresh(c, iv)
     if prog["total"] and prog["done"] == prog["total"]:
         iv["status"], iv["closed_at"] = "completed", iso(now())
         c.execute("UPDATE interventions SET status='completed', closed_at=? WHERE id=?", (iv["closed_at"], iv["id"]))
@@ -175,6 +181,7 @@ def radar_plan(req):
 @R("POST", "/api/interventions/{id:int}/status", roles=ACT)
 def intervention_status(req):
     c, u = req.db, req.user
+    begin(c)
     iv = row(c, "SELECT * FROM interventions WHERE id=?", (req.params["id"],))
     if not iv:
         raise HTTPError(404, "Plan tapılmadı")
@@ -214,6 +221,7 @@ def student_plan(req):
 @R("POST", "/api/student/plans/{id:int}/steps", roles=("student",))
 def student_plan_step(req):
     c = req.db
+    begin(c)                                    # the plan is one JSON: two steps ticked at once are both kept
     iv = own_plan(req, req.params["id"])
     if iv["status"] != "open":
         raise HTTPError(409, "Plan artıq tamamlanıb")

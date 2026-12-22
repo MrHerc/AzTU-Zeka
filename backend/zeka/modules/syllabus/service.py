@@ -156,12 +156,12 @@ def _store(c, user, co: dict, clean: dict, source: dict | None = None) -> tuple[
 
 def save(c, user, cid: int, body) -> tuple[str, object]:
     """('ok', state) | ('missing', None) | ('forbidden', reason) | ('invalid', (reason, the field's path)) | ('stale', reason)."""
+    repo.lock(c)
     co = repo.course(c, cid)
     if not co or not may_read(c, user, cid):
         return "missing", None
     if not may_write(user, co):
         return "forbidden", E("Sillabusu fənnin rəhbər müəllimi yazır")
-    repo.lock(c)
     base, latest = body.get("base"), repo.latest(c, cid)
     if isinstance(base, int) and not isinstance(base, bool) and (latest["version"] if latest else 0) != base:
         return "stale", E("Bu müddətdə sillabusun yeni versiyası saxlanıb: səhifəni yeniləyin")
