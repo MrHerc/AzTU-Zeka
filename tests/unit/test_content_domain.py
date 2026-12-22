@@ -135,7 +135,7 @@ def test_a_gap_becomes_text_when_written_and_no_other_type_changes():
     raw = copy.deepcopy(stored["sections"])
     raw[3]["blocks"][0] = {"id": "g1", "type": "text", "text": "Qurğunu yalnız müəllimin icazəsi ilə qoşun."}
     b = domain.blocks_of(merge(raw, stored))["g1"]
-    assert (b["type"], b["edited"], domain.marked(b)) == ("text", True, False)
+    assert (b["type"], b["origin"], b["edited"], domain.marked(b)) == ("text", "teacher", False, False), "the teacher wrote it, not the material"
     raw = copy.deepcopy(stored["sections"])
     tid = raw[5]["blocks"][0]["id"]
     raw[5]["blocks"][0] = {"id": tid, "type": "text", "text": "x"}
@@ -287,6 +287,8 @@ def test_diff_names_added_removed_changed_and_moved_blocks():
     st = {x["id"]: x for x in d["s1"]["blocks"]}
     assert (st["b1"]["status"], st["b3"]["status"], st["b4"]["status"], st["b2"]["status"]) == ("changed", "moved", "added", "removed")
     assert [p for p in st["b1"]["parts"] if p["op"] != "same"] == [{"op": "del", "text": "düz"}, {"op": "add", "text": "tərs"}]
+    # the head reads what was added and what went, not only that it did (C-45)
+    assert st["b4"]["parts"] == [{"op": "add", "text": "Yeni"}] and st["b2"]["parts"] == [{"op": "del", "text": "Silinəcək"}]
     assert {s["status"] for s in domain.diff(a, a)} == {"same"} and {x["status"] for s in domain.diff(a, a) for x in s["blocks"]} == {"same"}
 
 

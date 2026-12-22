@@ -299,7 +299,7 @@ def blocks_of(work: dict) -> dict[str, dict]:
 def merge(raw, stored: dict, hidden: re.Pattern, latex: frozenset) -> dict:
     """A client's sections as the server keeps them. ``stored``: the working copy the client edited. A block or section
     the stored copy has keeps its origin, citation, confirmation and key; ``edited`` turns on when its content changed; a
-    gap may become text (that is writing it); any other change of type, a duplicate id or a new block of a type only the
+    gap may become text (that is writing it: the teacher's own block); any other change of type, a duplicate id or a new block of a type only the
     server writes is refused. Raises Refused(message, where): ``where`` is the field's path in the body as sent."""
     if not isinstance(raw, list):
         raise Refused(E("Yanlış dəyər: {field}", field="sections"), "sections")
@@ -362,9 +362,11 @@ def _merge_block(b: dict, old_blocks: dict, taken: set[str], seen: set[str], w: 
         return {"id": bid, "type": t, "origin": "teacher", "checked": False, "edited": False, **_content(t, b, w, hidden, latex)}
     if t != old["type"] and not (old["type"] == "gap" and t == "text"):
         raise Refused(E("Blokun növü dəyişdirilə bilməz"), f"{w}.type")
+    if t != old["type"]:                   # nothing of the material is in a gap: the head must not read it as «from the material»
+        return {"id": bid, "type": t, "origin": "teacher", "checked": False, "edited": False, **_content(t, b, w, hidden, latex)}
     content = _own(old) if t in SERVER_ONLY else _content(t, b, w, hidden, latex)
     out = {"id": bid, "type": t, "origin": old["origin"], "checked": bool(old.get("checked")),
-           "edited": bool(old.get("edited")) or t != old["type"] or content != _own(old)}
+           "edited": bool(old.get("edited")) or content != _own(old)}
     if old.get("cite"):
         out["cite"] = old["cite"]
     return out | content
@@ -492,8 +494,8 @@ def gate(kind: str, work: dict, need: dict[str, str]) -> list[dict]:
 # ---------------------------------------------------------------- comparing two versions (SA-C35)
 def diff(a: dict, b: dict) -> list[dict]:
     """Section by section (by id, in ``b``'s order, then those only ``a`` has), block by block: added, removed, changed,
-    moved or same. A changed text block up to DIFF_DETAIL characters a side, within DIFF_BUDGET in all, comes with its
-    word-level changes; a bigger one only says that it changed."""
+    moved or same. A text block added, removed or changed, up to DIFF_DETAIL characters a side and within DIFF_BUDGET in
+    all, comes with its word-level changes; a bigger one only says what happened to it."""
     sa, sb = {s["id"]: s for s in a.get("sections", [])}, {s["id"]: s for s in b.get("sections", [])}
     ba, bb = blocks_of(a), blocks_of(b)
     home_a = {x["id"]: s["id"] for s in a.get("sections", []) for x in s["blocks"]}
@@ -505,13 +507,13 @@ def diff(a: dict, b: dict) -> list[dict]:
         for x in s["blocks"]:
             y = ba.get(x["id"])
             if y is None:
-                blocks.append({"id": x["id"], "type": x["type"], "status": "added"})
+                blocks.append({"id": x["id"], "type": x["type"], "status": "added", **_detail({"text": ""}, x, budget)})
             else:
                 same = _own(x) == _own(y) and x["type"] == y["type"]
                 blocks.append({"id": x["id"], "type": x["type"], "status": "same" if same and home_a[x["id"]] == s["id"]
                                else "moved" if same else "changed", **({} if same else _detail(y, x, budget))})
         if old:
-            blocks += [{"id": x["id"], "type": x["type"], "status": "removed"} for x in old["blocks"] if x["id"] not in bb]
+            blocks += [{"id": x["id"], "type": x["type"], "status": "removed", **_detail(x, {"text": ""}, budget)} for x in old["blocks"] if x["id"] not in bb]
         status = "added" if old is None else "changed" if (old["title"], old["level"]) != (s["title"], s["level"]) or any(
             x["status"] != "same" for x in blocks) else "same"
         out.append({"id": s["id"], "title": s["title"], "status": status, **({"before": old["title"]} if old and old["title"] != s["title"] else {}),
@@ -537,7 +539,7 @@ def _detail(old: dict, new: dict, budget: list[int]) -> dict:
                 parts.append({"op": "del", "text": " ".join(wa[i1:i2])})
             if j2 > j1:
                 parts.append({"op": "add", "text": " ".join(wb[j1:j2])})
-    return {"parts": parts}
+    return {"parts": [p for p in parts if p["text"]]}
 
 
 # ---------------------------------------------------------------- numbering, Markdown, references

@@ -163,7 +163,7 @@ function editor(el, first, q) {
   // ---------------------------------------------------------------- the head: status, steps, links
   const waiting = () => v.versions.find((x) => ["submitted", "approved"].includes(x.status));
   const step = (name) => v.actions.find((a) => a.action === name);
-  const returned = () => { for (const x of v.versions) { if (["submitted", "approved", "published"].includes(x.status)) return null; if (x.status === "returned") return x; } return null; };
+  const returned = () => { for (const x of v.versions) { if (["submitted", "approved", "published", "retracted"].includes(x.status)) return null; if (x.status === "returned") return x; } return null; };
   let backNote = null;
   function drawHead() {
     const blocks = blocking(v.checks), w = waiting(), back = returned(), submit = step("submit"), live = v.live_id;

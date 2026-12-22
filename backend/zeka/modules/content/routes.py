@@ -1,6 +1,6 @@
 """HTTP routes of the teaching documents (Task 53). Only a teacher and a department head reach the JSON API (SA-C01); a
 student reaches a published document's print (batch C) and its figures. A document is its teachers' text: it goes out as
-written (never through the catalogue), the platform's own findings in the page's language. A document route refuses a
+written (never through the catalogue), the platform's own findings and the course's name in the page's language. A document route refuses a
 body over BODY_MAX before reading it (SA-C34); a refused field answers 400 with its path (``where``) for the editor."""
 from __future__ import annotations
 
@@ -17,6 +17,10 @@ TEACHER, READERS, FILE_READERS = ("teacher",), service.ROLES, service.FILE_ROLES
 
 
 def _out(req, value, status: int = 200) -> Response:
+    if isinstance(value, dict) and isinstance(value.get("course"), dict):
+        value["course"] = value["course"] | {"name": localize(value["course"]["name"], req.lang)}
+    if isinstance(value, dict) and "items" in value:                        # the courses' list (name), the queue (course)
+        value["items"] = [x | {k: localize(x[k], req.lang) for k in ("name", "course") if isinstance(x.get(k), str)} for x in value["items"]]
     if isinstance(value, dict) and value.get("checks"):
         value["checks"] = [x | {"text": localize(x["text"], req.lang)} for x in value["checks"]]
     if isinstance(value, dict) and value.get("note"):

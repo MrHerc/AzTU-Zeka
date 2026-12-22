@@ -31,6 +31,8 @@
 .q-title { font-size: 20px; }
 .quiz-player .numans { max-width: 260px; }
 @media (max-width: 560px) {
+  .list-item[data-mat] { flex-wrap: wrap; }                       /* a material's title keeps its line; its buttons go below */
+  .list-item[data-mat] .grow { flex: 1 1 calc(100% - 60px); }
   .quiz-player .q-head { flex-wrap: wrap; gap: 10px; }
   .q-title { font-size: 17px; }
   .quiz-player .numans { max-width: none; width: 100%; }
