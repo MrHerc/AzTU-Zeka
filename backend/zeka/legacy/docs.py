@@ -121,6 +121,12 @@ def enrollment_body(holder, data, ctx, en):
     form_az, form_en = FORM[holder["study_form"]]
     # the registry holds one length of study per specialty, not per form: an extramural student's certificate states no end year
     full_time = holder["study_form"] == "full"
+    if "term" in holder:                                            # the registry's dates; between terms no sentence
+        term = holder["term"]
+        term_az, term_en = (f"Cari semestr: {term}. ", f"Current term: {term}.") if term else ("", "")
+    else:                                                           # a document issued before: as it was printed
+        term_az = f"Cari semestr: {e(uni['semester_dates'])}. "
+        term_en = f"Current term: {e(uni['semester_en'])} ({e(uni['semester_dates'])})."
     fund = holder.get("funding") or ""
     purpose = data.get("purpose", "")
     org = (data.get("org") or "").strip()
@@ -132,7 +138,7 @@ def enrollment_body(holder, data, ctx, en):
                f"{e(sp['level_en'])} programme in <b>{e(sp['name_en'])}</b>, {e(fac['name_en'])}, {e(uni['name_en'])} "
                f"(group {e(holder.get('group') or '—')}, student ID {e(holder.get('student_no') or '—')}).</p>"
                f"<p>{period}. Mode of study: {form_en}. "
-               f"{f'Basis of study: {e(FUND_EN[fund])}. ' if fund in FUND_EN else ''}Current term: {e(uni['semester_en'])} ({e(uni['semester_dates'])}).</p>"
+               f"{f'Basis of study: {e(FUND_EN[fund])}. ' if fund in FUND_EN else ''}{term_en}</p>"
                f"<p>This certificate is issued at the student's request for submission to {e(place)}{(' — ' + e(org)) if org else ''}.")
         return txt
     full = f"{holder['full_name']} {holder.get('patronymic') or ''}".strip()
@@ -142,7 +148,7 @@ def enrollment_body(holder, data, ctx, en):
             "Dövlət Sosial Müdafiə Fondu (DSMF)": "Tələbə əyani təhsil formasında təhsil alır.",
             "İş yeri": "Dərslər həftə içi, əyani formada keçirilir."} if full_time else {}),
         "Bank": f"Təhsilin əsası: {e(fund.lower())}." if fund else "",
-        "Səfirlik / viza": f"Cari semestr: {e(uni['semester_dates'])}. Tələbə təhsilini davam etdirir.",
+        "Səfirlik / viza": f"{term_az}Tələbə təhsilini davam etdirir.",
     }.get(purpose, "")
     other = f" Təyinatı: {e(data.get('purpose_other'))}." if purpose == "Digər" and data.get("purpose_other") else ""
     return (f"Verilir ona ki, <b>{e(full)}</b> həqiqətən {e(uni['name'])}nin {e(fac['name'])}nin <b>«{e(sp['name'])}»</b> ixtisası üzrə "

@@ -8,6 +8,7 @@ import pytest
 
 from tests.integration.classfix import assignment, build_class, q, run, student, teacher, uid
 from zeka.legacy import store
+from zeka.modules.directory import service as directory
 from zeka.modules.identity import repo as identity_repo
 
 COMP = "Sərbəst iş 1"
@@ -590,4 +591,30 @@ def test_the_profile_and_the_document_name_the_faculty_the_dean_s_scope_reads(ap
         assert store.holder(c, me)["faculty"]["name"] == "Qrupun fakültəsi"
     finally:
         c.rollback()
+        c.close()
+
+
+def test_a_document_s_term_is_the_registry_s_not_the_profile_s_text(app_db):
+    """A new university's certificates printed the profile's dates; its imported term ended on another day."""
+    c = store.connect()
+    try:
+        t, who = directory.current_term(c), uid("aysel")
+        dmy = lambda x: ".".join(reversed(x.split("-")))  # noqa: E731
+        assert store.holder(c, who)["term"] == f"{dmy(t['teaching_start'])} – {dmy(t['exam_end'])}"
+        assert store._snapshot(c, who, None, {})["holder"]["term"], "an issued document keeps it"
+        c.execute("UPDATE academic_terms SET exam_end='2026-11-01' WHERE id=?", (t["id"],))
+        assert store.holder(c, who)["term"] is None, "between terms there is no current one"
+    finally:
+        c.rollback()
+        c.close()
+
+
+def test_the_demo_s_groups_can_be_saved_on_the_screen(app_db, admin):
+    g = q("SELECT id, name, year, faculty_id, specialty_id, study_form FROM study_groups WHERE name='İT-25-1'")[0]
+    r = admin.put(f"/api/directory/groups/{g.pop('id')}", g)
+    assert r.status == 200 and r.json["year"] == 2025, r.text
+    c = store.connect()
+    try:
+        assert (store.holder(c, uid("aysel"))["year"], store.holder(c, uid("aysel"))["admission_year"]) == (2, 2025)
+    finally:
         c.close()

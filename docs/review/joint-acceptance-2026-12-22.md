@@ -65,3 +65,10 @@ Kod oxunanda şübhəli görünən üç yeri ikinci dövr artıq düzəltmişdi:
 - 0154, 0543, 0533 və 0534 miqrasiyaları real köhnə baza üzərində. Onlar yalnız demo və test bazalarında işləyib.
 - Bir neçə server, yük altında iş, real telefon, Safari və Firefox.
 - Tam test dəsti lokal işlədilmədi; onu GitHub işlədir.
+
+## Sonradan bağlanan
+
+- Arayış təhsil formasını qrupdan götürür (əyani və ya qiyabi). Qrupda yoxdursa, sənəd rədd olunur və səbəb yazılır (0155).
+- Arayışdakı cari semestrin tarixi semestrlər reyestrindəndir, profil mətnindən deyil. Semestrlər arasında bu cümlə yazılmır.
+- Demo qrupları qəbul ilini (2025) saxlayır, ona görə redaktə forması onları saxlayır.
+- Əvvəl verilmiş 112 sənədin 672 görünüşü bu dəyişikliklərdən əvvəl və sonra hərfi-hərfinə eynidir.

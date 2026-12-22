@@ -459,7 +459,9 @@ rather than share it between, say, a load type and a tip label.
   fixed; what to keep:
   - *Issued documents never change.* A payload carries its version `v`; `r_services._stored` gives an old version the old
     defaults, so it prints byte for byte as issued. New documents invent nothing: `docs.missing` refuses at preview and issue
-    and names what the registry lacks. The holder's faculty and specialty come from the group (`store.holder`).
+    and names what the registry lacks. The holder's faculty, specialty
+    and form of study (`study_groups.study_form`, 0155) come from the group, the current term's dates from the terms
+    registry (`store.holder`), never from the profile's display text.
   - *An edit form reads the stored words.* A read that fills a form sets `req.raw_i18n = True`; otherwise saving in en or ru
     writes the translation over the university's Azerbaijani text.
   - *Prod shows no demo.* `test_acceptance_prod.py` opens every role's menu on an empty prod university and fails on a console

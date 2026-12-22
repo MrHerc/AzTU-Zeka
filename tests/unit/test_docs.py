@@ -73,6 +73,16 @@ def test_enrollment_body_english_is_transliterated():
     assert "Aysel Mammadova" in txt and "the embassy for visa purposes" in txt and "state-funded" in txt and "ə" not in txt.split("Mammadova")[0]
 
 
+@pytest.mark.parametrize("extra, az, en", [
+    ({}, "Cari semestr: 15.09–31.12. Tələbə", "Current term: Autumn 2026 (15.09–31.12).</p>"),          # issued before: as it was printed
+    ({"term": "15.09.2026 – 25.01.2027"}, "Cari semestr: 15.09.2026 – 25.01.2027. Tələbə", "Current term: 15.09.2026 – 25.01.2027.</p>"),
+    ({"term": None}, None, None)])
+def test_the_current_term_is_the_registry_s_and_between_terms_none_is_stated(extra, az, en):
+    d, h = {"purpose": "Səfirlik / viza"}, {**HOLDER, **extra}
+    for text, want, word in ((docs.enrollment_body(h, d, CTX, False), az, "Cari semestr"), (docs.enrollment_body(h, d, CTX, True), en, "Current term")):
+        assert want in text if want else word not in text
+
+
 def test_user_values_are_escaped():
     h = {**HOLDER, "full_name": "<script>x</script>", "group": "<b>"}
     txt = docs.enrollment_body(h, {"purpose": "Digər", "purpose_other": "<img>", "org": "<i>"}, CTX, False)
