@@ -7,7 +7,7 @@ from datetime import datetime
 from . import radar
 from .common import R
 from ..core.i18n import E, T3, date3
-from .store import BEGUN, J, audit, iso, notify, now, row, rows
+from .store import BEGUN, J, audit, begin, iso, notify, now, row, rows
 from ..core.web import HTTPError
 
 VIEW = ("teacher", "office", "leader", "admin")
@@ -151,6 +151,7 @@ def radar_plan(req):
         raise HTTPError(422, "Bu tələbə üzrə plan addımları hazırlamaq üçün kifayət qədər məlumat yoxdur")
     if b.get("preview"):
         return {"plan": plan, "score": p["score"], "level": p["level"], "kind": kind}
+    begin(c)
     if row(c, "SELECT 1 FROM interventions WHERE student_id=? AND course_id=? AND status='open'", (st["id"], cid)):
         raise HTTPError(409, "Bu tələbə üçün bu fənn üzrə açıq dəstək planı artıq var")
     drivers = [{"key": d["key"], "points": d["points"]} for d in p["drivers"]]

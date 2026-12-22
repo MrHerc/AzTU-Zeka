@@ -34,7 +34,7 @@ from ...core import clock, config, jobs, mail, webpush
 from ...core.i18n import LANGS, T3, Lit, S, S_, lit3, localize
 from ...core.security import LIMITS
 from ...legacy import store
-from ...legacy.store import J
+from ...legacy.store import J, begin
 from . import domain, repo
 
 BATCH = 100
@@ -398,11 +398,12 @@ def subscribe(c, user, body, agent: str) -> tuple[str, object]:
         return "invalid", S_("Bildiriş açarları düzgün deyil")
     p256dh, auth = webpush.b64u(pair[0]), webpush.b64u(pair[1])
     uid, session_id, agent = user["id"], user.get("session_id"), (agent or "")[:200]
+    begin(c)
     old = repo.subscription_by_endpoint(c, endpoint)
     if old and old["user_id"] == uid:
         repo.refresh_subscription(c, old["id"], session_id, p256dh, auth, agent)
         return "ok", {"id": old["id"], "new": False}
-    if not LIMITS["push_sub"].hit(uid):
+    if not LIMITS["push_sub"].hit(uid, conn=c):
         return "limited", S_("Bir saatda çox sayda yeni cihaz qoşulub. Bir az sonra yenidən cəhd edin.")
     label = domain.device_label(agent)
     # before the new row exists: the owner's other devices are told, never the new one itself

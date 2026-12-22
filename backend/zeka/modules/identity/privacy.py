@@ -149,6 +149,7 @@ def export(c, u: dict) -> dict:
 
 
 def request_erase(c, u: dict, reason: str) -> tuple[str, object]:
+    repo.begin(c)
     if repo.open_privacy_request(c, u["id"]):
         return "exists", E("Silmə sorğunuza artıq baxılır")
     rid = repo.add_privacy_request(c, u["id"], reason, iso(now()))

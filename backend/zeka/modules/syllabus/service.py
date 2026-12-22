@@ -161,6 +161,7 @@ def save(c, user, cid: int, body) -> tuple[str, object]:
         return "missing", None
     if not may_write(user, co):
         return "forbidden", E("Sillabusu fənnin rəhbər müəllimi yazır")
+    repo.lock(c)
     base, latest = body.get("base"), repo.latest(c, cid)
     if isinstance(base, int) and not isinstance(base, bool) and (latest["version"] if latest else 0) != base:
         return "stale", E("Bu müddətdə sillabusun yeni versiyası saxlanıb: səhifəni yeniləyin")
@@ -859,6 +860,7 @@ def _queue(c, cids) -> dict[int, bool]:
     """Queue the courses of ``cids`` that have a head teacher and no syllabus version, except one whose head was told it
     needs content while nothing a draft starts from changed since (Q-1): {newly queued course: has something to draft
     from (an earlier term's syllabus of its code, a material, a description or a syllabus saved before Task 23)}."""
+    repo.lock(c)
     from ...legacy.syllabus_gen import _phrases
     waiting = _queued(c)
     ids = [x for x in repo.draftless(c, sorted({int(x) for x in cids})) if x not in waiting]

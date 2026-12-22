@@ -140,6 +140,13 @@ def rows(c, sql, args=()):
     return [dict(r) for r in c.execute(sql, args).fetchall()]
 
 
+def begin(c):
+    """The write lock before a request reads what its write depends on: of two at once, the second sees what the first
+    wrote. sqlite3 opens a transaction only at the first write. A rate limiter called after this takes ``conn=c``."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+
+
 def row(c, sql, args=()):
     r = c.execute(sql, args).fetchone()
     return dict(r) if r else None

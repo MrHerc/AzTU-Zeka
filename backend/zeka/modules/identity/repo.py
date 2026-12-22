@@ -123,9 +123,11 @@ def start_totp(c, uid: int, secret: str):
 
 
 def enable_totp(c, uid: int, step: int, code_hashes: list[str]):
-    c.execute("UPDATE users SET totp_last=?, totp_enabled_at=? WHERE id=?", (step, iso(now()), uid))
+    if not c.execute("UPDATE users SET totp_last=?, totp_enabled_at=? WHERE id=? AND totp_enabled_at IS NULL", (step, iso(now()), uid)).rowcount:
+        return False
     c.execute("DELETE FROM recovery_codes WHERE user_id=?", (uid,))
     c.executemany("INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)", [(uid, h) for h in code_hashes])
+    return True
 
 
 def accept_step(c, uid: int, step: int) -> bool:

@@ -150,6 +150,7 @@ def manage(c, user, eid: int) -> dict | None:
 
 def open_exam(c, user, eid: int) -> tuple[str, object]:
     """Draw the roster once: the course's students; one not admitted by the journal (Task 20) is on it as excluded."""
+    repo.lock(c)
     e = repo.exam(c, eid)
     if not e or not may_manage(c, user, e["course_id"]):
         return "missing", None

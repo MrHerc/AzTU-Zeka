@@ -18,6 +18,8 @@ import loadtest
 from zeka.core import web
 from zeka.legacy import store
 
+from .racing import at_once
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -105,17 +107,6 @@ def test_workers_share_the_port_and_a_killed_worker_comes_back(tmp_path):
     assert proc.returncode == 0, err[-500:]
 
 
-def _at_once(*calls):
-    """Run the calls at the same moment, each in its own thread; their results in order."""
-    gate = threading.Barrier(len(calls))
-
-    def go(f):
-        gate.wait()
-        return f()
-    with ThreadPoolExecutor(len(calls)) as pool:
-        return [x.result() for x in [pool.submit(go, f) for f in calls]]
-
-
 def test_two_clicks_at_once_never_end_in_an_error(app_db, student, teacher):
     """Both requests read «not saved» and the second INSERT hit the primary key: a 500 (found by the load tool in CI)."""
     news = student.get("/api/news").json["items"][0]["id"]
@@ -123,7 +114,7 @@ def test_two_clicks_at_once_never_end_in_an_error(app_db, student, teacher):
     course, tool = tools["courses"][0]["id"], tools["tools"][0]["key"]
     for path, who, body in ((f"/api/news/{news}/save", student, {}), (f"/api/courses/{course}/tools", teacher, {"tool_key": tool})):
         for _ in range(40):
-            got = _at_once(*[lambda who=who, path=path, body=body: who.post(path, body).status] * 2)
+            got = at_once(*[lambda who=who, path=path, body=body: who.post(path, body).status] * 2)
             assert got == [200, 200], (path, got)
 
 
@@ -139,7 +130,7 @@ def test_two_people_never_both_take_the_last_place(app_db):
                       "FROM news LIMIT 1").lastrowid
         c.commit()
         for _ in range(25):
-            got = _at_once(*[lambda p=p: p.post(f"/api/news/{n}/rsvp").status for p in people])
+            got = at_once(*[lambda p=p: p.post(f"/api/news/{n}/rsvp").status for p in people])
             assert sorted(got) == [200, 409, 409, 409], got
             c.execute("DELETE FROM news_rsvp WHERE news_id=?", (n,))
             c.commit()

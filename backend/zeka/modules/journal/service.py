@@ -242,6 +242,7 @@ def lesson_view(c, user, lid: int) -> dict | None:
 def save_marks(c, user, lid: int, body) -> tuple[str, object]:
     """('ok', view) | ('missing', None) | ('forbidden', reason) | ('invalid', reason). Saving the same marks again changes
     nothing; an excused absence (an approved request) is never overwritten by a mark."""
+    repo.begin(c)
     view = lesson_view(c, user, lid)
     if not view:
         return "missing", None
@@ -585,6 +586,7 @@ def save_grades(c, user, course_id: int, body, answer: bool = True, table: dict 
     if errors:
         return "cells", errors
     reason = " ".join(str(body.get("reason") or "").split())[:300]
+    repo.begin(c)
     rows_ = repo.grade_rows(c, course_id)
     todo = list(dict(((sid, col["key"]), (sid, col, v)) for sid, col, v in todo).values())   # one cell twice: the last wins
     todo = [(sid, col, v) for sid, col, v in todo if not ((cur := rows_.get((sid, col["key"]))) and cur["score"] == v)]

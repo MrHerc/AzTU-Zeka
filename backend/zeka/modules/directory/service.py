@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...core.i18n import E, Lit, T3
-from ...legacy.store import audit, iso, notify, now
+from ...legacy.store import audit, begin, iso, notify, now
 from ..comms import service as comms
 from ..identity import domain as identity_rules
 from ..identity import service as identity
@@ -94,6 +94,7 @@ def term_dates_held(c, term_id: int) -> bool:
 def create(c, user, entity: str, body: dict):
     """('ok', id) | ('invalid', reason) | ('taken', None). A new account has no password: its first way in is an
     activation code (a student) or, for staff in prod, a temporary password two administrators approve (Task 49)."""
+    begin(c)
     values, problem = domain.clean(entity, body)
     problem = problem or domain.record_problem(entity, values) or _check_refs(c, entity, values)
     if problem:
@@ -133,6 +134,7 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
     account's role, address or department, nor make an account staff: the answer names the requests to open, and
     ``approved`` is the second administrator's approval of one. A student's new address is refused while the student sits
     an exam (N7); the old address hears of every change."""
+    begin(c)
     status, changed = check(c, entity, rid, body)
     if status != "ok":
         return status, changed
@@ -194,11 +196,12 @@ def _tell_old_address(c, u):
 def set_active(c, user, entity: str, rid: int, active: bool, approved: bool = False):
     """'ok' | 'missing' | 'self' | ('second_admin', [request]). A deactivated account can no longer sign in; its sessions
     end at once. Task 49 (SA-01): in prod a staff account is reactivated only with a second administrator's approval."""
+    begin(c)
     current = repo.get(c, entity, rid)
     if not current:
         return "missing"
     if entity == "users" and not active:
-        if rid == user["id"]:
+        if rid == user["id"] or (current["role"] == "admin" and not identity.repo.other_active_admins(c, rid)):
             return "self"
         identity.end_all_sessions(c, rid)
     if entity == "users" and active and current["status"] != "active" and not approved and identity.needs_second_admin(c, current):
@@ -231,6 +234,7 @@ def set_unit_groups(c, user, unit_id: int, group_ids) -> tuple[str, dict | None]
 # ---------------------------------------------------------------- enrolments (slice 2)
 def enroll(c, user, course_id: int, body: dict) -> tuple[str, dict | None]:
     """'ok' | 'missing' | 'invalid' | 'taken'. Only an active student is enrolled; an enrolment is ended, never deleted."""
+    begin(c)
     if not repo.get(c, "courses", course_id):
         return "missing", None
     values, problem = domain.enrollment(body)

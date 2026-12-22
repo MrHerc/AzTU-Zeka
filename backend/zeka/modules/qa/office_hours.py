@@ -53,6 +53,7 @@ def add_hours(c, user, body) -> tuple[str, object]:
     v, problem = domain.hours_input(body, _today())
     if problem:
         return "invalid", problem
+    repo.lock(c)
     ranges = repo.hours_of(c, user["id"], _today().isoformat())
     if domain.overlaps(v, ranges):
         return "invalid", T3("Bu aralıq mövcud qəbul saatınızla üst-üstə düşür")

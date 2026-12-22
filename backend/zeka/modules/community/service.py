@@ -11,7 +11,7 @@ from datetime import timedelta
 from ...core import perms
 from ...core.i18n import S, T3
 from ...core.security import LIMITS
-from ...legacy.store import audit, iso, notify, now
+from ...legacy.store import audit, begin, iso, notify, now
 from . import domain, repo
 
 WRITERS = ("student", "teacher", "dept_head")
@@ -51,6 +51,7 @@ def pending(c) -> list[dict]:
 
 
 def decide(c, user, cid: int, body) -> tuple[str, object]:
+    begin(c)
     cl = repo.club(c, cid)
     if not cl or cl["status"] != "pending":
         return "missing", None
@@ -81,6 +82,7 @@ def club(c, user, cid: int) -> dict | None:
 
 
 def join(c, user, cid: int) -> tuple[str, object]:
+    begin(c)
     cl = repo.club(c, cid)
     if not cl or cl["status"] != "approved" or user["role"] not in WRITERS:
         return "missing", None
@@ -89,7 +91,7 @@ def join(c, user, cid: int) -> tuple[str, object]:
         return "forbidden", T3("Siz bu klubdan çıxarılmısınız")
     if m and m["status"] != "left":
         return "ok", club(c, user, cid)
-    if not LIMITS["club_ask"].hit(f"u{user['id']}"):           # a leave and join loop does not flood the leader (TM-E3)
+    if not LIMITS["club_ask"].hit(f"u{user['id']}", conn=c):   # a leave and join loop does not flood the leader (TM-E3)
         return "limited", T3("Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
     (repo.rejoin if m else repo.request_join)(c, cid, user["id"], iso(now()))
     # the asker's name is on the club's page: an «event» notice's text reaches a lock screen (MRG-SEC-6)
@@ -123,6 +125,7 @@ def manage_member(c, user, cid: int, uid: int, action: str, body) -> tuple[str, 
     """approve (the leader), remove or mute (the leader, community.moderate); never the leader themself."""
     if not _moderates(c, user, cid):
         return "forbidden", T3("Bu əməliyyat yalnız klubun rəhbəri və moderatorlar üçündür")
+    begin(c)
     m = repo.membership(c, cid, uid)
     if not m or m["role"] == "leader":
         return "missing", None
@@ -186,6 +189,7 @@ def post(c, user, chid: int, body) -> tuple[str, object]:
 
 
 def report(c, user, mid: int, body) -> tuple[str, object]:
+    begin(c)
     msg = repo.message(c, mid)
     if not msg or not _member(c, user["id"], msg["club_id"]):
         return "forbidden", T3("Yalnız klubun üzvləri üçün")
@@ -195,7 +199,7 @@ def report(c, user, mid: int, body) -> tuple[str, object]:
     same = repo.open_report(c, mid, user["id"])
     if same:                                                    # one open report per person and message
         return "ok", {"id": same["id"]}
-    if not LIMITS["club_ask"].hit(f"u{user['id']}"):
+    if not LIMITS["club_ask"].hit(f"u{user['id']}", conn=c):
         return "limited", T3("Çox sayda sorğu. Bir az sonra yenidən cəhd edin.")
     pid = repo.add_report(c, mid, user["id"], reason, iso(now()))
     audit(c, user["id"], "club_report", "club_message", f"#{mid} club #{msg['club_id']}")

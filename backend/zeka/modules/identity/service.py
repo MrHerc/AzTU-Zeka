@@ -323,7 +323,8 @@ def confirm_enrollment(c, u, session_id: int | None, code: str, ip: str, t: floa
         _count_failure(c, u, ip, t)
         return "wrong", None
     codes = domain.recovery_codes()
-    repo.enable_totp(c, u["id"], step, [domain.recovery_hash(x) for x in codes])
+    if not repo.enable_totp(c, u["id"], step, [domain.recovery_hash(x) for x in codes]):
+        return "none", None
     if session_id:
         repo.set_session_scope(c, session_id, "full")
     audit(c, u["id"], "mfa_enabled", "user", u["username"])

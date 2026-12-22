@@ -138,6 +138,7 @@ def ask(c, admin, kind: str, uid: int | None, payload, reason: str) -> tuple[str
     problem, stored = _payload_problem(c, kind, target, payload)
     if problem:
         return "invalid", problem
+    repo.begin(c)
     if repo.pending_like(c, kind, target["id"] if target else None):
         return "conflict", E("Bu hesab üçün belə bir sorğu artıq təsdiq gözləyir")
     if target:

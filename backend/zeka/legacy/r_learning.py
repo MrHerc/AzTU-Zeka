@@ -911,9 +911,10 @@ def attempt_submit(req):
         cite = cite_list([q["chunk_id"]]) if q["chunk_id"] else []
         details.append({"qid": qid, "text": q["text"], "qtype": q["qtype"], "options": q["options"], "given": shown, "correct": ok,
                         "answer": engine.answer_display(q), "explanation": q["explanation"], "topic": q["topic"], "source": cite[0] if cite else None})
-    c.execute("UPDATE attempts SET answers=?, details=?, score=?, finished_at=? WHERE id=?",
-              (json.dumps(answers), json.dumps(details, ensure_ascii=False), score, iso(now()), a["id"]))
-    audit(c, u["id"], "quiz_submit", "quiz", f"{qz['title']}: {score}/{len(details)}" + (" (vaxt bitib)" if late else ""))
+    done = c.execute("UPDATE attempts SET answers=?, details=?, score=?, finished_at=? WHERE id=? AND finished_at IS NULL",
+                     (json.dumps(answers), json.dumps(details, ensure_ascii=False), score, iso(now()), a["id"])).rowcount
+    if done:                                    # of two submits at once only the first counts
+        audit(c, u["id"], "quiz_submit", "quiz", f"{qz['title']}: {score}/{len(details)}" + (" (vaxt bitib)" if late else ""))
     return attempt_result(c, row(c, "SELECT * FROM attempts WHERE id=?", (a["id"],)))
 
 

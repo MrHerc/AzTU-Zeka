@@ -178,6 +178,7 @@ def _faq_off(c, t: dict):
 
 
 def faq(c, user, tid: int, on: bool) -> tuple[str, object]:
+    repo.lock(c)
     t = repo.topic(c, tid)
     if not t or not teaches(c, user, t["course_id"]):
         return "missing", None

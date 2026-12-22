@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from ...core import perms, tenant
 from ...core.i18n import LANGS, E, S, S_, T3
 from ...core.web import HTTPError
-from ...legacy.store import J, audit, iso, notify, now
+from ...legacy.store import J, audit, begin, iso, notify, now
 from ..directory import service as directory
 from ..integration.domain import csv_cell
 from . import domain, repo, solver
@@ -515,6 +515,7 @@ def _tell_office(c, who: dict, uid: int) -> None:
 def put_availability(c, user, tid: int, uid: int, body) -> dict:
     """The whole grid. The teacher's own grid above the cap is not written: it waits for the dean's office (C9). A
     change clears an approval: the grid in force is approved again."""
+    begin(c)
     t = term(c, tid)
     who = teacher_for(c, user, t, uid, write=True)
     days, periods = _grid_size(c)
@@ -556,6 +557,7 @@ def decide_availability(c, user, tid: int, uid: int, approve: bool, note: str = 
     if user["id"] == uid:
         raise HTTPError(403, "Öz məşğulluq cədvəlinizi özünüz təsdiq edə bilməzsiniz")
     teacher_for(c, user, t, uid, write=True)
+    begin(c)
     st = repo.availability_status_of(c, t["id"], uid) or {}
     if not _waiting(st):
         raise HTTPError(409, "Təsdiq gözləyən məşğulluq cədvəli yoxdur")
