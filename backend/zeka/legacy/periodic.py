@@ -19,6 +19,8 @@
   told of each problem once a day, in the portal and by e-mail.
 - ``ai.usage_roll``, daily: the AI helpers' counts older than the chats' retention period lose the person (summed into
   person 0); the 80 % and 100 % budget alerts, once a month each (Task 51).
+- ``ai.digest``, weekly: a course's head teacher hears once a week when the tutor's no-source questions of the last full
+  week (at least 5, from at least 5 students) outnumber the week before's (Task 51, T-52; the counts only).
 - ``statements.remind``, daily: 14 days after a term's last day each dean's office hears of its statements not yet
   closed, 30 days after it the academic office (Task 49, I-11; once each).
 - ``corrections.expire``, hourly: a correction of a closed statement not applied within 30 days expires (Task 49, I-14).
@@ -242,6 +244,14 @@ def ai_usage_roll(c) -> str:
 
 
 jobs.periodic("ai.usage_roll", DAY, ai_usage_roll)
+
+
+def ai_digest(c) -> str:
+    from ..modules.ai import service as ai
+    return ai.digest_job(c)
+
+
+jobs.periodic("ai.digest", timedelta(days=7), ai_digest)
 
 
 def statements_remind(c) -> str:

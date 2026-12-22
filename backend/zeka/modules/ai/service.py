@@ -283,6 +283,30 @@ def roll_job(c) -> str:
     return f"anonymised {rolled} · alerts {told}"
 
 
+DIGEST_MIN = 5            # a course's head hears when the week had at least this many no-source questions, more than the week before
+
+
+def digest_job(c) -> str:
+    """Job ``ai.digest`` (weekly, T-52, SA-T32): the head teacher of each course whose students asked the tutor more
+    questions no material answers in the last full week (Monday to Sunday) than in the week before, at least
+    ``DIGEST_MIN`` of them from at least ``K`` students, hears it once: the course's name and the two counts, never a
+    term, a question or a student (the topics are on the insights page). The push names only the kind."""
+    today = now().date()
+    end = today - timedelta(days=today.weekday())                       # this Monday: the last full week ends before it
+    middle, first = end - timedelta(days=7), end - timedelta(days=14)
+    told = 0
+    for r in repo.no_source_weeks(c, first.isoformat(), middle.isoformat(), end.isoformat()):
+        n, prev = r["now_n"] or 0, r["prev_n"] or 0
+        if n < DIGEST_MIN or r["now_k"] < K or n <= prev or not r["teacher_id"]:
+            continue
+        if repo.once(c, f"digest:{r['course_id']}:{middle.isoformat()}"):
+            notify(c, r["teacher_id"], "question", T3("{course}: tutorda materiallarda cavabı olmayan suallar artıb", course=r["name"]),
+                   T3("Keçən həftə {n} sual, ondan əvvəlki həftə {prev}. Mövzular «Tutor müşahidələri» səhifəsindədir.", n=n, prev=prev),
+                   f"/teacher/course/{r['course_id']}?tab=insights")
+            told += 1
+    return f"week {middle.isoformat()} · told {told}"
+
+
 def tutor_days(c, first: str) -> list[dict]:
     return repo.tutor_days(c, first)
 

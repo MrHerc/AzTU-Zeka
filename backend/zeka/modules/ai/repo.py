@@ -96,6 +96,14 @@ def tutor_days(c, first: str) -> list[dict]:
                    "GROUP BY day, course_id", (first,))
 
 
+def no_source_weeks(c, first: str, middle: str, end: str) -> list[dict]:
+    """Per course, the no-source questions and their distinct students in [first, middle) and [middle, end): two weeks
+    of the weekly digest (T-52), read through the events' time index."""
+    return rows(c, "SELECT e.course_id, SUM(e.at>=?) now_n, COUNT(DISTINCT CASE WHEN e.at>=? THEN e.user_id END) now_k, SUM(e.at<?) prev_n, "
+                   "co.teacher_id, co.name FROM ai_events e JOIN courses co ON co.id=e.course_id WHERE e.kind='no_source' AND e.at>=? AND e.at<? "
+                   "GROUP BY e.course_id", (middle, middle, middle, first, end))
+
+
 def roll(c, before: str) -> int:
     """Rows older than a day lose their person: summed into person 0 (the counts stay, SA-T08)."""
     c.execute(_MERGE.format(where="day<? AND user_id<>0"), (before,))
