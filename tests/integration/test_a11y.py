@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 import manage
+from tests.integration import contentfix
 from tests.sylhelp import aligned
 from zeka.legacy import store
 
@@ -34,7 +35,8 @@ SCREENS = ("login", "syllabus-picker", "syllabus-review", "syllabus-print", "fra
            "journal-grades", "journal-standing", "journal-debts", "journal-lesson",
            "office-hours-teacher", "office-hours-student", "staff-office-hours",
            "inbox", "inbox-conversation", "inbox-new", "class-channel", "message-reports", "message-report",
-           "tutor-chat", "teacher-tutor-insights", "admin-ai", "quiz-start", "quiz-answers")
+           "tutor-chat", "teacher-tutor-insights", "admin-ai", "quiz-start", "quiz-answers",
+           "teaching-docs", "teaching-docs-course", "teaching-doc-editor", "teaching-docs-queue", "teaching-doc-review", "teaching-doc-print")
 VIEWS = ("1280/light", "1280/dark", "390/light", "390/dark")
 # Rules not held against the screens since Checkpoint F, each with its reason. Empty: every rule of the tags applies.
 EXCLUDED: dict[str, str] = {}
@@ -110,6 +112,27 @@ def _published(app_db, teacher) -> tuple[int, str]:
     assert app_db.client("office").post(f"/api/syllabi/{cid}/notes", {"version": vid, "section": "outcomes", "item": "N1",
                                                                      "text": "Nəticənin ölçü vahidini göstərin"}).status == 200
     return cid, registrar.get(f"/api/syllabi/{cid}").json["published"]["verify_code"]
+
+
+def _docs(app_db, teacher) -> dict:
+    """Task 53 (C-35): a course with a published syllabus and a material, its lab work submitted with an open note (the
+    queue, the reading page, the print), then drafted from the material again: marked blocks, a formula, tables, a rubric."""
+    dep = contentfix.q("SELECT department_id FROM users WHERE username='kafedra'")[0]["department_id"]
+    term = contentfix.q("SELECT id FROM academic_terms WHERE active=1")[0]["id"]
+    cid = app_db.client("admin").post("/api/directory/courses", {"code": "A11-DOC", "name": "Dövrələr laboratoriyası", "credits": 5, "term_id": term,
+                                                                   "teacher_id": teacher.user["id"], "department_id": dep}).json["id"]
+    contentfix.publish_syllabus(cid)
+    contentfix.material(cid, "Mühazirə 1", "# Om qanunu\n\nOm qanunu dövrə hissəsində cərəyan şiddəti, gərginlik və müqavimət arasındakı "
+                        "əlaqəni ifadə edir: cərəyan şiddəti gərginliklə düz mütənasibdir.\n\n$$I = \\frac{U}{R}$$\n", teacher.user["id"])
+    base = "/api/teaching-docs"
+    doc = teacher.post(f"{base}/courses/{cid}/docs", {"kind": "lab_work", "weeks": [1], "lab_no": 1}).json
+    did = doc["doc"]["id"]
+    assert teacher.post(f"{base}/{did}/draft", {"rev": doc["rev"]}).status == 200
+    vid = teacher.post(f"{base}/{did}/versions", {}).json["version"]["id"]
+    contentfix.move(vid, "submitted")
+    theory = next(x["id"] for x in doc["sections"] if x["key"] == "theory")
+    assert app_db.client("dept_head").post(f"{base}/{did}/notes", {"version": vid, "section": theory, "text": "Ölçü vahidini göstərin"}).status == 201
+    return {"doc": did, "doc_course": cid, "doc_section": theory}
 
 
 def _draft(office) -> int:
@@ -282,6 +305,7 @@ def seen(app_db):
             "summer": summer, "work": _work(teacher, app_db), **_class(teacher), "rubric": _rubric(), "lesson": lesson}
     more["quizzes"] = [x["id"] for x in app_db.client("student").get("/api/quizzes").json if x["can_start"] and not x["open"]][:2]
     more.update(_messaging(app_db, more["cw_course"], more["cw_group"]))
+    more.update(_docs(app_db, teacher))
     _admin_request(app_db)
     _integrity()
     _tutor(app_db, course)

@@ -1899,6 +1899,7 @@
  },
  "GET /api/teaching-docs/courses": {
   "access": [
+   "dept_head",
    "teacher"
   ],
   "audit_read": null,

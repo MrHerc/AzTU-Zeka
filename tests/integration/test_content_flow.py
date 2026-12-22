@@ -359,12 +359,18 @@ def test_the_queue_is_the_scope_s_submitted_versions_in_a_fixed_number_of_querie
 
 
 def test_another_department_s_head_sees_none_of_it(head, kafedra):
+    def cards():
+        return {x["id"]: x["docs"] for x in kafedra.get(f"{API}/courses").json["items"]}
+    n = cards().get(COURSE, 0)
     did = ready(head)["doc"]["id"]
+    assert cards().get(COURSE, 0) == n                                         # only a draft: not theirs to know (SA-C04)
     vid = submitted(head, did)
+    assert cards()[COURSE] == n + 1
     run("UPDATE role_grants SET scope_id=2 WHERE user_id=? AND role='dept_head'", (kafedra.user["id"],))
     try:
         page = kafedra.get(f"{API}/queue").json
         assert all(x["course_id"] != COURSE for x in page["items"])
+        assert cards() == {}
         traced(kafedra, kafedra.post(f"{API}/{did}/notes", {"version": vid, "section": "x", "text": "Qeyd."}), 404)
         traced(kafedra, step(kafedra, did, vid, "approve", PROTOCOL), 404)
         assert kafedra.get(f"/teaching-doc/{did}").status == 404
@@ -692,7 +698,10 @@ def test_warnings_never_stop_a_submission(head, kafedra):
     intro["blocks"] = [b for b in intro["blocks"] if b["type"] != "outcomes"] or intro["blocks"]
     assert head.put(f"{API}/{did}", {"rev": doc["rev"], "sections": s}).status == 200
     from tests.integration.contentfix import drop_material
+    marks = lambda: {d["id"]: d["source_changed"] for d in head.get(f"{API}/courses/{COURSE}").json["docs"]}      # noqa: E731
+    assert marks()[did] is False
     drop_material(mid)
+    assert marks()[did] is True and "source_changed" not in kafedra.get(f"{API}/courses/{COURSE}").text       # 2.2: «mənbə dəyişib»
     publish_syllabus(COURSE)                                                   # a newer syllabus since the document was made
     vid = version(head, did)
     assert kafedra.post(f"{API}/{did}/notes", {"version": vid, "section": s[0]["id"], "text": "Qeyd."}).status == 404   # not submitted yet

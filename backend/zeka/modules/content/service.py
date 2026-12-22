@@ -122,7 +122,10 @@ def _current_syllabus(c, cid: int) -> dict | None:
 
 # ---------------------------------------------------------------- lists (C-03)
 def courses(c, user) -> dict:
-    """The teacher's courses with their documents' counts and whether a syllabus is published (2.1)."""
+    """The teacher's courses with their documents' counts and whether a syllabus is published (2.1); a department head's
+    courses that hold a document they may read: the way to a published one, which is in no queue (2.6: «Dərcdən çıxar»)."""
+    if user["role"] == "dept_head":
+        return {"items": repo.reviewed_courses(c, syllabus.scope_of(c, user))}
     items = repo.taught_courses(c, user["id"])
     counts = repo.doc_counts(c, [x["id"] for x in items])
     out = []
@@ -144,6 +147,9 @@ def course_docs(c, user, cid: int) -> dict:
     out: dict = {"course": {"id": co["id"], "code": co["code"], "name": co["name"]},
                  "docs": [_doc_out(c, d, pub["id"] if pub else None) | {"open_notes": d["open_notes"]} for d in docs]}
     if teacher:
+        stale = repo.source_changed(c, cid, qa.FAQ_FILE)
+        for d in out["docs"]:
+            d["source_changed"] = d["id"] in stale
         labs = set(domain.lab_weeks(pub["data"])) if pub else set()
         out["syllabus"] = ({"version_id": pub["id"], "weeks": [{"week": w, "topic": t, "lab": w in labs}
                                                                 for w, t in sorted(domain.week_topics(pub["data"]).items())]}
@@ -170,8 +176,11 @@ def view(c, user, did: int) -> dict:
         work = J(d["work"], {"sections": []})
         weeks = J(d["weeks"], [])
         alive = repo.alive(c, co["id"], domain.cited_chunks(work), qa.FAQ_FILE)
+        may, why = ai.gate(c, user)
         out |= {"sections": work["sections"], "rev": d["rev"], "versions": _versions_out(c, versions),
                 "teachers": repo.course_teachers(c, co["id"]),
+                "model": may or why is not None,                 # «AI ilə yaz» is offered: a model answers, or says why not today
+                "drafts": {s["id"]: mode for s in work["sections"] if (mode := domain.draft_mode(s))},     # sections a draft fills, how
                 "checks": domain.gate(d["kind"], work, domain.required(d["kind"], weeks)) + domain.warnings(
                     d["kind"], work, domain.outcomes_of(pub["data"], weeks) if pub else [], J(d["reviewers"], []),
                     out["doc"]["syllabus_changed"], alive, notes)}
@@ -400,17 +409,30 @@ def confirm(c, user, did: int, bid: str, body) -> dict:
     return out
 
 
-def save_version(c, user, did: int) -> tuple[dict, bool]:
-    """«Versiya saxla»: the working copy as a version (at most MANUAL_MAX by hand); the same text twice makes none."""
+def save_version(c, user, did: int, body) -> tuple[dict, bool]:
+    """«Versiya saxla»: the working copy as a version (at most MANUAL_MAX by hand); the same text twice makes none. With
+    ``sections`` («Mənim mətnimi ayrıca versiya kimi saxla», D-21): the text of a page whose save was refused as stale,
+    kept beside the working copy, which stays the other person's. Its blocks are merged with the working copy and the
+    newest version, so a block the other person removed keeps its origin and citation."""
     ctx = reach(c, user, did, work=True)
     _editor(ctx)
+    mine = None
+    if body.get("sections") is not None:
+        last = repo.newest(c, did)
+        base = [*(J(repo.version(c, did, last["id"])["data"], {"sections": []})["sections"] if last else []),
+                *J(ctx["doc"]["work"], {"sections": []})["sections"]]
+        mine = domain.merge(body.get("sections"), {"sections": base}, ai.HIDDEN, ai.LATEX_OK)
+        _check_figures(c, user, did, mine)
     if repo.count_versions(c, did, "manual") >= MANUAL_MAX:
         raise HTTPError(409, E("Əl ilə saxlanan versiyaların həddi ({n}) dolub", n=MANUAL_MAX), code="versions")
     _limit("content_save", user)
     ctx = _locked(c, user, did, work=True)
     if repo.count_versions(c, did, "manual") >= MANUAL_MAX:
         raise HTTPError(409, E("Əl ilə saxlanan versiyaların həddi ({n}) dolub", n=MANUAL_MAX), code="versions")
-    vid = _version(c, ctx["doc"], J(ctx["doc"]["work"], {"sections": []}), "manual", user["id"], iso(now()))
+    at = iso(now())
+    if mine and (files := _check_figures(c, user, did, mine)):        # again under the lock: content.clean
+        repo.bind_figures(c, did, files, user["id"], at)
+    vid = _version(c, ctx["doc"], mine or J(ctx["doc"]["work"], {"sections": []}), "manual", user["id"], at)
     newest = repo.newest(c, did)
     return {"version": _versions_out(c, [newest])[0] if newest else None, "created": vid is not None}, vid is not None
 

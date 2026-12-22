@@ -44,7 +44,7 @@ def R(method: str, pattern: str, **kw):
     return deco
 
 
-@R("GET", "/api/teaching-docs/courses", roles=TEACHER)
+@R("GET", "/api/teaching-docs/courses", roles=READERS)
 def courses(req):
     return service.courses(req.db, req.user)
 
@@ -87,8 +87,8 @@ def confirm(req):
 
 @R("POST", "/api/teaching-docs/{id:int}/versions", roles=TEACHER)
 def save_version(req):
-    req.json()
-    out, created = service.save_version(req.db, req.user, req.params["id"])
+    """``{}``: the working copy; ``{sections}``: the text of a page whose save was refused as stale."""
+    out, created = service.save_version(req.db, req.user, req.params["id"], req.json())
     return _out(req, out, 201 if created else 200)
 
 

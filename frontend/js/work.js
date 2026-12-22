@@ -148,7 +148,7 @@ export function sendFile(file, onProgress, url = "/api/classwork/files") {      
     xhr.onload = () => {
       let d = null;
       try { d = JSON.parse(xhr.responseText); } catch { d = null; }
-      if (xhr.status === 200 && d) res(d);
+      if (xhr.status >= 200 && xhr.status < 300 && d) res(d);
       else rej(new Error((d && d.error) || t("Xəta baş verdi ({status})", { status: xhr.status })));
     };
     xhr.onerror = () => rej(new Error(t("Serverlə əlaqə yoxdur. İnternet bağlantısını yoxlayın.")));

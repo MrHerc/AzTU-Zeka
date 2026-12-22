@@ -81,6 +81,15 @@ def course_docs(c, cid: int, reviewed_only: bool) -> list[dict]:
                    f"n.resolved_at IS NULL) AS open_notes FROM content_docs d WHERE d.course_id = ?{extra} ORDER BY d.id DESC", (cid,))
 
 
+def reviewed_courses(c, scope: dict) -> list[dict]:
+    """The courses of a department head's scope with a document they may read (SA-C04), and the counts of the course cards."""
+    cond, args = _scope_sql(scope)
+    return rows(c, "SELECT co.id, co.code, co.name, COUNT(*) AS docs, SUM(EXISTS (SELECT 1 FROM content_versions v WHERE v.doc_id = d.id "  # nosec B608
+                   "AND v.status = 'published')) AS published FROM content_docs d JOIN courses co ON co.id = d.course_id "
+                   f"LEFT JOIN departments dp ON dp.id = co.department_id WHERE {cond} AND EXISTS (SELECT 1 FROM content_versions x "
+                   f"WHERE x.doc_id = d.id AND x.status IN {REVIEWED}) GROUP BY co.id ORDER BY co.name, co.id", args)
+
+
 def doc_counts(c, cids: list[int]) -> dict[int, dict]:
     """Per course: its documents and how many of them a version published (a fixed number of queries)."""
     if not cids:
@@ -483,6 +492,14 @@ def alive(c, cid: int, ids: list[int], faq: str) -> set[int]:
     marks = ",".join("?" * len(ids))
     return {r["id"] for r in rows(c, f"SELECT ch.id FROM chunks ch JOIN materials m ON m.id = ch.material_id WHERE ch.id IN ({marks}) "  # nosec B608
                                      f"AND {_SOURCE}", [*ids, cid, faq])}
+
+
+def source_changed(c, cid: int, faq: str) -> set[int]:
+    """The course's documents whose working copy cites a passage no longer in its source set (C-29's «source» and
+    «copied» warnings, as the course page's mark)."""
+    return {r["id"] for r in rows(c, "SELECT DISTINCT d.id FROM content_docs d, json_tree(d.work, '$.sections') j WHERE d.course_id = ? "  # nosec B608
+                                     "AND j.key = 'chunk_id' AND NOT EXISTS (SELECT 1 FROM chunks ch JOIN materials m ON m.id = ch.material_id "
+                                     f"WHERE ch.id = j.atom AND {_SOURCE})", (cid, cid, faq))}
 
 
 def print_head(c, cid: int) -> dict:

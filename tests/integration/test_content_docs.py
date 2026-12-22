@@ -305,6 +305,37 @@ def test_versions_by_hand_are_made_once_per_text_and_automatic_ones_are_pruned(h
     assert r.status == 200 and r.json["version_id"] is None                           # the newest is not 10 minutes old
 
 
+def test_a_refused_save_is_kept_as_a_version_beside_the_other_person_s_text(head, syllabus):
+    """D-21: «Mənim mətnimi ayrıca versiya kimi saxla» writes a version only; the working copy stays the other window's."""
+    doc = new_doc(head)
+    did = doc["doc"]["id"]
+    mine = [s | {"blocks": [dict(b) for b in s["blocks"]]} for s in doc["sections"]]
+    theirs = [s | {"blocks": [b for b in s["blocks"] if b["type"] != "table"]} for s in doc["sections"]]      # the other window drops a block
+    assert put(head, doc, theirs).status == 200
+    mine[1]["blocks"].append({"id": "m1", "type": "text", "text": "Birinci pəncərənin mətni", "origin": "material", "checked": True})
+    assert put(head, doc, mine).status == 409
+    before = q("SELECT work, rev FROM content_docs WHERE id=?", (did,))[0]
+    r = head.post(f"{API}/{did}/versions", {"sections": mine})
+    assert r.status == 201 and r.json["created"], r.text
+    assert q("SELECT work, rev FROM content_docs WHERE id=?", (did,))[0] == before
+    blocks = domain.blocks_of(head.get(f"{API}/{did}/versions/{r.json['version']['id']}").json["data"])
+    assert blocks["m1"]["text"] == "Birinci pəncərənin mətni" and blocks["m1"]["origin"] == "teacher"        # SA-C13
+    assert any(b["type"] == "table" for b in blocks.values())
+    assert head.post(f"{API}/{did}/versions", {"sections": [{"title": "x", "blocks": [{"type": "gap", "text": "x"}]}]}).status == 400
+    fid = upload(head, png(b"other")).json["id"]
+    run("UPDATE files SET owner_id=0 WHERE id=?", (fid,))
+    assert head.post(f"{API}/{did}/versions", {"sections": [{"title": "x", "blocks": [{"type": "figure", "file_id": fid}]}]}).status == 400   # SA-C15
+
+
+def test_the_editor_is_told_which_sections_a_draft_fills_and_that_no_model_writes(head, syllabus):
+    """C-31: «Materialdan doldur» only where a draft fills the section, «AI ilə yaz» only where a model may answer (the demo: none)."""
+    doc = new_doc(head)
+    v = head.get(f"{API}/{doc['doc']['id']}").json
+    ids = {s["key"]: s["id"] for s in v["sections"]}
+    assert v["drafts"][ids["theory"]] == "text" and v["drafts"][ids["safety"]] == "safety" and ids["aim"] not in v["drafts"]
+    assert v["model"] is False
+
+
 def test_compare_and_restore(head, syllabus):
     doc = new_doc(head)
     did = doc["doc"]["id"]
