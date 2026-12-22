@@ -170,3 +170,24 @@ def test_messages_never_reach_the_ai_its_index_or_an_outside_service():
             if found:
                 bad[rel] = found
     assert not bad, bad
+
+
+def test_the_planner_s_tables_are_its_own_and_it_reads_the_others_through_their_services():
+    """Task 54 (STA-13 a, PL-02): only the planner's repo (and the privacy inventory) names a planner table, so no
+    academic decision reads a planner row; the planner reads every other module through its service, never a repo, the
+    tutor index or an LLM."""
+    import re
+    sql = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+(planner_\w+)\b")
+    bad = {}
+    for f in ZEKA.rglob("*.py"):
+        rel = f.relative_to(ZEKA).as_posix()
+        if rel not in ("modules/planner/repo.py", "modules/identity/repo.py"):
+            found = sorted(set(sql.findall(f.read_text(encoding="utf-8"))))
+            if found:
+                bad[rel] = found
+    assert not bad, bad
+    for f in (ZEKA / "modules" / "planner").glob("*.py"):
+        mods = _imports(f)
+        assert not [m for m in mods if m.endswith(".repo") and not m.startswith("zeka.modules.planner")], f.name
+        src = f.read_text(encoding="utf-8")
+        assert not any(x in src for x in ("llm_chat", "INDEX[", "log_index", "messaging")), f.name

@@ -342,7 +342,8 @@ def work_of(c, uid: int, day: str, course_id: int | None = None) -> list[dict]:
 
 def enrolled_courses(c, uid: int, day: str) -> list[dict]:
     """The courses the student is in the audience of on ``day`` (no assignment: the whole course)."""
-    return rows(c, "SELECT co.id, co.name, co.code FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses co ON co.id = e.course_id "  # nosec B608
+    return rows(c, "SELECT co.id, co.name, co.code, co.credits FROM enrollments e JOIN users u ON u.id = e.user_id "  # nosec B608
+                "JOIN courses co ON co.id = e.course_id "
                 f"WHERE e.user_id = :uid AND {_audience('NULL')} ORDER BY co.name, co.id", {"uid": uid, "day": day})
 
 

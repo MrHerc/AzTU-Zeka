@@ -223,6 +223,11 @@ def mine(c, user) -> list[dict]:
                                                             (t + timedelta(days=domain.BOOK_AHEAD_DAYS)).isoformat())]
 
 
+def booked_of(c, user, first: str, last: str) -> list[dict]:
+    """A person's booked meetings from ``first`` to ``last`` as their side reads them (Task 54: «Mənim həftəm»)."""
+    return [_view(b, user["id"]) for b in repo.bookings_for(c, user["id"], first, last) if b["status"] == "booked"]
+
+
 def calendar_events(c, uid: int, first: str, last: str) -> list[dict]:
     """The person's bookings in the shape of the iCal feed's lessons (a distinct UID per booking)."""
     out = []

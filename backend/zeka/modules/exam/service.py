@@ -133,6 +133,20 @@ def dates_for(c, course_ids: list[int], frm: str | None, to: str | None) -> list
     return repo.dates_of(c, course_ids, ("open", "closed", "released"), frm, to)
 
 
+def dates_for_student(c, uid: int, course_ids: list[int]) -> list[dict]:
+    """The student's own exams of these courses as dates (Task 54, STA-06): one they are on the roster of as eligible
+    or by an exception, or one whose roster is not drawn yet; one they are excluded from comes with ``excluded`` (shown
+    as «not admitted», never a study block or a feed event). A retake whose roster names other students is not theirs.
+    A draft is nobody's."""
+    out = []
+    for e in repo.dates_of_student(c, uid, course_ids, ("open", "closed", "released")):
+        if e["roster"] not in (None, "eligible", "exception", "excluded"):
+            continue
+        out.append({**{k: e[k] for k in ("id", "course_id", "kind", "title", "opens_at", "closes_at", "status", "course")},
+                    "excluded": e["roster"] == "excluded"})
+    return out
+
+
 def manage(c, user, eid: int) -> dict | None:
     e = repo.exam(c, eid)
     if not e or not (_may_see_results(c, user, e) or may_manage(c, user, e["course_id"])):    # roster and raw scores: as /results

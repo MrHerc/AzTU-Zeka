@@ -31,7 +31,7 @@ from ..core.i18n import S_, T3, num3
 from ..core import tenant
 from ..modules.directory import service as directory
 from ..modules.identity import privacy
-from .store import J, iso, now, row, rows, set_setting, setting
+from .store import J, internal_link, iso, now, row, rows, set_setting, setting
 
 WEIGHTS = {"attendance": 30, "assessment": 30, "concept": 25, "engagement": 15}
 LEVELS = (("high", 50), ("watch", 30), ("ok", 0))
@@ -555,6 +555,28 @@ def build_plan(c, prof: dict, course: dict, kind: str = "plan", note: str = "", 
               "office": S_("Davamiyyət üzrə dəstək · {course}")}
     return {"kind": kind, "title": T3(titles[kind], course=course["name"]), "topics": topics, "topics_source": source, "steps": steps,
             "due_at": iso(due), "note": (note or "").strip()[:600], "cc_office": bool((prof.get("recommendation") or {}).get("cc_office")) or kind == "office"}
+
+
+PLAN_STEP_KEYS = ("kind", "title", "text")
+
+
+def open_plans(c, sid: int) -> list[dict]:
+    """The student's open support plans as they are stored, for «Mənim həftəm» (Task 54, PL-02, STA-08): one indexed
+    read (idx_iv_student) that writes nothing (``r_radar.refresh`` ticks steps on the student's own plan page). Built
+    from an explicit list of keys: no risk before, level, drivers, the teacher's note or its author. A step keeps its
+    index in the plan (its reference ``plan:{id}:{index}``); a link that is not a path inside the portal is dropped."""
+    out = []
+    for iv in rows(c, "SELECT id, course_id, kind, plan, due_at FROM interventions WHERE student_id=? AND status='open' ORDER BY id", (sid,)):
+        plan = J(iv["plan"], {}) or {}
+        steps = []
+        for i, s in enumerate(plan.get("steps") or [] if isinstance(plan, dict) else []):
+            if isinstance(s, dict):
+                link = s.get("link")
+                steps.append({"index": i, **{k: s.get(k) for k in PLAN_STEP_KEYS}, "done": bool(s.get("done")),
+                              "link": link if internal_link(link) else ""})
+        out.append({"id": iv["id"], "course_id": iv["course_id"], "kind": iv["kind"],
+                    "title": plan.get("title") if isinstance(plan, dict) else None, "due_at": iv["due_at"], "steps": steps})
+    return out
 
 
 def plan_progress(plan: dict) -> dict:

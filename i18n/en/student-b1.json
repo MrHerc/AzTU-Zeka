@@ -1,0 +1,39 @@
+{
+ "Keçmiş vaxta blok qoymaq olmaz": "A block cannot be placed in the past",
+ "Blok ən çox {n} gün irəliyə qoyula bilər": {
+  "one": "A block can be placed at most {n} day ahead",
+  "other": "A block can be placed at most {n} days ahead"
+ },
+ "Blok son vaxtdan sonra ola bilməz": "A block cannot be after the due time",
+ "Ən azı bir gün seçin": "Choose at least one day",
+ "Gündə blok sayı {lo}–{hi} olmalıdır": "Blocks per day must be {lo}–{hi}",
+ "Başlanğıc saatı bitmə saatından əvvəl olmalıdır": "The start time must be before the end time",
+ "Boş vaxt aralığı ən azı {n} saat olmalıdır": {
+  "one": "The free time must be at least {n} hour wide",
+  "other": "The free time must be at least {n} hours wide"
+ },
+ "Blok {n} dəqiqə olmalıdır": {
+  "one": "A block must be {n} minute long",
+  "other": "A block must be {n} minutes long"
+ },
+ "Təklif qaydası: tapşırıq maksimum balın hər 5 balı üçün 1 saat (1–6), imtahan fənnin krediti qədər saat (3–8), dəstək planının oxu, məşq və test addımı 1 saat. Qəbul etdiyiniz bloklar çıxılır. Əvvəl vaxtı keçmiş, sonra son vaxtı yaxın olan, sonra çox kreditli fənn gəlir. Hər saat seçdiyiniz gün və saatlarda ən erkən boş yerə düşür: dərs və görüşdən 15 dəqiqə aralı, son vaxtdan əvvəl, gündə ayarlardakı qədər blok, bir işə gündə bir blok (son iki gündə iki).": "How suggestions are made: an assignment takes 1 hour for every 5 points of its maximum score (1–6), an exam as many hours as the course's credits (3–8), a support plan's reading, practice or test step 1 hour. Blocks you have accepted are taken off. Overdue work comes first, then the nearest due time, then the course with more credits. Each hour goes to the earliest free time on the days and hours you chose: 15 minutes clear of a class or a meeting, before the due time, as many blocks a day as your settings allow, one block of a piece of work a day (two on its last two days).",
+ "Element tapılmadı": "Item not found",
+ "Son vaxt {due}; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}": "Due {due}; a {points}-point task ≈ {hours} h; block {n}/{hours}",
+ "İmtahan {due}; {credits} kreditlik fənn ≈ {hours} saat; blok {n}/{hours}": "Exam {due}; a {credits}-credit course ≈ {hours} h; block {n}/{hours}",
+ "Dəstək planının addımı, müddət {due}; ≈ 1 saat": "Support plan step, due {due}; ≈ 1 h",
+ "Dəstək planının addımı; ≈ 1 saat": "Support plan step; ≈ 1 h",
+ "Blok tapılmadı": "Block not found",
+ "Vaxtı keçib, iş hələ qəbul olunur; {points} ballıq iş ≈ {hours} saat; blok {n}/{hours}": "Overdue, still accepted; a {points}-point task ≈ {hours} h; block {n}/{hours}",
+ "Bu vaxt dərs və ya görüşlə kəsişir": "This time overlaps a class or a meeting",
+ "Bu vaxtda başqa blok var": "There is another block at this time",
+ "Gündə ən çox {n} blok ola bilər": {
+  "one": "There can be at most {n} block a day",
+  "other": "There can be at most {n} blocks a day"
+ },
+ "Bu element artıq bağlanıb": "This item is already closed",
+ "Ən çox {n} element üçün təklifləri söndürmək olar": {
+  "one": "Suggestions can be turned off for at most {n} item",
+  "other": "Suggestions can be turned off for at most {n} items"
+ },
+ "Bu elementə hazırlıq bloku qoyulmur": "This item does not take a study block"
+}

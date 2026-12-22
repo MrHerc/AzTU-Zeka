@@ -557,6 +557,11 @@ INVENTORY: dict[tuple[str, str], tuple[str | None, str]] = {
     ("messaging_restrictions", "set_by"): (None, K),
     ("channel_notices", "author_id"): (None, D),
     ("messaging_digests", "user_id"): ("user_id = :uid", D),
+    # Task 54 (STA-41): the student's planner rows are their own; a warning's facts are their own published numbers
+    ("planner_blocks", "student_id"): ("student_id = :uid", D),
+    ("planner_skips", "student_id"): ("student_id = :uid", D),
+    ("planner_warnings", "student_id"): ("student_id = :uid", D),
+    ("planner_prefs", "student_id"): ("student_id = :uid", D),
 }
 # Rows without a person column that belong to the person's own records: a released exam's answers (never the form or
 # the questions), the history of their requests, the replies to their support tickets (not the desk's internal notes).
