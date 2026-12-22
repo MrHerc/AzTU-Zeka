@@ -261,6 +261,24 @@ def test_the_pdf_preview_runs_under_the_slow_slots():
     assert api.R.match("GET", "/api/files/1/preview")[0].slow
 
 
+def test_a_pdf_material_upload_runs_under_the_slow_slots_and_leaves_reads_fast(teacher, student, monkeypatch):
+    """SEC-T-2: a PDF's extraction may take its 15 s limit; two uploads at once must not fill the normal slots."""
+    import base64
+
+    from zeka.legacy import pdftext
+    monkeypatch.setattr(pdftext, "material_pages", lambda raw, timeout=15: time.sleep(1.5) or (None, "unreadable"))
+    cid = teacher.get("/api/courses").json[0]["id"]
+    body = {"filename": "uzun.pdf", "content_b64": base64.b64encode(b"%PDF-1.4 x").decode()}
+    with ThreadPoolExecutor(2) as pool:
+        pending = [pool.submit(teacher.post, f"/api/courses/{cid}/materials", body) for _ in range(web.HANDLERS)]
+        time.sleep(0.3)
+        assert web.GATE._value == web.HANDLERS
+        t = time.perf_counter()
+        assert student.get("/api/courses").status == 200
+        assert time.perf_counter() - t < 0.5 and all(not f.done() for f in pending)
+        assert all(f.result().status == 400 for f in pending)
+
+
 def test_tutor_answers_waiting_on_the_llm_leave_reads_and_writes_fast(teacher, student, monkeypatch):
     from tests.aifake import close_ai, open_ai
     from zeka.legacy import r_learning, tutor

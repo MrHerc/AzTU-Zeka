@@ -2575,7 +2575,7 @@
   "audit_read": null,
   "demo": false,
   "perm": null,
-  "slow": false
+  "slow": true
  },
  "POST /api/courses/{id:int}/posts": {
   "access": [

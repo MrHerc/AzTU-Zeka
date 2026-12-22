@@ -940,7 +940,7 @@ def teacher_home(req):
             "drafts": row(c, "SELECT COUNT(*) n FROM questions q JOIN courses co ON co.id=q.course_id WHERE co.teacher_id=? AND q.status='draft'", (u["id"],))["n"]}
 
 
-@R("POST", "/api/courses/{id:int}/materials", roles=("teacher",))
+@R("POST", "/api/courses/{id:int}/materials", roles=("teacher",), slow=True)   # SEC-T-2: a PDF can take its 15 s extraction limit
 def upload_material(req):
     c = req.db
     co = course_access(req, req.params["id"])
