@@ -142,11 +142,11 @@ def reminders_sla(c) -> str:
                  else T3("Müraciətin müddəti bir gündən az qalıb: {name}", name=r["name"]))
         notify(c, office, "request", title, date3(due, True), f"/office/request/{r['id']}")   # the page's route (OLD-2)
         sent += 1
-    for k in rows(c, "SELECT id, subject, priority, created_at, assignee_id FROM support_tickets WHERE status IN ('open','in_progress') "
+    for k in rows(c, "SELECT id, priority, created_at, assignee_id FROM support_tickets WHERE status IN ('open','in_progress') "
                      "AND assignee_id IS NOT NULL"):
         due = datetime.fromisoformat(k["created_at"]) + timedelta(hours=support.SLA_HOURS.get(k["priority"], 24))
         if due <= t and _once(c, "ticket", k["id"], "overdue"):
-            notify(c, [k["assignee_id"]], "support", T3("Dəstək sorğusunun müddəti keçdi: {subject}", subject=k["subject"]), "",
+            notify(c, [k["assignee_id"]], "support", T3("Dəstək sorğusunun müddəti keçdi: № {id}", id=k["id"]), "",
                    f"/staff/support/{k['id']}")
             sent += 1
     from ..modules.qa import office_hours                     # here: that module imports the legacy layer

@@ -37,6 +37,14 @@ def seen(app_db):
     student = execute("INSERT INTO users(username,full_name,role,group_id,admission_year,status) VALUES('frm9','Formasız Tələbə','student',?,2025,'active')", (group,))
     given["formless"] = execute("INSERT INTO requests(type_code,student_id,data,status,step,created_at,updated_at,due_at) VALUES('enrollment_certificate',?,?,'in_progress',1,?,?,?)",
                                 (student, '{"purpose": "Bank", "lang": "Azərbaycan dili"}', *["2026-11-19T09:00:00"] * 3))
+    # an exam in draft and an open one that does not admit a student: 06:00Z is 10:00 on the university's clock
+    exam = "INSERT INTO exams(course_id,title,opens_at,closes_at,duration_min,plan,status,secret,created_at) VALUES(?,?,'2026-12-01T06:00:00+00:00','2026-12-01T08:00:00+00:00',60,'[]',?,'x','x')"
+    given["exams"] = execute("INSERT INTO courses(code,name,teacher_id,credits,department_id,term_id,active) SELECT 'NOTE-1','İmtahanlı fənn',?,5,department_id,term_id,1 "
+                             "FROM courses WHERE id=1", (uid("rauf"),))       # its own course: an open exam closes the tutor to its students
+    execute("INSERT INTO enrollments(user_id,course_id) VALUES(?,?)", (uid("s003"), given["exams"]))
+    given["draft"] = execute(exam, (given["exams"], "Qaralama imtahan", "draft"))
+    given["open"] = execute(exam, (given["exams"], "Açıq imtahan", "open"))
+    execute("INSERT INTO exam_roster(exam_id,student_id,status,reason,added_at) VALUES(?,?,'excluded','not_admitted','x')", (given["open"], uid("s003")))
     run = subprocess.run([node, str(SCRIPT), app_db.url, json.dumps(given)], capture_output=True, text=True, timeout=900)
     assert run.stdout.strip(), run.stderr
     out = json.loads(run.stdout.strip().splitlines()[-1])
@@ -153,3 +161,12 @@ def test_a_refused_preview_names_what_the_registry_lacks(seen):
     s = got(seen, "FORM")
     for lang, words in (("az", "qrupun təhsil forması"), ("en", "the group's mode of study"), ("ru", "форма обучения группы")):
         assert words in s[lang], s
+
+
+def test_the_exam_screens_ask_first_show_the_university_s_time_and_admit_by_exception(seen):
+    s = got(seen, "NOTES")
+    assert s["time"] == "01.12.2026 10:00 – 01.12.2026 12:00", s
+    assert s["asked"] == ["İmtahan açılsın?", "İmtahan bağlansın?"] and s["status"] == ["draft", "open"], s
+    assert s["admitted"] == {"before": 1, "after": 0, "roster": "exception"}, s
+    assert "Müəllimin təhvil verdiyi" in s["office"] and "fakültənin dekanlığı bağlayır" in s["academic"], s
+    assert s["crumb"] == "Əsas" and s["grades"][-2:] == ["İmtahan", "Cəm"], s

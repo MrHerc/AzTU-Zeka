@@ -208,8 +208,8 @@ def open_exam(c, user, eid: int) -> tuple[str, object]:
 def exception(c, user, eid: int, sid: int, body) -> tuple[str, object]:
     """The dean's office lets a student sit the exam despite the roster, with a reason; audited and in the log."""
     e = repo.exam(c, eid)
-    from ...legacy.common import serves
-    if not e or not serves(c, user, sid) or sid not in repo.enrolled(c, e["course_id"]):
+    from ...legacy.common import covers
+    if not e or not covers(c, user, user["role"], sid, {}) or sid not in repo.enrolled(c, e["course_id"]):
         return "missing", None
     if e["status"] != "open":
         return "closed", E("İstisna yalnız açıq imtahana verilir")         # a draft's roster is drawn anew when it opens
@@ -221,6 +221,20 @@ def exception(c, user, eid: int, sid: int, body) -> tuple[str, object]:
     repo.add_event(c, eid, "roster.exception", user["id"], sid, {"reason": reason}, at)
     audit(c, user["id"], "exam_exception", "exam", f"#{eid} · #{sid} · {reason}")
     return "ok", manage(c, user, eid)
+
+
+def exclusions(c, user) -> list[dict]:
+    """The students an open exam does not admit, within this office's faculties: where the dean's office gives an exception."""
+    from ...legacy.common import covers
+    seen: dict[int, bool] = {}
+    out = []
+    for r in repo.excluded_now(c, _iso(_now())):
+        sid = r["student_id"]
+        if sid not in seen:
+            seen[sid] = covers(c, user, user["role"], sid, {})
+        if seen[sid]:
+            out.append(r)
+    return out
 
 
 def may_enter(c, user, eid: int, ip: str = "") -> tuple[str, object]:
@@ -863,7 +877,7 @@ def release(c, user, eid: int) -> tuple[str, object]:
     repo.add_event(c, eid, "exam.released", user["id"], None, {"scores": len(shown), "skipped": skipped, "component": col["key"],
                                                                "max": col["max"]}, t)
     if shown:
-        notify(c, shown, "exam", T3("İmtahan nəticəsi açıqlandı: {title}", title=e["title"]), "", "/student/grades")
+        notify(c, shown, "exam", T3("İmtahan nəticəsi açıqlandı: {title}", title=e["title"]), "", f"/student/grades?course={e['course_id']}")
     audit(c, user["id"], "exam_released", "exam", f"#{eid} · {len(shown)} · skipped {len(skipped)}")
     _send_root(c, e, "release")
     from ..integration import webhooks

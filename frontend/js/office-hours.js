@@ -37,7 +37,7 @@ async function teacherPage(el) {
   mount(el, html`${pageHead(t("Qəbul saatları"), t("Tələbələriniz iki həftə əvvəlcədən qəbula yazılır; bir görüşə 10 nəfərədək"))}
     <div class="card pad stack"><h2 class="h3 oh-h">${t("Yeni aralıq")}</h2>
       <div class="row wrap" style="gap:8px">
-        <label class="field"><span>${t("Təkrar")}</span><select class="input" name="kind"><option value="weekly">${t("Hər həftə")}</option><option value="once">${t("Bir tarixdə")}</option></select></label>
+        <label class="field"><span>${t("Təkrarlanma")}</span><select class="input" name="kind"><option value="weekly">${t("Hər həftə")}</option><option value="once">${t("Bir tarixdə")}</option></select></label>
         <label class="field" data-weekly><span>${t("Həftənin günü")}</span><select class="input" name="weekday">${WEEKDAY().slice(1).map((d, i) => html`<option value="${i + 1}">${d}</option>`)}</select></label>
         <label class="field" data-once hidden><span>${t("Tarix")}</span><input class="input" name="day" type="date" min="${today}"></label>
         <label class="field"><span>${t("Başlanğıc")}</span><input class="input" name="start" type="time" value="14:00"></label>

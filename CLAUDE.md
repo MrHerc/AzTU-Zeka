@@ -40,7 +40,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 5004 tests, about 30 min; uses a temp database, never touches data/
+python -m pytest -q                               # 5009 tests, about 30 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -490,6 +490,10 @@ rather than share it between, say, a load type and a tip label.
   (`groups_follow`, screen and import). `specialties.years_extramural` (0157) is the extramural length; a payload without that key
   prints as issued before. `store.holder(c, uid, at)` reads the year and term of the document's own day. Card titles are h2;
   `tests/e2e/a11y.js` also runs axe's `heading-order`.
+  Second round: an aware timestamp (an exam's window) is shown on the university's clock (`core.js` `wall`, `app.tz` of the bootstrap),
+  a naive one as stored. `/office/exams` also lists the students an open exam does not admit (`/api/exam-exclusions`) with the exception
+  dialog. A document's revocation tells its holder once, without the reason; a support notice holds no word of the ticket; a staff read of
+  the request queue is an audit row (`request_list`). «Qiymətlərim» draws one table per grading scheme. `GET /api/guide/sign-in` is public.
 
 ## Branch state (2026-11-25; the newest state is `docs/handover.md`)
 

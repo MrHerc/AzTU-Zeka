@@ -90,7 +90,7 @@ Kodlar inventarın «Hüquqi əsas kodları» cədvəlindəndir. Hər sütun üz
 | Köçürmə | Köhnə sistem → platforma | Şəxslər, qeydiyyat, davamiyyət, ballar, yekunlar, status əmrləri | `docs/runbooks/cutover.md`, `modules/migration/loaders.py` |
 | Gündəlik iş | Şəxs və işçi ↔ platforma | Bütün kateqoriyalar | `tests/security/matrix.json` |
 | Daxili alıcılar | Platforma → işçilər | Rol və əhatə daxilində | `tests/security/test_staff_scope.py`, `test_classwork_scope.py` |
-| E-poçt | Platforma → universitetin SMTP serveri | Bildirişin mətni. Müraciət yazışmasının və qaytarma, rədd səbəbinin mətni bildirişə düşmür, dəstək sorğusunun ilk 80 simvolu düşür | `core/mail.py`; ünvan qurulmayıbsa, heç nə göndərilmir |
+| E-poçt | Platforma → universitetin SMTP serveri | Bildirişin mətni. Müraciət yazışmasının, qaytarma, rədd və ləğv səbəbinin, dəstək sorğusunun mətni bildirişə düşmür | `core/mail.py`; ünvan qurulmayıbsa, heç nə göndərilmir |
 | Push | Platforma → Google, Mozilla, Apple, Microsoft push xidməti → cihaz | Şifrələnmiş başlıq və portal daxili keçid | `docs/runbooks/push.md` |
 | Xarici AI (söndürülüb) | Platforma → provayder | Maskalanmış sual və fənn materialından hissələr | `docs/runbooks/ai.md` §1 |
 | Yerli AI modeli (istəyə görə) | Platforma → universitetin daxili serveri | Eyni məzmun; universitetdən çıxmır | `docs/runbooks/ai.md` §2 |
@@ -252,7 +252,8 @@ mətni deyir: «Tibbi sənədləri yalnız dekanlıq görür. Müəllimlər yaln
   müdiri, akademik məzuniyyətdə və sosial təqaüddə tədris hissəsi (`0461_request_types.sql`, `step_roles`).
 - **Müraciətin özünü kim oxuyur.** Səbəbi, tələbənin izahını, faylların adını və yazışmanı tələbə və addımların icraçıları
   (öz əhatəsində) oxuyur. Administrator və rəhbərlik yalnız növü, tarixləri və mərhələləri görür (`r_services._outline`).
-  Tək müraciətin oxunuşu audit jurnalına yazılır (`audit_read: request`), növbənin (`GET /api/requests`) oxunuşu yazılmır.
+  Tək müraciətin və növbənin oxunuşu audit jurnalına yazılır (`audit_read: request`, `request_list`;
+  `test_reading_the_queue_is_audited_and_one_s_own_list_is_not`).
 - Başqasının faylının oxunuşu audit jurnalına yazılır (`matrix.json`, `audit_read: file`). Keçid birdəfəlikdir və
   5 dəqiqə qüvvədədir (`doc_keys`).
 - **Bağlanmış uyğunsuzluqlar (2026-12-23).** Bu qiymətləndirmə zamanı məlum oldu ki, administrator müraciətin əlavə faylını

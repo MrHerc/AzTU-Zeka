@@ -49,7 +49,7 @@ route("/teacher/academy", async (el) => {
     <div class="grid g-12 mt">
       <div class="card brand-border" data-tour="plan"><div class="card-h"><h2>${ic("target", 17)} ${t("Fərdi inkişaf planı")}
           ${infoTip(t("Özünüqiymətləndirmə nəticəsinə görə sizə ən çox fayda verəcək istiqamətlər seçilir. Qiymətləndirməni istədiyiniz vaxt təkrarlaya bilərsiniz."))}</h2>
-        <button class="btn btn-sm" id="assess">${ic("sliders", 14)} ${Object.keys(a.assessment).length ? t("Yenidən qiymətləndir") : t("Özünüqiymətləndirmə")}</button></div>
+        <button class="btn btn-sm" id="assess">${ic("sliders", 14)} ${Object.keys(a.assessment).length ? t("Özünü yenidən qiymətləndir") : t("Özünüqiymətləndirmə")}</button></div>
         <div class="card-b">${rec.length ? html`<p class="small muted" style="margin:0 0 10px">${t("Qiymətləndirmənizə əsasən bu istiqamətlərdən başlamağı tövsiyə edirik:")}</p>
           <div class="list">${rec.map((tr, i) => html`<div class="list-item click" data-go="/teacher/academy/track/${tr.key}"><span class="avatar" style="background:${avatarBg(tr.color)}">${i + 1}</span>
             <div class="grow"><b class="small">${tr.title}</b><div class="tiny muted">${t("{done}/{total} modul", { done: tr.done, total: tr.total })} · ${t("{h} saat", { h: hrs(tr.minutes) })}</div></div>

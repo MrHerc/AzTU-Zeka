@@ -721,6 +721,16 @@
   "perm": null,
   "slow": false
  },
+ "GET /api/exam-exclusions": {
+  "access": [
+   "academic_office",
+   "office"
+  ],
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
  "GET /api/exam-statements": {
   "access": [
    "academic_office",
@@ -916,6 +926,13 @@
  },
  "GET /api/guide": {
   "access": "any",
+  "audit_read": null,
+  "demo": false,
+  "perm": null,
+  "slow": false
+ },
+ "GET /api/guide/sign-in": {
+  "access": "public",
   "audit_read": null,
   "demo": false,
   "perm": null,
@@ -1672,7 +1689,7 @@
  },
  "GET /api/requests": {
   "access": "any",
-  "audit_read": null,
+  "audit_read": "request_list",
   "demo": false,
   "perm": null,
   "slow": false

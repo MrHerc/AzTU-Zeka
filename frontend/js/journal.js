@@ -101,7 +101,7 @@ route("/journal", async (el, p, q) => {
     modal({ title: t("Düzəliş sorğusu"), body: html`<div class="stack"><p class="muted" style="margin:0">${t("Bağlanmış cədvəldə bal yalnız dekanlığın və tədris hissəsinin təsdiqi ilə, reyestrdəki əmr əsasında dəyişir.")}</p>
       <div class="row wrap"><div class="field"><label class="label" for="k-s">${t("Tələbə")}</label><select class="input" id="k-s">${students.map((s) => html`<option value="${s.id}">${s.full_name}</option>`)}</select></div>
         <div class="field"><label class="label" for="k-c">${t("Komponent")}</label><select class="input" id="k-c">${cols.map((c) => html`<option value="${c.key}">${c.name}</option>`)}</select></div>
-        <div class="field"><label class="label" for="k-v">${t("Yeni bal")}</label><input class="input" id="k-v" inputmode="decimal" style="width:90px"></div></div>
+        <div class="field"><label class="label" for="k-v">${t("Təklif olunan bal")}</label><input class="input" id="k-v" inputmode="decimal" style="width:90px"></div></div>
       <div class="field"><label class="label" for="k-r">${t("Səbəb (ən azı 10 simvol)")}</label><input class="input" id="k-r" maxlength="500"></div>
       <div class="row wrap"><div class="field"><label class="label" for="k-o">${t("Əmrin nömrəsi")}</label><input class="input" id="k-o" maxlength="40"></div>
         <div class="field"><label class="label" for="k-d">${t("Əmrin tarixi")}</label><input class="input" id="k-d" type="date"></div></div></div>`,

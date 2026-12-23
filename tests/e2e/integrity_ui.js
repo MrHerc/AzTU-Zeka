@@ -128,9 +128,10 @@ async function run(id, fn, out) {
     p.on("request", (q) => { if (q.method() === "POST" && /\/api\/exams\/\d+\/(open|close)$/.test(q.url())) posts.push(q.url().split("/").pop()); });
     await p.goto(`${base}/#/teacher/course/${X.course}?tab=exams`);
     await settled(p);
-    await p.click(`[data-open="${X.exam}"]`);
+    const yes = async (sel) => { await p.click(sel); await p.click(".modal .btn-primary, .modal .btn-danger"); };      // each act asks first
+    await yes(`[data-open="${X.exam}"]`);
     await p.waitForSelector(`[data-close="${X.exam}"]`);
-    await p.click(`[data-close="${X.exam}"]`);
+    await yes(`[data-close="${X.exam}"]`);
     await p.waitForSelector(`[data-results="${X.exam}"]`);
     await sleep(500);
     await p.click(`[data-results="${X.exam}"]`);

@@ -1,6 +1,6 @@
 // Exams of a course (Task 26): the teacher sets an exam (window in local time, duration, plan over the exam question
 // pool), opens it (the roster is drawn from the journal's admission), follows the attempts and closes it (grading).
-import { api, html, mount, on, ic, toast, modal, fmtDateTime, empty, t, go, route, pageHead, loading, failed, S } from "./core.js";
+import { api, html, mount, on, ic, toast, modal, confirmBox, fmtDateTime, empty, t, go, route, pageHead, loading, failed, S } from "./core.js";
 import { HOME } from "./shell.js";
 import { sheetBadge } from "./journal.js";
 
@@ -19,7 +19,7 @@ export async function teacherExams(tgt, c) {
       ${list.map((e) => html`<tr><td><b class="small">${e.title}</b><div class="tiny muted">${KIND()[e.kind] || e.kind}</div></td>
         <td class="small nowrap">${fmtDateTime(e.opens_at)} – ${fmtDateTime(e.closes_at)}</td><td>${t("{n} dəq.", { n: e.duration_min })}</td>
         <td>${badge(STATUS, e.status)}</td><td class="nowrap"><button class="btn btn-sm" data-manage="${e.id}">${t("Bax")}</button>
-        ${e.status === "draft" ? html`<button class="btn btn-sm btn-primary" data-open="${e.id}">${t("Aç")}</button>` : ""}
+        ${e.status === "draft" ? html`<button class="btn btn-sm btn-primary" data-open="${e.id}">${t("İmtahanı aç")}</button>` : ""}
         ${e.status === "open" ? html`<button class="btn btn-sm" data-close="${e.id}">${t("Bağla və qiymətləndir")}</button>` : ""}
         ${e.status === "closed" ? html`<button class="btn btn-sm btn-primary" data-release="${e.id}">${t("Nəticəni açıqla")}</button>` : ""}
         ${e.status === "closed" || e.status === "released" ? html`<button class="btn btn-sm" data-results="${e.id}">${t("Nəticələr")}</button>
@@ -64,10 +64,12 @@ export async function teacherExams(tgt, c) {
     } }] });
   });
   on(tgt, "click", "[data-open]", async (e, b) => {
+    if (!await confirmBox(t("İmtahan açılsın?"), t("Tələbələrin siyahısı indi jurnal əsasında bir dəfə tərtib olunacaq: qayıb həddini aşan tələbə imtahana buraxılmayacaq."), t("İmtahanı aç"))) return;
     try { await api.post(`/api/exams/${b.dataset.open}/open`); toast(t("İmtahan açıldı: siyahı jurnal əsasında tərtib edildi"), "ok"); teacherExams(tgt, c); }
     catch (err) { toast(err.message, "err"); }
   });
   on(tgt, "click", "[data-close]", async (e, b) => {
+    if (!await confirmBox(t("İmtahan bağlansın?"), t("Davam edən cəhdlər təslim olunmuş sayılacaq, bütün işlər qiymətləndiriləcək və protokol veriləcək. Bağlanmış imtahan yenidən açılmır."), t("Bağla və qiymətləndir"), true)) return;
     try { await api.post(`/api/exams/${b.dataset.close}/close`); toast(t("İmtahan bağlandı və qiymətləndirildi"), "ok"); teacherExams(tgt, c); }
     catch (err) { toast(err.message, "err"); }
   });
@@ -189,10 +191,18 @@ function resultsTable(r, act) {
 // document); after that a score changes only by a correction (Task 49: the dean's office and the academic office).
 route("/office/exams", async (el) => {
   mount(el, loading());
-  let list;
-  try { list = await api.get("/api/exam-statements"); } catch (err) { return mount(el, failed(err.message)); }
+  const reader = S.user.role !== "office";             // only the faculty's dean's office closes a statement (Task 49)
+  let list, out;
+  try { [list, out] = await Promise.all([api.get("/api/exam-statements"), S.user.role === "admin" ? [] : api.get("/api/exam-exclusions")]); }
+  catch (err) { return mount(el, failed(err.message)); }
   const crumbs = [[t("Əsas"), HOME[S.user.role] || "/"], [t("Nəticəsi açıqlanmış imtahanlar")]];
-  mount(el, html`${pageHead(t("Nəticəsi açıqlanmış imtahanlar"), t("Müəllimin təhvil verdiyi qrup cədvəlini bağlayın; bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir."), "", crumbs)}
+  mount(el, html`${pageHead(t("Nəticəsi açıqlanmış imtahanlar"), reader ? t("Qrupların cədvəllərini fakültənin dekanlığı bağlayır; burada onların vəziyyətinə və nəticələrə baxılır.")
+      : t("Müəllimin təhvil verdiyi qrup cədvəlini bağlayın; bundan sonra bal yalnız düzəliş sorğusu ilə dəyişir."), "", crumbs)}
+    ${out.length ? html`<div class="card mb" id="ex-out"><div class="card-h"><h2>${ic("shield", 17)} ${t("Açıq imtahana buraxılmayan tələbələr")}</h2></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Açıq imtahana buraxılmayan tələbələr")}"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("İmtahan")}</th><th>${t("Keçirilmə vaxtı")}</th><th></th></tr></thead><tbody>
+      ${out.map((r, i) => html`<tr><td>${r.full_name} <span class="tiny muted">${r.student_no || ""}</span></td><td class="small">${r.group_name || "—"}</td>
+        <td class="small">${r.title}<div class="tiny muted">${r.course_code} · ${r.course_name}</div></td><td class="small nowrap">${fmtDateTime(r.opens_at)} – ${fmtDateTime(r.closes_at)}</td>
+        <td><button class="btn btn-sm" data-admit="${i}">${t("İstisna ver")}</button></td></tr>`)}</tbody></table></div></div>` : ""}
     <div class="card">${list.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("İmtahan")}</th><th>${t("Fənn")}</th>
       <th>${t("Bağlanmış cədvəl")}</th><th></th></tr></thead><tbody>${list.map((e) => html`<tr><td><b class="small">${e.title}</b></td>
       <td class="small">${e.course_code} · ${e.course_name}</td><td>${e.closed} / ${e.groups}</td>
@@ -201,7 +211,6 @@ route("/office/exams", async (el) => {
   const groups = async (eid) => {
     let st, res;
     try { [st, res] = await Promise.all([api.get(`/api/exams/${eid}/statements`), api.get(`/api/exams/${eid}/results`)]); } catch (err) { toast(err.message, "err"); return; }
-    const reader = S.user.role !== "office";           // only the faculty's dean's office closes a statement (Task 49)
     const w = modal({ title: st.exam.title, size: "lg", body: html`<div class="stack">
       <div class="list">${st.groups.map((g) => html`<div class="list-item"><div class="grow"><b class="small">${g.group_name}</b>
         <div class="tiny muted">${t("{n} tələbə", { n: g.students })}${g.closed ? ` · ${g.reg_no}` : ""}</div></div>
@@ -217,4 +226,16 @@ route("/office/exams", async (el) => {
     });
   };
   on(el, "click", "[data-groups]", (e, b) => groups(Number(b.dataset.groups)));
+  on(el, "click", "[data-admit]", (e, b) => {
+    const r = out[Number(b.dataset.admit)];
+    modal({ title: `${t("İstisna ver")} · ${r.full_name}`, size: "sm", body: html`<div class="stack">
+        <p class="small" style="margin:0">${t("Tələbə qayıb həddini aşsa da, «{title}» imtahanına buraxılacaq. Səbəb imtahan jurnalında və audit jurnalında qalır.", { title: r.title })}</p>
+        <div class="field"><label class="label" for="ad-reason">${t("Səbəb")}</label><textarea class="input" id="ad-reason" rows="2" maxlength="300"></textarea></div></div>`,
+      actions: [{ label: t("Ləğv et"), cls: "btn-ghost" }, { label: t("İstisna ver"), cls: "btn-primary", onClick: async (w) => {
+        try {
+          await api.post(`/api/exams/${r.exam_id}/roster/${r.student_id}/exception`, { reason: w.querySelector("#ad-reason").value });
+          toast(t("Tələbə imtahana buraxıldı"), "ok"); go(location.hash.slice(1));
+        } catch (err) { toast(err.message, "err"); return false; }
+      } }] });
+  });
 });

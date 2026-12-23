@@ -61,6 +61,11 @@ def close(req):
     return _answer(*service.close(req.db, req.user, req.params["id"]))
 
 
+@R("GET", "/api/exam-exclusions", roles=("office", "academic_office"))
+def exclusions(req):
+    return service.exclusions(req.db, req.user)
+
+
 @R("POST", "/api/exams/{id:int}/roster/{sid:int}/exception", roles=("office", "academic_office"))    # never the administrator (Task 49)
 def exception(req):
     return _answer(*service.exception(req.db, req.user, req.params["id"], req.params["sid"], req.json()))

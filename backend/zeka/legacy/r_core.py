@@ -56,7 +56,7 @@ def bootstrap(req):
     c, u = req.db, req.user
     ct = store._load("contacts.json")
     grading = tenant.load(c)["grading"]
-    info = {**ctx(c), "engine": engine.engine_info(), "news_kinds": setting(c, "news_kinds", {}), "version": "0.3", "mode": config.MODE,
+    info = {**ctx(c), "engine": engine.engine_info(), "news_kinds": setting(c, "news_kinds", {}), "version": "0.3", "mode": config.MODE, "tz": clock.TZ_NAME,
             "access_required": bool(CFG.access_code), "sso": sso.public(c),
             "grading": {k: grading[k] for k in ("pass_mark", "scale")},
             "services": [x["code"] for x in rows(c, "SELECT code FROM request_types WHERE enabled=1")],
@@ -218,6 +218,12 @@ def guide(req):
     data = store._load("guide.json")
     return {"articles": guide_items(req.db, req.user["role"]), "faq": [f for f in data["faq"] if req.user["role"] in f["roles"]],
             "shortcuts": data["shortcuts"]}
+
+
+@R("GET", "/api/guide/sign-in", auth=False)
+def guide_sign_in(req):
+    """The article about a student's first sign-in, for the sign-in page: the rest of the guide opens after it."""
+    return next(a for a in store._load("guide.json")["articles"] if a["id"] == "student-sign-in")
 
 
 # ---------------------------------------------------------------- search

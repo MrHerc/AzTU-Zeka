@@ -13,7 +13,10 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
   olunmuş sillabuslar bazadan kənar açarla (`ZEKA_INTEGRITY_KEY_FILE`) imzalanır. Qalıq risk: `docs/security/threat-model.md`.
 - Xırda qeydlər bağlanıb (0157, 0158, `tests/integration/test_registry_and_logs.py`): sözlə audit, ad və kodla süzgəc, qiyabi təhsil müddəti,
   başlıqların ardıcıllığı. Dəyişikliyin rəyi 9 xırda nöqsan tapdı, hamısı düzəlib.
-- «Bələdçi mərkəzi» 8 rolun hamısı üçündür (`content/guide.json`, 107 məqalə, üç dil). DPIA layihəsi `docs/privacy/dpia.md`-dir.
+- İkinci dövrə (12 qeyd) də bağlanıb: imtahanın açılıb-bağlanması təsdiq soruşur və vaxtı universitetin saatı ilə göstərilir, buraxılmayan
+  tələbəyə istisna `/office/exams`-də verilir, tələbə imtahan balını və cəmi «Qiymətlərim»də görür, ləğv olunan sənədin sahibinə bildiriş
+  gedir, müraciətlər növbəsinin oxunuşu auditə yazılır, dəstək bildirişində sorğunun mətni yoxdur, giriş səhifəsində kömək var.
+- «Bələdçi mərkəzi» 8 rolun hamısı üçündür (`content/guide.json`, 108 məqalə, üç dil). DPIA layihəsi `docs/privacy/dpia.md`-dir.
   Rəyin təsdiqlənən 63 tapıntısı düzəlib. DPIA iki boşluq tapdı, bağlandı: dekanlıq Radar-da yalnız öz fakültəsini görür;
   administrator və rəhbərlik müraciətin mətnini, yazışmanı və faylları oxumur (`tests/security/test_staff_scope.py`).
 - Render (`zeka-aztu.onrender.com`) `main`-i deploy edir, yoxlama `/healthz`.
@@ -53,6 +56,8 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 - Tək server: HA yoxdur.
 
 **Yalnız sahibin verə biləcəyi**
+- Qərar (rəhbərlik): administrator Radar-ı və imtahan nəzarət lövhəsini görsünmü. İndi görür.
+- Hüquqşünas: məxfilik bildirişi Radar-ı, oxşarlıq yoxlamasını və push xidmətini adla çəkmir.
 - Real server, domen, SMTP, ikinci ehtiyat nüsxə yeri; köhnə sistemlərin ixracı; pilot fakültə.
 - Hüquqşünas rəyi (DPIA-nın 10-cu bölməsində 14 sual və boş yerlər), pen test, real SEB sınağı, SSO və ASAN İmza, real LLM üçün provayder və büdcə.
 - Render giriş kodunun dəyişdirilməsi.

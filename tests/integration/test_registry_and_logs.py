@@ -11,7 +11,7 @@ import pytest
 from tests.integration.classfix import q, run, uid
 from tests.integration.test_acceptance_fixes import load
 from tests.integration.test_integrity_alerts import world  # noqa: F401 (a fixture)
-from zeka.legacy import store
+from zeka.legacy import periodic, store
 from zeka.modules.directory import service as directory
 
 
@@ -215,3 +215,47 @@ def test_a_person_is_found_only_among_those_the_caller_reads(app_db):
                 directory.find_person(c, text, {uid("rauf")})
     finally:
         c.close()
+
+
+# ---------------------------------------------------------------- notices and reads (2026-12-23, second round)
+def test_a_revoked_document_is_told_to_its_holder_once_and_without_the_reason(app_db):
+    office, me = app_db.client("office"), uid("aysel")
+    d = q("SELECT id, reg_no, request_id FROM documents WHERE holder_id=? AND status='valid' AND request_id IS NOT NULL ORDER BY id LIMIT 1", (me,))[0]
+    told = "SELECT title, body, link FROM notifications WHERE user_id=? AND body=?"
+    for _ in range(2):
+        assert office.post(f"/api/documents/{d['id']}/revoke", {"reason": "Diaqnoz səhv yazılıb"}).status == 200
+    rows = q(told, (me, d["reg_no"]))
+    assert len(rows) == 1 and rows[0]["link"] == f"/student/requests/{d['request_id']}" and "Diaqnoz" not in json.dumps(rows, ensure_ascii=False), rows
+    assert app_db.client("student").get(f"/api/requests/{d['request_id']}").json["document"]["status"] == "revoked"
+
+
+def test_reading_the_queue_is_audited_and_one_s_own_list_is_not(app_db):
+    n = lambda: q("SELECT COUNT(*) n FROM audit WHERE action='read_request_list'")[0]["n"]      # noqa: E731
+    before = n()
+    assert app_db.client("student").get("/api/requests").status == 200 and n() == before
+    assert app_db.client("office").get("/api/requests?status=done").status == 200 and n() == before + 1
+    assert app_db.client("admin").get("/api/requests?status=typed+text").status == 200
+    assert q("SELECT detail FROM audit WHERE action='read_request_list' ORDER BY id DESC LIMIT 1")[0]["detail"].startswith("#all "), "a typed value is not kept"
+
+
+def test_a_support_notice_carries_none_of_the_request_s_words(app_db):
+    s, admin = app_db.client("student"), app_db.client("admin")
+    t = s.post("/api/support/tickets", {"category": "other", "subject": "GizliMövzu haqqında", "body": "GizliMətn: kömək lazımdır"}).json["id"]
+    assert admin.post(f"/api/support/tickets/{t}/messages", {"text": "GizliCavab hazırdır"}).status == 200
+    assert s.post(f"/api/support/tickets/{t}/messages", {"text": "GizliSual qaldı"}).status == 200
+    run("UPDATE support_tickets SET assignee_id=?, status='open', created_at='2026-11-01T09:00:00' WHERE id=?", (admin.user["id"], t))
+    c = store.connect()
+    try:
+        periodic.reminders_sla(c)
+        c.commit()
+    finally:
+        c.close()
+    assert q("SELECT 1 FROM notifications WHERE kind='support' AND title LIKE ?", (f"%müddəti keçdi: № {t}%",))
+    mine = q("SELECT title, body FROM notifications WHERE kind='support' AND link LIKE ?", (f"%/support/{t}",))
+    assert len(mine) >= 3 and "Gizli" not in json.dumps(mine, ensure_ascii=False), mine
+
+
+def test_the_sign_in_article_is_read_without_an_account(app_db):
+    r = app_db.client().get("/api/guide/sign-in")
+    assert r.status == 200 and r.json["id"] == "student-sign-in" and len(r.json["steps"]) > 3
+    assert app_db.client().get("/api/bootstrap").json["app"]["tz"] == "Asia/Baku"

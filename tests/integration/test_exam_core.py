@@ -133,9 +133,33 @@ def test_a_student_off_the_roster_is_refused_with_a_reason_and_the_office_can_le
     assert c.post(f"/api/exams/{eid}/enter").status == 403, "not enrolled: not on the roster"
     assert q("SELECT COUNT(*) n FROM exam_events WHERE exam_id=? AND kind='session.refused'", (eid,))[0]["n"] == 2
     office = app_db.client("office")
+    shown = lambda: [(x["exam_id"], x["student_id"]) for x in office.get("/api/exam-exclusions").json]      # noqa: E731
+    assert (eid, sid) in shown()
+    mine = q("SELECT id, scope_id FROM role_grants WHERE user_id=? AND role='office'", (office.user["id"],))
+    run("UPDATE role_grants SET scope_id=999999 WHERE user_id=? AND role='office'", (office.user["id"],))
+    assert (eid, sid) not in shown(), "a dean's office reads its own faculty's students only"
+    # an academic office granted one faculty: that faculty's students only, in the list and in the act
+    lecturer, faculty = q("SELECT id FROM users WHERE username='leyla'")[0]["id"], mine[0]["scope_id"]
+    ao = app_db.client()
+    assert ao.post("/api/auth/demo", {"role": "teacher", "user": "leyla"}).status == 200
+    for scope, seen, status in ((999999, False, 404), (faculty, True, 400)):
+        run("DELETE FROM role_grants WHERE user_id=? AND role='academic_office'", (lecturer,))
+        run("INSERT INTO role_grants(user_id,role,scope_type,scope_id,granted_at) VALUES(?,'academic_office','faculty',?,'x')", (lecturer, scope))
+        assert ao.post("/api/me/role", {"role": "academic_office"}).status == 200
+        listed = {(x["exam_id"], x["student_id"]) for x in ao.get("/api/exam-exclusions").json}
+        assert ((eid, sid) in listed) is seen
+        assert ao.post(f"/api/exams/{eid}/roster/{sid}/exception", {"reason": ""}).status == status
+    run("DELETE FROM role_grants WHERE user_id=? AND role='academic_office'", (lecturer,))
+    for g in mine:
+        run("UPDATE role_grants SET scope_id=? WHERE id=?", (g["scope_id"], g["id"]))
+    closes = q("SELECT closes_at FROM exams WHERE id=?", (eid,))[0]["closes_at"]
+    run("UPDATE exams SET closes_at='2026-01-01T00:00:00+00:00' WHERE id=?", (eid,))
+    assert (eid, sid) not in shown(), "its time is over: an exception would admit nobody"
+    run("UPDATE exams SET closes_at=? WHERE id=?", (closes, eid))
+    assert (eid, sid) in shown()
     assert office.post(f"/api/exams/{eid}/roster/{sid}/exception", {"reason": ""}).status == 400
     assert office.post(f"/api/exams/{eid}/roster/{sid}/exception", {"reason": "Tibbi arayış təqdim edilib"}).status == 200
-    assert q("SELECT 1 FROM audit WHERE action='exam_exception' AND detail LIKE ?", (f"%#{sid}%",))
+    assert q("SELECT 1 FROM audit WHERE action='exam_exception' AND detail LIKE ?", (f"%#{sid}%",)) and (eid, sid) not in shown()
     assert a.post(f"/api/exams/{eid}/enter").status == 200 and a.post(f"/api/exams/{eid}/start").status == 200
 
 

@@ -425,7 +425,10 @@ route("/student/grades", async (el, p, q) => {
   mount(el, loading());
   let g;
   try { g = await api.get("/api/grades"); } catch (e) { return mount(el, failed(e.message)); }
-  const hasCur = g.courses.length && g.courses[0].items;
+  // one table per grading scheme: a course whose published syllabus sets its own components never stands under another's headings
+  const by = new Map();
+  for (const c of g.courses) { const k = JSON.stringify([c.items.map((i) => [i.name, +i.max]), +c.exam_max]); by.set(k, [...(by.get(k) || []), c]); }
+  const schemes = [...by.values()];
   const told = String(q.course || "");                       // the course a grade notice is about (DAY-5)
   mount(el, html`${pageHead(t("Qiymətlərim"), t("Cari semestrin balları və keçmiş semestrlər."),
       html`<button class="btn" data-go="/ledger">${ic("list", 15)} ${t("Qiymət dəftəri")}</button>${serviceOpen("/student/services?new=transcript")
@@ -433,11 +436,11 @@ route("/student/grades", async (el, p, q) => {
       { info: t("100 ballıq sistem: 50 bal semestr, 50 bal imtahan. Balların hesablanması qaydası ilə «Qiymətləndirmə» sənədində tanış ola bilərsiniz.") + (isDemo() ? " " + t("Ballar demo üçün sintetikdir.") : "") })}
     <div class="grid g-3 mb" data-tour="grades-summary">${stat("target", "ic-navy", g.average != null ? num(g.average) : "—", t("Orta çəkili bal (keçmiş semestrlər)"))}
       ${stat("award", "ic-green", cnt(g.credits), t("Toplanmış kredit (AKTS)"))}${stat("book", "ic-blue", cnt(g.courses.length), t("Cari semestrdə fənn"))}</div>
-    ${hasCur ? html`<div class="card" data-tour="grades-table"><div class="card-h"><h2>${ic("list", 17)} ${S.app.semester}</h2><span class="small muted">${t("«—» — hələ dərc olunmayıb")}</span></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>${t("Fənn")}</th>${g.courses[0].items.map((i) => html`<th class="center">${i.name}<br><span class="tiny">${t("maks. {n}", { n: i.max })}</span></th>`)}<th class="center">${t("Semestr (50)")}</th></tr></thead>
-      <tbody>${g.courses.map((c) => html`<tr class="${String(c.id) === told ? "told" : ""}"><td><div class="row"><span class="dot" style="background:${c.color};box-shadow:none"></span><b class="small">${c.name}</b></div></td>
+    ${schemes.length ? html`<div class="card" data-tour="grades-table"><div class="card-h"><h2>${ic("list", 17)} ${S.app.semester}</h2><span class="small muted">${t("«—» — hələ dərc olunmayıb")}</span></div>
+      ${schemes.map((cs) => html`<div class="table-wrap" tabindex="0" role="region" aria-label="${S.app.semester}: ${cs.map((c) => c.name).join(", ")}"><table class="table"><thead><tr><th>${t("Fənn")}</th>${cs[0].items.map((i) => html`<th class="center">${i.name}<br><span class="tiny">${t("maks. {n}", { n: i.max })}</span></th>`)}<th class="center">${t("Semestr (50)")}</th><th class="center">${t("İmtahan")}<br><span class="tiny">${t("maks. {n}", { n: cs[0].exam_max })}</span></th><th class="center">${t("Cəm")}</th></tr></thead>
+      <tbody>${cs.map((c) => html`<tr class="${String(c.id) === told ? "told" : ""}"><td><div class="row"><span class="dot" style="background:${c.color};box-shadow:none"></span><b class="small">${c.name}</b></div></td>
         ${c.items.map((i) => html`<td class="center">${i.score != null ? html`<b>${num(i.score)}</b>` : html`<span class="faint">—</span>`}</td>`)}
-        <td class="center"><b>${num(c.semester)}</b></td></tr>`)}</tbody></table></div></div>`
+        <td class="center"><b>${num(c.semester)}</b></td>${[c.exam, c.result.total].map((v) => html`<td class="center">${v != null ? html`<b>${num(v)}</b>` : html`<span class="faint">—</span>`}</td>`)}</tr>`)}</tbody></table></div>`)}</div>`
       : empty("target", t("Cari semestr üçün qiymət yoxdur"), t("Qiymətlər daxil olduqca burada görünəcək."))}
     ${g.past.length ? html`<div class="grid g-2 mt">${g.past.map((s) => html`<div class="card"><div class="card-h"><h2>${ic("award", 17)} ${s.name}</h2></div><div class="table-wrap"><table class="table">
       <thead><tr><th>${t("Fənn")}</th><th>${t("Kredit")}</th><th>${t("Bal")}</th><th>${t("Qiymət")}</th></tr></thead><tbody>${s.courses.map((r) => html`<tr><td class="small">${r.name}</td><td>${num(r.credits)}</td><td><b>${num(r.score)}</b></td>
@@ -500,5 +503,5 @@ registerTour("student.attendance", { route: "/student/attendance", roles: ["stud
 ] });
 registerTour("student.grades", { route: "/student/grades", roles: ["student"], title: t("Qiymətlərim"), group: t("Təhsil"), icon: "target", go: "/student/grades", steps: [
   { sel: "[data-tour=grades-summary]", title: t("Xülasə"), text: t("Orta bal, toplanmış kreditlər və cari semestrdəki fənn sayı.") },
-  { sel: "[data-tour=grades-table]", title: t("Cari semestr"), text: t("Fənlər üzrə semestr balları. Transkripti e-xidmətdən sifariş edin.") },
+  { sel: "[data-tour=grades-table]", title: t("Cari semestr"), text: t("Fənlər üzrə semestr və imtahan balları, cəm. Transkripti e-xidmətdən sifariş edin.") },
 ] });

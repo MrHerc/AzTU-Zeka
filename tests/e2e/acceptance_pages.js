@@ -308,6 +308,39 @@ const CHECKS = {
     await ctx.close();
     return got;
   },
+  // the small notes of 2026-12-23: an exam's act asks first, its time is the university's in any browser, an exception has a screen
+  "NOTES": async () => {
+    const got = { asked: [], status: [] };
+    const t = await page("teacher", { view: { ...DESK, timezoneId: "America/New_York" } });
+    await open(t.p, `/teacher/course/${X.exams}?tab=exams`);
+    await t.p.waitForSelector(`[data-manage="${X.draft}"]`);
+    got.time = await t.p.evaluate((id) => document.querySelector(`[data-manage="${id}"]`).closest("tr").cells[1].innerText, X.draft);
+    for (const sel of [`[data-open="${X.draft}"]`, `button[data-close="${X.open}"]`]) {
+      await t.p.click(sel); await t.p.waitForSelector(".modal");
+      got.asked.push(await t.p.evaluate(() => document.querySelector(".modal h1, .modal h2, .modal h3").innerText.trim()));
+      await t.p.click(".modal .btn-ghost"); await t.p.waitForSelector(".modal", { state: "detached" });
+    }
+    const list = await (await t.ctx.request.get(`${base}/api/courses/${X.exams}/exams`)).json();
+    got.status = [X.draft, X.open].map((id) => list.find((e) => e.id === id).status);
+    await t.ctx.close();
+    const a = await page("office", { act: "academic_office" });
+    await open(a.p, "/office/exams"); got.academic = await a.p.innerText("#page");
+    await open(a.p, "/office"); got.crumb = await a.p.innerText(".crumbs a");
+    await a.ctx.close();
+    const o = await page("office");
+    await open(o.p, "/office/exams"); await o.p.waitForSelector("[data-admit]");
+    got.office = await o.p.innerText("#page"); got.admitted = { before: await o.p.locator("[data-admit]").count() };
+    await o.p.click("[data-admit]"); await o.p.fill("#ad-reason", "Tibbi arayış təqdim edilib"); await o.p.click(".modal .btn-primary");
+    await o.p.waitForSelector("[data-admit]", { state: "detached" });
+    got.admitted.after = await o.p.locator("[data-admit]").count();
+    got.admitted.roster = (await (await o.ctx.request.get(`${base}/api/exams/${X.open}/manage`)).json()).roster[0].status;
+    await o.ctx.close();
+    const s = await page("student");
+    await open(s.p, "/student/grades");
+    got.grades = await s.p.evaluate(() => [...document.querySelectorAll("[data-tour=grades-table] th")].map((x) => x.childNodes[0].textContent.trim()));
+    await s.ctx.close();
+    return got;
+  },
 };
 
 (async () => {

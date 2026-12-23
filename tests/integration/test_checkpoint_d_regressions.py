@@ -19,7 +19,7 @@ import pytest
 
 from tests.integration import test_checkpoint_d
 from tests.integration.test_checkpoint_d import new_exam, one, run, sit
-from zeka.core import clock, mail
+from zeka.core import clock, i18n, mail
 from zeka.legacy import periodic, store
 from zeka.modules.comms import service as comms
 from zeka.modules.journal import repo as journal_repo
@@ -237,13 +237,15 @@ def test_sec2_a_line_break_in_a_ticket_subject_is_no_header_and_the_next_message
     run("DELETE FROM outbox")
     c = db()
     try:
-        periodic.reminders_sla(c)                     # the ticket's subject goes into the title, the title is the e-mail's subject
+        periodic.reminders_sla(c)                     # an overdue ticket is told by its number: its words are the student's own
+        store.notify(c, [desk], "support", i18n.T3("Sənəd ləğv edildi: {title}", title="Printer işləmir\nBcc: x@aztu.test"), "", "")
         c.commit()
     finally:
         c.close()
     queue("next@aztu.test")
     assert "failed 0" in send()
-    reminder = next(m for m in server.messages if "Printer" in str(m["Subject"]))
+    assert any(f"№ {r.json['id']}" in str(m["Subject"]) for m in server.messages)
+    reminder, = (m for m in server.messages if "Printer" in str(m["Subject"]))       # a typed title is the e-mail's subject
     assert str(reminder["Subject"]).endswith("Printer işləmir Bcc: x@aztu.test") and reminder["Bcc"] is None
     assert "next@aztu.test" in [m["To"] for m in server.messages]
 

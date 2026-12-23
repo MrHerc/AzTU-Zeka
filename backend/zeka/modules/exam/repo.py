@@ -88,6 +88,14 @@ def roster_of(c, eid: int, sid: int):
     return row(c, "SELECT * FROM exam_roster WHERE exam_id=? AND student_id=?", (eid, sid))
 
 
+def excluded_now(c, at: str) -> list[dict]:
+    return rows(c, "SELECT r.exam_id, e.title, e.opens_at, e.closes_at, co.code AS course_code, co.name AS course_name, r.student_id, "
+                   "u.full_name, u.student_no, sg.name AS group_name FROM exams e JOIN courses co ON co.id=e.course_id "
+                   "JOIN exam_roster r ON r.exam_id=e.id AND r.status='excluded' JOIN users u ON u.id=r.student_id "
+                   "LEFT JOIN study_groups sg ON sg.id=COALESCE(r.group_id, u.group_id) WHERE e.status='open' AND e.closes_at>? "
+                   "ORDER BY e.closes_at, e.id, u.full_name", (at,))
+
+
 def put_roster(c, eid: int, sid: int, status: str, reason: str | None, by: int | None, at: str):
     """The student's place on the roster, with the group the student is in now when the row is first drawn
     (Checkpoint D, TM-19: a later move to another group keeps the statement's group)."""

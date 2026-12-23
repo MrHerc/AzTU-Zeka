@@ -392,7 +392,7 @@ def test_an_erased_person_s_name_and_words_leave_other_people_s_notices(app_db, 
         run("UPDATE users SET full_name=? WHERE id=?", (name, other))
         run("INSERT INTO notifications(user_id,kind,title,body,link,created_at) VALUES(?,'radar',?,'',?,'')", (lead, f"{name} planı", f"/radar/student/{other}?course=1"))
     left = lambda word: q("SELECT title, body, link FROM notifications WHERE user_id<>? AND (instr(title, ?) OR instr(body, ?))", (me, word, word))  # noqa: E731
-    assert len(left(name)) >= 5 and len(left(mark)) >= 2
+    assert len(left(name)) >= 5 and len(left(mark)) >= 1
     c = store.connect()
     try:
         identity_repo.erase(c, me)

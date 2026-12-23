@@ -585,6 +585,7 @@ The Zəka Radar support plan's `interventions.risk_before`, `interventions.level
 | `GET` | `/api/notifications` | any | Last 40 notifications and the unread count |
 | `POST` | `/api/notifications/read` | any | Mark notifications as read |
 | `GET` | `/api/guide` | any | Help articles, FAQ and keyboard shortcuts for the user's role |
+| `GET` | `/api/guide/sign-in` | public | The article about a student's first sign-in, for the sign-in page |
 | `GET` | `/api/search` | any | Global search |
 | `POST` | `/api/files` | any | Upload a file for a request or a support ticket |
 | `POST` | `/api/files/{id}/link` | owner, `office`, `admin` | One-time download link |
@@ -904,7 +905,7 @@ Publishing notifies every enrolled student.
 | `GET` | `/api/admin/request-types` | `admin` | Every type with `enabled`, `effect` and `registered` (the effect is in code) |
 | `PUT` | `/api/admin/request-types/{code}` | `admin` | `{"enabled": true\|false}`: open or close a type (audited) |
 | `GET` | `/api/documents` | staff | Document registry search, up to 200 rows |
-| `POST` | `/api/documents/{id}/revoke` | `office`, `admin` | Revoke a document |
+| `POST` | `/api/documents/{id}/revoke` | `office`, `admin` | Revoke a document; the holder is notified once, without the reason |
 | `POST` | `/api/documents/{id}/link` | holder, staff | One-time link to the document page |
 
 Teachers cannot see requests; for them request endpoints answer `404` or `403`. "Staff" here is `office` (its faculties),
@@ -997,7 +998,7 @@ The stored values are canonical Azerbaijani; the response shows them translated.
 ### `GET /api/requests`
 
 For students: all of their requests, newest first. An academic office or a department head sees the requests of the
-types it has a step in, within its scope. For staff and step roles, query parameters: `status` (`open` by default, `done`, or any other value for all), `type` (type code), `category`, `q` (matches student name, request id or type name). The queue is ordered by status and deadline.
+types it has a step in, within its scope. For staff and step roles, query parameters: `status` (`open` by default, `done`, or any other value for all), `type` (type code), `category`, `q` (matches student name, request id or type name). The queue is ordered by status and deadline. A staff read is an audit row (`read_request_list`).
 
 ### `GET /api/requests/{id}`
 
@@ -1072,7 +1073,8 @@ give its number back.
 | `GET` | `/api/exams/{id}/manage` | the course's teachers, those who read its journal (as above; a dean's office: its faculties' students) | The exam, its roster and its attempts |
 | `POST` | `/api/exams/{id}/open` | the course's teachers | Open the exam: the roster is drawn once from the course's students; one the journal does not admit is on it as `excluded` |
 | `POST` | `/api/exams/{id}/close` | the course's teachers | Submit what is still running, grade every attempt with the engine, close |
-| `POST` | `/api/exams/{id}/roster/{sid}/exception` | `office` (its faculties), `academic_office`, `admin` | Let a student sit the exam despite the roster, with `{"reason"}`; only while the exam is open (`409`); audited |
+| `GET` | `/api/exam-exclusions` | `office` (its faculties), `academic_office` | The students an open exam whose time is not over does not admit, for the exception below; an academic office granted faculties sees theirs only |
+| `POST` | `/api/exams/{id}/roster/{sid}/exception` | `office` (its faculties), `academic_office` | Let a student sit the exam despite the roster, with `{"reason"}`; only while the exam is open (`409`); audited |
 | `POST` | `/api/exams/{id}/enter` | an enrolled student | Enter the exam: every session of the student ends and a new one, scoped to this exam, is set in the cookie; `{"ok": true, "url": "/static/exam.html?exam={id}"}` |
 | `POST` | `/api/exams/{id}/leave` | the exam's session | End the exam session and expire its cookie; `409` while the student's attempt is running (submit first) |
 | `GET` | `/api/exams/{id}` | the exam's session | The exam, the student's roster status and, once started, the student's own form and saved answers and `remaining_s` |

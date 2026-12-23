@@ -394,7 +394,7 @@ def _queue(c, u, cond: str, args) -> list[dict]:
 
 
 # ---------------------------------------------------------------- requests
-@R("GET", "/api/requests")
+@R("GET", "/api/requests", audit_read="request_list")
 def list_requests(req):
     c, u = req.db, req.user
     if u["role"] == "student":
@@ -407,6 +407,7 @@ def list_requests(req):
             cond += " AND type_code=?"
             args.append(req.query["type"])
         rs = _queue(c, u, cond, args)
+        req.read_owner, req.read_object = "queue", status if status in ("open", "done") else "all"
     else:
         raise HTTPError(403, "İcazə yoxdur")
     types = {t["code"]: type_out(t) for t in rows(c, "SELECT * FROM request_types")}
@@ -667,11 +668,15 @@ def revoke(req):
     reason = req.json().text("reason")
     if not reason:
         raise HTTPError(400, "Ləğv səbəbini yazın")
-    d = row(req.db, "SELECT holder_id FROM documents WHERE id=?", (req.params["id"],))
+    store.begin(req.db)
+    d = row(req.db, "SELECT holder_id, title, reg_no, request_id, status FROM documents WHERE id=?", (req.params["id"],))
     if not d or not serves(req.db, req.user, d["holder_id"]):        # a dean's office: its own faculty only (Task 13)
         raise HTTPError(404, "Sənəd tapılmadı")
     store.amend_document(req.db, req.params["id"], status="revoked", revoked_reason=reason[:500], revoked_at=iso(now()))
     audit(req.db, req.user["id"], "document_revoke", "document", f"#{req.params['id']}: {reason[:80]}")
+    if d["status"] == "valid":                    # told once and without the reason: the document's own page gives it
+        notify(req.db, d["holder_id"], "request", T3("Sənəd ləğv edildi: {title}", title=d["title"]), d["reg_no"],
+               f"/student/requests/{d['request_id']}" if d["request_id"] else "")
     return {"ok": True}
 
 

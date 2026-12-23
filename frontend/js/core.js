@@ -103,7 +103,12 @@ export function tourFor(path, role) {
 // ---------------------------------------------------------------- formatting
 const pad = (n) => String(n).padStart(2, "0");
 // a bare day is the calendar's day: new Date("2026-12-01") alone is midnight in UTC, the day before in any zone west of it
-const D = (s) => { const d = s instanceof Date ? s : new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? `${s}T00:00` : s); return isNaN(d) ? null : d; };
+// a moment with its offset (an exam's UTC window) is shown on the university's clock, whatever zone the browser is in
+const wall = (d) => new Date(d.toLocaleString("sv-SE", { timeZone: S.app.tz }).replace(" ", "T"));
+const D = (s) => {
+  const d = s instanceof Date ? s : new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? `${s}T00:00` : s);
+  return isNaN(d) ? null : S.app && S.app.tz && /T.*(Z|[+-]\d\d:\d\d)$/.test(s) ? wall(d) : d;
+};
 // a word about the demo (synthetic data, a planned connection) is shown in the demo only: a real deployment says what is true (STAFF-3)
 export const isDemo = () => !S.app || S.app.mode !== "prod";
 export const fmtDate = (s) => { const d = s && D(s); if (!d) return "—"; const p = L10N.dateSep; return `${pad(d.getDate())}${p}${pad(d.getMonth() + 1)}${p}${d.getFullYear()}`; };
@@ -122,7 +127,7 @@ export const fmtMonthYear = (s) => { const d = D(s); return d ? `${L10N.monthsFu
 export const fmtDayMonth = (s) => { const d = D(s); return d ? (LANG === "en" ? `${d.getDate()} ${L10N.months[d.getMonth()]}` : `${d.getDate()} ${L10N.monthsGen[d.getMonth()]}`) : "—"; };
 export function ago(s) {
   const d = s && D(s); if (!d) return "";
-  const sec = (Date.now() - d.getTime()) / 1000;
+  const sec = (Date.now() - new Date(s).getTime()) / 1000;
   if (sec < 0) return fmtDateTime(s);
   if (sec < 60) return t("indicə");
   if (sec < 3600) return t("{n} dəq. əvvəl", { n: Math.floor(sec / 60) });

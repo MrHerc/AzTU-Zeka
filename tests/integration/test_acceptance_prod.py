@@ -207,6 +207,8 @@ def test_every_page_of_every_role_opens_and_says_nothing_of_a_demo(prod, app_db)
     assert done.stdout.strip(), done.stderr
     seen = json.loads(done.stdout.strip().splitlines()[-1])
     assert "fatal" not in seen, seen["fatal"]
+    helped = seen.pop("help")
+    assert helped["steps"] > 3 and helped["wide"] == 0, helped
     assert set(seen) == set(prod["who"]) and all(len(v) >= 5 for v in seen.values()), {k: len(v) for k, v in seen.items()}
     for x in (x for pages in seen.values() for x in pages if x["path"] == "/admin/kb"):
         x["words"] = [w for w in x["words"] if "(demo)" not in w]      # the drafts' own source, which the office replaces before it publishes

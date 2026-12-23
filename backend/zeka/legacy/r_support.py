@@ -119,7 +119,7 @@ def create_ticket(c, u, cat: str, prio: str, subject: str, body: str, page: str 
     t = iso(now())
     tid = c.execute("INSERT INTO support_tickets(user_id,category,priority,subject,body,page,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
                     (u["id"], cat, prio, subject, body, page, "open", t, t)).lastrowid
-    notify(c, _desk_ids(c), "support", T3("Yeni dəstək sorğusu № {id}", id=tid), f"{u['full_name']}: {subject[:90]}", f"/staff/support/{tid}")
+    notify(c, _desk_ids(c), "support", T3("Yeni dəstək sorğusu № {id}", id=tid), u["full_name"], f"/staff/support/{tid}")
     audit(c, u["id"], "support_create", "ticket", f"#{tid} {cat}/{prio}")
     return tid
 
@@ -163,11 +163,11 @@ def ticket_reply(req):
     status = t["status"]
     if staff and not internal:
         status = b.get("status") if b.get("status") in ("in_progress", "waiting", "resolved") else ("in_progress" if status == "open" else status)
-        notify(c, t["user_id"], "support", T3("Dəstək xidməti sorğunuza cavab verdi"), f"№ {t['id']} · {t['subject'][:80]}", f"/support/{t['id']}")
+        notify(c, t["user_id"], "support", T3("Dəstək xidməti sorğunuza cavab verdi"), f"№ {t['id']}", f"/support/{t['id']}")
     elif not staff:
         status = "in_progress" if status in ("waiting", "resolved") else status
         if t["assignee_id"]:
-            notify(c, t["assignee_id"], "support", T3("Sorğuya yeni mesaj (№ {id})", id=t["id"]), f"{u['full_name']}: {text[:80]}", f"/staff/support/{t['id']}")
+            notify(c, t["assignee_id"], "support", T3("Sorğuya yeni mesaj (№ {id})", id=t["id"]), u["full_name"], f"/staff/support/{t['id']}")
     c.execute("UPDATE support_tickets SET status=?, updated_at=?, assignee_id=COALESCE(assignee_id, ?), closed_at=? WHERE id=?",
               (status, ts, u["id"] if staff else None, ts if status in ("resolved", "closed") else None, t["id"]))
     return ticket_get_by_id(req, t["id"])
@@ -192,7 +192,7 @@ def ticket_status(req):
         if st in ("resolved", "closed", "waiting"):
             title = {"resolved": T3("Sorğunuz həll olundu"), "closed": T3("Sorğunuz bağlandı"),
                      "waiting": T3("Sorğunuz üzrə cavabınız gözlənilir")}[st]
-            notify(c, t["user_id"], "support", title, f"№ {t['id']} · {t['subject'][:80]}", f"/support/{t['id']}")
+            notify(c, t["user_id"], "support", title, f"№ {t['id']}", f"/support/{t['id']}")
     audit(c, u["id"], "support_update", "ticket", f"#{t['id']} {st or ''}")
     return ticket_get_by_id(req, t["id"])
 
@@ -218,7 +218,7 @@ def ticket_reopen(req):
         raise HTTPError(409, "Bu sorğunu yenidən açmaq mümkün deyil")
     c.execute("UPDATE support_tickets SET status='open', closed_at=NULL, rating=NULL, updated_at=? WHERE id=?", (iso(now()), t["id"]))
     if t["assignee_id"]:
-        notify(c, t["assignee_id"], "support", T3("Sorğu yenidən açıldı (№ {id})", id=t["id"]), t["subject"][:90], f"/staff/support/{t['id']}")
+        notify(c, t["assignee_id"], "support", T3("Sorğu yenidən açıldı (№ {id})", id=t["id"]), u["full_name"], f"/staff/support/{t['id']}")
     return ticket_get_by_id(req, t["id"])
 
 

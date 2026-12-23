@@ -103,6 +103,7 @@ function passwordLogin() {
       <button class="btn btn-ghost btn-sm" type="button" id="forgot-open" style="align-self:flex-start">${t("Parolu unutmuşam")}</button>
       <p class="small muted" style="margin:0">${t("Hesabınızda e-poçt ünvanı yoxdursa, dekanlığa və ya İT xidmətinə müraciət edin.")}</p>
       <button class="btn btn-ghost btn-sm" type="button" id="activate-open" style="align-self:flex-start">${ic("lock", 15)} ${t("Tələbə hesabını aktivləşdir")}</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="signin-help" style="align-self:flex-start">${ic("help", 15)} ${t("Giriş üçün kömək")}</button>
     </form>`;
 }
 // Task 49 (I-18): a one-time link by e-mail; the answer is the same whether the account exists or not
@@ -157,6 +158,13 @@ function activateModal() {
       } catch (err) { toast(err.message, "err"); return false; }
     } }] });
 }
+// the guide centre opens after a sign-in: its article about the first sign-in is read here too
+async function signInHelp() {
+  try {
+    const a = await api.get("/api/guide/sign-in");
+    modal({ title: a.title, size: "lg", body: html`<p class="muted" style="margin-top:0">${a.summary}</p><ol class="how">${a.steps.map((s) => html`<li><div>${s}</div></li>`)}</ol>` });
+  } catch (err) { toast(err.message, "err"); }
+}
 async function loginPage(root) {
   const uni = S.app.university;
   mount(root, html`<main class="login" id="content" tabindex="-1">
@@ -190,6 +198,7 @@ async function loginPage(root) {
   const page = root.firstElementChild;
   on(page, "click", "#activate-open", activateModal);
   on(page, "click", "#forgot-open", forgotModal);
+  on(page, "click", "#signin-help", signInHelp);
   on(page, "submit", "#login-form", async (e, f) => {
     e.preventDefault();
     const btn = $("button[type=submit]", f);

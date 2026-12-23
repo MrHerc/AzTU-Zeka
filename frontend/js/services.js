@@ -2,7 +2,7 @@ import { api, html, raw, mount, on, md, ic, toast, modal, route, go, S, pageHead
   infoTip, avatar, fmtSize, fileToB64, openFile, openDoc, confirmBox, cnt, num, registerTour, t, $, $$, esc, isDemo, LANG } from "./core.js";
 import { stat } from "./student.js";
 import { DAYS, KIND } from "./timetable-prep.js";
-import { refreshBadges, ROLE_LABEL } from "./shell.js";
+import { refreshBadges, HOME, ROLE_LABEL } from "./shell.js";
 
 const STAFF = ["office", "admin", "leader"];
 const QUEUE = [...STAFF, "academic_office", "dept_head"];     // also the roles a request's step is assigned to (Task 46)
@@ -13,7 +13,7 @@ const catOf = (key) => (SVC && SVC.categories.find((c) => c.key === key)) || {};
 const fmtD = (s) => (s ? fmtDate(s) : "—");
 const slaLabel = (h) => (h <= 24 ? t("1 iş günü") : t("{n} iş günü", { n: Math.round(h / 24) }));
 const crumbsS = (...c) => [[t("Əsas"), "/student"], ...c];
-const crumbsO = (...c) => [[t("Dekanlıq"), "/office"], ...c];
+const crumbsO = (...c) => [[t("Əsas"), HOME[S.user.role]], ...c];      // the queue is a department's, an academic office's and the leadership's too
 
 // ---------------------------------------------------------------- catalogue
 route("/student/services", async (el, p, q) => {
@@ -290,12 +290,12 @@ export async function requestDetailPage(el, id) {
   if (!staff && r.status === "returned") actions.push(html`<button class="btn btn-primary" id="a-resubmit">${ic("edit", 15)} ${t("Düzəliş edib göndər")}</button>`);
   if (!staff && ["submitted", "returned"].includes(r.status)) actions.push(html`<button class="btn btn-ghost" id="a-cancel">${t("Ləğv et")}</button>`);
   mount(el, html`${pageHead(r.type_name, html`${t("№ {id}", { id: r.id })} · ${r.student}${r.group ? " · " + r.group : ""} · ${fmtDateTime(r.created_at)}`, html`${badge(r.status)}${actions}`,
-      [staff ? [t("Dekanlıq"), "/office"] : [t("Əsas"), "/student"], back, [t("№ {id}", { id: r.id })]])}
+      [[t("Əsas"), HOME[S.user.role]], back, [t("№ {id}", { id: r.id })]])}
     ${r.status === "returned" ? html`<div class="notice warn mb">${ic("alert", 16)}<div><b>${t("Düzəliş tələb olunur")}:</b> ${(r.events.filter((e) => e.action === "returned").pop() || {}).note || ""}</div></div>` : ""}
     ${r.overdue ? html`<div class="notice coral mb">${ic("clock", 16)}<div>${t("İcra müddəti {n} saat keçib.", { n: Math.abs(Math.round(r.hours_left)) })}</div></div>` : ""}
     <div class="grid g-12"><div class="stack">
-      ${r.document ? html`<div class="card brand-border" data-tour="req-doc"><div class="card-b row wrap"><span class="stat-ic ic-green">${ic("qr", 22)}</span>
-        <div class="grow"><b>${t("Sənəd hazırdır")}</b><div class="small muted">${r.document.reg_no} · ${t("doğrulama kodu")} <b class="mono">${r.document.verify_code}</b></div></div>
+      ${r.document ? html`<div class="card brand-border" data-tour="req-doc"><div class="card-b row wrap"><span class="stat-ic ${r.document.status === "revoked" ? "ic-coral" : "ic-green"}">${ic("qr", 22)}</span>
+        <div class="grow"><b>${r.document.status === "revoked" ? t("Sənəd ləğv edilib") : t("Sənəd hazırdır")}</b><div class="small muted">${r.document.reg_no} · ${t("doğrulama kodu")} <b class="mono">${r.document.verify_code}</b></div></div>
         <button class="btn btn-primary" data-doc="${r.document.id}">${ic("eye", 15)} ${t("Sənədə bax")}</button>
         <a class="btn" href="/verify/${r.document.verify_code}" target="_blank" rel="noopener">${ic("shield", 15)} ${t("Doğrula")}</a></div></div>` : ""}
       ${r.answer ? html`<div class="notice ok">${ic("check", 16)}<div><b>${t("Cavab")}:</b> ${r.answer}</div></div>` : ""}
@@ -459,7 +459,7 @@ route("/office/registry", async (el, p, q) => {
         <td data-l="${t("Sahibi")}">${d.holder}</td><td class="small nowrap" data-l="${t("Verilib")}">${fmtDate(d.issued_at)}</td><td data-l="${t("Status")}">${badge(d.status)}${d.status === "revoked" && d.revoked_reason ? html`<div class="tiny muted">${d.revoked_reason}</div>` : ""}</td>
         <td class="right nowrap reg-actions"><button class="btn btn-sm" data-doc="${d.id}" data-title="${esc(d.title)}" title="${t("Sənədə bax")}">${ic("eye", 14)}</button>
           <a class="btn btn-sm" href="/verify/${d.verify_code}" target="_blank" rel="noopener" title="${t("Doğrulama səhifəsi")}">${ic("qr", 14)}</a>
-          ${d.status === "valid" && DESK.includes(S.user.role) ? html`<button class="btn btn-sm btn-danger" data-revoke="${d.id}" title="${t("Ləğv et")}">${ic("x", 14)}</button>` : ""}</td></tr>`)}</tbody></table></div>`
+          ${d.status === "valid" && DESK.includes(S.user.role) ? html`<button class="btn btn-sm btn-danger" data-revoke="${d.id}" title="${t("Sənədi ləğv et")}">${ic("x", 14)}</button>` : ""}</td></tr>`)}</tbody></table></div>`
         : empty("search", q.q ? t("Uyğun sənəd tapılmadı") : t("Reyestr boşdur"), q.q ? t("Axtarış sözünü dəyişin.") : t("Verilmiş sənədlər burada görünəcək."), q.q ? { label: t("Axtarışı sıfırla"), go: "/office/registry", cls: "btn" } : null)}</div></div>`);
   $("#sform", el).addEventListener("submit", (e) => { e.preventDefault(); go(`/office/registry?q=${encodeURIComponent($("#sq", el).value.trim())}`); });
   on(el, "click", "[data-doc]", (e, b) => openDoc(+b.dataset.doc, b.dataset.title));

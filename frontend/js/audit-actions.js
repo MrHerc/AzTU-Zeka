@@ -99,7 +99,7 @@ export const ACTIONS = {
   qa_moderate: [t("Forumda moderasiya"), "b-amber"], qa_report: [t("Forumda şikayət"), "b-amber"], qa_topic: [t("Forumda sual verildi"), "b-blue"],
   radar_plan: [t("Dəstək planı yaradıldı"), "b-violet"], radar_plan_completed: [t("Dəstək planı tamamlandı"), "b-green"],
   radar_plan_cancelled: [t("Dəstək planı ləğv edildi"), "b-gray"], radar_step: [t("Dəstək planının addımı qeyd edildi"), "b-violet"],
-  read_audit: [t("Audit jurnalına baxış"), "b-amber"], read_class_list: [t("Sinif siyahısına baxış"), "b-amber"], read_risk_list: [t("Radar siyahısına baxış"), "b-amber"],
+  read_audit: [t("Audit jurnalına baxış"), "b-amber"], read_class_list: [t("Sinif siyahısına baxış"), "b-amber"], read_risk_list: [t("Radar siyahısına baxış"), "b-amber"], read_request_list: [t("Müraciətlər növbəsinə baxış"), "b-amber"],
   read_ledger: [t("Başqasının qiymət dəftərinə baxış"), "b-amber"], read_student_status: [t("Tələbənin statusuna baxış"), "b-amber"],
   read_submission: [t("Tələbənin işinə baxış"), "b-amber"], read_thread: [t("Tələbə ilə yazışmaya baxış"), "b-amber"],
   registry_sealed: [t("Köhnə sənədlər və sillabuslar imzalandı"), "b-navy"],
@@ -162,7 +162,7 @@ export const ENTITIES = {
   attendance_opening: t("Açılış saatları"), "attendance-opening": t("Açılış saatları"), oneroster: t("OneRoster ixracı"), registry: t("Reyestr"), api_token: t("API açarı"),
   webhook: t("Webhook"), audit: t("Audit jurnalı"), integrity_alert: t("Bütövlük xəbərdarlığı"), integrity_roots: t("Dəftərin kökləri"), academic_order: t("Əmr"),
   grade_correction: t("Qiymət düzəlişi"), lesson: t("Dərs"), message_report: t("Mesaj şikayəti"), office_hours: t("Qəbul saatları"), office_booking: t("Qəbula yazılma"),
-  topic: t("Sual-cavab mövzusu"), report: t("Forum şikayəti"), class_list: t("Sinif siyahısı"), ledger: t("Qiymət dəftəri"), risk_profile: t("Risk profili"), risk_list: t("Radar siyahısı"), thread: t("Şəxsi şərhlər"),
+  topic: t("Sual-cavab mövzusu"), report: t("Forum şikayəti"), class_list: t("Sinif siyahısı"), ledger: t("Qiymət dəftəri"), risk_profile: t("Risk profili"), risk_list: t("Radar siyahısı"), request_list: t("Müraciətlər növbəsi"), thread: t("Şəxsi şərhlər"),
   journal: t("Jurnal"), exams: t("İmtahan"), academic: t("Tədris hissəsi"), integrity: t("Bütövlük"), admin: t("İdarəetmə"), directory: t("Struktur və reyestr"),
   syllabi: t("Sillabus"), syllabus: t("Sillabus"), lessons: t("Dərs"), submissions: t("Təhvil verilmiş iş"), assignments: t("Tapşırıq"), integration: t("İnteqrasiya"),
   messaging: t("Mesajlar"), planner: t("Mənim həftəm"), "teaching-docs": t("Tədris sənədi"),
@@ -182,7 +182,7 @@ const WORDS = {
   start: t("Başlanğıc"), end: t("Son"), day: t("Gün"), hours: t("Saat"),
   due_at: t("Son tarix"), late_rule: t("Gecikmə qaydası"), refuse: t("qəbul olunmur"), mark: t("qəbul olunur"), max_score: t("Maksimum bal"), component: t("Komponent"),
   exam: t("İmtahan"), attendance: t("Davamiyyət"), final: t("Yekun qiymət"), targets: t("Kimə"), rubric: t("Rubrika"), publish_at: t("Dərc vaxtı"), text: t("Mətn"), title: t("Başlıq"),
-  scheduled: t("planlaşdırılmış"), handed_in: t("təhvil verib"), closed: t("bağlanıb"), recent: t("bu yaxınlarda xatırladılıb"), all: t("Hamısı"), moved: t("köçürüldü"),
+  scheduled: t("planlaşdırılmış"), handed_in: t("təhvil verib"), closed: t("bağlanıb"), open: t("Açıq"), queue: t("növbə"), recent: t("bu yaxınlarda xatırladılıb"), all: t("Hamısı"), moved: t("köçürüldü"),
   approved: t("təsdiqləndi"), rejected: t("rədd edildi"), returned: t("qaytarıldı"), confirmed: t("təsdiqləndi"), reopened: t("yenidən açıldı"), draft: t("qaralama"),
   published: t("dərc olunub"), archived: t("arxivdə"), retracted: t("geri götürülüb"), present: t("iştirak edib"), absent: t("qayıb"), late: t("gecikib"), excused: t("üzrlü"),
   on: t("yandırılıb"), off: t("söndürülüb"), true: t("bəli"), false: t("xeyr"), None: "—", "-": "—", done: t("yerinə yetirildi"), undo: t("geri alındı"),
@@ -214,11 +214,12 @@ function atom(x) {
   if (WHEN.test(s) && realDay(s)) return s.length > 10 ? fmtDateTime(s) : fmtDate(s);
   if (ID.test(s)) return `${s.slice(0, 12)}…`;
   if (/^#\d+$/.test(s)) return `№ ${s.slice(1)}`;
+  if (/^#(open|done|all|queue)$/.test(s)) return WORDS[s.slice(1)];      // a read of the request queue: no number
   if (/^v\d+$/.test(s)) return t("versiya {n}", { n: s.slice(1) });
   return s;
 }
 // «#12 approved», «v2 published», «student #5», «handed_in 3»: codes and numbers only
-const coded = (s) => /[#\d]/.test(s) && s.split(" ").every((w) => /^(#\d+|v\d+|\d+|[0-9a-f]{32,})$/.test(w) || Object.hasOwn(WORDS, w) || WHEN.test(w));
+const coded = (s) => /[#\d]/.test(s) && s.split(" ").every((w) => /^(#(\d+|open|done|all|queue)|v\d+|\d+|[0-9a-f]{32,})$/.test(w) || Object.hasOwn(WORDS, w) || WHEN.test(w));
 const say = (s) => (coded(s) ? s.split(" ").map(atom).join(" ") : atom(s));
 
 const role = (s) => (Object.hasOwn(ROLE_LABEL, s) ? ROLE_LABEL[s] : "");

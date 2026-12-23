@@ -37,7 +37,7 @@ route("/admin/integration", async (el) => {
         <table class="table"><tbody>${keys.map((k) => html`<tr><td><b>${k.name}</b><div class="small muted">${k.prefix}…</div></td>
           <td class="small">${k.scopes.map((s) => SCOPES()[s] || s).join(", ")}</td><td class="small">${t("{n}/dəq.", { n: k.per_minute })}</td>
           <td class="small">${fmtDateTime(k.last_used_at)}</td>
-          <td>${k.revoked_at ? html`<span class="badge b-gray">${t("Ləğv olunub")}</span>` : html`<button class="btn btn-ghost btn-sm" data-revoke="${k.id}">${t("Ləğv et")}</button>`}</td></tr>`)}</tbody></table>
+          <td>${k.revoked_at ? html`<span class="badge b-gray">${t("Ləğv olunub")}</span>` : html`<button class="btn btn-ghost btn-sm" data-revoke="${k.id}">${t("Açarı ləğv et")}</button>`}</td></tr>`)}</tbody></table>
         <div class="row wrap" style="gap:8px"><input class="input" id="key-name" placeholder="${t("Açarın adı")}">
           ${Object.entries(SCOPES()).map(([k, v]) => html`<label class="row" style="gap:4px"><input type="checkbox" name="scope" value="${k}"> ${v}</label>`)}
           <button class="btn btn-primary" data-key>${t("Açar yarat")}</button></div></div>

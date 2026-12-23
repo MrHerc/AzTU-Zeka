@@ -34,6 +34,12 @@ const [base, sessions] = process.argv.slice(2);
     }
     await ctx.close();
   }
+  // the first sign-in's guide is read on the sign-in page itself
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await p.goto(base + "/#/login", { waitUntil: "networkidle" });
+  await p.click("#signin-help"); await p.waitForSelector(".modal .how li");
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
+  out.help = await p.evaluate(() => ({ steps: document.querySelectorAll(".modal .how li").length, wide: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth }));
   await browser.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.log(JSON.stringify({ fatal: String((e && e.stack) || e) })); process.exit(0); });
