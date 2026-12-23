@@ -831,6 +831,7 @@ a.contact-line:hover { color: var(--link); }
 
 /* ---------- tables everywhere scroll on small screens */
 .table-wrap { -webkit-overflow-scrolling: touch; }
+.scores th, .scores td { padding-inline: 7px; } .scores th { letter-spacing: 0; text-transform: none; font-size: 11px; } .scores th.center { text-align: center; }      /* ten columns up to the total fit a 1280 px screen */
 table { max-width: 100%; }
 
 /* ---------- responsive (v0.3) */

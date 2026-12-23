@@ -339,6 +339,13 @@ const CHECKS = {
     await open(s.p, "/student/grades");
     got.grades = await s.p.evaluate(() => [...document.querySelectorAll("[data-tour=grades-table] th")].map((x) => x.childNodes[0].textContent.trim()));
     await s.ctx.close();
+    got.hidden = {};                                  // how much of the table, the total last, lies off a laptop's screen
+    for (const lang of ["az", "en", "ru"]) {
+      const l = await page("student", { view: { viewport: { width: 1280, height: 800 } }, lang });
+      await open(l.p, "/student/grades");
+      got.hidden[lang] = await l.p.evaluate(() => { const w = document.querySelector("[data-tour=grades-table] .table-wrap"); return w.scrollWidth - w.clientWidth; });
+      await l.ctx.close();
+    }
     return got;
   },
 };

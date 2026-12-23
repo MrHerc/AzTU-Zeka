@@ -170,3 +170,4 @@ def test_the_exam_screens_ask_first_show_the_university_s_time_and_admit_by_exce
     assert s["admitted"] == {"before": 1, "after": 0, "roster": "exception"}, s
     assert "Müəllimin təhvil verdiyi" in s["office"] and "fakültənin dekanlığı bağlayır" in s["academic"], s
     assert s["crumb"] == "Əsas" and s["grades"][-2:] == ["İmtahan", "Cəm"], s
+    assert s["hidden"] == {"az": 0, "en": 0, "ru": 0}, s
