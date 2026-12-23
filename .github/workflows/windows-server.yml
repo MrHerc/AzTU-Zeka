@@ -22,7 +22,11 @@ jobs:
   smoke:
     name: Install, serve, crash, update, stop
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [new, new2, new3, old, old2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +34,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - name: Old code
+        if: startsWith(matrix.code, 'old')
+        shell: bash
+        run: |
+          git checkout 79c733b -- backend
+          git -c user.name=diag -c user.email=diag@example.invalid commit -q -m old
       - name: The runbook's steps, on port 3500
         shell: powershell
         run: ./tests/windows/server_smoke.ps1 -Port 3500
