@@ -11,6 +11,8 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
   düzəlişlərinə rəyin 15 tapıntısı düzəlib. 2526 səhifə açılışı: 7 rol, az/en/ru, 1440 və 390 px, xəta yoxdur.
 - R1 və R2 bağlanıb (`0550`, `tests/security/test_registry_seal.py`): ikinci faktorun açarları şifrəlidir, sənədlər və dərc
   olunmuş sillabuslar bazadan kənar açarla (`ZEKA_INTEGRITY_KEY_FILE`) imzalanır. Qalıq risk: `docs/security/threat-model.md`.
+- Xırda qeydlər bağlanıb (0157, 0158, `tests/integration/test_registry_and_logs.py`): sözlə audit, ad və kodla süzgəc, qiyabi təhsil müddəti,
+  başlıqların ardıcıllığı. Dəyişikliyin rəyi 9 xırda nöqsan tapdı, hamısı düzəlib.
 - Render (`zeka-aztu.onrender.com`) `main`-i deploy edir, yoxlama `/healthz`.
 - Hər proqramın planı, qərarları, təhlükəsizlik düzəlişləri və qəbulu `docs/plans/<key>/`-dadır
   (`syllabus`, `integrity`, `classroom`, `tutor`, `messaging`, `content`, `student`). Demo addımları `docs/DEMO.md`-dədir.
