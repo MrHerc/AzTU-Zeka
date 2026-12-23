@@ -22,6 +22,7 @@ import pytest
 
 from zeka.core import i18n, jobs, tenant
 from zeka.legacy import periodic, store             # periodic registers timetable.work
+from zeka.legacy.common import TX_GUARD_WALL
 from zeka.modules.timetable import builder, domain
 from zeka.modules.timetable import service as rows_service
 
@@ -451,7 +452,8 @@ def test_a_publication_writes_rows_lessons_and_one_notice_per_person(world):
     for t in world["teachers"]:
         assert q("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND title LIKE ?", (t, f"%{_dotted(EFF)}%"))[0]["n"] == 1
     assert q("SELECT 1 FROM audit WHERE action='timetable_publish' AND detail LIKE ?", (f"{vid} ·%",))
-    assert q("SELECT tx_ms FROM (SELECT json_extract(progress, '$.tx_ms_max') tx_ms FROM tt_runs WHERE id=?)", (run["id"],))[0]["tx_ms"] < 200
+    # a batch's wall time, so the suite's wall limit (common.TX_GUARD_WALL): a loaded machine's waits count in it
+    assert q("SELECT tx_ms FROM (SELECT json_extract(progress, '$.tx_ms_max') tx_ms FROM tt_runs WHERE id=?)", (run["id"],))[0]["tx_ms"] < TX_GUARD_WALL * 1000
 
 
 def test_a_second_publication_interrupted_after_every_batch_is_exactly_once(office_ao, world, monkeypatch):

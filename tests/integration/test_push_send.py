@@ -220,11 +220,11 @@ def test_an_account_or_a_kind_turned_off_after_queueing_gets_nothing(student, se
 def test_an_exam_in_progress_holds_the_push_until_it_ends(student, service):
     uid = student.user["id"]
     subscribe(student, service)
-    t = clock.now()
     run("INSERT INTO exam_attempts(exam_id,student_id,started_at,deadline_at,status) VALUES(990001,?,?,?,'in_progress')",
         (uid, store.iso(store.now()), store.iso(store.now() + timedelta(hours=1))))
     try:
         notify(uid)
+        t = clock.now()                     # after the row: one queued in the next second is not due yet
         assert "held 1" in job(t) and not service.seen
         [r] = rows()
         assert r["status"] == "pending" and datetime.fromisoformat(r["next_at"]) > t
