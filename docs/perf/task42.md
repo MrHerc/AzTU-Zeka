@@ -137,3 +137,22 @@ cavabdan itən 0; gözətçi panelinin p95-i 48 ms; `manage.py exam-verify` keç
 `python tools/loadtest.py --scenario exam --users 500 --seconds 1800 --ramp 60 --dataset university --workers 2`.
 Bu ölçmə yuxarıdakı düzəlişlərdən əvvəl aparılıb və buraya köçürülüb. Düzəlişlərdən sonra hər yazan sorğuya, o cümlədən
 imtahan cavabına, `active_days`-ə bir `INSERT OR IGNORE` əlavə olunub; imtahan testi bundan sonra təkrarlanmayıb.
+
+### Təkrar ölçmə: 2026-12-23, commit `3f549e3`
+
+Tasks 49–54-dən sonra (qiymət dəftəri, sinif işləri, mesajlar, planlayıcı). Eyni ölçüdə maşın (4 nüvə, 15,7 GB), başqa iş
+getmirdi; `--dataset university --workers 2`, hər ssenari 300 s (əvvəlki ölçmələr 1 800 s və 600 s idi).
+
+| Ssenari | Sorğu | p50 | p95 | p99 | 5xx | 4xx | Bağlantı xətası | İtən cavab |
+|---|---|---|---|---|---|---|---|---|
+| `exam --users 500 --ramp 60` | 6 500 | 3 ms | 4 ms | 11 ms | 0 | 0 | 0 | 5 000-dən 0 |
+| `mixed --users 1000 --think 5 --fail-on-errors` | 60 839 | 3 ms | 20 ms | 842 ms | 0 | 0 | 0 | – |
+
+Gözətçi panelinin p95-i 31 ms, `exam-verify` keçib. `mixed`-in p99-u yavaş sorğuların vaxtı yazılan ayrıca qısa qaçışla
+izah olunub (80 s):
+
+- **İlk saniyə.** Alət 1 000 istifadəçinin ilk sorğusunu eyni anda göndərir: 200 ms-dən yavaş 1 270 sorğunun 1 037-si ilk
+  3 saniyədədir (ən uzunu 2,1 s). Qaçış qısa olduqca onların payı artır.
+- **Fon işləri.** Yeni bazada server qalxandan sonra dövri işlərin hamısı bir dəfə işləyir: iki qısa fasilə, 0,8 s-ə qədər,
+  231 sorğu. `ZEKA_JOBS=0` ilə 3-cü saniyədən sonra 200 ms-dən yavaş sorğu yoxdur (ən uzunu 144 ms). Hansı işin nə
+  qədər payı olduğu ayrıca ölçülməyib.

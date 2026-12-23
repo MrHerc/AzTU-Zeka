@@ -54,6 +54,7 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 **Kodla bağlana bilən, başlanmayıb (sahibə təklif olunub)**
 - `docs/perf/target.md` cədvəli boşdur: rəqəmlər real serverdən.
 - Tək server: HA yoxdur.
+- Fon işləri yük altında 0,8 s-ə qədər fasilə yarada bilir (`docs/perf/task42.md`, 2026-12-23): həddən aşağıdır, kiçik qeyd.
 
 **Yalnız sahibin verə biləcəyi**
 - Qərar (rəhbərlik): administrator Radar-ı və imtahan nəzarət lövhəsini görsünmü. İndi görür.
@@ -63,8 +64,9 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 - Render giriş kodunun dəyişdirilməsi.
 - Release v1 (Task 44): `docs/runbooks/release-v1.md`.
 
-**Sahibin kompüteri demo server kimi (təxirə salınıb).** Sahib «CPU və RAM boşalanda» dedi: özü açmasa, xatırlatma. Skript
-`infra/windows/zeka-server.ps1`, təlimat `docs/runbooks/windows-server.md`. Subdomen 502 verir, çünki quraşdırılmayıb: gözləniləndir.
+**Sahibin kompüteri demo server kimi: quraşdırılıb və işləyir (2026-12-23).** `main`-i özü izləyir: `main`-ə push onu yenidən
+başladır. Skript `infra/windows/zeka-server.ps1`, təlimat `docs/runbooks/windows-server.md`. Kompüterin yenidən
+başladılmasından sonra özünün qalxması orada hələ görülməyib; ilk başlanğıc 23 dəqiqə çəkib, səbəbi bilinmir.
 Repo private olarsa, yenilənmə üçün yalnız oxuyan deploy key lazımdır.
 
 ## 5. Heç vaxt sınanmayıb
