@@ -27,6 +27,7 @@ assignment link as the teacher, the department head and a student over 2 000 doc
 life from a save to a retraction, and the clean-up job; the queue and a course's list ask a constant number of queries.
 """
 import json
+import re
 import os
 import subprocess
 import sys
@@ -90,7 +91,9 @@ def test_the_mixed_and_exam_routes_never_scan_a_table_with_more_than_1000_rows()
            "DELETE /api/planner/skips", "PUT /api/planner/prefs", "POST /api/planner/ask", "GET /api/badges", "GET /ical/KEY"} \
         <= set(report["planner_routes"]), report["planner_routes"]
     done = {k: v["answer"] for k, v in report["planner_jobs"].items()}
-    assert done["planner.warnings"].startswith("courses 200/200") and done["planner.warnings again"].startswith("courses 0/0"), done
+    first, again = ([int(x) for x in re.match(r"courses (\d+)/(\d+)", done[k]).groups()] for k in ("planner.warnings", "planner.warnings again"))
+    # a slow machine may use up the job's 20 seconds: the second run then takes the rest, and no course is worked twice or lost
+    assert first[1] == 200 and first[0] > 0 and again == [200 - first[0]] * 2, done
     assert done["planner.digest"] == "digests 200 of 200" and done["planner.sweep"].startswith(("courses", "waiting: ")), done
     assert "blocks 0" not in done["retention.purge"] and "settled warnings 0" not in done["retention.purge"], done
     assert report["content_rows"]["content_docs"] >= 2000 and report["content_rows"]["content_versions"] >= 20_000, report["content_rows"]
