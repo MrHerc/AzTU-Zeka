@@ -38,6 +38,7 @@ def test_the_demo_monitor_files_a_change_and_the_deans_office_answers_with_its_d
     shown = {x["label"]: x["value"] for x in view["data_view"]}
     assert lesson["course"] in shown["Dərs"] and lesson["start"] in shown["Dərs"], shown
     assert view["lesson"]["term_id"] and view["lesson"]["unit_id"] == lesson["unit_id"]          # the builder's repair is named from it
+    assert "lesson" not in app_db.client("admin").get(f"/api/requests/{rid}").json                  # a field of the form
     assert office.post(f"/api/requests/{rid}/action", {"action": "issue"}).status == 400           # the decision is written
     done = office.post(f"/api/requests/{rid}/action", {"action": "issue", "note": "Dərs cümə günü 09:00-a keçirildi"})
     assert done.status == 200 and done.json["status"] == "ready", done.text

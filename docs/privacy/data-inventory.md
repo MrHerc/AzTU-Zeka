@@ -516,7 +516,9 @@ yoxdur, silmədən sonra qalan qeyd anonimdir. Zəka tələbə məlumatı saxlad
 - Sistem: Zəka, AzTU Rəqəmsal Kampus. Operator: universitet (`settings.university`).
 - Subyektlər: tələbələr, müəllimlər, işçilər.
 - Kateqoriyalar: kimlik və təhsil məlumatı, akademik qeydlər, müraciət və sənədlər, yazışma və AI söhbətləri, texniki
-  jurnallar. Biometrik məlumat (9.5-ci maddə) toplanmır: proktorinq kamerasız və səssizdir.
+  jurnallar. Biometrik tanıma aparılmır: proktorinq kamerasız və səssizdir. Tələbə
+  biletinin bərpası xidməti 3×4 fotoşəkil tələb edir; onun 9.5-ci maddə üzrə statusunu hüquqşünas müəyyən edir, ona qədər
+  xidmət prodda açılmamalıdır (`docs/privacy/dpia.md`, 5.6).
 - Alıcılar: universitetin işçiləri öz rolu və əhatəsi daxilində; xarici AI xidməti yalnız şəxsin razılığı ilə və
   maskalanmış suallarla (`backend/zeka/legacy/r_learning.py`, `privacy.allowed`). Xidmətin adı və ölkəsi bildirişdə
   ayardan göstərilir ("Qərarlar", 4). Webhook və ixraclar admin icazəsi ilə.

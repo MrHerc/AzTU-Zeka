@@ -226,7 +226,7 @@
  "Nə xoşunuza gəldi və ya nəyi yaxşılaşdıraq?": "What did you like, or what should we improve?",
  "Platformanı həmkarlarınıza tövsiyə edərdinizmi?": "Would you recommend the platform to your colleagues?",
  "0 — heç vaxt, 10 — mütləq. Bu, NPS (Net Promoter Score) göstəricisidir.": "0 — never, 10 — definitely. This is the NPS (Net Promoter Score) metric.",
- "Rəy səhifə ünvanı ilə birlikdə anonim statistikaya daxil edilir.": "Feedback is included in anonymous statistics together with the page address.",
+ "Rəy səhifə ünvanı və hesabınızla birlikdə saxlanılır; icmalda adınız göstərilmir.": "Feedback is stored with the page address and your account; the summary does not show your name.",
  "Əvvəlcə qiymət seçin": "Select a rating first",
  "Təşəkkür edirik! Rəyiniz qeydə alındı.": "Thank you! Your feedback has been recorded.",
  "Müddəti keçib": "Overdue",

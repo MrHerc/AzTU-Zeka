@@ -72,7 +72,7 @@ route("/radar", async (el, p, q) => {
         <div class="stat-l">${t("Plandan sonra riski azalanlar")}${im.avg_delta != null ? html` · <b class="rd-delta down">${num(im.avg_delta, 1)}</b> ${t("bal")}` : ""}</div></div></div>
     </div>
     <div class="grid g-12 mt">
-        <div class="card" id="rd-trend"><div class="card-h"><h2>${ic("chart", 17)} ${t("Həftəlik dinamika")}</h2>${infoTip(t("Hər həftə üçün risk həmin həftənin məlumatları ilə yenidən hesablanır. Semestrin əvvəlində məlumat az olduğu üçün risk aşağı görünür."))}</div>
+        <div class="card" id="rd-trend"><div class="card-h"><h2>${ic("chart", 17)} ${sc.faculty ? t("Həftəlik dinamika · universitet üzrə") : t("Həftəlik dinamika")}</h2>${infoTip(t("Hər həftə üçün risk həmin həftənin məlumatları ilə yenidən hesablanır. Semestrin əvvəlində məlumat az olduğu üçün risk aşağı görünür."))}</div>
           <div class="card-b">${lineChart({ labels, series: [{ name: t("Yüksək risk"), values: d.trend.map((x) => x.high), color: LV.high[2] }, { name: t("Diqqət"), values: d.trend.map((x) => x.watch), color: LV.watch[2] }],
             label: t("Həftəlik risk dinamikası"), height: 210 })}
             <div class="row small mt-sm"><span class="dot" style="background:${LV.high[2]};box-shadow:none"></span>${t("Yüksək risk")}<span class="dot" style="background:${LV.watch[2]};box-shadow:none;margin-left:8px"></span>${t("Diqqət")}</div></div></div>

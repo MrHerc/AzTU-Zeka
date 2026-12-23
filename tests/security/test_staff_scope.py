@@ -3,7 +3,7 @@ import base64
 
 import pytest
 
-from zeka.legacy import store
+from zeka.legacy import radar as engine, store
 
 
 def db():
@@ -56,9 +56,52 @@ def test_a_grant_for_the_other_faculty_opens_it(app_db, setting):
         admin.delete(f"/api/admin/users/{setting['office']}/roles/{gid}")
 
 
-def test_leadership_and_admin_still_see_the_whole_university(app_db, setting):
+def test_leadership_and_admin_follow_every_request_but_never_read_it(app_db, setting):
+    """DPIA D-07: an illness is written in the form, the letters, the notes and the files' names, and those are the student's
+    and the acting offices'; the notice of a letter (and its e-mail) does not carry its text either."""
+    rid, word = setting["request"], "Qrip səbəbi ilə"
+    at = store.iso(store.now())
+    c = db()
+    c.execute("UPDATE requests SET data=json_set(data, '$.reason', ?), answer=? WHERE id=?", (word, word, rid))
+    c.execute("INSERT INTO request_events(request_id,actor_id,action,note,created_at) VALUES(?,?,'returned',?,?)", (rid, setting["office"], word, at))
+    c.execute("INSERT INTO files(owner_id,request_id,filename,mime,size,created_at) VALUES(?,?,?,'application/pdf',1,?)",
+              (setting["aysel"], rid, word + ".pdf", at))
+    c.commit()
+    c.close()
+    student = app_db.client("student")
+    assert student.post(f"/api/requests/{rid}/messages", {"text": word}).status == 200
+    assert student.get(f"/api/requests/{rid}").text.count(word) >= 4
     for role in ("leader", "admin"):
-        assert app_db.client(role).get(f"/api/requests/{setting['request']}").status == 200, role
+        who = app_db.client(role)
+        r, rs = who.get(f"/api/requests/{rid}"), who.get("/api/requests?status=all")
+        assert r.status == 200 and r.json["withheld"] and r.json["student"] and r.json["steps"] and r.json["events"], role
+        assert rid in {x["id"] for x in rs.json} and word not in r.text and word not in rs.text, role
+        assert who.post(f"/api/requests/{rid}/messages", {"text": "salam"}).status == 403, role
+        assert who.get(f"/api/requests/{rid}/preview").status == 403, role
+    c = db()
+    try:
+        assert not store.row(c, "SELECT 1 FROM notifications WHERE title LIKE ? OR body LIKE ?", (f"%{word}%", f"%{word}%"))
+    finally:
+        c.close()
+
+
+def test_a_dean_s_office_s_radar_is_its_own_faculty_s(app_db, setting):
+    office, sid = app_db.client("office"), setting["aysel"]
+    everyone, mine = app_db.client("leader").get("/api/radar").json, office.get("/api/radar").json
+    ids = {r["id"] for r in mine["rows"]}
+    assert sid in {r["id"] for r in everyone["rows"]} and ids and sid not in ids
+    assert mine["counts"]["students"] == len(ids) and mine["scope"]["faculty"] and not everyone["scope"]["faculty"]
+    assert sid not in {x["student_id"] for x in mine["impact"]["items"]}
+    course = next(r for r in everyone["rows"] if r["id"] == sid)["course_id"]
+    missing, got = office.get("/api/radar/student/999999"), office.get(f"/api/radar/student/{sid}")
+    assert (got.status, got.json["error"]) == (404, missing.json["error"])
+    assert office.post(f"/api/radar/student/{sid}/plan", {"course_id": course, "preview": True}).status == 404
+    c = db()
+    engine.summarize(c)
+    c.commit()
+    c.close()
+    assert office.get("/api/badges").json["radar"] == mine["counts"]["high"]
+    assert reads("risk_list"), "the named list is an audited read"
 
 
 def test_an_office_account_without_a_faculty_sees_no_request(app_db, setting):

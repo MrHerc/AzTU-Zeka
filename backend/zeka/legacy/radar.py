@@ -19,6 +19,7 @@ language of the material.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import statistics
@@ -380,13 +381,20 @@ class Analysis:
         out.sort(key=lambda r: (-r["score"], r["name"]))
         return out
 
+    def only(self, students: set[int]) -> Analysis:
+        """The same analysis limited to these students (a dean's office sees its faculty's): names, counts and gaps alike."""
+        a = copy.copy(self)
+        a.profiles = {k: p for k, p in self.profiles.items() if k[0] in students}
+        a.rows = [r for r in self.rows if r["id"] in students]
+        return a
+
     def counts(self) -> dict:
         return counts(self.rows)
 
     def course_counts(self) -> list[dict]:
         out = []
         for cid, co in self.frame.courses.items():
-            levels = [self.profiles[(sid, cid)]["level"] for sid in self.frame.enrolled.get(cid, [])]
+            levels = [self.profiles[(sid, cid)]["level"] for sid in self.frame.enrolled.get(cid, []) if (sid, cid) in self.profiles]
             out.append({"id": cid, "code": co["code"], "name": co["name"], "color": co["color"], "students": len(levels),
                         "high": levels.count("high"), "watch": levels.count("watch"), "ok": levels.count("ok")})
         return out
@@ -483,6 +491,12 @@ def teacher_high(c, course_ids: list[int]) -> int | None:
     if per is None:
         return None
     return len({sid for cid in course_ids for sid in per.get(str(cid), [])})
+
+
+def students_high(c, students: set[int]) -> int | None:
+    """A dean's office's badge from the same list: its faculty's students at high risk; None before the first run."""
+    per = setting(c, "radar_course_high")
+    return None if per is None else len(students & {sid for sids in per.values() for sid in sids})
 
 
 def summary(c) -> dict | None:

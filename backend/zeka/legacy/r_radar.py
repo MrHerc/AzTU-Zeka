@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 
 from . import radar
-from .common import R
+from .common import R, office_for, scope_sql, serves
 from ..core.i18n import E, T3, date3
 from .store import BEGUN, J, audit, begin, iso, notify, now, row, rows
 from ..core.web import HTTPError
@@ -15,8 +15,17 @@ ACT = ("teacher", "office", "admin")           # leadership reads the radar; tea
 KINDS = ("plan", "consult", "nudge", "office")
 
 
+def served(c, u) -> set[int] | None:
+    """The students a dean's office sees here: its faculties' (as everywhere, Task 13); None for a role without this limit."""
+    if u["role"] != "office":
+        return None
+    where, args = scope_sql(u, "id")
+    return {r["id"] for r in rows(c, f"SELECT id FROM users WHERE role='student' AND {where}", args)}  # nosec B608
+
+
 def scope(req):
-    """(course ids the user may see, course ids to analyse). Teachers see their own courses, staff see all."""
+    """(course ids the user may see, course ids to analyse). Teachers see their own courses, a dean's office the courses its
+    students take, the leadership and the administrator all."""
     c, u, today = req.db, req.user, now().date().isoformat()
     if u["role"] == "teacher":
         ids = [r["id"] for r in rows(c, f"SELECT id FROM courses WHERE teacher_id=? AND {BEGUN} ORDER BY id", (u["id"], today))]  # nosec B608
@@ -24,6 +33,10 @@ def scope(req):
             raise HTTPError(403, "Sizə təyin olunmuş fənn yoxdur")
     else:
         ids = [r["id"] for r in rows(c, f"SELECT id FROM courses WHERE {BEGUN} ORDER BY id", (today,))]  # nosec B608
+        if u["role"] == "office":
+            where, args = scope_sql(u, "user_id")
+            taken = {r["course_id"] for r in rows(c, f"SELECT DISTINCT course_id FROM enrollments WHERE {where}", args)}  # nosec B608
+            ids = [x for x in ids if x in taken]
     sel = req.query.get("course")
     if sel and sel.isdigit() and int(sel) in ids:
         return ids, [int(sel)]
@@ -84,7 +97,7 @@ def student_access(req, sid: int, ids: list[int]):
     c = req.db
     st = row(c, "SELECT u.id, u.full_name, u.patronymic, u.color, u.student_no, u.username, g.name grp FROM users u "
                 "LEFT JOIN study_groups g ON g.id=u.group_id WHERE u.id=? AND u.role='student'", (sid,))
-    if not st:
+    if not st or not serves(c, req.user, sid):       # another faculty's student answers a dean's office as a missing one
         raise HTTPError(404, "Tələbə tapılmadı")
     mine = [r["course_id"] for r in rows(c, "SELECT course_id FROM enrollments WHERE user_id=? ORDER BY course_id", (sid,)) if r["course_id"] in ids]
     if not mine:
@@ -93,11 +106,13 @@ def student_access(req, sid: int, ids: list[int]):
 
 
 # ---------------------------------------------------------------- dashboard
-@R("GET", "/api/radar", roles=VIEW)
+@R("GET", "/api/radar", roles=VIEW, audit_read="risk_list")
 def radar_home(req):
     c = req.db
     ids, sel = scope(req)
-    an = radar.analysis(c, sel)
+    everyone, students = radar.analysis(c, sel), served(c, req.user)
+    an = everyone if students is None else everyone.only(students)
+    req.read_owner, req.read_object = "class", f"C{sel[0]}" if sel and len(sel) == 1 else "radar"
     sql = "SELECT id, student_id, course_id, kind, status, plan, created_at FROM interventions WHERE status='open'"
     open_iv = {}
     for iv in rows(c, sql + " ORDER BY id"):
@@ -107,9 +122,9 @@ def radar_home(req):
     out_rows = [{**r, "intervention": open_iv.get(r["id"])} for r in an.rows]
     courses = [course_brief(c, cid) for cid in ids]
     return {"scope": {"role": req.user["role"], "courses": courses, "selected": sel[0] if sel and len(sel) == 1 else None,
-                      "can_act": req.user["role"] in ACT},
+                      "can_act": req.user["role"] in ACT, "faculty": students is not None},
             "counts": an.counts(), "course_counts": an.course_counts(), "rows": out_rows, "gaps": an.cohort_gaps(), "drivers": an.driver_mix(),
-            "trend": radar.trend(c, an, sel), "impact": radar.impact(c, an, sel),
+            "trend": radar.trend(c, everyone, sel), "impact": radar.impact(c, an, sel),
             "model": {"weights": radar.WEIGHTS, "levels": {"high": 50, "watch": 30}}, "generated_at": iso(now())}
 
 
@@ -174,7 +189,7 @@ def radar_plan(req):
            T3("{course} · {n} addım · {author}", course=course["name"], n=len(plan["steps"]), author=u["full_name"]), f"/student/plan/{iid}")
     if plan["cc_office"]:
         a = p["stats"]["attendance"]
-        notify(c, [r["id"] for r in rows(c, "SELECT id FROM users WHERE role='office'") if r["id"] != u["id"]], "radar",
+        notify(c, [x for x in office_for(c, st["id"]) if x != u["id"]], "radar",          # the student's own dean's office
                T3("Radar: davamiyyət üzrə yönəldilmə"),
                T3("{student} · {course}: {n} üzrsüz qayıb, son {k} dərs ardıcıl", student=st["full_name"], course=course["name"], n=a["absent"], k=a["streak"]),
                f"/radar/student/{st['id']}?course={cid}")
@@ -187,7 +202,7 @@ def intervention_status(req):
     c, u = req.db, req.user
     begin(c)
     iv = row(c, "SELECT * FROM interventions WHERE id=?", (req.params["id"],))
-    if not iv:
+    if not iv or not serves(c, u, iv["student_id"]):
         raise HTTPError(404, "Plan tapılmadı")
     ids, _ = scope(req)
     if iv["course_id"] not in ids:
@@ -257,6 +272,8 @@ def demo_storyline(req):
 def badge_count(c, u) -> int | None:
     if u["role"] not in ("teacher", "office", "leader"):
         return None
+    if u["role"] == "office":
+        return radar.students_high(c, served(c, u) or set())
     if u["role"] != "teacher":              # Task 42 (PERF-F1): the campus count of the last radar.summary run
         s = radar.summary(c)
         return s["high"] if s else None

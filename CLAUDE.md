@@ -40,7 +40,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 5002 tests, about 30 min; uses a temp database, never touches data/
+python -m pytest -q                               # 5004 tests, about 30 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -475,6 +475,12 @@ rather than share it between, say, a load type and a tip label.
   - *A score is told once*: the journal's publication sends one notice; a graded work not returned
     yet stays a draft cell. An erasure also removes the person's name from others' notices.
   - *An import's empty or absent optional column is «not stated»*: it erases nothing and is no conflict.
+- **Guides and DPIA (2026-12-23).** «Bələdçi mərkəzi» is `content/guide.json`: articles per role for all eight roles; `test_content.py`
+  fails on an unknown role, a link that is no route or a role with under 10 articles. A renamed button or a changed flow changes
+  its article too: every «label» in a step is the screen's own. `docs/privacy/dpia.md` cites code and tests by name: a change of who
+  reads what changes it. A request's words (form, letters, notes, file names) are for its student and its steps' offices:
+  `r_services._outline` withholds them from the administrator and the leadership (a new field of `get_request` too), and no notice carries them. A dean's office's Radar
+  is its faculty's students (`r_radar.served`, `Analysis.only`); its trend stays the university's counts.
 - **Small notes (2026-12-23, `tests/integration/test_registry_and_logs.py`).** The audit page reads a row in words
   (`frontend/js/audit-actions.js`: `ACTIONS`, `ENTITIES`, `detailWords`); the stored row and the CSV keep the codes. An act whose
   detail holds a typed title, reason, note or file name is in `TYPED`, or the text would be reworded: `test_audit_actions.py` fails

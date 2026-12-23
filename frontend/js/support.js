@@ -27,7 +27,7 @@ export async function feedbackModal(area) {
       <label class="field"><span>${t("Şərhiniz")} <span class="muted">(${t("istəyə görə")})</span></span><textarea class="input" id="fb-text" rows="3" maxlength="2000" placeholder="${t("Nə xoşunuza gəldi və ya nəyi yaxşılaşdıraq?")}"></textarea></label>
       <details class="fb-nps"><summary>${t("Platformanı həmkarlarınıza tövsiyə edərdinizmi?")} ${infoTip(t("0 — heç vaxt, 10 — mütləq. Bu, NPS (Net Promoter Score) göstəricisidir."))}</summary>
         <div class="nps-scale mt-sm">${Array.from({ length: 11 }, (_, i) => html`<button type="button" data-nps="${i}">${i}</button>`)}</div></details>
-      <div class="tiny muted">${ic("shield", 12)} ${t("Rəy səhifə ünvanı ilə birlikdə anonim statistikaya daxil edilir.")}</div></div>`,
+      <div class="tiny muted">${ic("shield", 12)} ${t("Rəy səhifə ünvanı və hesabınızla birlikdə saxlanılır; icmalda adınız göstərilmir.")}</div></div>`,
     onMount: (w) => {
       on(w, "click", "[data-score]", (e, b) => { score = +b.dataset.score; $$("[data-score]", w).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); });
       on(w, "click", "[data-nps]", (e, b) => { nps = +b.dataset.nps; $$("[data-nps]", w).forEach((x) => x.classList.toggle("on", x === b)); });

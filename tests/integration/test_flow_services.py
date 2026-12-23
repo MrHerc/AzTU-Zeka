@@ -84,6 +84,8 @@ def test_messages_return_and_resubmit(student, office, registrar, cert_request):
     assert len(m["thread"]) == 1 and any("Dekanlıqdan" in n["title"] for n in student.get("/api/notifications").json["items"])
     assert registrar.post(f"/api/requests/{rid}/action", {"action": "return"}).status == 400           # a reason is required
     assert registrar.post(f"/api/requests/{rid}/action", {"action": "return", "note": "Qurumu yazın"}).json["status"] == "returned"
+    told = student.get("/api/notifications").text                                                      # the note is read on the request (DPIA D-07)
+    assert "düzəlişə qaytarıldı" in told and "Qurumu yazın" not in told and "Səfirliyin adını" not in told
     assert registrar.post(f"/api/requests/{rid}/action", {"action": "approve"}).status == 409
     student.post(f"/api/requests/{rid}/messages", {"text": "Almaniya səfirliyi"})
     r = student.post(f"/api/requests/{rid}/resubmit", {"data": {"org": "Almaniya səfirliyi"}}).json

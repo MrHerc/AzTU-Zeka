@@ -13,6 +13,9 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
   olunmuş sillabuslar bazadan kənar açarla (`ZEKA_INTEGRITY_KEY_FILE`) imzalanır. Qalıq risk: `docs/security/threat-model.md`.
 - Xırda qeydlər bağlanıb (0157, 0158, `tests/integration/test_registry_and_logs.py`): sözlə audit, ad və kodla süzgəc, qiyabi təhsil müddəti,
   başlıqların ardıcıllığı. Dəyişikliyin rəyi 9 xırda nöqsan tapdı, hamısı düzəlib.
+- «Bələdçi mərkəzi» 8 rolun hamısı üçündür (`content/guide.json`, 107 məqalə, üç dil). DPIA layihəsi `docs/privacy/dpia.md`-dir.
+  Rəyin təsdiqlənən 63 tapıntısı düzəlib. DPIA iki boşluq tapdı, bağlandı: dekanlıq Radar-da yalnız öz fakültəsini görür;
+  administrator və rəhbərlik müraciətin mətnini, yazışmanı və faylları oxumur (`tests/security/test_staff_scope.py`).
 - Render (`zeka-aztu.onrender.com`) `main`-i deploy edir, yoxlama `/healthz`.
 - Hər proqramın planı, qərarları, təhlükəsizlik düzəlişləri və qəbulu `docs/plans/<key>/`-dadır
   (`syllabus`, `integrity`, `classroom`, `tutor`, `messaging`, `content`, `student`). Demo addımları `docs/DEMO.md`-dədir.
@@ -46,12 +49,12 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 ## 4. Nə qalıb
 
 **Kodla bağlana bilən, başlanmayıb (sahibə təklif olunub)**
-- DPIA layihəsi, rollar üzrə istifadəçi təlimatları. `docs/perf/target.md` cədvəli boşdur: rəqəmlər real serverdən.
+- `docs/perf/target.md` cədvəli boşdur: rəqəmlər real serverdən.
 - Tək server: HA yoxdur.
 
 **Yalnız sahibin verə biləcəyi**
 - Real server, domen, SMTP, ikinci ehtiyat nüsxə yeri; köhnə sistemlərin ixracı; pilot fakültə.
-- Hüquqşünas rəyi, pen test, real SEB sınağı, SSO və ASAN İmza, real LLM üçün provayder və büdcə.
+- Hüquqşünas rəyi (DPIA-nın 10-cu bölməsində 14 sual və boş yerlər), pen test, real SEB sınağı, SSO və ASAN İmza, real LLM üçün provayder və büdcə.
 - Render giriş kodunun dəyişdirilməsi.
 - Release v1 (Task 44): `docs/runbooks/release-v1.md`.
 

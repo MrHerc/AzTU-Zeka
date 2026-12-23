@@ -308,18 +308,19 @@ export async function requestDetailPage(el, id) {
           : t("Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunduqdan sonra dərsi buradan köçürə bilərsiniz.")}</p>
         <div><button class="btn btn-primary" id="a-repair" ${r.lesson.repair ? "" : "disabled"}>${ic("wand", 15)} ${r.lesson.repair === "manual" ? t("Dərs cədvəlində düzəlt") : t("Bərpa layihəsini aç")}</button></div></div></div>` : ""}
       <div class="card"><div class="card-h"><h2>${ic("list", 17)} ${t("Müraciətin məlumatları")}</h2></div><div class="card-b">
-        ${r.data_view.length ? html`<div class="review-grid">${r.data_view.map((d) => html`<div>${d.label}</div><div>${Array.isArray(d.value) ? raw(d.value.map((x) => `• ${esc(x)}`).join("<br>")) : d.value}</div>`)}</div>`
+        ${r.withheld ? html`<div class="small muted">${ic("shield", 13)} ${t("Müraciətin məzmununu, yazışmanı və faylları yalnız onu icra edən bölmələr oxuyur. Burada növü, tarixləri və mərhələləri görünür.")}</div>`
+          : r.data_view.length ? html`<div class="review-grid">${r.data_view.map((d) => html`<div>${d.label}</div><div>${Array.isArray(d.value) ? raw(d.value.map((x) => `• ${esc(x)}`).join("<br>")) : d.value}</div>`)}</div>`
           : html`<div class="small muted">${t("Əlavə məlumat göstərilməyib.")}</div>`}</div></div>
-      ${r.type.attachments ? html`<div class="card"><div class="card-h"><h2>${ic("clip", 17)} ${t("Əlavə edilmiş sənədlər")}</h2>${r.type.privacy ? html`<span class="badge b-blue">${ic("shield", 11)} ${t("məxfi")}</span>` : ""}</div><div class="card-b">
+      ${r.type.attachments && !r.withheld ? html`<div class="card"><div class="card-h"><h2>${ic("clip", 17)} ${t("Əlavə edilmiş sənədlər")}</h2>${r.type.privacy ? html`<span class="badge b-blue">${ic("shield", 11)} ${t("məxfi")}</span>` : ""}</div><div class="card-b">
         ${r.attachments.length ? html`<div class="file-list" style="margin:0">${r.attachments.map((f) => html`<div class="file-row"><span class="fi ${f.mime.startsWith("image/") ? "img" : ""}">${f.mime.startsWith("image/") ? "IMG" : f.mime.includes("pdf") ? "PDF" : "DOC"}</span>
           <div class="grow"><b class="small ellipsis" style="display:block">${f.filename}</b><div class="tiny muted">${fmtSize(f.size)} · ${fmtDateTime(f.created_at)}</div></div>
-          ${!["leader", "admin"].includes(S.user.role) ? html`<button class="btn btn-sm" data-file="${f.id}" data-fname="${esc(f.filename)}">${ic("eye", 14)} ${t("Bax")}</button>` : html`<span class="tiny muted">${t("yalnız icraçılar")}</span>`}</div>`)}</div>`
+          <button class="btn btn-sm" data-file="${f.id}" data-fname="${esc(f.filename)}">${ic("eye", 14)} ${t("Bax")}</button></div>`)}</div>`
           : html`<div class="small muted">${t("Fayl əlavə edilməyib.")}</div>`}
         ${r.type.privacy ? html`<div class="tiny muted mt-sm">${r.type.privacy} ${t("Hər baxış audit jurnalına yazılır.")}</div>` : ""}</div></div>` : ""}
-      <div class="card"><div class="card-h"><h2>${ic("message", 17)} ${t("Yazışma")}</h2><span class="tiny muted">${staff ? t("Tələbə ilə") : t("Dekanlıq ilə")}</span></div><div class="card-b">
+      ${r.withheld ? "" : html`<div class="card"><div class="card-h"><h2>${ic("message", 17)} ${t("Yazışma")}</h2><span class="tiny muted">${staff ? t("Tələbə ilə") : t("Dekanlıq ilə")}</span></div><div class="card-b">
         <div class="thread req-thread">${r.thread.length ? r.thread.map((m) => html`<div class="tmsg ${m.author_id === S.user.id ? "me" : ""}"><div class="tm">${m.author} · ${ago(m.created_at)}</div>${m.text}</div>`)
           : html`<div class="small muted">${t("Hələ mesaj yoxdur. Sualınız varsa, buradan yazın.")}</div>`}</div>
-        ${open || staff ? html`<form class="row mt reply-row" id="msg-form"><input class="input grow" id="msg" placeholder="${t("Mesaj yazın…")}" maxlength="2000" aria-label="${t("Mesaj")}"><button class="btn btn-primary" aria-label="${t("Göndər")}">${ic("send", 15)}</button></form>` : ""}</div></div>
+        ${open || staff ? html`<form class="row mt reply-row" id="msg-form"><input class="input grow" id="msg" placeholder="${t("Mesaj yazın…")}" maxlength="2000" aria-label="${t("Mesaj")}"><button class="btn btn-primary" aria-label="${t("Göndər")}">${ic("send", 15)}</button></form>` : ""}</div></div>`}
     </div>
     <div class="stack">
       <div class="card" data-tour="req-timeline"><div class="card-h"><h2>${ic("timer", 17)} ${t("Mərhələlər")}</h2></div><div class="card-b"><div class="timeline">

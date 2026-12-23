@@ -79,6 +79,6 @@
  "Xeyr. AI-ın yaratdığı bütün suallar qaralama statusunda qalır və yalnız siz təsdiqlədikdən sonra testə əlavə oluna bilər.": "No. All AI-generated questions stay as drafts and can be added to a test only after you approve them.",
  "Fərdi yazışmalar görünmür. Siz yalnız anonim statistikanı — ən çox soruşulan mövzuları və materiallardakı boşluqları — görürsünüz.": "Individual conversations are not visible. You see only anonymous statistics — the most frequently asked topics and the gaps in the materials.",
  "AI Akademiyada istiqamətin bütün modullarını tamamladıqda QR kodla doğrulanan sertifikat avtomatik verilir.": "When you complete all modules of a track in the AI Academy, a certificate verifiable by QR code is issued automatically.",
- "Tələbənin seçdiyi təyinata və dilə uyğun şablondan avtomatik yaradılır. Təsdiqdən əvvəl önizləmədə yoxlaya bilərsiniz.": "It is generated automatically from a template that matches the purpose and language the student chose. You can check it in the preview before approving.",
+ "Tələbənin seçdiyi təyinata və dilə uyğun şablondan avtomatik yaradılır. Arayışı tədris hissəsi önizləmədə yoxlayır və verir.": "It is generated automatically from a template that matches the purpose and language the student chose. The academic office checks the certificate in the preview and issues it.",
  "Doğrulama səhifəsində sənədin ləğv edildiyi tarix və səbəb göstərilir.": "The verification page shows the date on which the document was revoked and the reason."
 }

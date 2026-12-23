@@ -57,7 +57,7 @@ export async function aiConsent(onGiven) {
       <ul class="consent-list">
         <li>${ic("shield", 15)} <span>${t("Şəxsi məlumatlar (FİN, telefon, e-poçt) AI-a göndərilməzdən əvvəl maskalanır.")}</span></li>
         <li>${ic("lock", 15)} <span>${t("Tələbə məlumatları AI modellərini öyrətmək üçün istifadə edilmir.")}</span></li>
-        <li>${ic("eye", 15)} <span>${t("Tibbi sənədləri yalnız dekanlıq görür; müəllim fərdi söhbətlərinizi görmür.")}</span>
+        <li>${ic("eye", 15)} <span>${t("Müraciətə əlavə etdiyiniz sənədi yalnız onu icra edən bölmələr açır; müəllim fərdi söhbətlərinizi görmür.")}</span>
           ${infoTip(t("Söhbətlər universitet platformasında {n} gün saxlanılır. Hər sənədə baxış audit jurnalına yazılır.", { n: p.retention.chats_days }))}</li>
       </ul>
       <label class="check"><input type="checkbox" id="c1"> ${ai.text}</label>
@@ -88,7 +88,7 @@ export async function privacyCard(box) {
             : html`<button class="btn btn-sm" data-consent="${x.id}" data-version="${x.version}" data-grant="1" ${x.id === "external_ai" && unnamed(p) ? "disabled" : ""}>${t("Razılıq ver")}</button>`}</div>`)}
       <ul class="consent-list"><li>${ic("shield", 15)} <span>${t("Şəxsi məlumatlar AI xidmətlərinə göndərilməzdən əvvəl maskalanır.")}</span></li>
         <li>${ic("lock", 15)} <span>${t("Tələbə məlumatları ilə AI modeli öyrədilmir.")}</span></li>
-        <li>${ic("eye", 15)} <span>${t("Tibbi və sosial sənədlərə yalnız dekanlıq baxa bilər; hər baxış audit jurnalına yazılır.")}</span></li></ul>
+        <li>${ic("eye", 15)} <span>${t("Müraciətə əlavə etdiyiniz tibbi və sosial sənədləri yalnız onu icra edən bölmələr açır; hər baxış audit jurnalına yazılır.")}</span></li></ul>
       <div class="row wrap"><button class="btn btn-sm" id="pv-export">${ic("download", 15)} ${t("Məlumatlarımı yüklə")}</button>
         <button class="btn btn-sm btn-danger" id="pv-erase" ${pending ? "disabled" : ""}>${ic("trash", 15)} ${t("Məlumatlarımın silinməsini istə")}</button>
         <button class="btn btn-sm btn-ghost" data-privacy-notice>${t("Məxfilik bildirişi")}</button></div>

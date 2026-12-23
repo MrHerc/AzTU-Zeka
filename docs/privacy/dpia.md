@@ -1,6 +1,6 @@
 # Fərdi məlumatların qorunmasına təsirin qiymətləndirilməsi (DPIA): Zəka platforması
 
-**Vəziyyət: layihə. İmzalanmayıb, hüquqşünas baxmayıb.** Tərtib tarixi: 2026-12-23. Kodun vəziyyəti: `661e51e` və 5.6-cı bənddəki düzəliş.
+**Vəziyyət: layihə. İmzalanmayıb, hüquqşünas baxmayıb.** Tərtib tarixi: 2026-12-23. Kodun vəziyyəti: `661e51e` və 5.1, 5.6-cı bəndlərdəki düzəlişlər.
 
 Oxucu: universitetin rəhbərliyi və hüquqşünası. Sənədin məqsədi qərar üçün əsas verməkdir: emal başlaya bilərmi, hansı
 şərtlərlə və nə bağlandıqdan sonra.
@@ -62,7 +62,7 @@ yazdıqları və yüklədikləri, platformanın hesabladığı nəticələr (Rad
 | Məlumat kateqoriyaları | Kimlik və təhsil məlumatı, akademik qeyd, müraciət və sənədlər, yazışma və AI söhbətləri, texniki jurnallar |
 | Həssas məlumat | Qayıbın üzrlü hesab edilməsi üçün yüklənən tibbi arayış; tələbə biletinin bərpası üçün 3×4 fotoşəkil (`backend/migrations/0461_request_types.sql`); sərbəst mətnlərdə şəxsin özünün yazdıqları |
 | Saxlama | `data-inventory.md`, «Saxlama müddətləri»; akademik qeydin müddəti təyin olunmayıb («Q-müddət») |
-| Coğrafiya | Ölkə daxilində server. Ölkədən kənara: yalnız açılarsa xarici AI xidməti; brauzerlərin push xidmətləri |
+| Coğrafiya | Ölkə daxilində server. Ölkədən kənara çıxa bilən axınlar: brauzerlərin push xidmətləri; açılarsa xarici AI xidməti; universitet bulud xidməti seçərsə, SSO kimlik provayderi və SMTP serveri; administratorun qoşduğu vebhuk ünvanı (kod ölkəni yoxlamır) |
 
 ### 2.3. Kontekst
 
@@ -90,13 +90,15 @@ Kodlar inventarın «Hüquqi əsas kodları» cədvəlindəndir. Hər sütun üz
 | Köçürmə | Köhnə sistem → platforma | Şəxslər, qeydiyyat, davamiyyət, ballar, yekunlar, status əmrləri | `docs/runbooks/cutover.md`, `modules/migration/loaders.py` |
 | Gündəlik iş | Şəxs və işçi ↔ platforma | Bütün kateqoriyalar | `tests/security/matrix.json` |
 | Daxili alıcılar | Platforma → işçilər | Rol və əhatə daxilində | `tests/security/test_staff_scope.py`, `test_classwork_scope.py` |
-| E-poçt | Platforma → universitetin SMTP serveri | Bildirişin mətni | `core/mail.py`; ünvan qurulmayıbsa, heç nə göndərilmir |
+| E-poçt | Platforma → universitetin SMTP serveri | Bildirişin mətni. Müraciət yazışmasının və qaytarma, rədd səbəbinin mətni bildirişə düşmür, dəstək sorğusunun ilk 80 simvolu düşür | `core/mail.py`; ünvan qurulmayıbsa, heç nə göndərilmir |
 | Push | Platforma → Google, Mozilla, Apple, Microsoft push xidməti → cihaz | Şifrələnmiş başlıq və portal daxili keçid | `docs/runbooks/push.md` |
 | Xarici AI (söndürülüb) | Platforma → provayder | Maskalanmış sual və fənn materialından hissələr | `docs/runbooks/ai.md` §1 |
 | Yerli AI modeli (istəyə görə) | Platforma → universitetin daxili serveri | Eyni məzmun; universitetdən çıxmır | `docs/runbooks/ai.md` §2 |
 | Dövlət reyestri | Platforma → fayl → «Tələbə-məzun» (əl ilə) | Reyestr və status dəyişiklikləri | `manage.py export --kind registry`, `status-changes` |
-| İctimai doğrulama | Platforma → QR kodu oxuyan hər kəs | Sənədin statusu; sillabusda şəxs yoxdur | `/verify/{code}`, `data-inventory.md` |
-| Vebhuk və ixrac | Platforma → administratorun qoşduğu sistem | Administratorun icazə verdiyi hadisələr | `integration/webhooks.py` |
+| İctimai doğrulama | Platforma → QR kodu oxuyan hər kəs (girişsiz, sürət həddi ilə) | Sənədin adı, reyestr nömrəsi, verilmə tarixi, sahibin baş hərfləri, status; ləğv olunubsa, tarixi və yazılmış səbəbi; əvəz olunubsa, yenisinin nömrəsi və tarixi. Sillabusda şəxs yoxdur | `/verify/{code}` (`legacy/docs.py`, `render_verify`), `data-inventory.md` |
+| Vebhuk və ixrac | Platforma → administratorun qoşduğu sistem | `grade.published` (fənn və balların sayı), `exam.released` (imtahan və say), `attendance.barred` (tələbənin id-si və bilet nömrəsi); prodda istənilən açıq https ünvanına, ölkə yoxlanmır | `integration/webhooks.py` |
+| SSO (qurularsa) | Platforma ↔ universitetin OIDC provayderi | Giriş sorğusu; provayderdən hesabın identifikatoru, təsdiqlənmiş e-poçt və, ayarlanıbsa, tələbə nömrəsi (`openid email profile` sorğulanır) | `modules/identity/sso.py` |
+| Audit ixracı (qurularsa) | Platforma → kənar qovluq və syslog serveri | Audit sətirləri (icraçı, əməl, obyekt, şəbəkə ünvanı; mətndə ad və nömrə ola bilər); syslog UDP ilə, şifrələnmədən | `modules/integrity/export.py`, `docs/runbooks/integrity.md` |
 | Ehtiyat nüsxə | Server → ölkə daxilində ikinci host | Şifrələnmiş baza və yükləmələr | `docs/runbooks/backup.md` |
 
 ## 3. Məsləhətləşmə
@@ -151,8 +153,12 @@ Səviyyələr: «high» ≥ 50, «watch» ≥ 30 (`legacy/radar.py`). Hər balı
 - **İnsan qərar verir.** Platforma bala görə heç nə etmir. Dəstək planını müəllim və ya dekanlıq göndərir
   (`legacy/r_radar.py`, `POST /api/radar/student/{sid}/plan`; `test_preview_does_not_create_a_plan`). İmtahana buraxılma
   jurnalın qaydasıdır, Radar-ın deyil.
-- **Kim görür.** Müəllim yalnız öz fənninin tələbəsini (`r_radar.student_access`); dekanlıq, rəhbərlik və administrator
-  (`r_radar.py`, `VIEW`). Profilin hər oxunuşu audit jurnalına yazılır (`matrix.json`, `audit_read: risk_profile`).
+- **Kim görür.** Müəllim yalnız baş müəllimi olduğu fənnin tələbəsini (`r_radar.scope`, `student_access`); dekanlıq yalnız
+  öz fakültəsinin tələbəsini (`r_radar.served`); rəhbərlik və administrator bütün universiteti (`VIEW`). Siyahının və tək
+  profilin oxunuşu audit jurnalına yazılır (`matrix.json`, `audit_read: risk_list`, `risk_profile`).
+- **Bağlanmış uyğunsuzluq.** Bu qiymətləndirmə zamanı məlum oldu ki, dekanlıq Radar-da bütün universitetin tələbələrini
+  görür və siyahının oxunuşu auditə düşmür. 2026-12-23-də bağlanıb
+  (`tests/security/test_staff_scope.py::test_a_dean_s_office_s_radar_is_its_own_faculty_s`).
 - **Tələbə nə görür.** Planın addımlarını görür, balı ekranda görmür (`test_student_sees_the_plan_never_a_risk_score`).
   Bal, səviyyə və səbəblər onun öz ixracındadır (`test_privacy.py::test_the_radar_risk_score_is_in_the_student_s_own_export`).
 - **Açıq qalanlar.** Administrator texniki roldur, amma Radar-ı oxuyur və plan göndərə bilir (`r_radar.py`, `ACT`).
@@ -182,7 +188,7 @@ Səviyyələr: «high» ≥ 50, «watch» ≥ 30 (`legacy/radar.py`). Hər balı
 
 ### 5.3. İmtahan və nəzarət
 
-- **Kamera, mikrofon, biometriya yoxdur.** `SPEC.md` bunu «heç vaxt» siyahısına yazır. Server brauzerə kamera və
+- **İmtahanda kamera, mikrofon və biometrik tanıma yoxdur.** `SPEC.md` bunu «heç vaxt» siyahısına yazır. Server brauzerə kamera və
   mikrofonu qadağan edən başlıq göndərir (`core/web.py`, `Permissions-Policy: camera=(), microphone=()`). Kodda kamera
   və mikrofon çağırışı axtarışla tapılmadı (`backend/`, `frontend/js/`).
 - **Nə toplanır.** İmtahan jurnalı (`exam_events`): giriş, cavabın saxlanması, təhvil, nəzarətçinin əməlləri; səhifənin
@@ -192,21 +198,32 @@ Səviyyələr: «high» ≥ 50, «watch» ≥ 30 (`legacy/radar.py`). Hər balı
   Windows-da SEB 3.x ilə əl sınağı aparılmayıb (`docs/security/threat-model.md`, R4).
 - **İnsan qərar verir.** Siqnal lövhədə nişandır və hər növ üzrə hədlənir (`exam/service.signal`). Kodda siqnala görə
   avtomatik nəticə yoxdur. Nəzarətçinin hər əməli səbəb tələb edir və jurnala yazılır
-  (`tests/integration/test_proctor.py::test_every_action_needs_a_reason_is_logged_and_works`). Lövhəni yalnız təyin
-  olunmuş nəzarətçilər görür (`test_only_assigned_proctors_reach_the_board`).
+  (`tests/integration/test_proctor.py::test_every_action_needs_a_reason_is_logged_and_works`).
+- **Lövhəni kim görür.** Təyin olunmuş nəzarətçilər, fənni tədris edən müəllimlər, tədris hissəsi və administrator; onlar
+  oradakı əməlləri də (vaxtı uzatmaq, dayandırmaq, bitirmək) icra edə bilir (`exam/service.may_proctor`, `WATCHERS`). Təyin
+  olunmamış nəzarətçi və başqa fənnin müəllimi 404 alır (`test_only_assigned_proctors_reach_the_board`), qalan rollar 403.
+  Seminar və ya laboratoriya müəllimi yalnız öz qruplarının tələbələrini görür (`_proctor_scope`). Lövhədə hər tələbənin adı,
+  bilet nömrəsi, vəziyyəti, nişanları və cari şəbəkə ünvanı var. Lövhənin oxunuşu audit jurnalına yazılmır (`matrix.json`).
 - **Açıq qalanlar.** Jurnal yalnız əlavə olunur və silmədə toxunulmur; içindəki şəbəkə ünvanı akademik qeydlə eyni
   müddətə qalır. İnventarda bu ünvan üçün ayrıca sətir yoxdur. Nişanın özlüyündə pozuntu sayılmadığını yazan imtahan
-  qaydası universitetin işidir.
+  qaydası universitetin işidir. Texniki rol olan administratorun lövhəyə girişi haqqında qərar rəhbərliyindir.
 
 ### 5.4. Mesajlaşma, moderasiya və insident çıxarışı
 
-- Yazışma yalnız müəllimlə onun tələbəsi və işçilər arasındadır; tələbə ilə tələbə arasında yoxdur (`SPEC.md`, `messaging`).
+- Birbaşa yazışma yalnız müəllimlə onun tələbəsi və işçilər arasındadır; tələbə ilə tələbə arasında birbaşa söhbət yoxdur
+  (`SPEC.md`, `messaging`). Sinif söhbətində isə tələbənin mesajını söhbətin açıldığı sinfin (qrup, yarımqrup və ya bütün
+  fənn) bütün tələbələri və həmin sinfin müəllimləri oxuyur. Müəllim tələbənin mesajını gizlədə və tələbəni 7 gün susdura
+  bilər (`docs/runbooks/messaging-moderation.md`, «Kim nə görür»).
 - Administrator və rəhbərlik heç bir mesajı oxumur, yalnız cəmləri görür
   (`tests/security/test_messaging_authz.py::test_the_administrator_the_leadership_and_the_academic_office_reach_nothing`).
-- Tədris hissəsi yalnız şikayət olunmuş mesajın dondurulmuş surətini açır: yazılı səbəb, prodda ikinci amil, audit,
-  saatda ən çox 30 oxunuş (`docs/runbooks/messaging-moderation.md`; `tests/integration/test_messaging_moderation.py`).
-- İnsident çıxarışı yalnız əmr sətri ilədir, veb marşrutu yoxdur. Tədris hissəsi rəhbərinin yazılı icazəsi tələb
-  olunur; çıxarışa yalnız şikayətçinin və müəllifin mesajları düşür; hər çıxarış audit sətridir (`manage.py messaging-extract`).
+- Tədris hissəsi yalnız şikayətin dondurulmuş surətini açır. Surətdə şikayət olunmuş mesaj, onun redaktədən əvvəlki mətni
+  və ətrafındakı 5+5 mesaj var; sinif söhbətində şikayətçi və müəllifdən başqa üzvlərin adı «Üzv 1», «Üzv 2» ilə əvəz
+  olunur. Şərtlər: yazılı səbəb, prodda ikinci amil, audit, saatda ən çox 30 oxunuş
+  (`docs/runbooks/messaging-moderation.md`; `tests/integration/test_messaging_moderation.py`).
+- İnsident çıxarışı yalnız əmr sətri ilədir, veb marşrutu yoxdur (`manage.py messaging-extract`). Əmr yalnız saxlamada olan
+  insident şikayəti üçün işləyir, aktiv tədris hissəsi hesabı və ən azı 10 simvolluq səbəb tələb edir və audit sətri yazır.
+  Tədris hissəsi rəhbərinin yazılı icazəsi təşkilati qaydadır (runbook): kod onu yoxlamır. Çıxarışa yalnız şikayətçinin və
+  müəllifin mesajları düşür.
 - **Açıq qalanlar.** Mesajlar bazada şifrələnmir, uçdan-uca şifrələmə yoxdur (`data-inventory.md`, «Mesajlaşma»).
   Serverin faylına girişi olan şəxs onları oxuya bilər. Çıxarış faylının sonradan silinməsi insanın işidir.
 
@@ -216,24 +233,42 @@ Qiymət dəftəri (`grade_events`), imtahan jurnalı və audit yalnız əlavə o
 Təsdiqlənmiş silmədə akademik qeyd qalır, hesab anonimləşir: ad «#id» olur, e-poçt və parol silinir
 (`data-inventory.md`, «Silmə»). Tələbə bileti nömrəsi qalır («Qərarlar», 3). Səhv bal silinmir, düzəliş axını ilə
 düzəlir (`tests/integration/test_statements.py`). Audit sətri universitetin müddətindən (susmaya görə 1825 gün) sonra
-silinir. Verilmiş sənəddə ad qalır. Bu, şəxsin silmə hüququnu məhdudlaşdırır. Məhdudiyyətin əsası akademik qeydin
-qanunla aparılmasıdır (Q). Müddət hələ təyin olunmayıb: «Qərarlar», 2.
+silinir. Verilmiş sənəddə ad qalır. Bu, şəxsin öz məlumatının silinməsini tələb etmək imkanını dizayn üzrə
+məhdudlaşdırır. Platformanın fərziyyəsi: akademik qeyd qanunvericiliyə görə aparılır və saxlanır (inventarda Q kodu). Bu
+fərziyyəni, 998-IIIQ-nin silmə tələbinə dair müddəasını və konkret saxlama normasını bu sənədin mənbələri yoxlamayıb:
+hüquqşünas təsdiqləməlidir (10-cu bölmə, sual 8). Audit sətri akademik qeyd deyil (`audit.ip`, `audit.user_id`: əsas kodu
+S). İmtahan jurnalındakı şəbəkə ünvanı üçün inventarda ayrıca əsas yazılmayıb (5.3). Tələbə bileti nömrəsinin qalması
+inventarda yazılmış qərardır («Qərarlar», 3). Müddət hələ təyin olunmayıb: «Qərarlar», 2.
 
 ### 5.6. Tibbi arayışlar
 
 Tələbə qayıbın üzrlü hesab edilməsi üçün arayış yükləyir (`0461_request_types.sql`, `absence_excuse`). Xidmətin məxfilik
 mətni deyir: «Tibbi sənədləri yalnız dekanlıq görür. Müəllimlər yalnız qayıbın «üzrlü» statusunu görür» (`0463`).
 
-- Müəllim faylı aça bilmir (`tests/integration/test_security.py::test_teachers_cannot_open_student_files`).
-- Dekanlıq yalnız öz fakültəsinin tələbəsini görür (`tests/security/test_staff_scope.py`).
+- **Faylı kim açır.** Bu müraciətin faylını yalnız tələbənin öz fakültəsinin dekanlığı açır (`r_core.file_access`;
+  `tests/security/test_staff_scope.py`); müəllim aça bilmir
+  (`tests/integration/test_security.py::test_teachers_cannot_open_student_files`). Sağlamlıq sənədi başqa müraciətlərə də
+  əlavə oluna bilər və orada addımı olan rol da faylı öz əhatəsində açır: imtahanın başqa vaxta keçirilməsində kafedra
+  müdiri, akademik məzuniyyətdə və sosial təqaüddə tədris hissəsi (`0461_request_types.sql`, `step_roles`).
+- **Müraciətin özünü kim oxuyur.** Səbəbi, tələbənin izahını, faylların adını və yazışmanı tələbə və addımların icraçıları
+  (öz əhatəsində) oxuyur. Administrator və rəhbərlik yalnız növü, tarixləri və mərhələləri görür (`r_services._outline`).
+  Tək müraciətin oxunuşu audit jurnalına yazılır (`audit_read: request`), növbənin (`GET /api/requests`) oxunuşu yazılmır.
 - Başqasının faylının oxunuşu audit jurnalına yazılır (`matrix.json`, `audit_read: file`). Keçid birdəfəlikdir və
   5 dəqiqə qüvvədədir (`doc_keys`).
-- **Bağlanmış uyğunsuzluq.** Bu qiymətləndirmə zamanı məlum oldu ki, administrator müraciətin əlavə faylını aça bilir.
-  2026-12-23-də bağlanıb: administrator yalnız dəstək sorğusunun ekran görüntüsünü açır (`legacy/r_core.py`, `file_access`;
-  `tests/integration/test_security.py::test_the_administrator_opens_a_ticket_s_screenshot_but_no_request_attachment`).
+- **Bağlanmış uyğunsuzluqlar (2026-12-23).** Bu qiymətləndirmə zamanı məlum oldu ki, administrator müraciətin əlavə faylını
+  açır, administrator və rəhbərlik müraciətin mətnini oxuyur, yazışmanın ilk 80 və qaytarma, rədd səbəbinin ilk 90 simvolu isə bildirişə və e-poçta düşür.
+  İndi administrator yalnız dəstək sorğusunun ekran görüntüsünü açır
+  (`test_security.py::test_the_administrator_opens_a_ticket_s_screenshot_but_no_request_attachment`), müraciətin mətni bu iki
+  rola və bildirişə çatmır (`test_staff_scope.py::test_leadership_and_admin_follow_every_request_but_never_read_it`).
 - **Açıq qalanlar.** Arayışın ayrıca saxlanma müddəti yoxdur («bağlı qeyd qədər»). Fayl diskdə şifrələnmir; diskin
   şifrələnməsi hostun işidir (`nist-csf-profile.md`, 13-cü nəzarət). Yüklənmiş fayllarda zərərli proqram yoxlaması
-  yoxdur (19-cu nəzarət). Sağlamlıq məlumatının 998-IIIQ-dəki statusu bu sənədin mənbələrində yoxlanmayıb.
+  yoxdur (19-cu nəzarət). Verilmiş sənədin adı özü məlumat daşıya bilər (məsələn, akademik məzuniyyət haqqında) və onu
+  administrator və rəhbərlik reyestrdə görür. Sağlamlıq məlumatının 998-IIIQ-dəki statusu bu sənədin mənbələrində yoxlanmayıb.
+
+**Üz fotoşəkli.** Tələbə biletinin bərpası xidməti 3×4 fotoşəkil tələb edir (`0461_request_types.sql`, `student_card`).
+Tədqiqat sənədinə görə 9.5-ci maddə üz təsvirini əhatə edir (`01-azerbaycan-bazar-ve-qanun.md`, §3). Platforma şəkildən üz
+tanıma aparmır, amma şəkli saxlayır. Hüquqşünasın rəyinə (10-cu bölmə, sual 6) qədər xidmət prodda açılmamalıdır (susmaya görə bağlıdır); rəydən sonra
+inventarın 15-ci maddə xülasəsi və qeydiyyat ərizəsi ona uyğunlaşdırılır.
 
 ### 5.7. Tapşırıqlarda oxşarlıq işarəsi
 
@@ -285,13 +320,13 @@ Risk şəxsə olan zərərdir, təşkilata yox. **Ehtimal:** aşağı, orta, yü
 
 | № | Şəxsə risk | Kimə | Ehtimal | Ağırlıq | Mövcud tədbir (sübut) | Qalıq | Nə lazımdır, kimdən |
 |---|---|---|---|---|---|---|---|
-| D-01 | Radar yanlış və ya qərəzli nişan verir; müəllimin münasibəti dəyişir; tələbə bunu bilmir | Tələbələr | Orta | Orta | Səbəbli bal (`test_score_is_the_sum_of_its_drivers`); az məlumatda xəbərdarlıq yoxdur (`test_no_alarm_from_too_little_data`); üzrlü qayıb sayılmır (`test_excused_absences_never_count`); planı insan göndərir (`r_radar.py`); oxunuş auditi (`matrix.json`); bal ixracdadır (`test_privacy.py`) | Orta | Bildirişdə Radar-ın adlandırılması (hüquqşünas). Balın təqaüd, intizam və buraxılma qərarında işlənməməsi haqqında yazılı qayda (rəhbərlik). Pilotda modelin real məlumatla yoxlanması (universitet, tərtibatçı). Administratorun girişi haqqında qərar (rəhbərlik) |
+| D-01 | Radar yanlış və ya qərəzli nişan verir; müəllimin münasibəti dəyişir; tələbə bunu bilmir | Tələbələr | Orta | Orta | Səbəbli bal (`test_score_is_the_sum_of_its_drivers`); az məlumatda xəbərdarlıq yoxdur (`test_no_alarm_from_too_little_data`); üzrlü qayıb sayılmır (`test_excused_absences_never_count`); planı insan göndərir (`r_radar.py`); dekanlıq yalnız öz fakültəsini görür, siyahının və profilin oxunuşu auditdədir (`test_staff_scope.py`, `matrix.json`); bal ixracdadır (`test_privacy.py`) | Orta | Bildirişdə Radar-ın adlandırılması (hüquqşünas). Balın təqaüd, intizam və buraxılma qərarında işlənməməsi haqqında yazılı qayda (rəhbərlik). Pilotda modelin real məlumatla yoxlanması (universitet, tərtibatçı). Administratorun girişi haqqında qərar (rəhbərlik) |
 | D-02 | Sualın mətni ölkədən kənar AI xidmətinə gedir | AI-dan istifadə edənlər | Aşağı (söndürülüb) | Orta | Prodda operatorun açarı (`test_prod_without_the_operator_s_switch_sends_no_request`); ayrıca razılıq, ad və ölkə (`test_the_external_ai_is_called_only_with_a_consent_to_the_current_text`); maskalama (`test_nothing_leaves_for_the_external_ai_unmasked_even_with_masking_off`) | Aşağı; açılsa orta | Açılmazdan əvvəl: provayderlə müqavilə, 14-cü maddə üzrə rəy, bu sənədə yenidən baxış (rəhbərlik, hüquqşünas). Sərbəst mətndəki başqa şəxs maskalanmır: istifadəçiyə xəbərdarlıq (tərtibatçı) |
 | D-03 | AI razılığı etibarsız sayılır; söhbətlər əsassız saxlanmış olur | AI-dan istifadə edənlər | Orta | Aşağı | Versiyalı razılıq qeydi (`consents`, `0400_privacy.sql`); geri götürmə söhbətləri silir (`test_a_withdrawal_deletes_the_tutor_events_and_keeps_the_counts_without_the_person`); 180 gün (`test_the_chat_purge_keeps_the_period_the_notice_shows`) | Orta | 8-ci maddənin «yazılı forma» tələbi üzrə rəy (hüquqşünas). Rəy mənfidirsə, köməkçilər yeni üsula qədər bağlanır («Qərarlar», 1) |
 | D-04 | İmtahan nişanı yanlış şübhə doğurur; şəbəkə ünvanı uzun müddət saxlanır | İmtahan verən tələbələr | Orta | Orta | Kamera və biometriya yoxdur (`core/web.py`, `SPEC.md`); nişan hədlənir, avtomatik nəticə yoxdur (`exam/service.signal`); səbəbli və jurnallı əməl (`test_proctor.py`); dəyişməz zəncir (`test_exam_verify.py`) | Orta | İmtahan qaydasında nişanın statusu və apellyasiya (rəhbərlik). SEB əl sınağı (sahib). Jurnaldakı ünvanın müddəti və inventara yazılması (hüquqşünas, tərtibatçı) |
 | D-05 | Şəxsi yazışmanı icazəsiz şəxs oxuyur | Tələbələr, müəllimlər, işçilər | Aşağı | Ağır | Administrator və rəhbərlik oxumur (`test_messaging_authz.py`); moderasiya səbəb, ikinci amil və auditlə (`test_messaging_moderation.py`); mətn bildirişə, push-a və AI-a getmir (`test_messaging_privacy.py`); silinmiş mətn 30 gündən sonra silinir | Orta | Bazada şifrələmə yoxdur: serverə girişi olanların siyahısı və diskin şifrələnməsi (AzTU İT). İstifadəçiyə «uçdan-uca şifrələmə yoxdur» bildirişi (hüquqşünas, tərtibatçı). Çıxarış faylının silinmə aktı (tədris hissəsi) |
 | D-06 | Şəxs qeydini sildirə bilmir; səhv qeyd uzun müddət qalır | Tələbələr, işçilər | Yüksək (dizayn) | Aşağı | Silmə inventara görə, anonimləşdirmə ilə (`test_an_approved_deletion_follows_the_inventory_and_is_audited`); düzəliş axını (`test_statements.py`); audit müddətlə silinir (`test_the_retention_job_follows_the_university_settings`) | Orta | Akademik qeydin saxlanma müddəti (arxiv, hüquqşünas). Silmədən imtinanın yazılı əsası və tələbə bileti nömrəsinin qalması üzrə rəy (hüquqşünas) |
-| D-07 | Sağlamlıq məlumatını lazım olmayan şəxs oxuyur və ya o, lüzumsuz uzun saxlanır | Arayış yükləyən tələbələr | Orta | Ağır | Müəllim və administrator açmır (`test_teachers_cannot_open_student_files`, `test_the_administrator_opens_a_ticket_s_screenshot_but_no_request_attachment`); dekanlıq yalnız öz fakültəsi (`test_staff_scope.py`); oxunuş auditi (`matrix.json`); birdəfəlik keçid (`doc_keys`); nüsxə şifrəlidir (`test_backup_restore.py`) | **Yüksək** | Arayışın müddəti və qərardan sonra silinməsi (hüquqşünas). Hüquqi əsas (hüquqşünas). Diskin şifrələnməsi (AzTU İT) |
+| D-07 | Sağlamlıq məlumatını lazım olmayan şəxs oxuyur və ya o, lüzumsuz uzun saxlanır | Arayış yükləyən tələbələr | Orta | Ağır | Müəllim və administrator faylı açmır, administrator və rəhbərlik müraciətin mətnini oxumur (`test_teachers_cannot_open_student_files`, `test_leadership_and_admin_follow_every_request_but_never_read_it`, `test_the_administrator_opens_a_ticket_s_screenshot_but_no_request_attachment`); dekanlıq yalnız öz fakültəsi (`test_staff_scope.py`); oxunuş auditi (`matrix.json`); birdəfəlik keçid (`doc_keys`); nüsxə şifrəlidir (`test_backup_restore.py`) | **Yüksək** | Arayışın müddəti və qərardan sonra silinməsi (hüquqşünas). Hüquqi əsas (hüquqşünas). Diskin şifrələnməsi (AzTU İT) |
 | D-08 | Oxşarlıq işarəsi əsassız plagiat ittihamına çevrilir | Tələbələr | Orta | Orta | İşarə yalnız müəllimə, tələbənin cavabında yoxdur (`test_no_student_answer_carries_a_hint`); tapşırığın mətnini təkrarlayan oxşarlıq sayılmır (`test_alike_texts_are_a_hint_texts_that_repeat_the_task_are_not`); 365 gün (`test_old_hints_and_work_files_follow_the_retention`) | Orta | Akademik dürüstlük qaydası: işarə sübut deyil, tələbə dinlənilir (rəhbərlik). Bildirişdə oxşarlıq yoxlamasının qeydi (hüquqşünas) |
 | D-09 | Push xidməti bildirişin vaxtını və cihazı görür; kilid ekranında başlıq görünür | Push-u açanlar | Orta | Aşağı | Yalnız şəxsin seçimi ilə; şifrələmə (`test_webpush.py`); başlıqda bal və mətn yoxdur (`test_push_outbox.py`); yalnız tanınan xidmətlər (`comms/domain.endpoint_host`, `test_push_api.py`) | Aşağı | Bildirişdə xidmətlərin adı və 14-cü maddə üzrə rəy (hüquqşünas) |
 | D-10 | İşçi əhatəsindən kənar məlumatı oxuyur və ya ələ keçirilmiş hesabla dəyişir | Hamı | Orta | Ağır | Marşrut matrisi (`test_authz_matrix.py`); əhatələr (`test_staff_scope.py`, `test_classwork_scope.py`, `test_grade_integrity.py`); ikinci amil (`test_mfa.py`); təkrar təsdiq (`test_stepup_limits.py`); iki administrator (`test_admin_requests.py`) | Orta | Rolların verilməsi, geri alınması və dövri baxışı proseduru; işçilərin təlimi (universitet; `nist-csf-profile.md`, 23) |
@@ -301,6 +336,7 @@ Risk şəxsə olan zərərdir, təşkilata yox. **Ehtimal:** aşağı, orta, yü
 | D-14 | Planlayıcının xəbərdarlığı yanlış və ya narahatedicidir | Tələbələr | Aşağı | Aşağı | Yalnız tələbənin özü görür (`test_planner_security.py::test_no_other_role_reaches_a_planner_route`); qərar vermir, bildirişdə rəqəm yoxdur (`tests/integration/test_planner_warnings.py`); bildirişlər söndürülə bilir (`tenant.planner.notices`) | Aşağı | Yoxdur |
 | D-15 | Tədris sənədi köməkçisi tələbə məlumatını modelə ötürür | Tələbələr | Aşağı | Aşağı | Mənbə yalnız fənn materialıdır; tələbənin adı olan hissə göndərilmir (`ai.md` §8, `test_content_security.py`); iz mətnsizdir | Aşağı | Xarici model açılarsa, D-02 ilə birlikdə baxılır |
 | D-16 | Şəxs emaldan düzgün xəbərdar edilmir; sistem qeydiyyatsız işləyir | Hamı | Yüksək (hazırda açıqdır) | Orta | Üç dildə bildiriş və razılıq mətnləri (`test_the_notice_and_the_consent_texts_are_in_three_languages`); inventar (`data-inventory.md`) | **Yüksək** | 15-ci maddə üzrə dövlət qeydiyyatı. Bildirişin və razılıq mətnlərinin təsdiqi. Emal müqaviləsi. Məsul şəxsin təyini (rəhbərlik, hüquqşünas) |
+| D-17 | İşçinin fəaliyyəti izlənir və bu qeydlər əmək münasibətində (qiymətləndirmə, intizam) istifadə olunur; işçi izləmənin həcmini tam bilmir | Müəllimlər, işçilər | Orta | Orta | Audit yalnız əlavə olunur və müddətlə silinir (`0410`, `test_the_retention_job_follows_the_university_settings`), onu administrator və rəhbərlik oxuyur və başqasının sətirlərinin oxunuşu özü auditə düşür (`matrix.json`, `audit_read: audit`); fəaliyyət qeydi 365 gün (`data-inventory.md`, `events`); bütövlük xəbərdarlığı universitet üzrə tədris hissəsinə, kritik olanda və ya icraçı tədris hissəsindən olanda rəhbərliyə və təhlükəsizlik əlaqəsinə də gedir (`integrity/service.recipients`); məxfilik bildirişi giriş və audit jurnallarını adlandırır | Orta | İşçilərə yazılı bildiriş: nə qeyd olunur (fəaliyyət qeydi və bütövlük xəbərdarlıqları da daxil), kim oxuyur, nə qədər saxlanır (hüquqşünas, rəhbərlik). Qeydlərin əmək qərarlarında istifadəsi haqqında daxili qayda (rəhbərlik). Həmkarlar təşkilatı ilə məsləhətləşmə (3-cü bölmə). Hüquqi sual 14 |
 
 ## 7. Hələ olmayanlar və şərtlər
 
@@ -313,9 +349,12 @@ Risk şəxsə olan zərərdir, təşkilata yox. **Ehtimal:** aşağı, orta, yü
 5. İnsident əlaqələri, pozuntuda bildiriş qaydası və müddəti; hədəf server, ikinci host, disk şifrələməsi, açarların
    saxlayıcıları, hədəf serverdə bərpa sınağı (D-12, D-13).
 6. Radar balının istifadəsi və oxşarlıq işarəsi üzrə yazılı daxili qayda (D-01, D-08).
+7. Pilot fakültəsinin tələbələri və müəllimləri ilə görüş (Radar, oxşarlıq işarəsi, imtahan jurnalı, mesajların
+   moderasiyası); rəylər 3-cü bölmənin cədvəlinə yazılır.
+8. 3×4 fotoşəklin statusu üzrə rəy; ona qədər `student_card` xidməti açılmır (D-16).
 
 **Pilot zamanı, növbəti dalğadan əvvəl:** kənar penetrasiya testi; SEB ilə ilk imtahandan əvvəl əl sınağı; Radar-ın real
-məlumatla yoxlanması; tələbə və işçilərlə məsləhətləşmə; akademik qeydin saxlanma müddəti.
+məlumatla yoxlanması; qalan fakültələrin tələbə və işçiləri ilə məsləhətləşmə; akademik qeydin saxlanma müddəti.
 
 **Bu sənədə yenidən baxmadan edilməməlidir:** xarici AI xidmətinin açılması; kamera, səs və ya üz ilə nəzarət; Radar
 balının hər hansı qərarda avtomatik istifadəsi; qəbul və ya məzun modulunun əlavə olunması.
@@ -366,7 +405,8 @@ penetrasiya testindən sonra; qanunvericilik və ya səlahiyyətli orqanın təl
 5. Sağlamlıq məlumatı: tibbi arayışın emalı üçün əsas, saxlanma müddəti və kimin oxuya biləcəyi.
 6. 9.5-ci maddə: tələbə bileti üçün 3×4 fotoşəkil biometrik məlumat sayılırmı? Sayılırsa, hansı şərtlə emal olunur?
 7. 14-cü maddə: push xidmətlərinə abunə ünvanının verilməsi və xarici AI xidməti ölkədən kənara ötürmədirmi; hansı
-   razılıq və ya müqavilə tələb olunur?
+   razılıq və ya müqavilə tələb olunur? SSO provayderi, bulud SMTP və vebhuk ünvanı ölkədən kənardadırsa, eyni sual onlara
+   da aiddir.
 8. Silmə hüququ: akademik qeydin, imtahan jurnalının, audit sətrinin və tələbə bileti nömrəsinin saxlanması silmə
    sorğusuna qarşı əsaslıdırmı? İmtahan jurnalındakı və auditdəki şəbəkə ünvanının müddəti nə qədər ola bilər?
 9. Məlumat pozuntusu: subyektə və dövlət orqanına bildiriş öhdəliyi və müddəti. Qanunun oxunmuş maddələrində müddət
@@ -386,7 +426,7 @@ Mənbələr: `docs/privacy/data-inventory.md`, `docs/research/01-azerbaycan-baza
 
 - Qanunun mətni bu sənəd üçün yenidən oxunmayıb. Maddələr (8, 9.5, 9.6, 14, 15) tədqiqat sənədinin yoxlanmış
   xülasəsinə əsaslanır; həmin sənəd uzun qanunları açar sözlərlə oxuduğunu yazır.
-- Test adları sübut kimi göstərilir. Bu sənəd üçün bütün test dəsti işlədilməyib; yalnız 5.6-cı bənddəki test
-  icra olunub.
+- Test adları sübut kimi göstərilir. Bu sənəd üçün bütün test dəsti işlədilməyib; yalnız 5.1 və
+  5.6-cı bəndlərdəki düzəlişlərin testləri icra olunub.
 - Platforma real məlumatla işləməyib: ehtimal qiymətləri mühakimədir, ölçmə deyil.
 - Sənəd hüquqi rəy deyil.

@@ -51,9 +51,9 @@ Səy şkalası: S bir neçə gün, M 1–3 həftə, L bir aydan çox və ya üç
 | Bir node-da SQLite: HA və failover yoxdur | Bir server sıradan çıxsa, bütün sistem dayanır | siz | yoxdur (ya yazılı qəbul, ya ehtiyat server) |
 | Real data ilə cutover məşqi. Qeyd sahibi üçün A variantının təsdiqi | Yoxlama siyahısı var, heç vaxt məşq edilməyib | siz | qismən |
 | Akademik qaydalar: 25% qayıb, rəsmi təqvim, təkrar imtahan, status əmrlərini kim daxil edir | SPEC-in açıq sualları 15, 16, 17, 22 | siz | yoxdur |
-| DPIA | `docs/privacy/`-də yalnız məlumat inventarı var | mən + siz | yoxdur |
+| DPIA | Layihə hazırdır: `docs/privacy/dpia.md` (2026-12-23). Hüquqşünasın rəyi, universitetin boş yerləri və imza qalır | siz | qismən |
 | Kafedralardan Forma №3 faylları | Kod hazırdır | siz | kodda var, fayllar gözlənilir |
-| Təlim: müəllim, dekanlıq, tədris hissəsi | Nə material, nə cədvəl tapıldı | siz | yoxdur |
+| Təlim: müəllim, dekanlıq, tədris hissəsi | Material portaldadır: «Bələdçi mərkəzi», 8 rol, üç dil (2026-12-23). Təlim cədvəli yoxdur | siz | qismən |
 | Pilot fakültə, başlama və keçid tarixləri | SPEC-in açıq sualı 9 | siz | yoxdur |
 | 10 000 istifadəçi üçün kommunikasiya planı və aktivləşdirmə kodlarının paylanması | Kodları dekanlıqlar paylamalıdır | siz | yoxdur |
 | Windows CI və GitHub Actions-da real işə salma. Təşkilat reposu üçün gitleaks lisenziyası | Son tam qaçış lokal olub: 2175 test keçib, 2 test buraxılıb | mən + siz | qismən |

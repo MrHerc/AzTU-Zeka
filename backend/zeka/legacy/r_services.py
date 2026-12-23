@@ -338,6 +338,17 @@ def req_out(c, r, rt=None):
     return out
 
 
+def _outline(u, out: dict) -> dict:
+    """What a request says (its form, letters, notes, files' names) is for its student and the offices of its steps: an illness
+    is written there. The administrator and the leadership follow its kind, dates and steps only (DPIA D-07)."""
+    if u["role"] in ("admin", "leader"):
+        out.update({"data": {}, "summary": "", "answer": None, "withheld": True})
+        out.update({k: [] for k in ("data_view", "thread", "attachments") if k in out})
+        out.pop("lesson", None)
+        out.update({"events": [{**e, "note": None} for e in out["events"]]} if "events" in out else {})
+    return out
+
+
 def _req_for(req, rid):
     r = row(req.db, "SELECT * FROM requests WHERE id=?", (rid,))
     if not r or not may_read_request(req.db, req.user, r):   # a dean's office: its faculty (Task 13); a step's role: its scope (Task 46)
@@ -399,7 +410,7 @@ def list_requests(req):
     else:
         raise HTTPError(403, "İcazə yoxdur")
     types = {t["code"]: type_out(t) for t in rows(c, "SELECT * FROM request_types")}
-    out = [req_out(c, r, types[r["type_code"]]) for r in rs]
+    out = [_outline(u, req_out(c, r, types[r["type_code"]])) for r in rs]
     if req.query.get("category"):
         out = [r for r in out if r["category"] == req.query["category"]]
     q = (req.query.get("q") or "").strip().lower()
@@ -450,10 +461,10 @@ def get_request(req):
     out["thread"] = rows(c, "SELECT m.*, u.full_name author, u.role author_role, u.color FROM request_messages m JOIN users u ON u.id=m.author_id "
                             "WHERE request_id=? ORDER BY m.id", (r["id"],))
     out["attachments"] = rows(c, "SELECT id, filename, mime, size, created_at FROM files WHERE request_id=? ORDER BY id", (r["id"],))
-    return out
+    return _outline(req.user, out)
 
 
-@R("POST", "/api/requests/{id:int}/messages", audit_read="request")
+@R("POST", "/api/requests/{id:int}/messages", roles=("student", *ACTORS), audit_read="request")
 def post_message(req):
     c, u = req.db, req.user
     r = _req_for(req, req.params["id"])
@@ -466,10 +477,10 @@ def post_message(req):
     if u["role"] == "student":                      # to whoever holds the current step (Task 46)
         role = rt["step_roles"][min(r["step"], len(rt["step_roles"]) - 1)]
         notify(c, step_actors(c, role, r["student_id"], J(r["data"], {}) or {}), "message", T3("Müraciətə yeni mesaj (№ {id})", id=r["id"]),
-               f"{u['full_name']}: {text[:80]}", f"/office/request/{r['id']}")
+               u["full_name"], f"/office/request/{r['id']}")           # never the text: it may name an illness
     else:
         title = T3("Dekanlıqdan yeni mesaj") if u["role"] == "office" else T3("Müraciətə yeni mesaj (№ {id})", id=r["id"])
-        notify(c, r["student_id"], "message", title, T3("{type}: {text}", type=rt["name"], text=text[:80]), f"/student/requests/{r['id']}")
+        notify(c, r["student_id"], "message", title, rt["name"], f"/student/requests/{r['id']}")
     return get_request(req)
 
 
@@ -558,7 +569,7 @@ def request_action(req):
         c.execute("UPDATE requests SET status=?, updated_at=? WHERE id=?", (st, t, r["id"]))
         _event(c, r["id"], u, st, note)
         notify(c, r["student_id"], "request", "Müraciətiniz düzəlişə qaytarıldı" if st == "returned" else "Müraciətiniz rədd edildi",
-               T3("{type}: {note}", type=rt["name"], note=note[:90]), link)
+               rt["name"], link)
     elif action == "approve":
         if r["status"] == "returned":
             raise HTTPError(409, "Müraciət tələbəyə qaytarılıb")
@@ -602,7 +613,7 @@ def request_action(req):
     return get_request(req)
 
 
-@R("GET", "/api/requests/{id:int}/preview", roles=("office", "academic_office", "admin"), audit_read="document")
+@R("GET", "/api/requests/{id:int}/preview", roles=("office", "academic_office"), audit_read="document")
 def request_preview(req):
     c = req.db
     r = _req_for(req, req.params["id"])

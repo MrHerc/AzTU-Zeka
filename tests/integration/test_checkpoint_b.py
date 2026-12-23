@@ -300,7 +300,8 @@ def test_c2_only_the_student_and_the_registry_offices_read_a_request(app_db):
             acting = app_db.client("teacher")
             assert acting.post("/api/me/role", {"role": role}).status == 200, role
             assert acting.get(f"/api/requests/{rid}").status == 404, role
-            assert acting.post(f"/api/requests/{rid}/messages", {"text": "salam"}).status == 404, role
+            refused = 403 if role == "proctor" else 404            # a proctor has no step in any request: refused by the route, whatever the id
+            assert [acting.post(f"/api/requests/{x}/messages", {"text": "salam"}).status for x in (rid, 999999)] == [refused] * 2, role
         finally:
             admin.delete(f"/api/admin/users/{teacher.user['id']}/roles/{gid}")
 

@@ -79,6 +79,6 @@
  "Xeyr. AI-ın yaratdığı bütün suallar qaralama statusunda qalır və yalnız siz təsdiqlədikdən sonra testə əlavə oluna bilər.": "Нет. Все вопросы, созданные ИИ, остаются черновиками и могут быть добавлены в тест только после вашего утверждения.",
  "Fərdi yazışmalar görünmür. Siz yalnız anonim statistikanı — ən çox soruşulan mövzuları və materiallardakı boşluqları — görürsünüz.": "Личная переписка не видна. Вы видите только анонимную статистику — самые частые темы вопросов и пробелы в материалах.",
  "AI Akademiyada istiqamətin bütün modullarını tamamladıqda QR kodla doğrulanan sertifikat avtomatik verilir.": "После прохождения всех модулей направления в AI-академии автоматически выдаётся сертификат с проверкой по QR-коду.",
- "Tələbənin seçdiyi təyinata və dilə uyğun şablondan avtomatik yaradılır. Təsdiqdən əvvəl önizləmədə yoxlaya bilərsiniz.": "Документ автоматически формируется по шаблону с учётом выбранных студентом назначения и языка. Перед утверждением его можно проверить в предпросмотре.",
+ "Tələbənin seçdiyi təyinata və dilə uyğun şablondan avtomatik yaradılır. Arayışı tədris hissəsi önizləmədə yoxlayır və verir.": "Документ автоматически формируется по шаблону с учётом выбранных студентом назначения и языка. Учебная часть проверяет справку в предпросмотре и выдаёт её.",
  "Doğrulama səhifəsində sənədin ləğv edildiyi tarix və səbəb göstərilir.": "На странице проверки указываются дата аннулирования документа и причина."
 }

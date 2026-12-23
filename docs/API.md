@@ -895,11 +895,11 @@ Publishing notifies every enrolled student.
 | `GET` | `/api/requests` | `student`, staff, step roles | The student's requests, or the queue |
 | `POST` | `/api/requests` | `student` | Submit a request |
 | `GET` | `/api/requests/{id}` | owner, staff, step roles | Request with form data for display, timeline, message thread and attachments |
-| `POST` | `/api/requests/{id}/messages` | owner, staff, step roles | Add a message to the request thread |
+| `POST` | `/api/requests/{id}/messages` | owner, step roles | Add a message to the request thread |
 | `POST` | `/api/requests/{id}/resubmit` | `student` | Resubmit a request returned for correction |
 | `POST` | `/api/requests/{id}/cancel` | `student` | Cancel a submitted or returned request |
 | `POST` | `/api/requests/{id}/action` | the current step's role: `office`, `academic_office`, `dept_head` | Approve, return, reject or issue |
-| `GET` | `/api/requests/{id}/preview` | `office`, `academic_office`, `admin` | HTML preview of the document before issue |
+| `GET` | `/api/requests/{id}/preview` | `office`, `academic_office` | HTML preview of the document before issue |
 | `GET` | `/api/office/summary` | staff, `academic_office`, `dept_head` | Queue counters, documents issued this week, average processing hours |
 | `GET` | `/api/admin/request-types` | `admin` | Every type with `enabled`, `effect` and `registered` (the effect is in code) |
 | `PUT` | `/api/admin/request-types/{code}` | `admin` | `{"enabled": true\|false}`: open or close a type (audited) |
@@ -1001,7 +1001,7 @@ types it has a step in, within its scope. For staff and step roles, query parame
 
 ### `GET /api/requests/{id}`
 
-The request as above plus `type` (full type definition), `data_view` (label and display value for each filled field), `events` (timeline: actor name, `actor_role` (the role the act was done in), `action`, `note`, `created_at`), `thread` (messages with author, role and colour), `attachments` and, once issued, `document` (`id`, `reg_no`, `verify_code`, `status`).
+The request as above plus `type` (full type definition), `data_view` (label and display value for each filled field), `events` (timeline: actor name, `actor_role` (the role the act was done in), `action`, `note`, `created_at`), `thread` (messages with author, role and colour), `attachments` and, once issued, `document` (`id`, `reg_no`, `verify_code`, `status`). For `leader` and `admin` (here and in the list) the content is withheld (`withheld: true`): `data`, `summary`, `answer`, `data_view`, `thread`, `attachments` are empty, the events carry no `note` and there is no `lesson`.
 
 ### `POST /api/requests/{id}/resubmit` and `/cancel`
 
@@ -1412,7 +1412,7 @@ Tutor activity (the counts and topics of tutor questions and practice answers, n
 | `POST` | `/api/student/plans/{id}/steps` | `student`, own plan | Mark a step done or not done |
 | `GET` | `/api/demo/storyline` | public, demo mode only | Ids of the demo storyline students and their course |
 
-Scope: a teacher sees the courses they teach (`403` when they teach none); `office`, `leader` and `admin` see all courses. Student access means the student exists (`404` otherwise) and is enrolled in a course in scope (`403` otherwise). Students never see a risk score on screen: the student endpoints leave out `risk_before`, `level_before` and `drivers`. The student's own data export (`GET /api/me/export`) does include them (the owner's decision of 2026-11-21, Privacy above).
+Scope: a teacher sees the courses they teach (`403` when they teach none); `office` sees its own faculties' students and the courses they take; `leader` and `admin` see all courses. Student access means the student exists and is in the reader's scope (`404` otherwise) and is enrolled in a course in scope (`403` otherwise). Students never see a risk score on screen: the student endpoints leave out `risk_before`, `level_before` and `drivers`. The student's own data export (`GET /api/me/export`) does include them (the owner's decision of 2026-11-21, Privacy above).
 
 Reading a plan (any endpoint that returns one) first ticks open steps that the student's activity since the plan was sent has completed, and closes the plan as `completed` when every step is done; the plan's author is then notified.
 
@@ -1422,7 +1422,7 @@ Reading a plan (any endpoint that returns one) first ticks open steps that the s
 
 | Field | Content |
 |---|---|
-| `scope` | `role`, `courses` (the courses in scope: `id`, `code`, `name`, `color`, `teacher_id`, `teacher`), `selected` (the course id when one course is shown, else `null`), `can_act` (may create and close plans) |
+| `scope` | `role`, `faculty` (true for a dean's office: its own students only, while `trend` counts the whole university), `courses` (the courses in scope: `id`, `code`, `name`, `color`, `teacher_id`, `teacher`), `selected` (the course id when one course is shown, else `null`), `can_act` (may create and close plans) |
 | `counts` | `high`, `watch`, `ok`, `students` |
 | `course_counts` | Per course: `id`, `code`, `name`, `color`, `students`, `high`, `watch`, `ok` |
 | `rows` | One row per student, highest score first (fields below) |
@@ -1523,7 +1523,7 @@ Every achievement item has `id`, `category`, `date` (or `null`), `icon`, `tone`,
 | `GET` | `/doc/{id}` | holder, staff, or a one-time key `?k=` | Printable document page; `?embed=1` hides the toolbar for display inside the application |
 | `GET` | `/verify/{code}` | public | Verification result: valid or revoked, title, registry number, issue date, holder initials, issuing unit, hash prefix; 60 lookups per minute per client address |
 | `GET` | `/syllabus/{cid}` | staff who read the course, or a one-time key `?k=` | Printable syllabus: `?v=<version id>`, else the latest version, else an unsaved first draft; `?embed=1` hides the toolbar |
-| `GET` | `/api/requests/{id}/preview` | `office`, `admin` | Document preview with placeholder registry number and code |
+| `GET` | `/api/requests/{id}/preview` | `office`, `academic_office` | Document preview with placeholder registry number and code |
 | `GET` | `/demo/login` | public | Login by link, see above |
 
 The verification code in the URL is case-insensitive. Pages accept `?lang=` like the API; issued documents render in the language chosen in the request (Azerbaijani or English), independent of the page language. Errors on these paths are returned as a small HTML page instead of JSON.
@@ -1637,11 +1637,11 @@ The verification code in the URL is case-insensitive. Pages accept `?lang=` like
 | GET | `/api/requests` | student, staff |
 | POST | `/api/requests` | student |
 | GET | `/api/requests/{id}` | owner, staff |
-| POST | `/api/requests/{id}/messages` | owner, staff |
+| POST | `/api/requests/{id}/messages` | owner, step roles |
 | POST | `/api/requests/{id}/resubmit` | student |
 | POST | `/api/requests/{id}/cancel` | student |
 | POST | `/api/requests/{id}/action` | office, admin |
-| GET | `/api/requests/{id}/preview` | office, admin |
+| GET | `/api/requests/{id}/preview` | office, academic_office |
 | GET | `/api/office/summary` | office, admin, leader |
 | GET | `/api/documents` | office, admin, leader |
 | POST | `/api/documents/{id}/revoke` | office, admin |
