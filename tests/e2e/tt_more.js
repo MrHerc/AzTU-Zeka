@@ -90,7 +90,7 @@ async function run(id, fn, out) {
     const text = await p.$eval(".tt-health", (x) => x.innerText);
     const queued = await said(p, () => p.click("#tb-repair"));
     await p.waitForSelector(".tt-run");
-    const card = await p.$eval(".tt-run h3", (x) => x.innerText);
+    const card = await p.$eval(".tt-run h2", (x) => x.innerText);
     await ctx.close();
     return { count, text, queued, card, errors: S.errors };
   }, out);

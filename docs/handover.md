@@ -44,10 +44,8 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 ## 4. Nə qalıb
 
 **Kodla bağlana bilən, başlanmayıb (sahibə təklif olunub)**
-- DPIA layihəsi, rollar üzrə istifadəçi təlimatları, `docs/perf/target.md`.
+- DPIA layihəsi, rollar üzrə istifadəçi təlimatları. `docs/perf/target.md` cədvəli boşdur: rəqəmlər real serverdən.
 - Tək server: HA yoxdur.
-- Birgə qəbulun xırda qalıqları: audit jurnalının texniki «Təfərrüat»ı, süzgəcdə şəxsin nömrəsi, giriş sətrində «Sistem» rolu.
-- Windows təlimatında bərpa addımları yoxdur.
 
 **Yalnız sahibin verə biləcəyi**
 - Real server, domen, SMTP, ikinci ehtiyat nüsxə yeri; köhnə sistemlərin ixracı; pilot fakültə.

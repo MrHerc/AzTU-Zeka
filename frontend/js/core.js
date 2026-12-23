@@ -190,7 +190,7 @@ export function modal({ title, body, size = "", actions = [], onMount, onClose, 
   // where the focus goes back: the opener, or, when a closed dialog took it with it, that dialog's own opener (A11Y-1)
   wrap._back = () => (prevFocus && prevFocus.isConnected ? prevFocus : parent && parent._back ? parent._back() : null);
   wrap.innerHTML = `<div class="modal ${size} ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <div class="modal-h"><h3>${esc(title)}</h3>${dismissable ? `<button class="btn btn-ghost btn-icon" data-close aria-label="${esc(t("Bağla"))}">${icon("x", 18)}</button>` : ""}</div>
+    <div class="modal-h"><h2>${esc(title)}</h2>${dismissable ? `<button class="btn btn-ghost btn-icon" data-close aria-label="${esc(t("Bağla"))}">${icon("x", 18)}</button>` : ""}</div>
     <div class="modal-b">${val(body)}</div>
     ${actions.length ? `<div class="modal-f">${actions.map((a, i) => `<button class="btn ${a.cls || ""}" data-act="${i}">${a.html || esc(a.label)}</button>`).join("")}</div>` : ""}
   </div>`;
@@ -374,8 +374,8 @@ export const refList = (refs) => html`<div class="ref-list">${(refs || []).map((
 // Card for course pages and AI Akademiya modules; renders nothing when there are no references. checked = ISO date of the link check.
 export function refCard(refs, checked, { title = t("Tövsiyə olunan mənbələr"), note = "", tour = "refs" } = {}) {
   if (!refs || !refs.length) return "";
-  return html`<div class="card" data-tour="${tour}"><div class="card-h"><h3>${ic("book", 17)} ${title}
-      ${infoTip(t("Bütün keçidlər {d} tarixində açılıb yoxlanılıb. Mənbələr öz dilində, əsasən ingilis dilində verilir.", { d: fmtDate(checked) }))}</h3>
+  return html`<div class="card" data-tour="${tour}"><div class="card-h"><h2>${ic("book", 17)} ${title}
+      ${infoTip(t("Bütün keçidlər {d} tarixində açılıb yoxlanılıb. Mənbələr öz dilində, əsasən ingilis dilində verilir.", { d: fmtDate(checked) }))}</h2>
     <span class="small muted ref-count">${t("{n} mənbə", { n: refs.length })}</span></div>
     <div class="card-b">${refList(refs)}${note ? html`<div class="tiny muted mt-sm">${note}</div>` : ""}</div></div>`;
 }
@@ -641,7 +641,7 @@ export function pageHead(title, sub = "", actions = "", crumbs = null, opts = {}
   const cr = crumbs && crumbs.length ? html`<nav class="crumbs" aria-label="${t("Naviqasiya zənciri")}">${crumbs.map((c, i) => html`${i ? raw('<span aria-hidden="true">/</span>') : ""}${c[1] ? html`<a href="#${c[1]}">${c[0]}</a>` : html`<span aria-current="page">${c[0]}</span>`}`)}</nav>` : "";
   const tourBtn = S.user && tourFor(currentPath().path, S.user.role)
     ? html`<button class="btn btn-ghost btn-sm page-tour-btn" data-page-tour title="${t("Bu səhifə necə işləyir?")}">${ic("compass", 15)}<span>${t("Səhifə bələdçisi")}</span></button>` : "";
-  return html`<div class="page-head"><div class="ph-main">${cr}<div class="ph-title"><h1>${title}</h1>${opts.info ? infoTip(opts.info) : ""}</div>${sub ? html`<p>${sub}</p>` : ""}</div>
+  return html`<div class="page-head"><div class="ph-main">${cr}<div class="ph-title">${title ? html`<h1>${title}</h1>` : ""}${opts.info ? infoTip(opts.info) : ""}</div>${sub ? html`<p>${sub}</p>` : ""}</div>
     <div class="row wrap ph-actions">${tourBtn}${actions}</div></div>`;
 }
 export const fmtSize = (n) => (n > 1048576 ? `${num(n / 1048576, 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -703,7 +703,7 @@ export async function openFile(id, title = "") {
   const stage = m.el.querySelector(".viewer-stage");
   let f;
   try { f = await api.get(`/api/files/${id}/preview`); } catch (err) { stage.innerHTML = failed(err.message).__html; return; }
-  m.el.querySelector(".modal-h h3").textContent = f.filename;
+  m.el.querySelector(".modal-h h2").textContent = f.filename;
   const bar = html`<div class="viewer-bar"><span class="badge b-gray">${(f.filename.split(".").pop() || "").toUpperCase()}</span><span class="tiny muted">${fmtSize(f.size)} · ${fmtDateTime(f.created_at)}</span>
     <span class="grow"></span>
     ${f.kind === "pdf" && f.pages.length ? html`<div class="seg" role="tablist"><button class="active" data-pv="text" role="tab">${t("Önizləmə")}</button><button data-pv="orig" role="tab">${t("Orijinal")}</button></div>` : ""}

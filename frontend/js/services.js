@@ -25,7 +25,7 @@ route("/student/services", async (el, p, q) => {
     const ff = f.trim().toLowerCase();
     const match = (x) => !ff || (x.name + " " + x.description).toLowerCase().includes(ff);
     const popular = s.types.filter((x) => x.popular);
-    return html`${!ff && popular.length ? html`<div class="card brand-border mb" data-tour="svc-popular"><div class="card-h"><h3>${ic("star", 17)} ${t("Ən çox istifadə olunanlar")}</h3></div>
+    return html`${!ff && popular.length ? html`<div class="card brand-border mb" data-tour="svc-popular"><div class="card-h"><h2>${ic("star", 17)} ${t("Ən çox istifadə olunanlar")}</h2></div>
         <div class="card-b grid g-3">${popular.map((x) => svcCard(x))}</div></div>` : ""}
       ${s.categories.map((c) => { const ts = s.types.filter((x) => x.category === c.key && match(x)); return ts.length ? html`<section class="mb svc-sec">
         <div class="row mb-sm"><span class="stat-ic svc-cat-ic" style="--c:${c.color}">${ic(c.icon, 17)}</span><div><b>${c.name}</b><div class="tiny muted">${c.text}</div></div></div>
@@ -139,7 +139,7 @@ route("/student/apply/:code", async (el, p, q) => {
         <div class="grow"><b class="small ellipsis" style="display:block">${f.filename}</b><span class="tiny muted">${fmtSize(f.size)} · ${t("yükləndi")}</span></div>
         <button type="button" class="btn btn-ghost btn-icon" data-rmfile="${i}" aria-label="${t("Faylı sil")}">${ic("x", 15)}</button></div>`)}</div></div>`;
   }
-  const side = () => html`<div class="card svc-side" data-tour="apply-side"><div class="card-h"><h3>${ic("info", 17)} ${t("Xidmət haqqında")}</h3></div><div class="card-b stack">
+  const side = () => html`<div class="card svc-side" data-tour="apply-side"><div class="card-h"><h2>${ic("info", 17)} ${t("Xidmət haqqında")}</h2></div><div class="card-b stack">
     <div class="small">${rt.description}</div>
     ${rt.needs.length ? html`<div><div class="label mb-sm">${t("Lazım olanlar")}</div>${rt.needs.map((n) => html`<div class="small needs-row">${ic("check", 13)} ${n}</div>`)}</div>` : ""}
     <div><div class="label mb-sm">${t("Mərhələlər")}</div><div class="timeline">${rt.steps.map((s_, i) => html`<div class="tl-item wait"><span class="small">${s_}</span><div class="tiny muted">${ROLE_LABEL[rt.step_roles[i]] || ""}</div></div>`)}</div></div>
@@ -175,7 +175,7 @@ route("/student/apply/:code", async (el, p, q) => {
         : step === 2 ? html`<div class="small muted mb">${t("Göndərməzdən əvvəl məlumatları yoxlayın.")}</div>${reviewHtml()}
           <div class="row between mt wrap"><button class="btn" id="back1">${ic("back", 15)} ${t("Düzəliş et")}</button><button class="btn btn-accent" id="submit">${ic("send", 15)} ${t("Müraciəti göndər")}</button></div>`
         : html`<div class="success-card center"><div class="success-ic">${ic("check", 30)}</div>
-            <h3>${t("Müraciətiniz göndərildi")}</h3>
+            <h2 class="h3">${t("Müraciətiniz göndərildi")}</h2>
             <p class="muted">${t("Müraciət № {id}. Təxmini icra müddəti: {sla}. Status dəyişdikdə bildiriş alacaqsınız.", { id: result.id, sla: slaLabel(rt.sla_hours) })}</p>
             <div class="success-steps">${(rt.steps || []).slice(0, 1).map((s_) => html`<div class="tiny muted">${ic("arrow", 12)} ${t("Növbəti addım")}: ${s_}</div>`)}</div>
             <div class="row wrap success-actions"><button class="btn btn-primary" data-go="/student/requests/${result.id}">${ic("eye", 15)} ${t("Müraciətə bax")}</button>
@@ -299,7 +299,7 @@ export async function requestDetailPage(el, id) {
         <button class="btn btn-primary" data-doc="${r.document.id}">${ic("eye", 15)} ${t("Sənədə bax")}</button>
         <a class="btn" href="/verify/${r.document.verify_code}" target="_blank" rel="noopener">${ic("shield", 15)} ${t("Doğrula")}</a></div></div>` : ""}
       ${r.answer ? html`<div class="notice ok">${ic("check", 16)}<div><b>${t("Cavab")}:</b> ${r.answer}</div></div>` : ""}
-      ${staff && r.lesson && open ? html`<div class="card" id="req-repair"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Cədvəldə düzəliş")}</h3></div><div class="card-b stack sm">
+      ${staff && r.lesson && open ? html`<div class="card" id="req-repair"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Cədvəldə düzəliş")}</h2></div><div class="card-b stack sm">
         <div class="small"><b>${t("Dərs")}:</b> ${r.lesson.label}</div>
         <p class="small muted" style="margin:0">${r.lesson.repair === "builder"
           ? t("Bərpa layihəsi dərc olunmuş cədvəldən qurulur. Qurucuda dərsi istənilən vaxta köçürün: toqquşma dərhal yoxlanır. Dərc edildikdən sonra qrupa və müəllimə bildiriş gedir; sonra burada qərarı yazıb müraciəti tamamlayın.")
@@ -307,26 +307,26 @@ export async function requestDetailPage(el, id) {
           ? t("Bu dərs cədvələ əl ilə yazılıb: qurucu onu köçürmür. Qrupun dərs cədvəlində sətri düzəldin: otaq, müəllim və qrup toqquşması saxlanarkən yoxlanır, qrupun tələbələrinə bildiriş gedir. Sonra burada qərarı yazıb müraciəti tamamlayın.")
           : t("Semestrin dərc olunmuş cədvəli yoxdur: bərpa layihəsi qurmaq olmur. Cədvəl dərc olunduqdan sonra dərsi buradan köçürə bilərsiniz.")}</p>
         <div><button class="btn btn-primary" id="a-repair" ${r.lesson.repair ? "" : "disabled"}>${ic("wand", 15)} ${r.lesson.repair === "manual" ? t("Dərs cədvəlində düzəlt") : t("Bərpa layihəsini aç")}</button></div></div></div>` : ""}
-      <div class="card"><div class="card-h"><h3>${ic("list", 17)} ${t("Müraciətin məlumatları")}</h3></div><div class="card-b">
+      <div class="card"><div class="card-h"><h2>${ic("list", 17)} ${t("Müraciətin məlumatları")}</h2></div><div class="card-b">
         ${r.data_view.length ? html`<div class="review-grid">${r.data_view.map((d) => html`<div>${d.label}</div><div>${Array.isArray(d.value) ? raw(d.value.map((x) => `• ${esc(x)}`).join("<br>")) : d.value}</div>`)}</div>`
           : html`<div class="small muted">${t("Əlavə məlumat göstərilməyib.")}</div>`}</div></div>
-      ${r.type.attachments ? html`<div class="card"><div class="card-h"><h3>${ic("clip", 17)} ${t("Əlavə edilmiş sənədlər")}</h3>${r.type.privacy ? html`<span class="badge b-blue">${ic("shield", 11)} ${t("məxfi")}</span>` : ""}</div><div class="card-b">
+      ${r.type.attachments ? html`<div class="card"><div class="card-h"><h2>${ic("clip", 17)} ${t("Əlavə edilmiş sənədlər")}</h2>${r.type.privacy ? html`<span class="badge b-blue">${ic("shield", 11)} ${t("məxfi")}</span>` : ""}</div><div class="card-b">
         ${r.attachments.length ? html`<div class="file-list" style="margin:0">${r.attachments.map((f) => html`<div class="file-row"><span class="fi ${f.mime.startsWith("image/") ? "img" : ""}">${f.mime.startsWith("image/") ? "IMG" : f.mime.includes("pdf") ? "PDF" : "DOC"}</span>
           <div class="grow"><b class="small ellipsis" style="display:block">${f.filename}</b><div class="tiny muted">${fmtSize(f.size)} · ${fmtDateTime(f.created_at)}</div></div>
           ${S.user.role !== "leader" ? html`<button class="btn btn-sm" data-file="${f.id}" data-fname="${esc(f.filename)}">${ic("eye", 14)} ${t("Bax")}</button>` : html`<span class="tiny muted">${t("yalnız dekanlıq")}</span>`}</div>`)}</div>`
           : html`<div class="small muted">${t("Fayl əlavə edilməyib.")}</div>`}
         ${r.type.privacy ? html`<div class="tiny muted mt-sm">${r.type.privacy} ${t("Hər baxış audit jurnalına yazılır.")}</div>` : ""}</div></div>` : ""}
-      <div class="card"><div class="card-h"><h3>${ic("message", 17)} ${t("Yazışma")}</h3><span class="tiny muted">${staff ? t("Tələbə ilə") : t("Dekanlıq ilə")}</span></div><div class="card-b">
+      <div class="card"><div class="card-h"><h2>${ic("message", 17)} ${t("Yazışma")}</h2><span class="tiny muted">${staff ? t("Tələbə ilə") : t("Dekanlıq ilə")}</span></div><div class="card-b">
         <div class="thread req-thread">${r.thread.length ? r.thread.map((m) => html`<div class="tmsg ${m.author_id === S.user.id ? "me" : ""}"><div class="tm">${m.author} · ${ago(m.created_at)}</div>${m.text}</div>`)
           : html`<div class="small muted">${t("Hələ mesaj yoxdur. Sualınız varsa, buradan yazın.")}</div>`}</div>
         ${open || staff ? html`<form class="row mt reply-row" id="msg-form"><input class="input grow" id="msg" placeholder="${t("Mesaj yazın…")}" maxlength="2000" aria-label="${t("Mesaj")}"><button class="btn btn-primary" aria-label="${t("Göndər")}">${ic("send", 15)}</button></form>` : ""}</div></div>
     </div>
     <div class="stack">
-      <div class="card" data-tour="req-timeline"><div class="card-h"><h3>${ic("timer", 17)} ${t("Mərhələlər")}</h3></div><div class="card-b"><div class="timeline">
+      <div class="card" data-tour="req-timeline"><div class="card-h"><h2>${ic("timer", 17)} ${t("Mərhələlər")}</h2></div><div class="card-b"><div class="timeline">
         ${r.steps.map((s_, i) => { const done = r.status === "ready" || i < r.step; const cur = i === r.step && ["submitted", "in_progress"].includes(r.status);
           return html`<div class="tl-item ${done ? "done" : cur ? "" : "wait"}"><b class="small">${s_}</b><div class="tiny muted">${ROLE_LABEL[r.step_roles[i]] || ""} · ${done ? t("tamamlanıb") : cur ? t("icrada") : ["rejected", "cancelled"].includes(r.status) ? t("dayandırılıb") : t("gözləyir")}</div></div>`; })}</div>
         ${open ? html`<div class="small muted mt">${ic("clock", 13)} ${t("Son icra tarixi")}: <b>${fmtDateTime(r.due_at)}</b></div>` : ""}</div></div>
-      <div class="card"><div class="card-h"><h3>${ic("list", 17)} ${t("Gedişat")}</h3></div><div class="card-b"><div class="timeline">
+      <div class="card"><div class="card-h"><h2>${ic("list", 17)} ${t("Gedişat")}</h2></div><div class="card-b"><div class="timeline">
         ${r.events.map((e) => { const [l, cl] = ACT[e.action] || [e.action, ""]; return html`<div class="tl-item ${cl}"><b class="small">${l}</b><div class="tiny muted">${fmtDateTime(e.created_at)}${e.actor ? " · " + e.actor : ""}${ROLE_LABEL[e.actor_role] ? ` (${ROLE_LABEL[e.actor_role]})` : ""}</div>${e.note ? html`<div class="small">${e.note}</div>` : ""}</div>`; })}</div></div></div>
       ${staff ? html`<div class="card pad"><div class="row">${avatar(r.student, r.student_color, "lg")}<div><b>${r.student}</b><div class="small muted">${r.group || ""} · ${t("tələbə")}</div></div></div></div>` : ""}
     </div></div>`);

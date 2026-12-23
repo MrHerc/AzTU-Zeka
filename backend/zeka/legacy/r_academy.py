@@ -231,7 +231,7 @@ def _approvals(view) -> str:
         if action == "approve" and v["protocol_no"]:
             line += " · " + e(PRINT["protocol"].format(no=v["protocol_no"], date=docs.dmy(v["protocol_date"])))
         out.append(f"<tr><th>{e(PRINT[action])}</th><td>{line}</td></tr>")
-    return f'<h3>{e(PRINT["approvals"])}</h3><table class="meta approvals">{"".join(out)}</table>' if out else ""
+    return f'<h2>{e(PRINT["approvals"])}</h2><table class="meta approvals">{"".join(out)}</table>' if out else ""
 
 
 @R("GET", "/syllabus/{cid:int}", roles=("student", "teacher", "dept_head", "office", "academic_office", "admin", "leader"))
@@ -292,13 +292,13 @@ def syllabus_page(req):
                             (t['specialty'], special), (t['code'], co['code']), (t['credits'], str(co['credits'] or '')),
                             (t['teacher'], view['teacher']), (t['limit'], _num(r.get('attendance_limit')) + '%'),
                             (t['prereq'], ', '.join(pre) or '—'), (t['workload'], work)])}</table>
-{f"<h3>{e(t['aim'])}</h3><p>{e(d['aim'])}</p>" if d.get('aim') else ''}
-{f"<h3>{e(t['description'])}</h3><p>{e(d['description'])}</p>" if d.get('description') else ''}
-<h3>{e(t['outcomes'])}</h3><table class="grades outcomes">{_row(map(e, COLS['outcomes']), 'th')}{outcomes}</table>
-<h3>{e(t['plan'])}</h3><table class="grades plan">{_row(map(e, COLS['plan']), 'th')}{plan}</table>
-<h3>{e(t['assessment'])}</h3><table class="grades assess">{_row(map(e, COLS['assessment']), 'th')}{ass}{_row([e(t['total']), '', '100', ''], 'th')}</table>{exam_min}
-<h3>{e(t['rules'])}</h3><ul>{li(rules)}</ul>
-<h3>{e(t['literature'])}</h3><p><b>{e(t['main'])}</b></p><ul>{li(x['title'] for x in lit if x['kind'] == 'main') or '<li>—</li>'}</ul>
+{f"<h2>{e(t['aim'])}</h2><p>{e(d['aim'])}</p>" if d.get('aim') else ''}
+{f"<h2>{e(t['description'])}</h2><p>{e(d['description'])}</p>" if d.get('description') else ''}
+<h2>{e(t['outcomes'])}</h2><table class="grades outcomes">{_row(map(e, COLS['outcomes']), 'th')}{outcomes}</table>
+<h2>{e(t['plan'])}</h2><table class="grades plan">{_row(map(e, COLS['plan']), 'th')}{plan}</table>
+<h2>{e(t['assessment'])}</h2><table class="grades assess">{_row(map(e, COLS['assessment']), 'th')}{ass}{_row([e(t['total']), '', '100', ''], 'th')}</table>{exam_min}
+<h2>{e(t['rules'])}</h2><ul>{li(rules)}</ul>
+<h2>{e(t['literature'])}</h2><p><b>{e(t['main'])}</b></p><ul>{li(x['title'] for x in lit if x['kind'] == 'main') or '<li>—</li>'}</ul>
 <p><b>{e(t['extra'])}</b></p><ul>{li(x['title'] for x in lit if x['kind'] == 'extra') or '<li>—</li>'}</ul>
 {_approvals(view) if v else ''}{qr}
 <footer class="doc-foot">{' · '.join(e(x) for x in (t['made'], state, note, docs.stamp()) if x)}</footer></div>"""

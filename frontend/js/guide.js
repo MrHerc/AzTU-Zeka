@@ -31,7 +31,7 @@ route("/guide", async (el, p, q) => {
   if (tab === "tours") {
     const groups = [];
     for (const x of tours) { let gr = groups.find((y) => y.name === x.group); if (!gr) groups.push((gr = { name: x.group || t("Ümumi"), items: [] })); gr.items.push(x); }
-    mount(b, groups.length ? html`${groups.map((gr) => html`<h3 class="section-t">${gr.name}</h3><div class="grid g-auto tour-grid">${gr.items.map((x) => html`<div class="tour-tile ${x.done ? "done" : ""}">
+    mount(b, groups.length ? html`${groups.map((gr) => html`<h2 class="section-t">${gr.name}</h2><div class="grid g-auto tour-grid">${gr.items.map((x) => html`<div class="tour-tile ${x.done ? "done" : ""}">
         <span class="stat-ic ${x.done ? "ic-green" : "ic-blue"}">${ic(x.done ? "check" : x.icon, 18)}</span>
         <div class="grow"><b>${x.title}</b><div class="tiny muted">${t("{n} addım", { n: x.steps })}${x.done ? " · " + t("tamamlanıb") : ""}</div></div>
         <button class="btn btn-sm ${x.done ? "" : "btn-primary"}" data-start="${x.key}" data-path="${x.route}">${x.done ? t("Təkrar") : t("Başla")}</button></div>`)}</div>`)}`
@@ -65,7 +65,7 @@ route("/guide/:id", async (el, p) => {
   const others = g.articles.filter((x) => x.id !== a.id).slice(0, 5);
   mount(el, html`${pageHead(a.title, a.summary, a.link ? html`<button class="btn btn-primary" data-go="${a.link}">${a.link_label} ${ic("arrow", 15)}</button>` : "", [[t("Əsas"), HOME[S.user.role]], [t("Bələdçi"), "/guide?tab=guides"], [a.title]])}
     <div class="grid g-12"><ol class="how">${a.steps.map((s) => html`<li><div>${md(s)}</div></li>`)}</ol>
-      <div class="stack"><div class="card"><div class="card-h"><h3>${ic("book", 17)} ${t("Digər təlimatlar")}</h3></div><div class="card-b list">
+      <div class="stack"><div class="card"><div class="card-h"><h2>${ic("book", 17)} ${t("Digər təlimatlar")}</h2></div><div class="card-b list">
         ${others.map((o) => html`<div class="list-item click" data-go="/guide/${o.id}"><span class="stat-ic ic-blue" style="width:32px;height:32px">${ic(o.icon, 15)}</span><b class="small grow">${o.title}</b></div>`)}</div></div>
         <div class="notice info">${ic("help", 16)}<div>${t("Cavab tapmadınız?")} ${S.user.role === "student" ? html`<a href="#/student/campus">${t("Kampus köməkçisindən soruşun")}</a> ${t("və ya")} ` : ""}<a href="#/support?tab=new">${t("dəstək xidmətinə yazın")}</a>.</div></div></div></div>`);
 });

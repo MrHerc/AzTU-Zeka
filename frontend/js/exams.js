@@ -12,7 +12,7 @@ const badge = (map, k) => { const [l, c] = map()[k] || [k, "b-gray"]; return htm
 export async function teacherExams(tgt, c) {
   let list;
   try { list = await api.get(`/api/courses/${c.id}/exams`); } catch (err) { mount(tgt, html`<div class="card pad">${err.message}</div>`); return; }
-  mount(tgt, html`<div class="card"><div class="card-h wrap"><h3>${ic("shield", 17)} ${t("İmtahanlar")}</h3>
+  mount(tgt, html`<div class="card"><div class="card-h wrap"><h2>${ic("shield", 17)} ${t("İmtahanlar")}</h2>
       <button class="btn btn-primary btn-sm" id="ex-new">${ic("plus", 15)} ${t("Yeni imtahan")}</button></div>
     ${list.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("İmtahan")}</th><th>${t("Keçirilmə vaxtı")}</th><th>${t("Müddət")}</th>
       <th>${t("Status")}</th><th></th></tr></thead><tbody>
@@ -102,11 +102,11 @@ export async function teacherExams(tgt, c) {
     let a;
     try { a = await api.get(`/api/exams/${b.dataset.analysis}/analysis`); } catch (err) { toast(err.message, "err"); return; }
     modal({ title: `${a.exam.title} · ${t("Təhlil")}`, size: "lg", body: html`<div class="stack">
-      <h4 style="margin:0">${t("Suallar: ən çətinindən başlayaraq")}</h4>
+      <h3 style="margin:0;font-size:1em">${t("Suallar: ən çətinindən başlayaraq")}</h3>
       <div class="table-wrap"><table class="table"><thead><tr><th>${t("Sual")}</th><th>${t("Cavab verən")}</th><th>${t("Düzgün")}</th><th>${t("Ən çox verilən səhv cavablar")}</th></tr></thead><tbody>
         ${a.questions.map((q) => html`<tr><td class="small">${q.text}</td><td>${q.answered}</td><td>${q.rate == null ? "—" : `${Math.round(q.rate * 100)}%`}</td>
           <td class="small mono">${q.wrong.map((w) => `${w.value} × ${w.n}`).join(", ") || "—"}</td></tr>`)}</tbody></table></div>
-      <h4 style="margin:0">${t("Eyni səhv cavablar")}</h4>
+      <h3 style="margin:0;font-size:1em">${t("Eyni səhv cavablar")}</h3>
       <p class="tiny muted" style="margin:0">${t("Bu siyahını yalnız müəllim görür. Siyahı hökm deyil, yalnız diqqət yetirilməli cütləri göstərir.")}</p>
       ${a.pairs.length ? html`<div class="list">${a.pairs.map((p) => html`<div class="list-item"><div class="grow small">${p.a_name} · ${p.b_name}</div>
         <span class="badge b-amber">${t("{n} eyni səhv", { n: p.same })}</span></div>`)}</div>` : html`<p class="small muted" style="margin:0">${t("Belə cüt yoxdur")}</p>`}</div>` });
@@ -152,7 +152,7 @@ export async function studentExams(box, c) {
   let list;
   try { list = await api.get(`/api/courses/${c.id}/exams`); } catch (err) { mount(box, failed(err.message)); return; }   // never an empty box (SF-16)
   if (!list.length) return;
-  mount(box, html`<div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("İmtahanlar")}</h3></div><div class="card-b list">
+  mount(box, html`<div class="card"><div class="card-h"><h2>${ic("shield", 17)} ${t("İmtahanlar")}</h2></div><div class="card-b list">
     ${list.map((e) => html`<div class="list-item"><div class="grow"><b class="small">${e.title}</b>
         <div class="tiny muted">${fmtDateTime(e.opens_at)} – ${fmtDateTime(e.closes_at)} · ${t("{n} dəq.", { n: e.duration_min })}</div>
         ${e.seb_link ? html`<div class="tiny">${t("Bu imtahan yalnız Safe Exam Browser-də açılır.")} <a href="${e.seb_link}">${t("SEB-də aç")}</a></div>` : ""}

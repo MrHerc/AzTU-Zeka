@@ -184,7 +184,7 @@ async function main() {
   await p2.locator('[data-f="text"]').first().fill("İkinci pəncərənin mətni");
   await until(() => p2.$eval("#td-save", (x) => x.dataset.state !== "saved")); await saved(p2);
   await p.locator('[data-f="text"]').first().fill("Birinci pəncərənin mətni");
-  out.stale = !!(await until(() => p.$(".modal-back .modal-f"), 15000)) && await p.$eval(".modal-back .modal-h h3", (x) => x.textContent);
+  out.stale = !!(await until(() => p.$(".modal-back .modal-f"), 15000)) && await p.$eval(".modal-back .modal-h h2", (x) => x.textContent);
   await press(p, "Mənim mətnimi ayrıca versiya kimi saxla");
   await p.waitForSelector(".td-vers [data-compare]"); await calm(p);
   await p.click(`.td-secs [data-sec="${theory}"]`);

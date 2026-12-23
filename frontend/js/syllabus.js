@@ -166,7 +166,7 @@ function readOnly(d, tags = {}) {
 // teacher closes one with «Həll olundu». A note is the reviewer's text, as written.
 function notesCard(n, form = "") {
   // the heading is where a jump lands (data-focus): the first field of the card is a resolve button (LA-1)
-  return html`<div class="card" id="syl-notes" data-where="notes"><div class="card-h wrap"><h3 data-focus>${ic("message", 17)} ${t("Rəy şərhləri")}</h3>
+  return html`<div class="card" id="syl-notes" data-where="notes"><div class="card-h wrap"><h2 data-focus>${ic("message", 17)} ${t("Rəy şərhləri")}</h2>
       <span class="badge ${n.open ? "b-blue" : "b-gray"}" data-open-notes="${n.open}">${t("Açıq şərhlər: {n}", { n: n.open })}</span></div>
     <div class="card-b stack sm">${form}
       ${n.items.length ? html`<div class="list">${n.items.map((x) => html`<div class="list-item syl-li" data-note="${x.id}"><div class="grow">
@@ -293,7 +293,7 @@ function myTimetable(mine, plan, own = true) {
   const planned = new Set(plan.map((w) => +w.week));
   // a week missing from a plan shorter than the term (S12); no plan yet (no syllabus) has nothing to compare
   const extra = plan.length && plan.length < (mine.term.weeks_expected || 0) ? mine.weeks.filter((w) => !planned.has(w.week)) : [];
-  return html`<div class="card" id="syl-mine"><div class="card-h wrap"><h3>${ic("clock", 17)} ${own ? t("Cədvəlim") : t("Müəllimin cədvəli")}</h3>
+  return html`<div class="card" id="syl-mine"><div class="card-h wrap"><h2>${ic("clock", 17)} ${own ? t("Cədvəlim") : t("Müəllimin cədvəli")}</h2>
       ${a.approved_at ? html`<span class="badge b-green">${t("Dekanlıq təsdiqləyib: {d}", { d: fmtDateTime(a.approved_at) })}</span>`
         : a.waiting ? html`<span class="badge b-blue">${t("Dekanlığın təsdiqini gözləyir")}</span>`
           : html`<span class="badge b-amber">${own ? t("Vaxtlarınız hələ təsdiqlənməyib") : t("Müəllimin vaxtları hələ təsdiqlənməyib")}</span>`}</div>
@@ -369,13 +369,13 @@ route("/teacher/syllabus", async (el, p, q) => {
           <button class="btn" id="print">${ic("printer", 15)} ${t("Çap et")}</button>
           ${st.can_edit ? html`<button class="btn btn-primary" id="save">${ic("check", 15)} ${t("Yeni versiya kimi saxla")}</button>` : ""}</div></div>
       ${blocked ? html`<p class="small syl-why" id="submit-why">${t("Təsdiqə göndərmək üçün yoxlama siyahısındakı blokları düzəldin.")}</p>` : ""}
-      <div class="card mb" id="syl-checks-card"><div class="card-h wrap"><h3>${ic("check", 17)} ${t("Yoxlama siyahısı")}</h3><span class="row" id="syl-checks-n"></span></div>
+      <div class="card mb" id="syl-checks-card"><div class="card-h wrap"><h2>${ic("check", 17)} ${t("Yoxlama siyahısı")}</h2><span class="row" id="syl-checks-n"></span></div>
         <div class="card-b stack sm" id="syl-checks"></div></div>
       <div class="grid g-12"><div class="stack">
-        <div class="card" data-where="aim"><div class="card-h"><h3>${ic("target", 17)} ${t("Fənnin məqsədi")}</h3>${nb("aim")}</div><div class="card-b">
+        <div class="card" data-where="aim"><div class="card-h"><h2>${ic("target", 17)} ${t("Fənnin məqsədi")}</h2>${nb("aim")}</div><div class="card-b">
           <textarea class="textarea" data-f="aim" maxlength="1000" style="min-height:60px" aria-label="${t("Fənnin məqsədi")}" placeholder="${t("Fənnin tələbəyə nə qazandırdığını bir-iki cümlə ilə yazın")}">${s.aim || ""}</textarea></div></div>
-        <div class="card" data-where="description"><div class="card-h"><h3>${ic("book", 17)} ${t("Fənnin təsviri")}</h3>${nb("description")}</div><div class="card-b"><textarea class="textarea" data-f="description" maxlength="4000" aria-label="${t("Fənnin təsviri")}">${s.description}</textarea></div></div>
-        <div class="card" data-tour="outcomes" data-where="outcomes"><div class="card-h"><h3>${ic("target", 17)} ${t("Təlim nəticələri")}</h3><span class="row">${nb("outcomes")}<button class="btn btn-sm" id="add-o">${ic("plus", 13)} ${t("Əlavə et")}</button></span></div>
+        <div class="card" data-where="description"><div class="card-h"><h2>${ic("book", 17)} ${t("Fənnin təsviri")}</h2>${nb("description")}</div><div class="card-b"><textarea class="textarea" data-f="description" maxlength="4000" aria-label="${t("Fənnin təsviri")}">${s.description}</textarea></div></div>
+        <div class="card" data-tour="outcomes" data-where="outcomes"><div class="card-h"><h2>${ic("target", 17)} ${t("Təlim nəticələri")}</h2><span class="row">${nb("outcomes")}<button class="btn btn-sm" id="add-o">${ic("plus", 13)} ${t("Əlavə et")}</button></span></div>
           <div class="card-b syl-rows">${s.outcomes.map((o, i) => html`<div class="syl-row" data-where="outcomes.${i}">
             <div class="syl-row-h"><b>${o.id}</b><select class="select" data-o-bloom="${i}" data-where="outcomes.${i}.bloom" aria-label="${t("Bloom səviyyəsi")}: ${o.id}">${opts(BLOOM(), o.bloom)}</select>
               <span class="grow"></span><button class="btn btn-ghost btn-icon" data-o-del="${i}" aria-label="${t("Sil")}: ${o.id}">${ic("x", 14)}</button></div>
@@ -385,7 +385,7 @@ route("/teacher/syllabus", async (el, p, q) => {
               : html`<span class="tiny muted">${t("Çərçivə bəndləri saxlanıldıqdan sonra seçilir")}</span>`}</div></div>`)}
             <div class="tiny muted">${t("Ölçülə bilən fellərdən istifadə edin: «izah edir», «hesablayır», «layihələndirir».")}</div></div></div>
         ${mine && mine.term ? myTimetable(mine, s.plan) : ""}
-        <div class="card" data-where="plan"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Həftəlik plan")}</h3><span class="row">${nb("plan")}<button class="btn btn-sm" id="add-w">${ic("plus", 13)} ${t("Həftə əlavə et")}</button></span></div>
+        <div class="card" data-where="plan"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Həftəlik plan")}</h2><span class="row">${nb("plan")}<button class="btn btn-sm" id="add-w">${ic("plus", 13)} ${t("Həftə əlavə et")}</button></span></div>
           <div class="card-b syl-rows">${s.plan.map((w, i) => html`<div class="syl-row" data-where="plan.${i}">
             <div class="syl-row-h"><label class="small" for="pw-${i}">${t("Həftə")}</label><input class="input" id="pw-${i}" type="number" min="1" max="30" style="width:70px" data-p-week="${i}" data-where="plan.${i}.week" value="${w.week}">
               <span class="row wrap grow" role="group" aria-label="${t("Təlim nəticələri")}" data-where="plan.${i}.outcomes">${s.outcomes.map((o) => html`<label class="small nowrap"><input type="checkbox" data-p-out="${i}" value="${o.id}" ${w.outcomes.includes(o.id) ? "checked" : ""}> ${o.id}</label>`)}</span>
@@ -393,7 +393,7 @@ route("/teacher/syllabus", async (el, p, q) => {
             ${weekLessons(mine, w.week)}
             <textarea class="textarea syl-text" rows="2" data-p-topic="${i}" data-where="plan.${i}.topic" data-focus aria-label="${t("Mövzu")}: ${t("Həftə")} ${w.week}" placeholder="${t("Mövzu")}">${w.topic}</textarea>
             <textarea class="textarea syl-text" rows="2" data-p-act="${i}" data-where="plan.${i}.activity" aria-label="${t("Fəaliyyət")}: ${t("Həftə")} ${w.week}" placeholder="${t("Fəaliyyət")}">${w.activity}</textarea></div>`)}</div></div>
-        <div class="card" data-where="assessment"><div class="card-h"><h3>${ic("chart", 17)} ${t("Qiymətləndirmə")}</h3><span class="row">${nb("assessment")}<span class="badge ${total === 100 ? "b-green" : "b-red"}" id="asum">${t("Cəmi: {n}", { n: total })}</span></span></div>
+        <div class="card" data-where="assessment"><div class="card-h"><h2>${ic("chart", 17)} ${t("Qiymətləndirmə")}</h2><span class="row">${nb("assessment")}<span class="badge ${total === 100 ? "b-green" : "b-red"}" id="asum">${t("Cəmi: {n}", { n: total })}</span></span></div>
           <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymətləndirmə")}"><table class="table"><thead><tr><th>${t("Komponent")}</th><th>${t("Növ")}</th><th>${t("Çəki")}</th><th>${t("Təlim nəticələri")}</th><th></th></tr></thead><tbody>
           ${s.assessment.map((a, i) => html`<tr data-where="assessment.${i}"><td><input class="input" data-a-name="${i}" data-where="assessment.${i}.name" data-focus value="${a.name}" aria-label="${t("Komponent")}"></td>
             <td><select class="select" data-a-kind="${i}" data-where="assessment.${i}.kind" aria-label="${t("Növ")}">${opts(KIND(), a.kind)}</select></td>
@@ -402,7 +402,7 @@ route("/teacher/syllabus", async (el, p, q) => {
             <td><button class="btn btn-ghost btn-icon" data-a-del="${i}" aria-label="${t("Sil")}">${ic("x", 14)}</button></td></tr>`)}</tbody></table></div>
           <div class="card-b stack sm"><button class="btn btn-sm" id="add-a" style="align-self:flex-start">${ic("plus", 13)} ${t("Komponent əlavə et")}</button>
             <div class="tiny muted">${t("Çəkilərin cəmi 100 olmalıdır; imtahanın çəkisini universitet təyin edir.")}</div></div></div>
-        <div class="card" data-where="rules"><div class="card-h"><h3>${ic("shield", 17)} ${t("Qaydalar")}</h3>${nb("rules")}</div><div class="card-b stack sm">
+        <div class="card" data-where="rules"><div class="card-h"><h2>${ic("shield", 17)} ${t("Qaydalar")}</h2>${nb("rules")}</div><div class="card-b stack sm">
           <div class="field"><label class="label" for="r-lim">${t("Buraxılmış dərslərin həddi, %")}</label><input class="input" id="r-lim" type="number" min="1" max="${st.limit_percent}" step="0.5" data-r="attendance_limit" data-where="rules.attendance_limit" value="${s.rules.attendance_limit}">
             <div class="tiny muted">${t("Universitetin həddi {n}%: sillabus onu yalnız aşağı sala bilər.", { n: st.limit_percent })}</div></div>
           <div class="field"><label class="label" for="r-late">${t("Gecikmiş işlər")}</label><textarea class="textarea" id="r-late" data-r="late_policy" data-where="rules.late_policy" style="min-height:60px">${s.rules.late_policy}</textarea></div>
@@ -410,23 +410,23 @@ route("/teacher/syllabus", async (el, p, q) => {
             <textarea class="textarea mt-sm" data-r="ai_note" data-where="rules.ai_note" style="min-height:50px" aria-label="${t("AI siyasətinin izahı")}">${s.rules.ai_note}</textarea></div></div></div>
       </div><div class="stack">
         ${notesCard(notes)}
-        <div class="card" data-where="workload"><div class="card-h"><h3>${ic("clock", 17)} ${t("İş yükü, saat")}</h3>${nb("workload")}</div><div class="card-b stack sm">
+        <div class="card" data-where="workload"><div class="card-h"><h2>${ic("clock", 17)} ${t("İş yükü, saat")}</h2>${nb("workload")}</div><div class="card-b stack sm">
           ${WORK().map(([k, l]) => html`<div class="row between wrap"><label class="small" style="flex:1 1 0" for="w-${k}">${l}</label><span class="row" style="margin-left:auto">
             ${imported[k] != null ? html`<span class="tiny ${+imported[k] !== +s.workload[k] ? "badge b-amber" : "muted"}">${t("Forma №3: {n}", { n: imported[k] })}</span>` : ""}
             <input class="input" id="w-${k}" type="number" min="0" step="0.5" style="width:90px" data-w="${k}" data-where="workload.${k}" value="${s.workload[k]}"></span></div>`)}
           ${Object.keys(imported).length ? html`<div class="tiny muted">${t("Forma №3-dən fərqlənən saatlar təsdiq zamanı kafedra müdirinə fərq kimi göstərilir.")}</div>` : html`<div class="tiny muted">${t("Bu fənn üçün Forma №3 idxal olunmayıb.")}</div>`}</div></div>
-        <div class="card" data-where="prerequisites"><div class="card-h"><h3>${ic("list", 17)} ${t("Prerekvizitlər")}</h3>${nb("prerequisites")}</div><div class="card-b stack sm" data-pre-box>
+        <div class="card" data-where="prerequisites"><div class="card-h"><h2>${ic("list", 17)} ${t("Prerekvizitlər")}</h2>${nb("prerequisites")}</div><div class="card-b stack sm" data-pre-box>
           ${s.prerequisites.length ? html`<div class="chips">${s.prerequisites.map((x, i) => html`<span class="badge ${typeof x === "string" ? "b-gray" : "b-navy"}" style="white-space:normal" data-pre-item data-where="prerequisites.${i}">${preText(x)}
             <button class="btn btn-ghost btn-icon btn-sm" style="flex:none" data-pre-del="${i}" aria-label="${t("Sil")}: ${preText(x)}">${ic("x", 12)}</button></span>`)}</div>`
             : html`<span class="small muted">${t("Prerekvizit yoxdur")}</span>`}
           ${s.prerequisites.some((x) => typeof x === "string") ? html`<div class="tiny muted">${t("Boz rəngli prerekvizitlər əvvəlki versiyada mətnlə yazılıb: onları reyestrdən seçilmiş fənlə əvəz edin.")}</div>` : ""}
           <input class="input" id="pre-q" type="search" maxlength="100" placeholder="${t("Fənnin kodunun və ya adının əvvəlini yazın")}" aria-label="${t("Prerekvizit fənni axtar")}">
           <div class="list" id="pre-list" aria-live="polite"></div></div></div>
-        <div class="card" data-where="literature"><div class="card-h wrap"><h3>${ic("file", 17)} ${t("Ədəbiyyat")}</h3><span class="row">${nb("literature")}<button class="btn btn-sm" id="add-l">${ic("plus", 13)} ${t("Əlavə et")}</button></span></div><div class="card-b stack sm">
+        <div class="card" data-where="literature"><div class="card-h wrap"><h2>${ic("file", 17)} ${t("Ədəbiyyat")}</h2><span class="row">${nb("literature")}<button class="btn btn-sm" id="add-l">${ic("plus", 13)} ${t("Əlavə et")}</button></span></div><div class="card-b stack sm">
           ${s.literature.map((x, i) => html`<div class="row wrap" data-where="literature.${i}"><input class="input" style="flex:1 1 8rem;min-width:0" data-l-title="${i}" data-where="literature.${i}.title" data-focus value="${x.title}" aria-label="${t("Mənbə")}">
             <span class="row wrap" style="margin-left:auto"><select class="select" data-l-kind="${i}" data-where="literature.${i}.kind" style="width:auto" aria-label="${t("Növ")}">${opts(LIT(), x.kind)}</select>
             <button class="btn btn-ghost btn-icon" style="margin-left:auto" data-l-del="${i}" aria-label="${t("Sil")}">${ic("x", 14)}</button></span></div>`)}</div></div>
-        <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Versiyalar")}</h3></div><div class="card-b list">
+        <div class="card"><div class="card-h"><h2>${ic("layers", 17)} ${t("Versiyalar")}</h2></div><div class="card-b list">
           ${st.versions.length ? st.versions.map((v) => html`<div class="list-item syl-li"><div class="grow"><b class="small">${t("Versiya {n}", { n: v.version })}</b>
             <div class="tiny muted">${fmtDate(v.created_at)}${v.author ? SEP + v.author : ""}</div></div>
             <span class="badge ${(STATUS()[v.status] || ["", "b-gray"])[1]}">${(STATUS()[v.status] || [v.status])[0]}</span>
@@ -641,7 +641,7 @@ route("/frameworks/coverage", async (el, p, qs) => {
       <select class="select" id="cv-f" style="width:auto" aria-label="${t("Çərçivə")}">${nice.map((f) => html`<option value="${f.id}" ${f.id === fid ? "selected" : ""}>${fwName(f)}</option>`)}</select>
       <a class="btn" href="/api/frameworks/coverage?programme=${sid}&framework=${fid}&format=csv&lang=${LANG}" download>${ic("download", 15)} CSV</a>`)}
     <p class="small muted">${t("Fənlər: {c}, nəticələri sizə görünən: {r}. Təlim nəticələri: {o}. Dərc olunmuş sillabus, yoxdursa son versiya oxunur.", { c: rep.courses, r: rep.readable_courses, o: rep.outcomes })}</p>
-    ${role ? html`<div class="card mb"><div class="card-h"><h3>${role.code} · ${role.title}</h3><button class="btn btn-sm" id="cv-close">${t("Bağla")}</button></div>
+    ${role ? html`<div class="card mb"><div class="card-h"><h2>${role.code} · ${role.title}</h2><button class="btn btn-sm" id="cv-close">${t("Bağla")}</button></div>
       <div class="card-b stack sm"><p class="small muted" style="margin:0">${role.text}</p>
         <b class="small">${t("Örtülən bəyanatlar")}</b>
         ${role.statements.filter((x) => x.covered_by.length).map((x) => html`<div class="list-item"><div class="grow"><b class="small">${x.code}</b> <span class="badge b-gray">${rep.labels[x.kind]}</span>
@@ -791,20 +791,20 @@ route("/syllabi/course/:id", async (el, p, qs) => {
         st.published && st.published.id !== v.id ? html`${SEP}${t("Qüvvədə olan versiya: {n}", { n: st.published.version })}` : ""}${
         v.verify_code ? html`${SEP}${t("Doğrulama kodu: {code}", { code: v.verify_code })}` : ""}</div>` : ""}
     <div class="grid g-12"><div class="stack">
-      ${v ? html`<div class="card" id="rd-checks"><div class="card-h wrap"><h3>${ic("check", 17)} ${t("Yoxlama siyahısı")}</h3><span class="row">${checkCount(v.checks.items)}</span></div>
+      ${v ? html`<div class="card" id="rd-checks"><div class="card-h wrap"><h2>${ic("check", 17)} ${t("Yoxlama siyahısı")}</h2><span class="row">${checkCount(v.checks.items)}</span></div>
           <div class="card-b stack sm">${checkList(v.checks.items)}</div></div>
-        <div class="card"><div class="card-h"><h3>${ic("book", 17)} ${t("Sillabusun mətni")}</h3></div><div class="card-b">${readOnly(v.data, v.tags)}</div></div>`
+        <div class="card"><div class="card-h"><h2>${ic("book", 17)} ${t("Sillabusun mətni")}</h2></div><div class="card-b">${readOnly(v.data, v.tags)}</div></div>`
         : html`<div class="card">${empty("layers", t("Sillabus hələ yoxdur"), t("Fənnin müəllimi sillabusu hələ saxlamayıb."))}</div>`}
       ${mine && mine.term ? myTimetable(mine, v ? v.data.plan : [], false) : ""}
     </div><div class="stack">
       ${notesCard(notes, v && notes.can_write && v.status !== "withdrawn" ? noteForm() : "")}
-      ${v ? html`<div class="card"><div class="card-h"><h3>${ic("clock", 17)} ${t("Təsdiq addımları")}</h3></div><div class="card-b list">
+      ${v ? html`<div class="card"><div class="card-h"><h2>${ic("clock", 17)} ${t("Təsdiq addımları")}</h2></div><div class="card-b list">
         ${v.steps.length ? v.steps.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${DONE_STEP()[x.action] || x.action}</b>
             <div class="tiny muted">${x.who || "—"}${SEP}${fmtDateTime(x.at)}</div>
             ${x.action === "approve" && v.protocol_no ? html`<div class="small">${t("Protokol № {no}, {d}", { no: v.protocol_no, d: fmtDate(v.protocol_date) })}</div>` : ""}
             ${x.note && x.action !== "publish" ? html`<div class="small syl-pre">${x.note}</div>` : ""}</div></div>`)
           : html`<span class="small muted">${t("Bu versiya hələ təsdiqə göndərilməyib")}</span>`}</div></div>` : ""}
-      <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Versiyalar")}</h3></div><div class="card-b list">
+      <div class="card"><div class="card-h"><h2>${ic("layers", 17)} ${t("Versiyalar")}</h2></div><div class="card-b list">
         ${st.versions.length ? st.versions.map((x) => html`<div class="list-item syl-li"><div class="grow"><a class="small" href="#/syllabi/course/${cid}?v=${x.id}"><b>${t("Versiya {n}", { n: x.version })}</b></a>
             <div class="tiny muted">${fmtDate(x.created_at)}${x.author ? SEP + x.author : ""}</div></div>
           ${badge(x.status)}

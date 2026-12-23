@@ -14,6 +14,7 @@ from ...core.i18n import S_
 from ...core.web import HTTPError
 from ...legacy.common import R
 from ..directory import domain as directory_rules
+from ..directory import service as directory
 from ..journal import service as journal
 from . import domain, repo, service
 
@@ -30,13 +31,13 @@ def _page(req) -> int:
     return int(raw)
 
 
-def _id(req, name: str) -> int | None:
-    raw = req.query.get(name)
-    if raw in (None, ""):
-        return None
-    if not raw.isdigit() or not 0 < int(raw) < 2 ** 63:
-        raise HTTPError(400, "Filtr düzgün deyil")
-    return int(raw)
+def _person(req, name: str, among: set[int] | None = None) -> int | None:
+    """The person a filter names (a name, a user name, a student number or an id), of those the caller reads."""
+    raw = (req.query.get(name) or "").strip()
+    try:
+        return directory.find_person(req.db, raw, among) if raw else None
+    except ValueError as ex:
+        raise HTTPError(400, ex.args[0]) from None
 
 
 def _only_wide(req) -> None:
@@ -97,10 +98,8 @@ def _wide(c, user) -> bool:
     return user["role"] in WIDE or (user["role"] == "academic_office" and repo.academic_faculties(c, user["id"]) is None)
 
 
-def _course_scope(c, user, course_id: int | None) -> set[int] | None:
+def _course_scope(c, user, course_id: int) -> set[int] | None:
     """The students of the course this caller reads (None: all of them); 404 when the course is out of its scope."""
-    if course_id is None:
-        raise HTTPError(400, "Fənni seçin")
     role = user["role"]
     if role == "academic_office":
         ok = repo.course_faculty(c, course_id) in (repo.academic_faculties(c, user["id"]) or set())
@@ -121,10 +120,25 @@ def _course_scope(c, user, course_id: int | None) -> set[int] | None:
     return scope
 
 
+def _reach(c, user, courses: list[int] | None) -> dict[int, set[int] | None]:
+    """The code's offerings this caller reads, each with its own students (``_course_scope``); 404 when none is."""
+    if courses is None:
+        raise HTTPError(400, "Fənni seçin")
+    out = {}
+    for cid in courses:
+        try:
+            out[cid] = _course_scope(c, user, cid)
+        except HTTPError:
+            continue
+    if not out:
+        raise HTTPError(404, "Fənn tapılmadı")
+    return out
+
+
 @R("GET", "/api/integrity/ledger", audit_read="ledger")
 def ledger(req):
     c, u, q = req.db, req.user, req.query
-    where = {"user_id": _id(req, "student"), "course_id": _id(req, "course"), "actor_id": _id(req, "actor"), "kind": q.get("kind") or None}
+    where: dict = {"kind": q.get("kind") or None}
     if where["kind"] and where["kind"] not in domain.LEDGER_KINDS:
         raise HTTPError(400, "Filtr düzgün deyil")
     for name, key in (("from", "since"), ("to", "until")):
@@ -133,16 +147,23 @@ def ledger(req):
                 raise HTTPError(400, directory_rules.date_problem(name, q[name]))
             where[key] = q[name] if key == "since" else (date.fromisoformat(q[name]) + timedelta(days=1)).isoformat()   # the whole day
     context = _wide(c, u)
+    courses = directory.find_courses(c, q["course"]) if q.get("course") else None
+    if courses == [] and u["role"] != "student":          # a student's own page is empty for any other code (SA-18)
+        raise HTTPError(404, "Fənn tapılmadı")
     if u["role"] == "student":
-        if where["user_id"] not in (None, u["id"]) or where["actor_id"] is not None:
+        if q.get("student") not in (None, "", str(u["id"])) or q.get("actor"):
             raise HTTPError(404, NOT_FOUND)
-        where.update(user_id=u["id"], own=True)
-    elif not context:
-        scope = _course_scope(c, u, where["course_id"])
-        if scope is not None:
-            if where["user_id"] is not None and where["user_id"] not in scope:
-                raise HTTPError(404, NOT_FOUND)
-            where["users"] = scope
+        where.update(user_id=u["id"], own=True, courses=courses)
+    elif context:
+        where.update(courses=courses, user_id=_person(req, "student"), actor_id=_person(req, "actor"))
+    else:
+        reach = _reach(c, u, courses)
+        whole = [cid for cid, scope in reach.items() if scope is None]
+        students = set().union(*(scope or () for scope in reach.values()), *(journal.course_students(c, cid) for cid in whole),
+                               repo.ledger_people(c, reach, "user_id"))
+        where.update(reach=reach, user_id=_person(req, "student", students), actor_id=_person(req, "actor", repo.ledger_people(c, reach, "actor_id")))
+        if not whole and where["user_id"] is not None and where["user_id"] not in students:
+            raise HTTPError(404, NOT_FOUND)
     if where["user_id"] and where["user_id"] != u["id"]:
-        req.read_owner, req.read_object = where["user_id"], f"ledger:{where.get('course_id') or '*'}"
+        req.read_owner, req.read_object = where["user_id"], f"ledger:{next(iter(where.get('reach') or courses or '*'))}"
     return service.ledger(c, where, _page(req), context)

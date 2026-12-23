@@ -50,11 +50,7 @@ Kod oxunanda şübhəli görünən üç yeri ikinci dövr artıq düzəltmişdi:
 
 ## Açıq qalanlar
 
-- Audit jurnalının «Təfərrüat» sütunu texnikidir: bəzi sətirlərdə kodlar və `2026-12-19` şəklində tarix qalır.
-- Audit jurnalında giriş sətrində şəxsin adının altında rol kimi «Sistem» yazılır.
-- Audit və dəftər süzgəcləri şəxsi hələ nömrə ilə istəyir.
-- Bir neçə menyu adı səhifə başlığından qısadır, məsələn «Bələdçi» və «Bələdçi mərkəzi».
-- axe-ın tövsiyə qaydası (`heading-order`, orta səviyyə) Radar, rəylər və profil səhifələrində qalır. WCAG qaydalarının pozuntusu tapılmadı.
+- Bir neçə menyu adı səhifə başlığından qısadır, məsələn «Bələdçi» və «Bələdçi mərkəzi». Bu, qəsdəndir: menyuda yer azdır.
 - Real universitetdə hər qrupun təhsil forması (əyani və ya qiyabi) yazılmalıdır. Yazılmayıbsa, arayış verilmir.
 - Prod-da ingiliscə arayış üçün reyestrdə ingiliscə adlar və təhsil müddəti olmalıdır. Yoxdursa, sistem nəyin çatmadığını deyir.
 - Bilik bazasının 17 nümunə məqaləsi prod-da qaralamadır. Dərcdən əvvəl universitet onları yoxlamalıdır.
@@ -72,3 +68,12 @@ Kod oxunanda şübhəli görünən üç yeri ikinci dövr artıq düzəltmişdi:
 - Arayışdakı cari semestr tələbənin fənni olan, gedən semestrdir: tarix reyestrdəndir, profil mətnindən deyil. Belə semestr yoxdursa, cümlə yazılmır (yay məktəbi də yalnız orada oxuyana yazılır). Profildən iki istifadəsiz sahə çıxarılıb.
 - Demo qrupları qəbul ilini (2025) saxlayır, köhnə demo bazaları da (0156): redaktə forması onları saxlayır.
 - Əvvəl verilmiş 112 sənədin 672 görünüşü bu dəyişikliklərdən əvvəl və sonra hərfi-hərfinə eynidir.
+- Xırda qeydlər (2026-12-23):
+  - Audit jurnalı obyekti və təfərrüatı sözlə yazır, tarixlər `19.12.2026` şəklindədir. İnsanın yazdığı mətn olduğu kimi qalır. Bazadakı sətir və CSV dəyişmir.
+  - Audit və dəftər süzgəcləri ad, istifadəçi adı, tələbə bileti nömrəsi və fənn kodu ilə axtarır. Bir neçə nəfər uyğun gələndə adlar göstərilir. Müəllim və dekanlıq yalnız öz əhatəsini görür.
+  - Giriş sətrində şəxsin öz rolu yazılır (yeni sətirlərdə).
+  - Başlıqların ardıcıllığı bütün menyu səhifələrində düzgündür. Avtomatik yoxlama indi bunu da tutur.
+  - İxtisas başqa fakültəyə keçəndə qrupları da keçir: ekranda və idxalda.
+  - İxtisasın qiyabi təhsil müddəti ayrıca sahədir (0157). Yazılıbsa, arayışda dövr göstərilir.
+  - Sənəd kursu və semestri öz verilmə gününə görə hesablayır. Tarix şəkilçisi düzgündür («2030-cu»). Əvvəl verilmiş sənədlər dəyişmir.
+  - Windows təlimatında ehtiyat nüsxə və bərpa addımları var. `docs/perf/target.md` hazırdır, rəqəmləri real serverdən gələcək.

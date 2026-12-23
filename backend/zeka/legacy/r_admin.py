@@ -127,13 +127,18 @@ def admin_test_llm(req):
 
 @R("GET", "/api/admin/audit", roles=("admin", "leader"), audit_read="audit")
 def admin_audit(req):
-    """The audit log, filtered in SQL (user, action, object, dates, client address, request id) a page of at most 100
+    """The audit log, filtered in SQL (the person by name, user name, student number
+    or id, action, object, dates, client address, request id) a page of at most 100
     rows: ``{items, total, page, pages}``; ``format=csv`` gives every filtered row (at most 10 000), each cell made safe
     for a spreadsheet (Task 49, I-26; SA-30). A read filtered by a person is itself audited."""
     from ..core.web import HTTPError
+    from ..modules.directory import service as directory
     from ..modules.integrity import service as integrity
     try:
-        where = integrity.audit_filters(req.query)
+        q = dict(req.query)
+        if q.get("user"):
+            q["user"] = str(directory.find_person(req.db, q["user"]))
+        where = integrity.audit_filters(q)
     except ValueError as ex:
         raise HTTPError(400, ex.args[0]) from None
     page = req.query.get("page") or "1"

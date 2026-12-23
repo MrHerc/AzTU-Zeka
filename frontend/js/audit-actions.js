@@ -1,6 +1,7 @@
 // The audit log's action codes in words (STAFF-8): the page's badges and its filter. tests/unit/test_audit_actions.py fails when
 // the server writes a code that has no line here.
-import { t } from "./core.js";
+import { t, fmtDate, fmtDateTime } from "./core.js";
+import { ROLE_LABEL } from "./shell.js";
 
 export const ACTIONS = {
   login: [t("Giriş"), "b-gray"], consent: [t("Razılıq verildi"), "b-gray"], request_create: [t("Müraciət yaradıldı"), "b-blue"],
@@ -145,3 +146,111 @@ export const ACTIONS = {
   webhook_deactivate: [t("Webhook deaktiv edildi"), "b-red"], work_returned: [t("İş tələbəyə qaytarıldı"), "b-green"],
   work_revision: [t("İş yenidən işləməyə qaytarıldı"), "b-amber"], work_submitted: [t("İş göndərildi"), "b-blue"],
 };
+
+// What an act was done to: the «Obyekt» column and its filter. A refused write names its API section instead.
+export const ENTITIES = {
+  user: t("İstifadəçi"), users: t("İstifadəçi"), session: t("Sessiya"), course: t("Fənn"), courses: t("Fənn"), academy: t("AI Akademiya"), settings: t("Tənzimləmələr"),
+  quiz: t("Test"), material: t("Material"), question: t("Sual"), news: t("Xəbər"), student: t("Tələbə"), intervention: t("Dəstək planı"),
+  request_type: t("Müraciət növü"), request: t("Müraciət"), document: t("Sənəd"), ticket: t("Dəstək sorğusu"), feedback: t("Rəy"), system: t("Sistem"),
+  kb: t("Bilik bazası"), assignment: t("Tapşırıq"), submission: t("Təhvil verilmiş iş"), push: t("Push bildirişləri"), push_subscription: t("Push bildirişləri"),
+  club: t("Klub"), club_message: t("Klub mesajı"), content_doc: t("Tədris sənədi"), file: t("Fayl"), units: t("Tədris vahidi"), teaching_unit: t("Tədris vahidi"),
+  classes: t("Tədris vahidi"), unit_teachers: t("Tədris vahidi"), teaching_load: t("Tədris yükü"), "teaching-load": t("Tədris yükü"), study_group: t("Qrup"), groups: t("Qrup"),
+  exam: t("İmtahan"), timetable: t("Dərs cədvəli"), tt_version: t("Cədvəl versiyası"), privacy_request: t("Məxfilik sorğusu"), admin_request: t("Administrator sorğusu"),
+  student_status_event: t("Status əmri"), status_events: t("Status əmri"), "status-events": t("Status əmri"), "status-changes": t("Status əmri"), student_status: t("Status əmri"),
+  faculty: t("Fakültə"), faculties: t("Fakültə"), orgs: t("Fakültə və kafedralar"), departments: t("Kafedra"), specialties: t("İxtisas"), terms: t("Semestr"), term: t("Semestr"),
+  buildings: t("Korpus"), rooms: t("Otaq"), enrollments: t("Fənn qeydiyyatı"), grades: t("Qiymətlər"), results: t("Yekun qiymətlər"), attendance: t("Davamiyyət"),
+  attendance_opening: t("Açılış saatları"), "attendance-opening": t("Açılış saatları"), oneroster: t("OneRoster ixracı"), registry: t("Reyestr"), api_token: t("API açarı"),
+  webhook: t("Webhook"), audit: t("Audit jurnalı"), integrity_alert: t("Bütövlük xəbərdarlığı"), integrity_roots: t("Dəftərin kökləri"), academic_order: t("Əmr"),
+  grade_correction: t("Qiymət düzəlişi"), lesson: t("Dərs"), message_report: t("Mesaj şikayəti"), office_hours: t("Qəbul saatları"), office_booking: t("Qəbula yazılma"),
+  topic: t("Sual-cavab mövzusu"), report: t("Forum şikayəti"), class_list: t("Sinif siyahısı"), ledger: t("Qiymət dəftəri"), risk_profile: t("Risk profili"), thread: t("Şəxsi şərhlər"),
+  journal: t("Jurnal"), exams: t("İmtahan"), academic: t("Tədris hissəsi"), integrity: t("Bütövlük"), admin: t("İdarəetmə"), directory: t("Struktur və reyestr"),
+  syllabi: t("Sillabus"), syllabus: t("Sillabus"), lessons: t("Dərs"), submissions: t("Təhvil verilmiş iş"), assignments: t("Tapşırıq"), integration: t("İnteqrasiya"),
+  messaging: t("Mesajlar"), planner: t("Mənim həftəm"), "teaching-docs": t("Tədris sənədi"),
+};
+export const entityLabel = (e) => ENTITIES[e] || e || "—";
+
+// the codes and field names a detail is written with; whatever is not here is shown as it was written
+const WORDS = {
+  code: t("Kod"), name: t("Ad"), name_en: t("İngiliscə adı"), years: t("Təhsil müddəti (il)"), years_extramural: t("Qiyabi təhsil müddəti (il)"), year: t("Qəbul ili"),
+  faculty_id: t("Fakültə"), department_id: t("Kafedra"), specialty_id: t("İxtisas"), degree: t("Dərəcə"), study_form: t("Təhsil forması"), full: t("Əyani"), extramural: t("Qiyabi"),
+  bachelor: t("Bakalavriat"), master: t("Magistratura"), phd: t("Doktorantura"), teaching_start: t("Tədrisin başlanğıcı"), teaching_end: t("Tədrisin sonu"),
+  exam_start: t("Sessiyanın başlanğıcı"), exam_end: t("Sessiyanın sonu"), username: t("İstifadəçi adı"), full_name: t("Ad, soyad"), role: t("Rol"), group_id: t("Qrup"),
+  group: t("qrup"), groups: t("Qruplar"), student_no: t("Tələbə bileti №"), email: t("E-poçt"), teacher_id: t("Müəllim"), credits: t("Kredit"), term_id: t("Semestr"),
+  course_id: t("Fənn"), kind: t("Növ"), subgroup: t("Yarımqrup"), address: t("Ünvan"), building_id: t("Korpus"), number: t("Nömrə"), floor: t("Mərtəbə"), capacity: t("Tutum"),
+  accessible: t("Əlçatan"), schedulable: t("Cədvəl qurucusu üçün açıqdır"), dedicated: t("Yalnız siyahıdakı vahidlər üçün"), status: t("Status"), patronymic: t("Ata adı"),
+  lecture: t("Mühazirə"), seminar: t("Məşğələ"), lab: t("Laboratoriya"), room: t("Otaq"), room_id: t("Otaq"), weekday: t("Həftənin günü"), weeks: t("Həftələr"), week: t("Həftə"),
+  start: t("Başlanğıc"), end: t("Son"), day: t("Gün"), hours: t("Saat"),
+  due_at: t("Son tarix"), late_rule: t("Gecikmə qaydası"), refuse: t("qəbul olunmur"), mark: t("qəbul olunur"), max_score: t("Maksimum bal"), component: t("Komponent"),
+  exam: t("İmtahan"), attendance: t("Davamiyyət"), final: t("Yekun qiymət"), targets: t("Kimə"), rubric: t("Rubrika"), publish_at: t("Dərc vaxtı"), text: t("Mətn"), title: t("Başlıq"),
+  scheduled: t("planlaşdırılmış"), handed_in: t("təhvil verib"), closed: t("bağlanıb"), recent: t("bu yaxınlarda xatırladılıb"), all: t("Hamısı"), moved: t("köçürüldü"),
+  approved: t("təsdiqləndi"), rejected: t("rədd edildi"), returned: t("qaytarıldı"), confirmed: t("təsdiqləndi"), reopened: t("yenidən açıldı"), draft: t("qaralama"),
+  published: t("dərc olunub"), archived: t("arxivdə"), retracted: t("geri götürülüb"), present: t("iştirak edib"), absent: t("qayıb"), late: t("gecikib"), excused: t("üzrlü"),
+  on: t("yandırılıb"), off: t("söndürülüb"), true: t("bəli"), false: t("xeyr"), None: "—", "-": "—", done: t("yerinə yetirildi"), undo: t("geri alındı"),
+  new: t("yeni"), revoked: t("ləğv edildi"), extra_on: t("əlavə hadisələr yandırılıb"), extra_off: t("əlavə hadisələr söndürülüb"), hide: t("gizlədildi"), keep: t("saxlanıldı"),
+  locked: t("kilidləndi"), unlocked: t("kilidi açıldı"), same: t("eynidir"), differs: t("fərqlidir"), until: t("tarixədək"), user: t("istifadəçi"), student: t("tələbə"),
+  course: t("fənn"), club: t("klub"), topic: t("mövzu"), reply: t("cavab"), post: t("elan"), material: t("material"), note: t("qeyd"), assignment: t("tapşırıq"), run: t("hesablama"),
+  sha256: "sha256", protocol: t("protokol"), reason: t("səbəb"), skipped: t("ötürülüb"), sources: t("mənbələr"), students: t("tələbələr"), limit: t("hədd"), grading: t("qiymətləndirmə sxemi"),
+  scope: t("əhatə"), file: t("fayl"), cancelled: t("ləğv edildi"), expired: t("vaxtı bitdi"), link: t("link"), assistant: t("köməkçi"), seq: t("sıra №"), tiles: t("kart"),
+  precheck: t("ilkin yoxlama"), solve: t("hesablama"), check: t("yoxlama"), repair: t("təmir"), publish: t("dərc"), sahibi: t("sahibi"), xana: t("xana"), sual: t("sual"),
+  parol: t("parol"), sso: t("universitet hesabı (SSO)"), "aktivləşdirmə": t("aktivləşdirmə kodu"), imtahan: t("imtahan"), "demo rol": t("demo rol"), totp: t("ikinci addımın kodu"), recovery: t("bərpa kodu"),
+  "yanlış giriş kodu": t("yanlış giriş kodu"), syllabus: t("Sillabus"), messaging: t("Mesajlar"), planner: t("Tələbə planlayıcısı"), timetable: t("Dərs cədvəli"), university: t("Universitet"),
+  sessions: t("Sessiyalar"), retention: t("Saxlama müddətləri"), activation: t("Aktivləşdirmə kodları"), registry: t("Reyestr"),
+  daily_messages: t("Gündəlik mesaj limiti"), pii_masking: t("Fərdi məlumatların maskalanması"), socratic_default: t("Sokratik rejim (susmaya görə)"), retention_days: t("Saxlama müddəti (gün)"),
+  hours_per_credit: t("Bir kreditin saatı"), min_outcomes: t("Ən az təlim nəticəsi"), min_literature: t("Ən az ədəbiyyat"), enabled: t("yandırılıb"), student_dm: t("Tələbə yazışma başlada bilər"),
+  read_receipts: t("Oxundu işarəsi"), edit_minutes: t("Düzəliş müddəti (dəq)"), notices: t("Bildirişlər"), model: t("Model"), llm_enabled: t("Model yandırılıb"),
+  course_daily: t("Bir fənn üzrə tələbənin gündəlik sualı"), teacher_daily: t("Müəllimin gündəlik model çağırışı"), monthly_budget: t("Aylıq büdcə, AZN"), monthly_tokens: t("Aylıq token həddi"),
+  daily_share: t("Bir günün payı, %"), price_in: t("Qiymət: 1 mln giriş tokeni, AZN"), price_out: t("Qiymət: 1 mln çıxış tokeni, AZN"), max_tokens: t("Cavabın ən çox tokeni"),
+  temp_password: t("Parolun bərpası"), mfa_reset: t("İkinci addımın sıfırlanması"), sso_link: t("Universitet hesabının (SSO) bağlanması"), sso_settings: t("Vahid giriş (SSO) ayarlarının dəyişməsi"),
+  role_change: t("Əsas rolun dəyişməsi"), email_change: t("E-poçt ünvanının dəyişməsi"), dept_change: t("Kafedranın dəyişməsi"), reactivate: t("Hesabın yenidən aktivləşdirilməsi"),
+  role_grant: t("Rolun verilməsi"), second_admin_required: t("ikinci administrator tələb olunur"), statement_closed: t("cədvəl bağlanıb"), faculty: t("fakültə"), department: t("kafedra"),
+};
+const ID = /^[0-9a-f]{32,}$/, WHEN = /^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?)?$/;
+
+const realDay = (s) => !Number.isNaN(Date.parse(s.replace(" ", "T"))) && new Date(Date.parse(s.slice(0, 10)) || 0).toISOString().startsWith(s.slice(0, 10));
+
+function atom(x) {
+  const s = x.trim();
+  if (Object.hasOwn(WORDS, s)) return WORDS[s];
+  if (WHEN.test(s) && realDay(s)) return s.length > 10 ? fmtDateTime(s) : fmtDate(s);
+  if (ID.test(s)) return `${s.slice(0, 12)}…`;
+  if (/^#\d+$/.test(s)) return `№ ${s.slice(1)}`;
+  if (/^v\d+$/.test(s)) return t("versiya {n}", { n: s.slice(1) });
+  return s;
+}
+// «#12 approved», «v2 published», «student #5», «handed_in 3»: codes and numbers only
+const coded = (s) => /[#\d]/.test(s) && s.split(" ").every((w) => /^(#\d+|v\d+|\d+|[0-9a-f]{32,})$/.test(w) || Object.hasOwn(WORDS, w) || WHEN.test(w));
+const say = (s) => (coded(s) ? s.split(" ").map(atom).join(" ") : atom(s));
+
+const role = (s) => (Object.hasOwn(ROLE_LABEL, s) ? ROLE_LABEL[s] : "");
+
+function part(s) {
+  if (s[0] === "{") {                        // settings are stored as JSON: {name: value}, or {name: [old, new]}
+    try {
+      return Object.entries(JSON.parse(s)).map(([k, v]) => `${atom(k)}: ${Array.isArray(v) && v.length === 2 ? v.map((x) => atom(String(x))).join(" → ") : atom(typeof v === "object" ? JSON.stringify(v) : String(v))}`).join(", ");
+    } catch { return s; }
+  }
+  const i = s.indexOf(": ");
+  return i > 0 && (Object.hasOwn(WORDS, s.slice(0, i)) || coded(s.slice(0, i))) ? `${say(s.slice(0, i))}: ${role(s.slice(i + 2)) || say(s.slice(i + 2))}` : say(s);
+}
+
+// The acts whose detail holds a title, a reason, a note or a file's name as a person typed it: only a number, a date and a
+// change («a → b») of it are read in words, or a test named «lab 1» would be renamed (tests/unit/test_audit_actions.py)
+export const TYPED = /^(exam_(created|exception|extend|pause|resume|end|reopen|unlock|score_regraded)|quiz_(submit|publish)|material_(upload|delete)|news_(publish|update)|document_revoke|assignment_(create|copy|delete|publish|restore|archive|graded)|club_propose|account_unlocked|mfa_reset|api_key_create|correction_rejected|scheme_rejected|statement_returned|lesson_(substitute|cancel)|opening_corrected|grades_changed|attendance_(corrected|changed)|messaging_(review|extract)|syllabus_(submit|approve|publish|return|publish_override)|tt_publish_requested|import(_forced|_department|_published_overwrite)?)$/;
+const SIGN = /^(#\d+|v\d+|\d{4}-\d\d-\d\d.*)$/;
+
+// An entry's detail as a person reads it. The CSV keeps the stored text. A role's code is read only where a role was given
+// or taken: elsewhere the word may be a user name («admin», «office»).
+export function detailWords(detail, action = "") {
+  if (!detail) return "—";
+  if (/^(quiz|material|news)_/.test(action)) return String(detail);
+  const typed = TYPED.test(action);
+  return String(detail).split(" · ").map((seg, n) => {
+    if (n && /^role_(granted|revoked)$/.test(action) && role(seg)) return role(seg);
+    if (typed && seg.startsWith("reason: ")) return `${WORDS.reason}: ${seg.slice(8)}`;
+    if (typed && !SIGN.test(seg) && !seg.includes(" → ")) return seg;
+    if (/^\{.*\}( → \{.*\})?$/.test(seg)) return seg.split(" → ").map(part).join(" → ");
+    const items = seg.split(", ");
+    return (items.every((x) => /^[a-z_]+: /.test(x)) ? items : [seg])
+      .map((x) => x.split(" → ").map((y) => ((x.includes(" → ") && role(y)) || part(y))).join(" → ")).join(", ");
+  }).join(" · ");
+}

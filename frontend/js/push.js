@@ -62,14 +62,14 @@ route("/profile/notifications", async (el) => {
       [[t("Əsas"), HOME[S.user.role]], [t("Profil"), "/profile"], [t("Bildiriş ayarları")]])}
     <div class="grid g-2 push-page">
       <div class="stack">
-        <div class="card"><div class="card-h"><h3>${ic("bell", 17)} ${t("Bu cihazda push bildirişləri")}</h3></div>
+        <div class="card"><div class="card-h"><h2>${ic("bell", 17)} ${t("Bu cihazda push bildirişləri")}</h2></div>
           <div class="card-b stack" id="push-device"><span class="small muted">…</span></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("lock", 17)} ${t("Bildiriş alan cihazlar")}</h3></div>
+        <div class="card"><div class="card-h"><h2>${ic("lock", 17)} ${t("Bildiriş alan cihazlar")}</h2></div>
           <div class="card-b stack" id="push-devices"><span class="small muted">…</span></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("moon", 17)} ${t("Sakit saatlar")}</h3></div>
+        <div class="card"><div class="card-h"><h2>${ic("moon", 17)} ${t("Sakit saatlar")}</h2></div>
           <div class="card-b stack" id="push-quiet"><span class="small muted">…</span></div></div>
       </div>
-      <div class="card"><div class="card-h"><h3>${ic("sliders", 17)} ${t("Bildiriş növləri")}</h3></div>
+      <div class="card"><div class="card-h"><h2>${ic("sliders", 17)} ${t("Bildiriş növləri")}</h2></div>
         <div class="card-b stack" id="push-kinds"><span class="small muted">…</span></div></div>
     </div>`);
   let m, st;

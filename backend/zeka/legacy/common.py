@@ -70,6 +70,7 @@ def start_session(req, u, how: str, scope: str = "full") -> tuple[str, list]:
     sid = identity.new_session_id()
     c.execute("INSERT INTO sessions(id_hash,user_id,created_at,last_seen,scope,ip,agent) VALUES(?,?,?,?,?,?,?)",
               (identity.session_hash(sid), u["id"], iso(t), iso(t), scope, req.ip, (req.headers.get("User-Agent") or "")[:200]))
+    reqctx.update(actor_id=u["id"], role=u["role"], session=identity.session_hash(sid)[:8])     # the audit row names the role, not «system»
     store.audit(c, u["id"], "login", "session", how)
     events.record(c, u["id"], u["role"], "login", "identity")
     if not scope.startswith("exam:"):                  # Task 27: an ordinary sign-in while an exam session runs is an exam event

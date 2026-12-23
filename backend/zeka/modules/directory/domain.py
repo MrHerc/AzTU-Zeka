@@ -36,7 +36,8 @@ ENTITIES: dict[str, dict] = {
                     "fields": {"faculty_id": "ref:faculties", "code": "code", "name": "text"}, "filters": ("faculty_id",)},
     "specialties": {"table": "specialties", "order": "name", "search": ("code", "name"), "unique": ("code",),
                     "fields": {"faculty_id": "ref:faculties", "department_id": "ref?:departments", "code": "code",
-                               "name": "text", "name_en": "text?", "degree": "degree", "years": "int?:1:8"}},
+                               "name": "text", "name_en": "text?", "degree": "degree", "years": "int?:1:8",
+                               "years_extramural": "int?:1:8"}},
     "groups": {"table": "study_groups", "order": "name", "search": ("name",), "unique": ("name",), "stamps": False,
                "fields": {"name": "code", "year": "year", "faculty_id": "ref:faculties", "specialty_id": "ref?:specialties",
                           "study_form": "study_form?"}},
@@ -78,7 +79,8 @@ def active_column(entity: str) -> tuple[str, object, object]:
 
 
 # the words the directory screen gives the fields (frontend/js/admin-directory.js): an error names the field the form shows (STAFF-18)
-FIELD_LABELS = {"code": S_("Kod"), "name": S_("Ad"), "name_en": S_("İngiliscə adı"), "years": S_("Təhsil müddəti (il)"), "year": S_("Qəbul ili"),
+FIELD_LABELS = {"code": S_("Kod"), "name": S_("Ad"), "name_en": S_("İngiliscə adı"), "years": S_("Təhsil müddəti (il)"),
+                "years_extramural": S_("Qiyabi təhsil müddəti (il)"), "year": S_("Qəbul ili"),
                 "faculty_id": S_("Fakültə"), "department_id": S_("Kafedra"), "specialty_id": S_("İxtisas"), "degree": S_("Dərəcə"),
                 "study_form": S_("Təhsil forması"),
                 "teaching_start": S_("Tədrisin başlanğıcı"), "teaching_end": S_("Tədrisin sonu"), "exam_start": S_("Sessiyanın başlanğıcı"),

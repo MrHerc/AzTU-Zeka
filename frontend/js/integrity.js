@@ -135,20 +135,21 @@ async function rootsTab(box) {
 // ---------------------------------------------------------------- the ledger
 async function ledgerView(box, f, redraw) {
   const qs = Object.entries(f).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
-  let r;
-  try { r = await api.get(`/api/integrity/ledger?${qs}`); } catch (err) { mount(box, failed(err.message)); return; }
+  let r, refused = "";
+  try { r = await api.get(`/api/integrity/ledger?${qs}`); }
+  catch (err) { r = { items: [], total: 0, page: 1, pages: 1 }; refused = err.message; }      // the filters stay with the reason
   const student = S.user.role === "student";
   const ctx = r.items.length && "request_id" in r.items[0];
   mount(box, html`<form class="row wrap mb int-filters" id="lf">
-      ${student ? "" : html`<label class="field"><span class="label">${t("Fənn (ID)")}</span><input class="input input-sm" name="course" inputmode="numeric" value="${f.course || ""}"></label>
-        <label class="field"><span class="label">${t("Tələbə (ID)")}</span><input class="input input-sm" name="student" inputmode="numeric" value="${f.student || ""}"></label>
-        <label class="field"><span class="label">${t("Kim (ID)")}</span><input class="input input-sm" name="actor" inputmode="numeric" value="${f.actor || ""}"></label>`}
+      ${student ? "" : html`<label class="field"><span class="label">${t("Fənnin kodu")}</span><input class="input input-sm" name="course" value="${f.course || ""}"></label>
+        <label class="field"><span class="label">${t("Tələbə: ad və ya bilet №")}</span><input class="input input-sm" name="student" value="${f.student || ""}"></label>
+        <label class="field"><span class="label">${t("Kim: ad və ya istifadəçi adı")}</span><input class="input input-sm" name="actor" value="${f.actor || ""}"></label>`}
       <label class="field"><span class="label">${t("Növ")}</span><select class="input input-sm" name="kind"><option value="">${t("Hamısı")}</option>
         ${Object.entries(KINDS()).map(([k, l]) => html`<option value="${k}" ${k === f.kind ? "selected" : ""}>${l}</option>`)}</select></label>
       <label class="field"><span class="label">${t("Başlanğıc")}</span><input class="input input-sm" type="date" name="from" value="${f.from || ""}"></label>
       <label class="field"><span class="label">${t("Son")}</span><input class="input input-sm" type="date" name="to" value="${f.to || ""}"></label>
       <button class="btn btn-sm" type="submit">${ic("search", 14)} ${t("Süz")}</button></form>
-    <p class="small muted">${t("{n} hadisə", { n: r.total })}</p>
+    ${refused ? "" : html`<p class="small muted">${t("{n} hadisə", { n: r.total })}</p>`}
     ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymət dəftəri")}"><table class="table"><thead><tr>
       <th class="center">№</th><th>${t("Vaxt")}</th><th>${t("Növ")}</th><th>${t("Fənn")}</th>${student ? "" : html`<th>${t("Tələbə")}</th>`}<th>${t("Komponent")}</th>
       <th>${t("Əvvəl")}</th><th>${t("Sonra")}</th><th>${t("Kim")}</th><th>${t("Səbəb")}</th>${ctx ? html`<th>${t("Mənbə")}</th>` : ""}</tr></thead><tbody>
@@ -156,7 +157,7 @@ async function ledgerView(box, f, redraw) {
         <td>${x.course_code || x.course_name || "—"}</td>${student ? "" : html`<td>${x.student || (x.user_id ? `#${x.user_id}` : "—")}</td>`}<td class="small">${COMPONENTS()[x.component] || x.component || "—"}</td>
         <td class="small">${value(x.old)}</td><td class="small">${value(x.new)}</td><td class="small">${x.actor || (x.actor_id ? `#${x.actor_id}` : t("Sistem"))}</td>
         <td class="small">${x.reason || ""}</td>${ctx ? html`<td class="tiny muted">${roleName(x.actor_role)} ${x.ip || ""} ${x.session || ""}</td>` : ""}</tr>`)}
-      </tbody></table></div>${pager(r, "data-lpage")}` : empty("search", t("Bu filtrlərə uyğun hadisə yoxdur"))}`);
+      </tbody></table></div>${pager(r, "data-lpage")}` : refused ? empty("search", refused, t("Filtrləri dəyişin və ya sıfırlayın.")) : empty("search", t("Bu filtrlərə uyğun hadisə yoxdur"))}`);
   box.querySelector("#lf").addEventListener("submit", (e) => {
     e.preventDefault();
     redraw({ ...Object.fromEntries(new FormData(e.target).entries()), page: 1 });

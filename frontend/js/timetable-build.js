@@ -46,7 +46,7 @@ function watchRun(host, id, onEnd) {
     const pr = r.progress || {};
     const pct = r.kind === "publish" ? ["check", "rows", "drop", "lessons", "notify", "done"].indexOf(pr.step || "check") * 20
       : r.iter_budget ? Math.min(100, Math.round(100 * (r.iterations || pr.iterations || 0) / r.iter_budget)) : 0;
-    mount(host, html`<div class="card tt-run" data-run="${r.id}" data-status="${r.status}"><div class="card-h wrap"><h3>${ic("activity", 17)} ${RUN_KIND()[r.kind] || r.kind} #${r.id}</h3>
+    mount(host, html`<div class="card tt-run" data-run="${r.id}" data-status="${r.status}"><div class="card-h wrap"><h2>${ic("activity", 17)} ${RUN_KIND()[r.kind] || r.kind} #${r.id}</h2>
       <span class="badge ${r.status === "done" ? "b-green" : r.status === "failed" ? "b-red" : r.status === "cancelled" ? "b-gray" : "b-blue"}">${RUN_STATUS()[r.status] || r.status}</span>
       ${["queued", "running"].includes(r.status) && r.kind !== "publish" ? html`<button class="btn btn-ghost btn-sm" data-cancel-run="${r.id}">${t("Dayandır")}</button>` : ""}</div>
       <div class="card-b stack">${progress(r.status === "done" ? 100 : pct, "", t("Gedişat"))}
@@ -117,13 +117,13 @@ route(ROOT, async (el, p, q) => {
     try {
       if (tab === "ready") {
         const r = await api.get(`${B}/readiness`);
-        mount(body, html`<div class="card"><div class="card-h"><h3>${ic("check", 17)} ${t("Hazırlıq siyahısı")}</h3></div>${readinessTable(r)}</div>`);
+        mount(body, html`<div class="card"><div class="card-h"><h2>${ic("check", 17)} ${t("Hazırlıq siyahısı")}</h2></div>${readinessTable(r)}</div>`);
       } else if (tab === "settings") {
         const s = await api.get("/api/timetable/settings");
         settingsForm(body, s);
       } else {
         const vs = await api.get(`${B}/versions`);
-        mount(body, html`${healthCard()}${start.manages ? html`<div class="card"><div class="card-h"><h3>${ic("wand", 17)} ${t("Yeni hesablama")}</h3></div><div class="card-b row wrap tt-runform">
+        mount(body, html`${healthCard()}${start.manages ? html`<div class="card"><div class="card-h"><h2>${ic("wand", 17)} ${t("Yeni hesablama")}</h2></div><div class="card-b row wrap tt-runform">
             <div class="field"><label class="label" for="rn-kind">${t("Növ")}</label><select class="input" id="rn-kind"><option value="solve">${RUN_KIND().solve}</option><option value="precheck">${RUN_KIND().precheck}</option></select></div>
             <div class="field grow"><label class="label" for="rn-name">${t("Layihənin adı")}</label><input class="input" id="rn-name" maxlength="100" placeholder="${t("məs.: ilk variant")}"></div>
             <div class="field"><label class="label" for="rn-budget">${t("Addım sayı")}</label><input class="input" id="rn-budget" type="number" min="1" value="20000"></div>
@@ -139,13 +139,13 @@ route(ROOT, async (el, p, q) => {
   const healthCard = () => {
     const h = start.health;
     if (!h) return "";
-    return html`<div class="card mb tt-health" data-problems="${h.count}"><div class="card-h wrap"><h3>${ic("activity", 17)} ${t("Dərc olunmuş cədvəlin gündəlik yoxlanışı")}</h3>
+    return html`<div class="card mb tt-health" data-problems="${h.count}"><div class="card-h wrap"><h2>${ic("activity", 17)} ${t("Dərc olunmuş cədvəlin gündəlik yoxlanışı")}</h2>
       <span class="badge ${h.count ? "b-red" : "b-green"}">${h.count ? t("Problem: {n}", { n: h.count }) : t("Problem yoxdur")}</span>
       ${start.can_repair && h.count ? html`<button class="btn btn-sm btn-primary" id="tb-repair">${ic("wand", 15)} ${t("Bərpa layihəsi hazırla")}</button>` : ""}</div>
       <div class="card-b stack"><p class="small muted" style="margin:0">${t("Son yoxlama: {at}. Bərpa dərc olunmuş cədvəli dəyişmir: problemləri aradan qaldıran ən az köçürmə ilə layihə hazırlayır, keçmiş həftələrə toxunmur.",
         { at: fmtDateTime(h.at) })}</p>${h.problems.length ? listOf(h.problems) : ""}</div></div>`;
   };
-  const versionsCard = (vs) => html`<div class="card mt"><div class="card-h wrap"><h3>${ic("layers", 17)} ${t("Layihələr")}</h3><button class="btn btn-sm" id="tb-compare" disabled>${t("Seçilən ikisini müqayisə et")}</button></div>
+  const versionsCard = (vs) => html`<div class="card mt"><div class="card-h wrap"><h2>${ic("layers", 17)} ${t("Layihələr")}</h2><button class="btn btn-sm" id="tb-compare" disabled>${t("Seçilən ikisini müqayisə et")}</button></div>
           ${vs.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th><span class="sr-only">${t("Seç")}</span></th><th>#</th><th>${t("Ad")}</th><th>${t("Vəziyyət")}</th><th>${t("Yaradılıb")}</th>
             <th>${t("Yerləşdirilməyən")}</th><th>${t("Pozuntu")}</th><th>${t("Yoxlanış")}</th><th></th></tr></thead><tbody>${vs.map((v) => html`<tr>
               <td><input type="checkbox" data-pick="${v.id}" aria-label="${t("Müqayisə üçün seç")}: #${v.id}" ${checked.has(v.id) ? "checked" : ""}></td><td>${v.id}</td><td>${v.name || html`<span class="muted">${t("Avtomatik variant")}</span>`}</td><td>${badgeOf(STATUS, v.status)}</td>
@@ -164,21 +164,21 @@ route(ROOT, async (el, p, q) => {
     const v = s.timetable, conf = new Set(v.confirmed), tconf = new Set(start.term_confirmed);
     const times = s.lesson_times.length ? s.lesson_times : s.defaults;
     const num = (k, l, min, max) => html`<div class="field"><label class="label" for="st-${k}">${l}</label><input class="input" id="st-${k}" type="number" min="${min}" max="${max}" value="${v[k] ?? ""}"></div>`;
-    mount(body, html`<div class="card"><div class="card-h"><h3>${ic("check", 17)} ${t("Təsdiqlənən ayarlar")}</h3><button class="btn btn-sm btn-primary" id="st-save">${t("Saxla")}</button></div>
+    mount(body, html`<div class="card"><div class="card-h"><h2>${ic("check", 17)} ${t("Təsdiqlənən ayarlar")}</h2><button class="btn btn-sm btn-primary" id="st-save">${t("Saxla")}</button></div>
       <div class="card-b stack"><p class="small muted" style="margin:0">${t("Hər ayar təsdiqlənənədək standart sayılır. Dərs tarixləri, zəng cədvəli və saatların bölgü qaydası təsdiqlənmədən cədvəl dərc olunmur.")}</p>
         <p class="small" style="margin:0">${t("Zəng cədvəli")}: ${times.map((x, i) => `${i + 1}) ${x.join("–")}`).join(" · ")}${s.lesson_times.length ? "" : html` <span class="badge b-amber">${t("standart")}</span>`}</p>
         <div class="row wrap tt-confirm">${Object.keys(CONFIRM()).filter((k) => !["practice", "reserved_weeks", "online"].includes(k)).map((k) =>
           html`<label class="row small"><input type="checkbox" name="conf" value="${k}" ${conf.has(k) ? "checked" : ""}> ${CONFIRM()[k]}${v.publish_requires.includes(k) ? html` <span class="badge b-red">${t("dərc üçün vacib")}</span>` : ""}</label>`)}</div>
-        <h4 style="margin:0">${t("Növbələr (cütlərin nömrələri vergüllə)")}</h4>
+        <h3 style="margin:0;font-size:1em">${t("Növbələr (cütlərin nömrələri vergüllə)")}</h3>
         <div class="row wrap">${["morning", "afternoon", "evening"].filter((k) => k !== "evening" || v.shifts.evening).map((k) => html`<div class="field"><label class="label" for="sh-${k}">${SHIFT()[k]}</label>
           <input class="input" id="sh-${k}" value="${(v.shifts[k] || []).join(", ")}" placeholder="${t("boş: növbə yoxdur")}"></div>`)}</div>
-        <h4 style="margin:0">${t("Hədlər")}</h4>
+        <h3 style="margin:0;font-size:1em">${t("Hədlər")}</h3>
         <div class="row wrap">${num("max_pairs_day_group", t("Qrupun gündə ən çox cütü"), 1, 8)}${num("max_pairs_day_teacher", t("Müəllimin gündə ən çox cütü"), 1, 8)}
           ${num("max_week_hours_group", t("Qrupun həftəlik auditoriya saatı"), 1, 30)}${num("availability_cap_pct", t("Məşğul xanaların həddi (%)"), 0, 100)}
           ${num("notice_days", t("Dəyişiklikdən əvvəl bildiriş (gün)"), 0, 60)}${num("hours_tolerance", t("Saat fərqinin yol verilən həddi"), 0, 20)}
           ${num("weeks_expected", t("Semestrdə gözlənilən həftə sayı"), 1, 20)}</div>
         <label class="row small"><input type="checkbox" id="st-review" ${v.review_required ? "checked" : ""}> ${t("Dərcdən əvvəl rəy tələb olunur")}</label></div></div>
-      <div class="card mt"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Semestrin planı")}</h3><button class="btn btn-sm btn-primary" id="pl-save">${t("Saxla")}</button></div>
+      <div class="card mt"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Semestrin planı")}</h2><button class="btn btn-sm btn-primary" id="pl-save">${t("Saxla")}</button></div>
         <div class="card-b stack"><div class="row wrap">${[["needs_due", t("Tələblərin son tarixi"), start.dues.needs], ["groups_due", t("Qrup növbələrinin son tarixi"), start.dues.groups],
           ["availability_due", t("Məşğulluq vaxtlarının son tarixi"), start.dues.availability], ["review_due", t("Rəyin son tarixi"), start.dues.review], ["publish_target", t("Dərcin hədəf tarixi"), start.dues.publish]].map(([k, l, d]) =>
           html`<div class="field"><label class="label" for="pl-${k}">${l}</label><input class="input" id="pl-${k}" type="date" value="${d || ""}"></div>`)}</div>
@@ -274,11 +274,11 @@ route(`${ROOT}/version/:id`, async (el, p, q) => {
       ${start.can_publish && editable() ? html`<button class="btn btn-sm btn-primary" id="vr-publish">${ic("upload", 15)} ${t("Dərc et")}</button>` : ""}`,
     [[t("Əsas"), HOME[S.user.role]], [t("Cədvəl qurucusu"), `${ROOT}?tab=versions&term=${v().term_id}`], [title()]])}`;
 
-  const scoreCard = () => html`<div class="card"><div class="card-h wrap"><h3>${ic("chart", 17)} ${t("Göstəricilər")}</h3>
+  const scoreCard = () => html`<div class="card"><div class="card-h wrap"><h2>${ic("chart", 17)} ${t("Göstəricilər")}</h2>
     ${card.stale ? html`<span class="badge b-amber">${t("Yoxlanılmayıb")}</span><span class="small muted">${t("Əl ilə dəyişiklikdən sonra göstəricilər «Tam yoxla» ilə yenilənir.")}</span>`
       : html`<span class="badge b-green">${t("Yoxlanılıb")}</span>`}</div>${scoreTable([{ label: t("Bu layihə"), score: card.score || {} }])}
     ${card.score && card.score.kept_manual ? html`<p class="small card-b" style="margin:0">${t("Əl ilə yazılmış sətirləri olduğu üçün hesablamaya daxil edilməyən vahidlər: {n}", { n: card.score.kept_manual })}</p>` : ""}</div>`;
-  const unplacedCard = () => html`<div class="card"><div class="card-h"><h3>${ic("alert", 17)} ${t("Yerləşdirilməyən dərslər")}</h3><span class="badge ${unplaced.length ? "b-amber" : "b-green"}">${unplaced.length}</span></div>
+  const unplacedCard = () => html`<div class="card"><div class="card-h"><h2>${ic("alert", 17)} ${t("Yerləşdirilməyən dərslər")}</h2><span class="badge ${unplaced.length ? "b-amber" : "b-green"}">${unplaced.length}</span></div>
     ${unplaced.length ? html`<div class="list card-b">${unplaced.map((x) => html`<div class="list-item tt-unplaced"><div class="grow"><b class="small">${x.course} · ${KIND()[x.kind] || x.kind}${x.subgroup ? " · " + x.subgroup : ""}</b>
       ${listOf(x.reasons.slice(0, 4))}</div></div>`)}</div>` : html`<div class="card-b"><p class="muted small" style="margin:0">${t("Bütün dərslər yerləşdirilib.")}</p></div>`}</div>`;
 
@@ -461,7 +461,7 @@ route("/timetable/hours/:id", async (el, p, q) => {
         <div class="card card-b"><div class="tiny muted">${t("Cədvəl üzrə saat")}</div><b>${num(r.totals.planned_h)}</b></div>
         <div class="card card-b"><div class="tiny muted">${t("Saat fərqi")}</div><b>${sign(r.totals.delta)}</b></div>
         <div class="card card-b"><div class="tiny muted">${t("Yol verilən həddən ({h} saat) kənar vahidlər", { h: num(r.tolerance) })}</div><b id="hr-flagged">${r.flagged}</b></div></div>
-      <div class="card"><div class="card-h wrap"><h3>${ic("clock", 17)} ${t("Tədris vahidləri")}</h3><span class="muted small">${t("{n} vahid", { n: r.total })}</span>
+      <div class="card"><div class="card-h wrap"><h2>${ic("clock", 17)} ${t("Tədris vahidləri")}</h2><span class="muted small">${t("{n} vahid", { n: r.total })}</span>
         <label class="row small"><input type="checkbox" id="hr-outside" ${outside ? "checked" : ""}> ${t("Yalnız yol verilən həddən kənar olanlar")}</label>
         ${r.departments.length > 1 || dep ? html`<select class="input input-sm" id="hr-dep" aria-label="${t("Kafedra")}"><option value="">${t("Bütün kafedralar")}</option>
           ${r.departments.map((d) => html`<option value="${d.id}" ${String(d.id) === String(dep) ? "selected" : ""}>${d.name}</option>`)}</select>` : ""}</div>

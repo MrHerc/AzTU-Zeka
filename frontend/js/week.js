@@ -39,11 +39,11 @@ function status(x, now) {
 // ---------------------------------------------------------------- the home page's «Bu gün» card (U-04)
 const line = (when, title, sub, badges, cls = "") => html`<li class="wk-line ${cls}"><span class="wk-when">${when}</span>
   <div class="grow"><b class="small">${title}</b>${badges || ""}<div class="tiny muted">${sub}</div></div></li>`;
-const part = (title, rows) => (rows.length ? html`<h4 class="wk-h">${title}</h4><ul class="wk-list">${rows}</ul>` : "");
+const part = (title, rows) => (rows.length ? html`<h3 class="wk-h">${title}</h3><ul class="wk-list">${rows}</ul>` : "");
 const more = html`<a class="small" href="#${HOME}">${t("Mənim həftəm")} ${ic("arrow", 13)}</a>`;
 
 export function todayCard(d, warn) {
-  const head = html`<div class="card-h"><h3>${ic("calendar", 17)} ${t("Bu gün")}</h3>${more}</div>`;
+  const head = html`<div class="card-h"><h2>${ic("calendar", 17)} ${t("Bu gün")}</h2>${more}</div>`;
   if (!d) return html`${head}<div class="card-b"><p class="small muted" style="margin:0">${t("Bu günün planını yükləmək mümkün olmadı. Səhifəni yeniləyin.")}</p></div>`;
   const clock = d.now.slice(11, 16);
   const when = (day, start) => (day === d.today ? start : `${fmtDayMonth(at(day))}, ${start}`);
@@ -59,7 +59,7 @@ export function todayCard(d, warn) {
   return html`${head}<div class="card-b">
     ${lessons.length || dues.length || meetings.length ? "" : empty("check", t("Bu gün dərs və son tarix yoxdur"))}
     ${part(t("Dərslər"), lessons)}${part(t("48 saat ərzində son tarixlər"), dues)}${part(t("Bugünkü görüş"), meetings)}${part(t("Növbəti hazırlıq bloku"), next)}
-    ${warns.length ? html`<h4 class="wk-h">${t("Erkən xəbərdarlıqlar")}</h4><ul class="wk-list">${warns.map((w) => html`<li class="wk-line">
+    ${warns.length ? html`<h3 class="wk-h">${t("Erkən xəbərdarlıqlar")}</h3><ul class="wk-list">${warns.map((w) => html`<li class="wk-line">
       <div class="grow"><b class="small">${WARN()[w.kind]} · ${w.course}</b>${tag(...LEVEL()[w.level])}<div class="tiny muted">${w.lines[0]}</div></div>
       <button class="btn btn-sm" data-go="${w.step.link}" aria-label="${w.step.label}: ${w.course}">${w.step.label}</button></li>`)}</ul>` : ""}</div>`;
 }

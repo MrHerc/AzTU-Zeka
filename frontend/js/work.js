@@ -63,11 +63,11 @@ route("/student/work", async (el, p, q) => {
       ${k === tab ? 'aria-current="page"' : ""}>${l} <span class="count ${w.counts[k] ? "" : "hidden"}">${w.counts[k]}</span></a>`)}</nav>
     <div class="card"><div class="card-b list">${w.items.length ? w.items.map(workRow) : empty("check", eTitle, eText)}</div></div>
     <div class="grid g-2 mt">
-      <div class="card"><div class="card-h"><h3>${ic("quiz", 17)} ${t("Qiymətli testlər")}</h3><a class="small" href="#/student/quizzes">${t("Testlər")} ${ic("arrow", 13)}</a></div>
+      <div class="card"><div class="card-h"><h2>${ic("quiz", 17)} ${t("Qiymətli testlər")}</h2><a class="small" href="#/student/quizzes">${t("Testlər")} ${ic("arrow", 13)}</a></div>
         <div class="card-b list">${w.tests.length ? w.tests.map((x) => html`<a class="list-item click" href="#/student/quiz/${x.id}"><div class="grow"><b class="small">${x.title}</b>
           <div class="tiny muted">${x.course}</div></div>${x.done ? html`<span class="badge b-green">${t("Test həll edilib")}</span>` : html`<span class="badge b-blue">${t("Həll olunmayıb")}</span>`}</a>`)
           : empty("quiz", t("Qiymətli test yoxdur"))}</div></div>
-      <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("İmtahanlar")}</h3></div>
+      <div class="card"><div class="card-h"><h2>${ic("shield", 17)} ${t("İmtahanlar")}</h2></div>
         <div class="card-b list">${w.exams.length ? w.exams.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${x.title}</b>
           <div class="tiny muted">${x.course} · ${fmtDateTime(x.opens_at)} – ${fmtDateTime(x.closes_at)}</div></div></div>`)
           : empty("shield", t("Açıq imtahan yoxdur"), t("İmtahan açıldıqda tarixi burada görünəcək."))}</div></div></div>`);
@@ -87,17 +87,17 @@ route("/student/work/:id", async (el, p) => {
       [[t("Əsas"), "/student"], [t("İşlərim"), "/student/work"], [a.title]])}
     <div class="grid g-12">
       <div class="stack">
-        <section class="card" aria-labelledby="as-h"><div class="card-h"><h3 id="as-h">${ic("file", 17)} ${t("Tapşırıq")}</h3></div><div class="card-b">
+        <section class="card" aria-labelledby="as-h"><div class="card-h"><h2 id="as-h">${ic("file", 17)} ${t("Tapşırıq")}</h2></div><div class="card-b">
           <p class="small pre-wrap">${a.body}</p>
           <div class="tiny muted mt">${t("Maksimum bal: {n}", { n: num(a.max_score, 2) })}${a.week ? html` · ${t("Həftə {n}", { n: a.week })}${a.topic ? ": " + a.topic : ""}` : ""}
             · ${a.late_rule === "refuse" ? t("Son tarixdən sonra qəbul olunmur") : t("Gecikmiş göndəriş qəbul olunur və «gecikib» kimi qeyd edilir")}</div>
-          ${a.files.length ? html`<h4 class="small mt">${t("Müəllimin faylları")}</h4><div class="stack-sm">${a.files.map((f) => html`<div>${fileLink(f)}</div>`)}</div>` : ""}
+          ${a.files.length ? html`<h3 class="small mt">${t("Müəllimin faylları")}</h3><div class="stack-sm">${a.files.map((f) => html`<div>${fileLink(f)}</div>`)}</div>` : ""}
           <div id="as-lab"></div>
         </div></section>
-        ${a.rubric ? html`<section class="card" aria-labelledby="rub-h"><div class="card-h"><h3 id="rub-h">${ic("list", 17)} ${t("Rubrika")}</h3></div>
+        ${a.rubric ? html`<section class="card" aria-labelledby="rub-h"><div class="card-h"><h2 id="rub-h">${ic("list", 17)} ${t("Rubrika")}</h2></div>
           <div class="card-b">${rubricTable(a.rubric, sub && sub.state === "returned" ? sub.rubric_marks : null)}
           ${sub && sub.state === "returned" && sub.rubric_marks ? "" : html`<p class="tiny muted mt-sm">${t("Müəllim işi bu meyarlarla qiymətləndirir. Seçilən səviyyələr iş qaytarıldıqdan sonra görünür.")}</p>`}</div></section>` : ""}
-        ${sub && sub.state === "returned" ? html`<section class="card brand-border" aria-labelledby="res-h"><div class="card-h"><h3 id="res-h">${ic("target", 17)} ${t("Nəticə")}</h3></div>
+        ${sub && sub.state === "returned" ? html`<section class="card brand-border" aria-labelledby="res-h"><div class="card-h"><h2 id="res-h">${ic("target", 17)} ${t("Nəticə")}</h2></div>
           <div class="card-b"><div class="work-score"><b>${num(sub.score, 2)}</b> / ${num(a.max_score, 2)}</div>
           ${sub.feedback ? html`<p class="small pre-wrap mt-sm">${sub.feedback}</p>` : ""}
           ${sub.score_reason ? html`<p class="tiny mt-sm"><b>${t("Balın izahı")}:</b> <span class="pre-wrap">${sub.score_reason}</span></p>` : ""}
@@ -105,8 +105,8 @@ route("/student/work/:id", async (el, p) => {
         ${a.state === "revision" ? html`<div class="notice warn" role="status">${ic("alert", 18)}<div><b>${t("Müəllim işi yenidən işləməyə qaytarıb")}</b>
           ${sub.revision_note ? html`<p class="small pre-wrap" style="margin:4px 0 0">${sub.revision_note}</p>` : ""}
           ${sub.revision_due ? html`<div class="tiny mt-sm">${t("Yeni son tarix: {d}", { d: fmtDateTime(sub.revision_due) })}</div>` : ""}</div></div>` : ""}
-        <section class="card" aria-labelledby="work-h"><div class="card-h"><h3 id="work-h">${ic("upload", 17)} ${t("İşim")}</h3></div><div class="card-b" id="work-form"></div></section>
-        ${a.versions && a.versions.length ? html`<section class="card" aria-labelledby="ver-h"><div class="card-h"><h3 id="ver-h">${ic("list", 17)} ${t("Təhvil verilmiş versiyalar")}</h3></div>
+        <section class="card" aria-labelledby="work-h"><div class="card-h"><h2 id="work-h">${ic("upload", 17)} ${t("İşim")}</h2></div><div class="card-b" id="work-form"></div></section>
+        ${a.versions && a.versions.length ? html`<section class="card" aria-labelledby="ver-h"><div class="card-h"><h2 id="ver-h">${ic("list", 17)} ${t("Təhvil verilmiş versiyalar")}</h2></div>
           <div class="card-b list">${a.versions.map((v) => html`<div class="list-item version"><div class="grow">
             <div class="row wrap"><b class="small">${t("Versiya {n}", { n: v.version_no })}</b><span class="tiny muted">${fmtDateTime(v.submitted_at)}</span>
               ${v.late ? html`<span class="badge b-amber">${t("gecikib")}</span>` : ""}</div>
@@ -115,7 +115,7 @@ route("/student/work/:id", async (el, p) => {
             ${v.receipt ? html`<div class="tiny muted mt-sm receipt">${t("Qəbz")}: <code>${v.receipt.slice(0, 16)}…</code>
               <button class="btn btn-ghost btn-sm" data-copy="${v.receipt}">${ic("copy", 13)} ${t("Kopyala")}</button></div>` : ""}</div></div>`)}</div></section>` : ""}
       </div>
-      <div class="stack"><section class="card" aria-labelledby="th-h"><div class="card-h"><h3 id="th-h">${ic("message", 17)} ${t("Müəllimlə şəxsi şərhlər")}</h3></div>
+      <div class="stack"><section class="card" aria-labelledby="th-h"><div class="card-h"><h2 id="th-h">${ic("message", 17)} ${t("Müəllimlə şəxsi şərhlər")}</h2></div>
         <div class="card-b" id="thread"></div></section></div>
     </div>`);
   on(el, "click", "[data-copy]", (e, b) => copyText(b.dataset.copy));
@@ -289,7 +289,7 @@ export async function scheduleDeadlines(el, days) {
   }
   const later = w.items.filter((x) => !shown.has(x.due_at.slice(0, 10)));
   const rest = el.querySelector("[data-deadlines-rest]");
-  if (rest && later.length) mount(rest, html`<div class="card mt"><div class="card-h"><h3>${ic("clock", 17)} ${t("Həftə sonu son tarixləri")}</h3></div><div class="card-b list">
+  if (rest && later.length) mount(rest, html`<div class="card mt"><div class="card-h"><h2>${ic("clock", 17)} ${t("Həftə sonu son tarixləri")}</h2></div><div class="card-b list">
     ${later.map((x) => html`<a class="list-item click" href="#/student/work/${x.id}"><div class="grow"><b class="small">${x.title}</b>
       <div class="tiny muted">${x.course} · ${fmtDate(x.due_at)} ${x.due_at.slice(11, 16)}</div></div>${stateBadge(x.state)}</a>`)}</div></div>`);
 }

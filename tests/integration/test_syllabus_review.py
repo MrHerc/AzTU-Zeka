@@ -207,7 +207,7 @@ def test_the_printed_and_published_syllabus_shows_what_each_component_assesses(a
     assert step(walk["office"], walk, vid, "publish", override=True, note="Qiymət sxemi dəyişmir").status == 200
     cid = walk["course"]
     for page in (app_db.client("student").get(f"/syllabus/{cid}").text, walk["head"].get(f"/syllabus/{cid}?v={vid}").text):
-        table = page.split("<h3>Qiymətləndirmə</h3>", 1)[1].split("</table>", 1)[0]
+        table = page.split("<h2>Qiymətləndirmə</h2>", 1)[1].split("</table>", 1)[0]
         assert "<th>Nəticələr</th>" in table and "<td>N1, N2</td>" in table and "<td>N2</td>" in table, table
 
 

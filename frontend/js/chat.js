@@ -83,7 +83,7 @@ export async function chatView(el, cfg) {
         </div>
       </div>
       <div class="card side-panel" data-tour="chat-sources">
-        <div class="card-h"><h3>${ic("book", 17)} ${t("Mənbə")}</h3></div>
+        <div class="card-h"><h2>${ic("book", 17)} ${t("Mənbə")}</h2></div>
         <div class="card-b src-view" id="src">${srcPlaceholder(cfg)}</div>
       </div>
     </div>`);
@@ -136,7 +136,7 @@ export async function chatView(el, cfg) {
     const sugg = cfg.suggestions || [];
     return html`<div class="welcome">
       <div class="orb">${ic("sparkles", 30)}</div>
-      <h3>${cfg.title}</h3><p>${cfg.text}</p>
+      <h2>${cfg.title}</h2><p>${cfg.text}</p>
       ${sugg.length ? html`<div class="suggest-head" data-tour="chat-suggestions">${t("Nümunə suallar")}</div>
         <div class="chips suggest-chips" style="justify-content:center">${sugg.map((s) => html`<button class="chip" data-suggest="${esc(s)}">${ic("message", 13)} ${s}</button>`)}</div>`
         : html`<div class="suggest-head" data-tour="chat-suggestions">${t("Sualınızı aşağıdakı xanaya yazın.")}</div>`}

@@ -41,7 +41,8 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "users": ("users", ("username", "full_name", "patronymic", "role", "student_no", "email", "group_id", "department_id", "status"), "id"),
     "faculties": ("faculties", ("code", "name"), "id"),
     "departments": ("departments", ("code", "name", "faculty_id"), "id"),
-    "specialties": ("specialties", ("code", "name", "name_en", "degree", "years", "faculty_id", "department_id"), "id"),
+    "specialties": ("specialties", ("code", "name", "name_en", "degree", "years", "years_extramural", "faculty_id",
+                                    "department_id"), "id"),
     "groups": ("study_groups", ("name", "year", "faculty_id", "specialty_id", "study_form"), "id"),
     "terms": ("academic_terms", ("code", "name", "teaching_start", "teaching_end", "exam_start", "exam_end"), "id"),
     "courses": ("courses", ("code", "name", "department_id", "term_id", "credits", "teacher_id"), "id"),
@@ -62,7 +63,7 @@ TARGETS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "status_events": ("student_status_events", ("student_id", "kind", "order_no", "order_date", "effective_date", "to_group_id"), "id"),
 }
 # not stated by the file (None): Zəka's value stays (RB-4)
-OPTIONAL = {"specialties": ("name_en", "degree", "years", "department_id"), "groups": ("study_form",)}
+OPTIONAL = {"specialties": ("name_en", "degree", "years", "years_extramural", "department_id"), "groups": ("study_form",)}
 BIG = ("attendance",)                                # too many rows to read whole: only the file's own links and lessons are read
 UNIT_LINKS = ("classes", "teaching_load")           # these also carry the unit's groups
 STAMPED = ("faculties", "departments", "specialties", "academic_terms", "courses", "teaching_units", "rooms", "attendance_opening")
@@ -624,12 +625,15 @@ def _unstated(it: Item) -> dict:
     return {k: None for k in OPTIONAL.get(it.link, ()) if it.values[k] is None}
 
 
-def _same_since(it: Item, cur: dict, link: dict) -> bool:
+def _same_since(ctx: Context, it: Item, cur: dict, link: dict) -> bool:
     """The row is as the last import of it left it, but for the optional columns that import did not state; and none of
     those holds a value of Zəka's own that this file states otherwise (a degree left out was written as a bachelor's)."""
     optional = OPTIONAL.get(it.link, ())
-    for left_out in (x for n in range(len(optional) + 1) for x in combinations(optional, n)):
-        if domain.row_hash({**cur, **dict.fromkeys(left_out)}) == link["source_hash"]:
+    was = [cur]
+    if it.link == "groups" and cur["specialty_id"]:               # its faculty follows its specialty (groups_follow): not a change of its own
+        was += [{**cur, "faculty_id": f} for f in ctx.table("faculties", ("code",))]
+    for old, left_out in ((o, x) for o in was for n in range(len(optional) + 1) for x in combinations(optional, n)):
+        if domain.row_hash({**old, **dict.fromkeys(left_out)}) == link["source_hash"]:
             return all(it.values[k] in (None, cur[k]) or (k, cur[k]) == ("degree", "bachelor") for k in left_out)
     return False
 
@@ -681,7 +685,7 @@ def _classify(ctx: Context, items: list[Item], prefer: bool, conflicts: list, er
             link = next((x for x in own if x and x["row_id"] == link["row_id"] and x["source_hash"] == cur_hash), link)
         if new_hash == cur_hash:
             it.action = "unchanged" if link and link["source_hash"] == new_hash else "relink"
-        elif link and _same_since(it, whole, link):
+        elif link and _same_since(ctx, it, whole, link):
             it.action = "update"
         elif not link and all(cur[k] in (None, []) for k in cur if cur[k] != _new(it).get(k)):
             it.action = "update"                       # a row never imported: filling its empty fields overwrites nothing
@@ -837,6 +841,8 @@ def _write(c, ctx: Context, items: list[Item], user_id: int | None, conflicts: l
             elif it.action in ("update", "overwrite"):
                 stated = {k: v for k, v in values.items() if k not in _unstated(it)}
                 repo.update(c, table, rid, {**stated, **dated, **({"updated_at": t} if table in STAMPED else {})}, key)
+            if it.link == "specialties" and it.action in ("update", "overwrite"):
+                directory.groups_follow(c, user_id, rid, values["faculty_id"])
             if it.action == "overwrite":
                 audit(c, user_id, "import_overwrite", it.link, f"#{rid} · {ctx.source}:{it.source_id} · {', '.join(it.extra['fields'])}")
         it.row_id = rid

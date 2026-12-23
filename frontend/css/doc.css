@@ -39,7 +39,7 @@ h1 { text-align: center; font-size: 21px; letter-spacing: .14em; margin: 10px 0 
 .cert-name { font-size: 36px; font-style: italic; margin: 12px 0; color: #121a3a; border-bottom: 2px solid #ee7c7e; display: inline-block; padding: 0 24px 6px; }
 .cert-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 36px; text-align: left; font: 14px/1.8 Inter, sans-serif; }
 .syllabus h1 { letter-spacing: .02em; font: 750 24px Inter, sans-serif; margin: 22px 0 14px; text-align: left; }
-.syllabus h3 { font: 700 15px Inter, sans-serif; color: #1a2355; margin: 22px 0 8px; border-left: 4px solid #ee7c7e; padding-left: 10px; }
+.syllabus h2 { font: 700 15px Inter, sans-serif; color: #1a2355; margin: 22px 0 8px; border-left: 4px solid #ee7c7e; padding-left: 10px; }
 .syllabus p, .syllabus li { font-size: 15px; line-height: 1.7; } .syllabus .meta { width: 100%; border-collapse: collapse; font: 13.5px Inter, sans-serif; }
 .syllabus .meta th { text-align: left; color: #667089; font-weight: 500; padding: 7px 8px; width: 18%; border-bottom: 1px solid #e3e7ef; }
 .syllabus .meta td { padding: 7px 8px; font-weight: 600; border-bottom: 1px solid #e3e7ef; }

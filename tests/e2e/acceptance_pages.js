@@ -199,8 +199,8 @@ const CHECKS = {
   "STAFF-13": async () => {
     const { ctx, p } = await page("office");
     await open(p, "/office/timetable");
-    await p.click("[data-grid]"); await p.waitForSelector("#of-grid h3"); await sleep(400);
-    const got = await p.evaluate(() => { const h = document.querySelector("#of-grid h3"), r = h.getBoundingClientRect();
+    await p.click("[data-grid]"); await p.waitForSelector("#of-grid h2"); await sleep(400);
+    const got = await p.evaluate(() => { const h = document.querySelector("#of-grid h2"), r = h.getBoundingClientRect();
       return { inView: r.top >= 0 && r.top < innerHeight, focus: document.activeElement === h, send: !!document.querySelector("#av-confirm"), own: /cüt dərsiniz var/.test(document.querySelector("#of-grid").textContent) }; });
     await ctx.close();
     return got;

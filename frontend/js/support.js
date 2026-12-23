@@ -53,7 +53,7 @@ function ticketRow(m, x, base) {
 async function statusCard() {
   try {
     const s = await api.get("/api/system/status");
-    return html`<div class="card"><div class="card-h"><h3>${ic("activity", 17)} ${t("Sistemin vəziyyəti")}</h3>${badge(s.overall)}</div>
+    return html`<div class="card"><div class="card-h"><h2>${ic("activity", 17)} ${t("Sistemin vəziyyəti")}</h2>${badge(s.overall)}</div>
       <div class="card-b list">${s.components.map((c) => html`<div class="list-item status-row"><span class="sdot s-${c.status}" aria-hidden="true"></span>
         <div class="grow"><b class="small">${c.name}</b><div class="tiny muted">${c.note}</div></div>${badge(c.status)}</div>`)}
       <div class="tiny muted mt-sm">${t("Yoxlanılıb")}: ${fmtDateTime(s.checked_at)}</div></div></div>`;
@@ -62,7 +62,7 @@ async function statusCard() {
 async function contactCard() {
   try {
     const c = await api.get("/api/contact");
-    return html`<div class="card"><div class="card-h"><h3>${ic("building", 17)} ${t("Universitetlə əlaqə")}</h3></div><div class="card-b stack">
+    return html`<div class="card"><div class="card-h"><h2>${ic("building", 17)} ${t("Universitetlə əlaqə")}</h2></div><div class="card-b stack">
       <a class="contact-line" href="${c.phone_href}">${ic("phone", 15)} ${c.phone}</a>
       <a class="contact-line" href="mailto:${c.email}">${ic("mail", 15)} ${c.email}</a>
       <div class="contact-line">${ic("pin", 15)} ${c.address}</div>
@@ -83,7 +83,7 @@ route("/support", async (el, p, q) => {
   if (tab === "new") {
     let cat = q.category && m.categories.some((c) => c.key === q.category) ? q.category : "", file = null;
     const from = q.from || S.prevPath || "";
-    mount(main, html`<form class="card" id="tk-form" novalidate><div class="card-h"><h3>${ic("plus", 17)} ${t("Yeni dəstək sorğusu")}</h3></div><div class="card-b stack">
+    mount(main, html`<form class="card" id="tk-form" novalidate><div class="card-h"><h2>${ic("plus", 17)} ${t("Yeni dəstək sorğusu")}</h2></div><div class="card-b stack">
       <div><div class="field-l">${t("Mövzu nə ilə bağlıdır?")}</div><div class="cat-grid">${m.categories.map((c) => html`<button type="button" class="cat-tile ${cat === c.key ? "on" : ""}" data-cat="${c.key}" aria-pressed="${cat === c.key}">${ic(c.icon, 18)}<span>${c.name}</span></button>`)}</div></div>
       <label class="field"><span>${t("Qısa mövzu")}</span><input class="input" id="tk-subject" maxlength="140" required placeholder="${t("Məsələn: Testin nəticəsi görünmür")}"></label>
       <label class="field"><span>${t("Təsvir")}</span><textarea class="input" id="tk-body" rows="5" maxlength="4000" required placeholder="${t("Nə baş verdi, hansı addımları atdınız və nə gözləyirdiniz?")}"></textarea></label>
@@ -110,7 +110,7 @@ route("/support", async (el, p, q) => {
         const r = await api.post("/api/support/tickets", { category: cat, priority: f.querySelector("[data-prio].active").dataset.prio,
           subject: $("#tk-subject", f).value, body: $("#tk-body", f).value, page: from, file_id });
         mount(main, html`<div class="card success-card"><div class="card-b center stack">
-          <div class="success-ic">${ic("check", 30)}</div><h3>${t("Sorğunuz qəbul olundu")}</h3>
+          <div class="success-ic">${ic("check", 30)}</div><h2 class="h3">${t("Sorğunuz qəbul olundu")}</h2>
           <p class="muted" style="margin:0">${t("Sorğu № {id}. Cavab hazır olduqda bildiriş alacaqsınız.", { id: r.id })}</p>
           <div class="row wrap" style="justify-content:center"><button class="btn btn-primary" data-go="/support/${r.id}">${t("Sorğuya bax")}</button><button class="btn" data-go="/support?tab=mine">${t("Bütün sorğularım")}</button></div></div></div>`);
         refreshBadges();
@@ -118,11 +118,11 @@ route("/support", async (el, p, q) => {
     });
   } else if (tab === "mine") {
     const list = await api.get("/api/support/tickets");
-    mount(main, html`<div class="card"><div class="card-h"><h3>${ic("ticket", 17)} ${t("Sorğularım")}</h3><span class="muted small">${t("{n} sorğu", { n: list.length })}</span></div>
+    mount(main, html`<div class="card"><div class="card-h"><h2>${ic("ticket", 17)} ${t("Sorğularım")}</h2><span class="muted small">${t("{n} sorğu", { n: list.length })}</span></div>
       <div class="card-b list">${list.length ? list.map((x) => ticketRow(m, x, "/support"))
         : empty("ticket", t("Hələ sorğunuz yoxdur"), t("Problemlə qarşılaşsanız, dəstək xidmətinə yazın."), { label: t("Yeni sorğu"), go: "/support?tab=new", icon: "plus" })}</div></div>`);
   } else if (tab === "feedback") {
-    mount(main, html`<div class="card"><div class="card-h"><h3>${ic("smile", 17)} ${t("Rəy və təkliflər")}</h3></div><div class="card-b stack">
+    mount(main, html`<div class="card"><div class="card-h"><h2>${ic("smile", 17)} ${t("Rəy və təkliflər")}</h2></div><div class="card-b stack">
       <p class="muted" style="margin:0">${t("Rəyiniz platformanı inkişaf etdirməyə kömək edir. Bir dəqiqədən az vaxt aparır.")}</p>
       <div class="emoji-scale big" role="radiogroup" aria-label="${t("Qiymət")}">${EMOJI.map((e, i) => html`<button type="button" role="radio" aria-checked="false" data-quick="${i + 1}"><span>${e}</span><small>${m.score_labels[i]}</small></button>`)}</div>
       <div class="tiny muted">${t("Qiyməti seçdikdən sonra şərh əlavə edə bilərsiniz.")}</div></div></div>`);
@@ -162,12 +162,12 @@ async function ticketPage(el, id, staffView) {
           ${tk.rating ? html`<div class="tiny muted mt">${t("Xidmətə verilən qiymət")}: ${"★".repeat(tk.rating)}${"☆".repeat(5 - tk.rating)}</div>` : ""}
         </div></div>
         <div class="stack">
-          <div class="card"><div class="card-h"><h3>${ic("info", 17)} ${t("Məlumat")}</h3></div><div class="card-b"><div class="review-grid">
+          <div class="card"><div class="card-h"><h2>${ic("info", 17)} ${t("Məlumat")}</h2></div><div class="card-b"><div class="review-grid">
             <div>${t("Status")}</div><div>${sBadge(m, tk.status)}</div><div>${t("Prioritet")}</div><div>${prioBadge(m, tk.priority)}</div>
             <div>${t("Kateqoriya")}</div><div>${name(m.categories, tk.category)}</div><div>${t("Məsul şəxs")}</div><div>${tk.assignee || "—"}</div>
             <div>${t("Cavab müddəti")}</div><div>${fmtDateTime(tk.due_at)}${tk.overdue ? html` <span class="badge b-red">${t("keçib")}</span>` : ""}</div>
             ${tk.page ? html`<div>${t("Səhifə")}</div><div><a href="#${tk.page}">${tk.page}</a></div>` : ""}</div></div></div>
-          ${staffView && tk.can_manage ? html`<div class="card"><div class="card-h"><h3>${ic("sliders", 17)} ${t("İdarəetmə")}</h3></div><div class="card-b stack">
+          ${staffView && tk.can_manage ? html`<div class="card"><div class="card-h"><h2>${ic("sliders", 17)} ${t("İdarəetmə")}</h2></div><div class="card-b stack">
             ${tk.assignee_id !== S.user.id ? html`<button class="btn btn-sm" data-st-assign>${ic("user", 15)} ${t("Özümə götür")}</button>` : ""}
             <label class="field"><span>${t("Status")}</span><select class="input" id="st-status">${m.statuses.map((x) => html`<option value="${x.key}" ${x.key === tk.status ? "selected" : ""}>${x.name}</option>`)}</select></label>
             <label class="field"><span>${t("Prioritet")}</span><select class="input" id="st-prio">${m.priorities.map((x) => html`<option value="${x.key}" ${x.key === tk.priority ? "selected" : ""}>${x.name}</option>`)}</select></label>
@@ -237,7 +237,7 @@ route("/staff/support", async (el, p, q) => {
 export async function feedbackSummaryCard(link = true) {
   try {
     const f = await api.get("/api/feedback/summary");
-    return html`<div class="card"><div class="card-h"><h3>${ic("smile", 17)} ${t("İstifadəçi məmnuniyyəti")}</h3>${link ? html`<a class="small" href="#/staff/feedback">${t("Ətraflı")} ${ic("arrow", 13)}</a>` : ""}</div>
+    return html`<div class="card"><div class="card-h"><h2>${ic("smile", 17)} ${t("İstifadəçi məmnuniyyəti")}</h2>${link ? html`<a class="small" href="#/staff/feedback">${t("Ətraflı")} ${ic("arrow", 13)}</a>` : ""}</div>
       <div class="card-b"><div class="row wrap" style="gap:22px"><div><div class="big-num">${cnt(f.avg || 0, { dec: 1 })}<span class="muted small"> / 5</span></div><div class="tiny muted">${t("{n} rəy", { n: f.count })}</div></div>
         <div><div class="big-num">${f.nps == null ? "—" : cnt(f.nps, { prefix: f.nps > 0 ? "+" : "" })}</div><div class="tiny muted">NPS</div></div>
         <div class="grow">${f.distribution.slice().reverse().map((n, i) => html`<div class="dist-row"><span>${5 - i}★</span><div class="progress sm"><span style="width:${f.count ? (100 * n) / f.count : 0}%"></span></div><span class="tiny muted">${n}</span></div>`)}</div></div></div></div>`;
@@ -257,13 +257,13 @@ route("/staff/feedback", async (el) => {
       <div class="card stat"><span class="stat-ic ic-violet">${ic("ticket", 19)}</span><div><div class="stat-v">${s.csat == null ? "—" : cnt(s.csat, { dec: 1 })}</div><div class="stat-l">${t("Dəstək xidmətinə verilən qiymət")}</div></div></div>
     </div>
     <div class="grid g-2 mt">
-      <div class="card"><div class="card-h"><h3>${ic("trend", 17)} ${t("Həftəlik orta qiymət")}</h3></div><div class="card-b">${lineChart({ labels: weeks, series: [{ name: t("Orta qiymət"), color: "#2b5aa8", values: f.weekly.map((w) => w.avg || 0) }], max: 5, height: 220, label: t("Həftəlik orta qiymət") })}</div></div>
-      <div class="card"><div class="card-h"><h3>${ic("chart", 17)} ${t("Qiymətlərin bölgüsü")}</h3></div><div class="card-b">${barChart({ labels: f.labels, values: f.distribution, colors: ["#d64045", "#ee7c7e", "#c27803", "#5a9bd3", "#0e9f6e"], height: 220, label: t("Qiymətlərin bölgüsü") })}</div></div>
+      <div class="card"><div class="card-h"><h2>${ic("trend", 17)} ${t("Həftəlik orta qiymət")}</h2></div><div class="card-b">${lineChart({ labels: weeks, series: [{ name: t("Orta qiymət"), color: "#2b5aa8", values: f.weekly.map((w) => w.avg || 0) }], max: 5, height: 220, label: t("Həftəlik orta qiymət") })}</div></div>
+      <div class="card"><div class="card-h"><h2>${ic("chart", 17)} ${t("Qiymətlərin bölgüsü")}</h2></div><div class="card-b">${barChart({ labels: f.labels, values: f.distribution, colors: ["#d64045", "#ee7c7e", "#c27803", "#5a9bd3", "#0e9f6e"], height: 220, label: t("Qiymətlərin bölgüsü") })}</div></div>
     </div>
     <div class="grid g-12 mt">
-      <div class="card"><div class="card-h"><h3>${ic("message", 17)} ${t("Son şərhlər")}</h3></div><div class="card-b list">${f.recent.length ? f.recent.map((r) => html`<div class="list-item"><span class="emoji-sm" aria-hidden="true">${EMOJI[r.score - 1]}</span>
+      <div class="card"><div class="card-h"><h2>${ic("message", 17)} ${t("Son şərhlər")}</h2></div><div class="card-b list">${f.recent.length ? f.recent.map((r) => html`<div class="list-item"><span class="emoji-sm" aria-hidden="true">${EMOJI[r.score - 1]}</span>
         <div class="grow"><div class="small">${r.comment}</div><div class="tiny muted">${r.area_name} · ${ago(r.created_at)}</div></div></div>`) : empty("message", t("Şərh yoxdur"))}</div></div>
-      <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Bölmələr üzrə")}</h3></div><div class="card-b list">${f.by_area.map((a) => html`<div class="list-item"><div class="grow"><b class="small">${a.name}</b>
+      <div class="card"><div class="card-h"><h2>${ic("layers", 17)} ${t("Bölmələr üzrə")}</h2></div><div class="card-b list">${f.by_area.map((a) => html`<div class="list-item"><div class="grow"><b class="small">${a.name}</b>
         <div class="progress sm mt-sm"><span style="width:${(a.avg / 5) * 100}%"></span></div></div><span class="small bold">${num(a.avg, 1)}</span><span class="tiny muted">(${a.n})</span></div>`)}</div></div>
     </div>`);
   on(el, "click", "#csv", () => {

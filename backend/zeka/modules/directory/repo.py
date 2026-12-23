@@ -63,6 +63,33 @@ def update(c, entity: str, rid: int, values: dict):
     c.execute(f"UPDATE {_cfg(entity)['table']} SET {sets} WHERE id=?", (*values.values(), rid))  # nosec B608 - names from ENTITIES
 
 
+def groups_elsewhere(c, specialty_id: int, faculty_id: int) -> list:
+    """The specialty's groups that stand in another faculty."""
+    return rows(c, "SELECT id, faculty_id FROM study_groups WHERE specialty_id=? AND faculty_id IS NOT ? ORDER BY id", (specialty_id, faculty_id))
+
+
+def person_by(c, col: str, value):
+    """``col``: student_no, username or id."""
+    return row(c, f"SELECT id, full_name, username FROM users WHERE {col}=?", (value,))  # nosec B608 - constants
+
+
+def people_named(c, texts: list[str], among: set[int] | None, limit: int) -> list:
+    """People whose name holds one of the texts, only those of ``among`` when it is given."""
+    likes = ["%" + x.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for x in texts]
+    sql = "SELECT id, full_name, username FROM users WHERE (" + " OR ".join(["full_name LIKE ? ESCAPE '\\'"] * len(likes)) + ")"
+    args: list = likes
+    if among is not None:
+        sql += " AND id IN (SELECT value FROM json_each(?))"
+        args = [*args, json.dumps(sorted(among))]
+    return rows(c, sql + " ORDER BY full_name, id LIMIT ?", (*args, limit))
+
+
+def courses_coded(c, codes: set[str]) -> list[int]:
+    """A code's offerings, the newest first."""
+    return [r["id"] for r in rows(c, "SELECT id FROM courses WHERE code IN (SELECT value FROM json_each(?)) ORDER BY id DESC",
+                                  (json.dumps(sorted(codes)),))]
+
+
 def set_active(c, entity: str, rid: int, active: bool):
     col, on, off = domain.active_column(entity)
     update(c, entity, rid, {col: on if active else off})

@@ -23,7 +23,7 @@ async function device(quiz, wrong) {
 }
 
 const begin = async (p) => { await p.waitForSelector("#quiz-start, .q-card"); if (await p.$("#quiz-start")) await p.click("#quiz-start"); await p.waitForSelector(".q-card"); };
-const result = (p) => until(() => p.$eval(".result-card h3", (x) => x.textContent.match(/\d+ \/ \d+/)[0]).catch(() => ""));
+const result = (p) => until(() => p.$eval(".result-card h2", (x) => x.textContent.match(/\d+ \/ \d+/)[0]).catch(() => ""));
 
 // Every question answered right, as a student does it: a click for an option, a typed number, then the next question.
 async function answerAll(p, right) {

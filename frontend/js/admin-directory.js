@@ -23,8 +23,10 @@ const ENT = () => ({
     fields: [["faculty_id", t("Fakültə"), "ref:faculties"], ["code", t("Kod"), "text"], ["name", t("Ad"), "text"]] },
   specialties: { title: t("İxtisaslar"), cols: [["code", t("Kod")], ["name", t("Ad")], ["faculty_id", t("Fakültə"), "faculties"], ["degree", t("Dərəcə"), "degree"]],
     fields: [["faculty_id", t("Fakültə"), "ref:faculties"], ["department_id", t("Kafedra"), "ref?:departments"], ["code", t("Kod"), "text"],
-      ["name", t("Ad"), "text"], ["name_en", t("İngiliscə adı"), "text?"], ["degree", t("Dərəcə"), "degree"], ["years", t("Təhsil müddəti (il)"), "number"]] },
-  groups: { title: t("Qruplar"), cols: [["name", t("Qrup")], ["year", t("Qəbul ili")], ["faculty_id", t("Fakültə"), "faculties"], ["specialty_id", t("İxtisas"), "specialties"]],
+      ["name", t("Ad"), "text"], ["name_en", t("İngiliscə adı"), "text?"], ["degree", t("Dərəcə"), "degree"], ["years", t("Təhsil müddəti (il)"), "number"],
+      ["years_extramural", t("Qiyabi təhsil müddəti (il)"), "number"]] },
+  groups: { title: t("Qruplar"), cols: [["name", t("Qrup")], ["year", t("Qəbul ili")], ["faculty_id", t("Fakültə"), "faculties"], ["specialty_id", t("İxtisas"), "specialties"],
+      ["study_form", t("Təhsil forması"), "study_form"]],
     fields: [["name", t("Qrup"), "text"], ["year", t("Qəbul ili"), "number"], ["faculty_id", t("Fakültə"), "ref:faculties"], ["specialty_id", t("İxtisas"), "ref?:specialties"],
       ["study_form", t("Təhsil forması"), "study_form"]] },
   terms: { title: t("Semestrlər"), cols: [["code", t("Kod")], ["name", t("Ad")], ["teaching_start", t("Tədris"), "period:teaching"], ["exam_start", t("İmtahan sessiyası"), "period:exam"]],
@@ -73,6 +75,7 @@ route("/admin/directory", async (el, p, q) => {
   const cell = (x, [k, , kind]) => {
     if (kind === "degree") return (DEGREES().find(([v]) => v === x[k]) || [, x[k]])[1];
     if (kind === "unit_kind") return (UNIT_KINDS().find(([v]) => v === x[k]) || [, x[k]])[1];
+    if (kind === "study_form") return (STUDY_FORMS().find(([v]) => v && v === x[k]) || [, "—"])[1];
     if (kind === "room_kind") return (ROOM_KINDS().find(([v]) => v === x[k]) || [, x[k]])[1];
     if (kind === "role") return ROLE_LABEL[x[k]] || x[k];
     if (kind === "period:teaching") return `${fmtDate(x.teaching_start)} — ${fmtDate(x.teaching_end)}`;

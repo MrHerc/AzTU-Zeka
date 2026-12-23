@@ -29,7 +29,8 @@ COLUMNS: dict[str, dict[str, tuple[str, ...]]] = {
     # not OneRoster kinds: the specialties and the groups a student import names (STAFF-6)
     "specialties": {"sourcedId": ("sourcedid", "mənbə id"), "identifier": ("identifier", "kod"), "name": ("name", "ad"),
                     "nameEn": ("nameen", "ad (en)", "ingiliscə adı"), "degree": ("degree", "dərəcə", "təhsil pilləsi"),
-                    "years": ("years", "təhsil müddəti"), "faculty": ("faculty", "fakültə"), "department": ("department", "kafedra")},
+                    "years": ("years", "təhsil müddəti"),
+                    "yearsExtramural": ("yearsextramural", "qiyabi təhsil müddəti"), "faculty": ("faculty", "fakültə"), "department": ("department", "kafedra")},
     "groups": {"sourcedId": ("sourcedid", "mənbə id"), "name": ("name", "qrup", "ad"), "year": ("year", "qəbul ili"),
                "specialty": ("specialty", "ixtisas"), "faculty": ("faculty", "fakültə"), "studyForm": ("studyform", "təhsil forması")},
     "terms": {"sourcedId": ("sourcedid", "mənbə id"), "title": ("title", "ad"), "identifier": ("identifier", "kod"),
@@ -147,8 +148,8 @@ def header_map(kind: str, header: list[str]) -> tuple[dict[str, int], dict | Non
 
 
 def row_hash(values: dict | list) -> str:
-    if isinstance(values, dict) and values.get("study_form", "") is None:      # not stated: as the links hashed before 0155
-        values = {k: v for k, v in values.items() if k != "study_form"}
+    if isinstance(values, dict):                   # not stated: as the links hashed before 0155 and 0157
+        values = {k: v for k, v in values.items() if v is not None or k not in ("study_form", "years_extramural")}
     return hashlib.sha256(json.dumps(values, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
@@ -234,9 +235,10 @@ def _specialty(x: dict) -> tuple[dict, dict | None]:
         out[name], problem = _field(kind, name, v)
         if problem:
             return {}, problem
-    out["years"] = an_int(x["years"], 1, 8) if x.get("years") else None
-    if x.get("years") and out["years"] is None:
-        return {}, E("«{field}» sahəsində {lo} ilə {hi} arasında tam ədəd olmalıdır", field="years", lo=1, hi=8)
+    for name, col in (("years", "years"), ("years_extramural", "yearsExtramural")):
+        out[name] = an_int(x[col], 1, 8) if x.get(col) else None
+        if x.get(col) and out[name] is None:
+            return {}, E("«{field}» sahəsində {lo} ilə {hi} arasında tam ədəd olmalıdır", field=col, lo=1, hi=8)
     return out, None
 
 

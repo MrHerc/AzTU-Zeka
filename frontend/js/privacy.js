@@ -11,7 +11,7 @@ export async function privacyNotice() {
   let p;
   try { p = await api.get("/api/privacy"); } catch (err) { toast(err.message, "err"); return; }
   const r = p.retention;
-  const sec = (h, body) => html`<section class="stack" style="gap:6px"><h4 style="margin:0">${h}</h4>${body}</section>`;
+  const sec = (h, body) => html`<section class="stack" style="gap:6px"><h3 style="margin:0;font-size:1em">${h}</h3>${body}</section>`;
   modal({ title: t("Məxfilik bildirişi"), size: "lg", body: html`<div class="stack">
     ${sec(t("Kim emal edir"), html`<p style="margin:0">${t("{operator} Zəka platformasında fərdi məlumatlarınızın operatorudur. Suallarınızı dekanlığa yazın.", { operator: p.operator || t("Universitet") })}</p>`)}
     ${sec(t("Hansı məlumatlar"), html`<p style="margin:0">${t("Universitet reyestrindən gələn şəxsi və təhsil məlumatları; davamiyyət, qiymətlər, imtahan cəhdləri və verilmiş sənədlər; müraciətləriniz, mesajlarınız və AI söhbətləriniz; giriş və audit jurnalları.")}</p>`)}

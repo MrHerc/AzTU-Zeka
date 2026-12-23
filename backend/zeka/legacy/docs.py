@@ -119,8 +119,11 @@ def enrollment_body(holder, data, ctx, en):
     uni, fac, sp = ctx["university"], ctx["faculty"], ctx["specialty"]
     yr, adm = holder["year"], holder["admission_year"]              # ``missing`` refused a document without them
     form_az, form_en = FORM[holder["study_form"]]
-    # the registry holds one length of study per specialty, not per form: an extramural student's certificate states no end year
     full_time = holder["study_form"] == "full"
+    # the extramural form has its own length; not recorded (or a document issued before it was): no end year is stated
+    years = sp["years"] if full_time else sp.get("years_extramural")
+    until = (adm or 0) + (years or 0)                                # «2029-cü» stands in the documents issued before 0157
+    span = f"{adm}–{az_ordinal(until) if 'years_extramural' in sp else f'{until}-cü'} illərdir."
     if "term" in holder:                                            # the registry's dates; between terms no sentence
         term = holder["term"]
         term_az, term_en = (f"Cari semestr: {term}. ", f"Current term: {term}.") if term else ("", "")
@@ -133,7 +136,7 @@ def enrollment_body(holder, data, ctx, en):
     if en:
         name = translit(f"{holder['full_name']}")
         place = PLACE_EN.get(purpose) or (data.get("purpose_other") or "the requesting organisation")
-        period = f"Period of study: {adm}–{adm + sp['years']}" if full_time else f"Year of admission: {adm}"
+        period = f"Period of study: {adm}–{until}" if years else f"Year of admission: {adm}"
         txt = (f"This is to certify that <b>{e(name)}</b> is a {form_en} {ordinal(int(yr))}-year student of the "
                f"{e(sp['level_en'])} programme in <b>{e(sp['name_en'])}</b>, {e(fac['name_en'])}, {e(uni['name_en'])} "
                f"(group {e(holder.get('group') or '—')}, student ID {e(holder.get('student_no') or '—')}).</p>"
@@ -144,9 +147,10 @@ def enrollment_body(holder, data, ctx, en):
     full = f"{holder['full_name']} {holder.get('patronymic') or ''}".strip()
     place = PLACE_AZ.get(purpose) or "tələb olunan yerə"
     extra = {
-        **({"Hərbi komissarlıq": f"Tələbə əyani təhsil alır; təhsilin normativ müddəti {adm}–{adm + (sp['years'] or 0)}-cü illərdir.",
+        **({"Hərbi komissarlıq": f"Tələbə əyani təhsil alır; təhsilin normativ müddəti {span}",
             "Dövlət Sosial Müdafiə Fondu (DSMF)": "Tələbə əyani təhsil formasında təhsil alır.",
-            "İş yeri": "Dərslər həftə içi, əyani formada keçirilir."} if full_time else {}),
+            "İş yeri": "Dərslər həftə içi, əyani formada keçirilir."} if full_time else
+           {"Hərbi komissarlıq": f"Tələbə qiyabi təhsil alır; təhsilin normativ müddəti {span}"} if years else {}),
         "Bank": f"Təhsilin əsası: {e(fund.lower())}." if fund else "",
         "Səfirlik / viza": f"{term_az}Tələbə təhsilini davam etdirir.",
     }.get(purpose, "")

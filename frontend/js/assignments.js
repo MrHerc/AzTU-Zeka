@@ -13,7 +13,7 @@ export async function teacherAssignments(tgt, c) {
     [list, cols] = await Promise.all([api.get(`/api/courses/${c.id}/assignments`),
       api.get(`/api/journal/courses/${c.id}/grades`).then((g) => g.columns.filter((x) => x.kind === "component"))]);
   } catch (err) { mount(tgt, html`<div class="card pad">${err.message}</div>`); return; }
-  mount(tgt, html`<div class="card"><div class="card-h wrap"><h3>${ic("file", 17)} ${t("Tapşırıqlar")}</h3>
+  mount(tgt, html`<div class="card"><div class="card-h wrap"><h2>${ic("file", 17)} ${t("Tapşırıqlar")}</h2>
       <div class="row wrap"><a class="btn btn-sm" href="#/teacher/classes">${ic("users", 15)} ${t("Siniflərim")}</a>
         <button class="btn btn-primary btn-sm" id="as-new">${ic("plus", 15)} ${t("Yeni tapşırıq")}</button></div></div>
     ${list.length ? html`<div class="table-wrap cls-wrap" tabindex="0" role="region" aria-label="${t("Tapşırıqlar")}"><table class="table cls-table"><thead><tr><th>${t("Tapşırıq")}</th><th>${t("Son tarix")}</th><th>${t("Komponent")}</th>
@@ -40,10 +40,10 @@ export async function studentAssignments(box, c) {
         <div class="tiny muted">${t("Son tarix")}: ${fmtDateTime(a.due_at)} · ${t("maks. {n}", { n: num(a.max_score) })}</div>
         <div class="tiny mt-sm">${stateBadge(a.state, s && s.late)}${s && s.score != null ? html` <span class="badge b-green">${t("Bal: {n}", { n: num(s.score) })}</span>` : ""}</div></div>
       ${ic("chevron", 14)}</a>`; };
-  mount(box, html`<div class="card"><div class="card-h"><h3>${ic("file", 17)} ${t("Tapşırıqlar")}</h3></div>
+  mount(box, html`<div class="card"><div class="card-h"><h2>${ic("file", 17)} ${t("Tapşırıqlar")}</h2></div>
     ${!list.length ? html`<div class="card-b list">${empty("file", t("Tapşırıq yoxdur"))}</div>`
       : order.length === 1 && !order[0] ? html`<div class="card-b list">${list.map(item)}</div>`
-      : order.map((w) => html`<div class="card-b"><h4 class="small muted" style="margin:0 0 6px">${w ? weekLabel(weeks.get(w)[0]) : t("Həftəyə bağlanmamış")}</h4>
+      : order.map((w) => html`<div class="card-b"><h3 class="small muted" style="margin:0 0 6px">${w ? weekLabel(weeks.get(w)[0]) : t("Həftəyə bağlanmamış")}</h3>
           <div class="list">${weeks.get(w).map(item)}</div></div>`)}</div>`);
 }
 

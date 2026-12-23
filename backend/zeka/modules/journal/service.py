@@ -501,6 +501,10 @@ def _on_units(c, units: list[dict], students: list[dict]) -> set[int]:
     return {s["id"] for s in students if any(timetable_rules.attends(s, *aud[u["id"]]) for u in units)}
 
 
+def course_students(c, course_id: int) -> set[int]:
+    return {s["id"] for s in repo.enrolments(c, course_id)}
+
+
 def scope_students(c, user, course_id: int) -> set[int] | None:
     """The course's students whose records this user reads (Task 49, S1): None for every one of them (the course's own
     teacher, a teacher of its lecture, a department head covering it, the offices and leadership: a dean's office is

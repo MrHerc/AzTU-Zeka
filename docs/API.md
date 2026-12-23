@@ -194,7 +194,7 @@ Demo login is by role and has no password. It exists only in demo mode (`ZEKA_MO
 `POST /api/admin/import` with `{"kind", "source", "filename", "content_b64", "dry_run", "prefer_source"}`, or
 `python backend/manage.py import --kind K --source S --file F [--dry-run] [--prefer source]` for files over the screen's
 20 000 rows. Kinds: `users`, `orgs` (faculties and departments), `specialties` (`identifier`, `name`,
-`nameEn`, `degree`, `years`, `faculty`, `department`) and `groups` (`name`, `year` of admission, `specialty`, `faculty`,
+`nameEn`, `degree`, `years`, `yearsExtramural` (optional: the extramural form's length), `faculty`, `department`) and `groups` (`name`, `year` of admission, `specialty`, `faculty`,
 `studyForm`: `full`/`əyani` or `extramural`/`qiyabi`, optional); a faculty, department
 or specialty is named by its source id or its code; `terms`, `courses`, `classes` (teaching units),
 `enrollments` (`role=teacher` sets the unit's teacher; `role=student` enrols in the unit's course with its group,
@@ -1376,7 +1376,7 @@ Vocabularies:
 | `GET` | `/api/admin/status` | `admin` | Engine and LLM configuration (without the key), limits, row counts, data paths, the server's warning signs (`ops`) |
 | `PUT` | `/api/admin/settings` | `admin` | Update platform limits |
 | `POST` | `/api/admin/test-llm` | `admin` | Send a short prompt to the configured LLM |
-| `GET` | `/api/admin/audit` | `admin`, `leader` | Last 200 audit log entries |
+| `GET` | `/api/admin/audit` | `admin`, `leader` | Audit log, by page. `?user=` takes a name, a user name, a student number or an id (400 when nobody or several people match), `action`, `entity`, `from`, `to`, `ip`, `request` |
 | `GET` | `/api/insight/evidence` | `leader`, `admin` | Accreditation evidence: live counts per indicator; `?format=csv` |
 | `POST` | `/api/admin/reset` | `admin` | Delete all data and reseed the demo |
 | `GET` | `/api/system/status` | any | Status of the platform components |

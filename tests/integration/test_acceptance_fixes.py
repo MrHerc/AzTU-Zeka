@@ -447,6 +447,7 @@ def test_a_document_issued_before_the_registry_named_everything_reads_as_it_was_
         assert p["v"] == 3 and p["holder"].pop("study_form") == "full"        # versions 1 and 2 did not hold it: full-time for all
         p["holder"].update(year=None, admission_year=None, funding=None)
         p["ctx"]["specialty"]["years"] = 4
+        assert p["ctx"]["specialty"].pop("years_extramural") is None        # 0157
 
         def stored(v):
             text = store.canonical({**p, "v": v})
@@ -603,7 +604,7 @@ def test_a_document_s_term_is_the_registry_s_not_the_profile_s_text(app_db):
         t, who = directory.current_term(c), uid("aysel")
         dmy = lambda x: ".".join(reversed(x.split("-")))  # noqa: E731
         assert store.holder(c, who)["term"] == f"{dmy(t['teaching_start'])} – {dmy(t['exam_end'])}"
-        assert store._snapshot(c, who, None, {})["holder"]["term"], "an issued document keeps it"
+        assert store._snapshot(c, who, None, {}, store.now())["holder"]["term"], "an issued document keeps it"
         add = lambda code, *d: c.execute("INSERT INTO academic_terms(code,name,teaching_start,teaching_end,exam_start,exam_end,active,created_at,"  # noqa: E731
                                          "updated_at) VALUES(?,?,?,?,?,?,1,'2026-01-01','2026-01-01')", (code, code, *d)).lastrowid
         add("BLOK-1", "2026-10-01", "2026-10-20", "2026-10-21", "2026-10-25")            # over, but it began later

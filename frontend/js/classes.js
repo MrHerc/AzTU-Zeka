@@ -216,7 +216,7 @@ export const postCard = (x, groups) => html`<article class="card post"><div clas
 export async function studentStream(box, course) {
   let f;
   try { f = await api.get(`/api/courses/${course.id}/posts`); } catch { return box.remove(); }
-  mount(box, html`<section class="card" aria-labelledby="st-h"><div class="card-h"><h3 id="st-h">${ic("megaphone", 17)} ${t("Sinif elanları")}</h3></div>
+  mount(box, html`<section class="card" aria-labelledby="st-h"><div class="card-h"><h2 id="st-h">${ic("megaphone", 17)} ${t("Sinif elanları")}</h2></div>
     <div class="card-b stack">${f.items.length ? f.items.map((x) => postCard(x, null)) : empty("megaphone", t("Hələ elan yoxdur"), t("Müəllim elan yazdıqda burada görünəcək."))}</div></section>`);
 }
 

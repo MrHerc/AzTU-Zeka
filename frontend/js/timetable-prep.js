@@ -53,7 +53,7 @@ export const readinessTable = (r) => html`<div class="table-wrap"><table class="
 
 // ---------------------------------------------------------------- availability grid (a teacher's own, or a head's for a teacher)
 /** The versions of a term the caller may read, each with a link to its hours report (/timetable/hours/:id). */
-export const hoursCard = (vs) => html`<div class="card mt" id="tt-hours"><div class="card-h"><h3>${ic("clock", 17)} ${t("Saat hesabatı")}</h3></div>
+export const hoursCard = (vs) => html`<div class="card mt" id="tt-hours"><div class="card-h"><h2>${ic("clock", 17)} ${t("Saat hesabatı")}</h2></div>
   ${vs.length ? html`<div class="list card-b">${vs.map((v) => html`<div class="list-item"><div class="grow small"><b>#${v.id}</b> ${v.name || ""}
     <span class="muted">· ${{ draft: t("Layihə"), review: t("Rəydə"), published: t("Dərc olunub"), superseded: t("Əvəz olunub") }[v.status] || v.status}</span></div>
     <a class="btn btn-ghost btn-sm" href="#/timetable/hours/${v.id}">${t("Saat hesabatı")}</a></div>`)}</div>`
@@ -66,7 +66,7 @@ export const stateBadge = (st) => { const [c, l] = st.waiting ? ["b-violet", t("
   return html`<span class="badge ${c}">${l}</span>`; };
 
 // a teacher's grid opened from a list lies under it: the reader is taken to its heading (STAFF-13)
-const toGrid = (host) => { const h = host.querySelector("h3"); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); } };
+const toGrid = (host) => { const h = host.querySelector("h2"); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); } };
 
 function availabilityEditor(host, termId, uid, { onSaved } = {}) {
   let data, cells, sel = null;
@@ -81,7 +81,7 @@ function availabilityEditor(host, termId, uid, { onSaved } = {}) {
   };
   const draw = () => {
     const m = meter(), st = data.status, ro = !data.editable;
-    mount(host, html`<div class="card"><div class="card-h wrap"><h3 tabindex="-1">${ic("calendar", 17)} ${mine ? t("Həftəlik məşğulluq") : data.teacher.full_name}</h3>
+    mount(host, html`<div class="card"><div class="card-h wrap"><h2 tabindex="-1">${ic("calendar", 17)} ${mine ? t("Həftəlik məşğulluq") : data.teacher.full_name}</h2>
       <span id="av-state">${stateBadge(st)}</span></div>
       <div class="card-b stack">
         ${st.return_note && !st.waiting ? html`<div class="notice warn" id="av-returned">${ic("alert", 16)}<div><b>${t("Dekanlıq qaytarıb")}:</b> ${st.return_note}</div></div>` : ""}
@@ -164,7 +164,7 @@ route("/teacher/availability", async (el, p, q) => {
 // ---------------------------------------------------------------- department head: readiness, unit needs, teachers
 /** The teachers' board: each grid's state; the dean's office decides a waiting one and extends a deadline (the owner,
  * 2026-12-04), the department head only opens a grid to look at it. */
-const teachersCard = (board, decides) => html`<div class="card" id="tt-teachers"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Müəllimlərin vaxtları")}</h3>
+const teachersCard = (board, decides) => html`<div class="card" id="tt-teachers"><div class="card-h wrap"><h2>${ic("users", 17)} ${t("Müəllimlərin vaxtları")}</h2>
     <span class="muted small">${t("Son tarix: {d}", { d: fmtDate(board.due) })}</span></div>
   ${decides ? "" : html`<div class="card-b"><p class="small muted" style="margin:0">${t("Müəllimlərin məşğulluq vaxtlarını fakültənin dekanlığı təsdiqləyir; kafedra müdiri onlara yalnız baxır.")}</p></div>`}
   ${board.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Müəllimlərin vaxtları")}"><table class="table"><thead><tr><th>${t("Müəllim")}</th><th>${t("Vahid")}</th><th>${t("Xana")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
@@ -253,7 +253,7 @@ route("/dept/timetable", async (el, p, q) => {
     try {
       if (tab === "ready") {
         const r = await api.get(`${B}/readiness`);
-        mount(body, html`<div class="card"><div class="card-h"><h3>${ic("check", 17)} ${t("Hazırlıq siyahısı")}</h3></div>${readinessTable(r)}</div>`);
+        mount(body, html`<div class="card"><div class="card-h"><h2>${ic("check", 17)} ${t("Hazırlıq siyahısı")}</h2></div>${readinessTable(r)}</div>`);
       } else if (tab === "hours") {
         mount(body, hoursCard(await api.get(`${B}/versions`)));
       } else if (tab === "units") {
@@ -262,7 +262,7 @@ route("/dept/timetable", async (el, p, q) => {
         board = b; rooms = rooms || await api.all("/api/directory/rooms?active=1").catch(() => []);
         unitsNow = r.items;
         const names = Object.fromEntries(b.items.map((x) => [x.id, x.full_name]));
-        mount(body, html`<div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Tədris vahidləri")}</h3><span class="muted small">${t("{n} vahid", { n: r.total })}</span></div>
+        mount(body, html`<div class="card"><div class="card-h"><h2>${ic("layers", 17)} ${t("Tədris vahidləri")}</h2><span class="muted small">${t("{n} vahid", { n: r.total })}</span></div>
           ${r.items.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Qrup")}</th><th>${t("Növ")}</th><th>${t("Müəllim")}</th><th>${t("Saat")}</th>
             <th>${t("Tələblər")}</th><th></th></tr></thead><tbody>${r.items.map((u) => html`<tr><td>${u.course}</td><td>${groupsOf(u) || "—"}</td><td>${KIND()[u.kind] || u.kind}${u.subgroup ? " · " + u.subgroup : ""}</td>
             <td>${u.teacher_id ? names[u.teacher_id] || `#${u.teacher_id}` : html`<span class="badge b-amber">${t("Vakansiya")}</span>`}</td><td>${u.hours ?? "—"}</td>
@@ -303,7 +303,7 @@ route("/office/timetable", async (el, p, q) => {
   if (!term) return mount(el, html`${head}${empty("calendar", t("Semestr yoxdur"), t("Tədris hissəsi semestri yaratdıqdan sonra burada görünəcək."))}`);
   const shifts = Object.keys(st.timetable.shifts);
   const label = (k) => `${SHIFT()[k] || k} (${st.timetable.shifts[k].join(", ")})`;
-  mount(el, html`${head}<div class="card"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Qrupların növbəsi")}</h3>
+  mount(el, html`${head}<div class="card"><div class="card-h wrap"><h2>${ic("users", 17)} ${t("Qrupların növbəsi")}</h2>
       ${groups.length ? html`<div class="row wrap"><label class="small" for="og-all">${t("Hamısına")}</label><select class="input input-sm" id="og-all"><option value="">—</option>${shifts.map((k) => html`<option value="${k}">${label(k)}</option>`)}</select>
       <button class="btn btn-primary btn-sm" id="og-save">${ic("check", 15)} ${t("Saxla")}</button></div>` : ""}</div>
     ${groups.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Qrup")}</th><th>${t("Qrupun növbəsi")}</th><th>${t("Starosta")}</th></tr></thead><tbody>

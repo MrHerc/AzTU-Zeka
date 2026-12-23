@@ -41,7 +41,7 @@ function forma3(f) {
   const who = (p) => p.vacancy ? t("Vakansiya") + (p.vacancy_area ? ` (${p.vacancy_area})` : "") : p.teacher || "—";
   const skipped = f.sheets.filter((x) => !x.imported);
   const labels = LOAD();
-  return html`<div class="card mt"><div class="card-h"><h3>${ic("list", 17)} ${t("Forma №3: faylın oxunması üzrə hesabat")}</h3>
+  return html`<div class="card mt"><div class="card-h"><h2>${ic("list", 17)} ${t("Forma №3: faylın oxunması üzrə hesabat")}</h2>
       <span class="badge ${blocked.length ? "b-red" : "b-green"}">${blocked.length ? t("{n} ştat və ya bölmə bloklanıb", { n: blocked.length }) : t("Bütün yoxlamalar keçdi")}</span></div>
     <div class="card-b stack">
       <p class="small muted" style="margin:0">${t("Tədris ili: {y} · quruluş: {l} · vərəq: {n}", { y: f.year || "—", l: f.layout || "—", n: f.sheets.length })}</p>
@@ -61,7 +61,7 @@ function forma3(f) {
       ${f.controls.length ? html`<div class="table-wrap"><table class="table"><thead><tr><th>${t("Yoxlama qaydası")}</th><th>${t("Xana")}</th><th>${t("Gözlənilən")}</th><th>${t("Tapılan")}</th><th></th></tr></thead><tbody>
         ${f.controls.map((c) => html`<tr><td>${c.check}</td><td>${c.ref || t("Fayl")}</td><td>${hrs(c.expected)}</td><td>${hrs(c.found)}</td>
           <td><span class="badge ${c.ok ? "b-green" : "b-red"}">${c.ok ? "✓" : "✗"}</span></td></tr>`)}</tbody></table></div>` : ""}
-      ${f.conflict_count ? html`<h4 style="margin:0">${t("Konfliktlər: {n} (bloklayan: {b})", { n: f.conflict_count, b: f.blocking_count })}</h4>
+      ${f.conflict_count ? html`<h3 style="margin:0;font-size:1em">${t("Konfliktlər: {n} (bloklayan: {b})", { n: f.conflict_count, b: f.blocking_count })}</h3>
         <div class="table-wrap"><table class="table"><thead><tr><th>${t("Xana")}</th><th>${t("Növ")}</th><th>${t("Səbəb")}</th></tr></thead><tbody>
         ${f.conflicts.map((c) => html`<tr><td>${c.cell}</td><td><span class="badge ${c.blocking ? "b-red" : "b-amber"}">${c.blocking ? t("Bloklayır") : t("Xəbərdarlıq")}</span></td>
           <td>${c.message}</td></tr>`)}</tbody></table></div>` : ""}
@@ -79,7 +79,7 @@ function forma3(f) {
 
 function report(r) {
   const tile = (n, label, tone = "") => html`<div class="stat"><b class="${tone}">${n}</b><span class="small muted">${label}</span></div>`;
-  return html`<div class="card mt"><div class="card-h"><h3>${ic("list", 17)} ${r.written ? t("İdxal olundu") : r.error_count ? t("Fayl idxal olunmadı") : t("Yoxlamanın nəticəsi")}</h3>
+  return html`<div class="card mt"><div class="card-h"><h2>${ic("list", 17)} ${r.written ? t("İdxal olundu") : r.error_count ? t("Fayl idxal olunmadı") : t("Yoxlamanın nəticəsi")}</h2>
       <span class="badge ${r.error_count ? "b-red" : r.written ? "b-green" : "b-blue"}">${r.error_count ? t("{n} səhv sətir", { n: r.error_count }) : r.written ? t("Yazıldı") : t("Heç nə yazılmayıb")}</span></div>
     <div class="card-b stack"><div class="row wrap">${tile(r.rows, t("sətir"))}${tile(r.inserted, t("yeni"), "ok")}${tile(r.updated, t("dəyişən"))}
       ${tile(r.unchanged, t("dəyişməyən"))}${tile(r.conflicts.length, t("konflikt"), r.conflicts.length ? "warn" : "")}</div>
@@ -106,7 +106,7 @@ route("/admin/import", async (el) => {
   mount(el, html`${pageHead(t("Kütləvi idxal"), t("Köhnə sistemlərdən CSV və ya XLSX faylı: əvvəlcə yoxlanılır, sonra ya tam idxal olunur, ya da ümumiyyətlə idxal olunmur."), "",
       [[t("Əsas"), HOME[S.user.role]], [t("Kütləvi idxal")]])}
     <div class="grid g-2">
-      <div class="card"><div class="card-h"><h3>${ic("upload", 17)} ${t("Fayl")}</h3></div><div class="card-b stack">
+      <div class="card"><div class="card-h"><h2>${ic("upload", 17)} ${t("Fayl")}</h2></div><div class="card-b stack">
         <div class="field"><label class="label" for="imp-kind">${t("Nə idxal olunur")}</label>
           <select class="input" id="imp-kind">${KINDS().map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></div>
         <div class="field"><label class="label" for="imp-source">${t("Mənbə sistemi")}</label>
@@ -119,7 +119,7 @@ route("/admin/import", async (el) => {
         <p class="small muted" style="margin:0">${t("Sütun adları OneRoster 1.2 və ya azərbaycanca başlıqlardır. Böyük faylı serverdə manage.py import ilə idxal edin.")}</p>
         <p class="small muted" style="margin:0">${t("Ballar, davamiyyət və onun açılış qalığı yalnız serverdə manage.py import ilə, idxal edən hesab (--by) göstərilərək idxal olunur.")}</p>
       </div></div>
-      <div class="card"><div class="card-h"><h3>${ic("lock", 17)} ${t("Aktivləşdirmə kodları")}</h3></div><div class="card-b stack">
+      <div class="card"><div class="card-h"><h2>${ic("lock", 17)} ${t("Aktivləşdirmə kodları")}</h2></div><div class="card-b stack">
         <p class="small muted" style="margin:0">${t("Fakültənin hələ parol seçməmiş tələbələrinə birdəfəlik kod. Kodlar yalnız bir dəfə göstərilir; yenidən yaratmaq köhnə kodları ləğv edir.")}</p>
         <select class="input" id="ac-faculty" aria-label="${t("Fakültə")}">${faculties.map((f) => html`<option value="${f.id}">${f.name}</option>`)}</select>
         <button class="btn" id="ac-make" style="align-self:flex-start">${ic("download", 15)} ${t("Kodları yarat və yüklə")}</button>

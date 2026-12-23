@@ -107,12 +107,12 @@ def test_the_header_names_what_the_database_holds(actors, published):
     assert "<th>Kredit</th><td>5</td>" in page and "Kredit (AKTS)" not in page
     assert "<th>İxtisas</th>" not in page, "no unit teaches a specialty's group: no line (C10)"
     assert "AZƏRBAYCAN TEXNİKİ UNİVERSİTETİ" in page and "TEXNIKI" not in page
-    assert "<h3>Fənnin məqsədi</h3><p>Elektrik dövrələrinin təhlili üzrə bacarıq formalaşdırmaq</p>" in page
+    assert "<h2>Fənnin məqsədi</h2><p>Elektrik dövrələrinin təhlili üzrə bacarıq formalaşdırmaq</p>" in page
 
 
 def test_the_approval_block_names_who_prepared_approved_and_published_with_the_protocol(actors, published):
     page = actors["teacher"].get(f"/syllabus/{published['course']}").text
-    block = page.split("<h3>Təsdiq</h3>")[1].split("</table>")[0]
+    block = page.split("<h2>Təsdiq</h2>")[1].split("</table>")[0]
     names = [actors[k].user["full_name"] for k in ("teacher", "head", "registrar")]
     assert all(n in block for n in names), (names, block)
     assert ["Hazırlayan", "Kafedra müdiri", "Dərc edən"] == re.findall(r"<th>(Hazırlayan|Kafedra müdiri|Dərc edən)</th>", block)
@@ -124,7 +124,7 @@ def test_an_approval_without_a_protocol_still_works_and_prints_none(actors):
     cid = course(actors, "PR-102")
     v = publish(actors, cid, save(actors, cid), protocol=False)
     assert v["protocol_no"] is None and v["protocol_date"] is None
-    block = actors["teacher"].get(f"/syllabus/{cid}").text.split("<h3>Təsdiq</h3>")[1]
+    block = actors["teacher"].get(f"/syllabus/{cid}").text.split("<h2>Təsdiq</h2>")[1]
     assert "protokolu" not in block.split("</table>")[0]
 
 
@@ -152,7 +152,7 @@ def test_a_draft_prints_no_qr_and_says_so(actors, published):
     page = r.text
     assert r.headers.get("Cache-Control") == "no-store", "an unpublished version is never cached (SA-7)"
     assert "<svg" not in page and "Doğrulama kodu" not in page and "QARALAMA — dərc olunmayıb" in page
-    assert "<h3>Təsdiq</h3>" not in page, "a draft has no approval block"
+    assert "<h2>Təsdiq</h2>" not in page, "a draft has no approval block"
     assert actors["student"].get(f"/syllabus/{published['course']}?v={vid}").text.count("Növbəti qaralama") == 0
     assert q("SELECT verify_code, digest FROM syllabus_versions WHERE id=?", (vid,)) == [{"verify_code": None, "digest": None}]
 
@@ -200,7 +200,7 @@ def test_a_course_without_a_version_prints_its_draft_for_the_head_only_and_runs_
     mine = course(actors, "PR-107")
     page = actors["teacher"].get(f"/syllabus/{mine}")
     assert page.status == 200 and "QARALAMA — saxlanmayıb" in page.text and "Saxlanmamış ilk layihə" in page.text
-    assert "<svg" not in page.text and 'class="doc-head"' not in page.text and "<h3>Təsdiq</h3>" not in page.text
+    assert "<svg" not in page.text and 'class="doc-head"' not in page.text and "<h2>Təsdiq</h2>" not in page.text
     assert len(calls) == 1
 
 
@@ -212,7 +212,7 @@ def test_a_section_with_no_text_prints_no_empty_heading_and_the_text_columns_are
         d["description"] = ""
     vid = save(actors, cid, bare)
     page = actors["teacher"].get(f"/syllabus/{cid}?v={vid}").text
-    assert "<h3>Fənnin məqsədi</h3>" in page and "<h3>Fənnin təsviri</h3>" not in page
+    assert "<h2>Fənnin məqsədi</h2>" in page and "<h2>Fənnin təsviri</h2>" not in page
     assert all(f'<table class="grades {k}">' in page for k in ("outcomes", "plan", "assess"))
     css = (Path(__file__).resolve().parents[2] / "frontend" / "css" / "doc.css").read_text(encoding="utf-8")
     assert ".syllabus .outcomes th:nth-child(2) { width: 46%; }" in css and ".syllabus .outcomes th:nth-child(3) { width: 20%; }" in css  # SYL-W5

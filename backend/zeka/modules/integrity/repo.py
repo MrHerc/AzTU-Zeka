@@ -143,25 +143,26 @@ def set_escalated(c, aid: int, at: str):
 LEDGER_COLS = "e.seq, e.at, e.kind, e.actor_id, e.course_id, e.user_id, e.component, e.lesson_id, e.old, e.new, e.reason"
 CONTEXT_COLS = (", e.actor_role, e.session, e.request_id, (SELECT a.ip FROM audit a WHERE a.request_id=e.request_id "
                 "AND e.request_id IS NOT NULL ORDER BY a.id LIMIT 1) ip")
-FILTERS = {"user_id": "e.user_id=?", "course_id": "e.course_id=?", "actor_id": "e.actor_id=?", "kind": "e.kind=?",
+FILTERS = {"user_id": "e.user_id=?", "actor_id": "e.actor_id=?", "kind": "e.kind=?",
            "since": "e.at>=?", "until": "e.at<?"}
 
 
 def ledger(c, where: dict, limit: int, offset: int, context: bool) -> tuple[int, list[dict]]:
-    """(total, a page) of the grade ledger, newest first. ``where``: FILTERS' values, ``users`` (a set: the caller's
-    students, S1), ``kinds_not`` and ``own`` (a student's published values only, SA-18). Without a filter the page is a
+    """(total, a page) of the grade ledger, newest first. ``where``: FILTERS' values, ``reach`` ({course: the
+    caller's students of it, None for all}, S1), ``courses``, ``kinds_not`` and ``own`` (a student's published values only, SA-18). Without a filter the page is a
     range of sequence numbers (the chain has no gap: the check proves it), so no request reads the whole ledger."""
     clauses, args = [], []
     for k, sql in FILTERS.items():
         if where.get(k) is not None:
             clauses.append(sql)
             args.append(where[k])
-    if where.get("users") is not None:
-        ids = sorted(where["users"])
-        if not ids:
-            return 0, []
-        clauses.append(f"e.user_id IN ({','.join('?' * len(ids))})")
-        args += ids
+    if where.get("courses") is not None:                 # a course code's offerings
+        clauses.append("e.course_id IN (SELECT value FROM json_each(?))")
+        args.append(json.dumps(where["courses"]))
+    if where.get("reach") is not None:
+        sql, more = _within(where["reach"])
+        clauses.append(sql)
+        args += more
     if where.get("own"):
         # a classwork score's event (MRG-SEC-1) holds a score not returned yet: the student reads it on the work (SA-06)
         clauses.append("e.kind NOT IN ('draft', 'genesis', 'work') AND instr(IFNULL(e.new, ''), '\"status\":\"draft\"')=0")
@@ -177,6 +178,21 @@ def ledger(c, where: dict, limit: int, offset: int, context: bool) -> tuple[int,
     sql = " AND ".join(clauses)
     total = row(c, f"SELECT COUNT(*) n FROM grade_events e WHERE {sql}", tuple(args))["n"]  # nosec B608 - fixed clauses
     return total, rows(c, f"SELECT {cols}{names} WHERE {sql} ORDER BY e.seq DESC LIMIT ? OFFSET ?", (*args, limit, offset))  # nosec B608
+
+
+def _within(reach: dict) -> tuple[str, list]:
+    """The events of each course of ``reach``, of its own students only: a seminar's group differs from term to term."""
+    parts, args = [], []
+    for cid, users in reach.items():
+        parts.append("(e.course_id=?" + ("" if users is None else " AND e.user_id IN (SELECT value FROM json_each(?))") + ")")
+        args += [cid] if users is None else [cid, json.dumps(sorted(users))]
+    return f"({' OR '.join(parts)})", args
+
+
+def ledger_people(c, reach: dict, col: str) -> set[int]:
+    """Whose events (``user_id``), or by whom (``actor_id``), a caller reads: those may be named in the filter."""
+    sql, args = _within(reach)
+    return {r["id"] for r in rows(c, f"SELECT DISTINCT e.{col} id FROM grade_events e WHERE {sql} AND e.{col} IS NOT NULL", args)}  # nosec B608 - fixed text
 
 
 def academic_faculties(c, uid: int) -> set[int] | None:

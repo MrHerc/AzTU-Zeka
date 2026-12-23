@@ -55,7 +55,7 @@ python tools/eval_content.py tests/eval/content_az.jsonl    # teaching documents
 python tools/ttbench.py --units 1250 [--groups 300 --teachers 90 --rooms 60 --iters 50000]   # timetable solver timings (Task 48, docs/perf/timetable.md)
 python backend/manage.py jobs run                  # also one chunk of the oldest queued timetable builder run (job timetable.work, every 30 s; pages /admin/timetable/build, /dept/timetable, /office/timetable, /teacher/availability) and, daily, timetable.health
 
-python tools/i18n.py lint                 # user-visible strings not wrapped for translation (73 known: official documents are Azerbaijani)
+python tools/i18n.py lint                 # user-visible strings not wrapped for translation (77 known: official documents are Azerbaijani)
 python tools/i18n.py extract              # refresh i18n/source/*, write untranslated keys to i18n/todo/*.json
 python tools/i18n.py build                # i18n/{en,ru}/*.json -> frontend/locales/*.json + backend/zeka/core/locales/*.json
 python tools/i18n.py stats                # coverage per language (must stay 100%)
@@ -475,6 +475,15 @@ rather than share it between, say, a load type and a tip label.
   - *A score is told once*: the journal's publication sends one notice; a graded work not returned
     yet stays a draft cell. An erasure also removes the person's name from others' notices.
   - *An import's empty or absent optional column is «not stated»*: it erases nothing and is no conflict.
+- **Small notes (2026-12-23, `tests/integration/test_registry_and_logs.py`).** The audit page reads a row in words
+  (`frontend/js/audit-actions.js`: `ACTIONS`, `ENTITIES`, `detailWords`); the stored row and the CSV keep the codes. An act whose
+  detail holds a typed title, reason, note or file name is in `TYPED`, or the text would be reworded: `test_audit_actions.py` fails
+  on a missing action, object or `TYPED` entry. A person or course filter goes through `directory.service.find_person` /
+  `find_courses`; a scoped caller passes `among`, so a name outside its reach answers as one that does not exist, and a course code
+  opens every offering it reads, each with its own students (`integrity.routes._reach`). A specialty's new faculty moves its groups
+  (`groups_follow`, screen and import). `specialties.years_extramural` (0157) is the extramural length; a payload without that key
+  prints as issued before. `store.holder(c, uid, at)` reads the year and term of the document's own day. Card titles are h2;
+  `tests/e2e/a11y.js` also runs axe's `heading-order`.
 
 ## Branch state (2026-11-25; the newest state is `docs/handover.md`)
 

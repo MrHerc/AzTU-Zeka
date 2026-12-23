@@ -60,7 +60,7 @@ export async function achievementsTeaser(n = 3) {
   try {
     const a = await data();
     const top = a.items.filter((x) => x.featured).slice(0, n);
-    return html`<div class="card ach-teaser"><div class="card-h"><h3>${ic("trophy", 17)} ${t("AzTU-nun nailiyyətləri")}</h3><a class="small" href="#/achievements">${t("Hamısı")} ${ic("arrow", 13)}</a></div>
+    return html`<div class="card ach-teaser"><div class="card-h"><h2>${ic("trophy", 17)} ${t("AzTU-nun nailiyyətləri")}</h2><a class="small" href="#/achievements">${t("Hamısı")} ${ic("arrow", 13)}</a></div>
       <div class="card-b list">${top.map((x) => html`<a class="list-item click" href="#/achievements?id=${x.id}"><span class="ach-ic sm tone-${x.tone}">${ic(x.icon, 15)}</span>
         <div class="grow"><b class="small">${x.title}</b><div class="tiny muted">${x.highlight} · ${dateLabel(x.date)}</div></div>${ic("chevron", 14)}</a>`)}</div></div>`;
   } catch { return ""; }
@@ -88,18 +88,18 @@ route("/contact", async (el) => {
           <div class="map-actions"><div><b>${t("Universitetə necə gəlmək olar?")}</b><div class="small muted">${c.address}</div></div>
             <div class="row wrap"><a class="btn btn-primary btn-sm" href="${c.map.google}" target="_blank" rel="noopener noreferrer">${ic("map", 15)} Google Maps ${ic("external", 12)}</a>
               <a class="btn btn-sm" href="${c.map.osm}" target="_blank" rel="noopener noreferrer">OpenStreetMap ${ic("external", 12)}</a></div></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Universitetin rəsmi sistemləri")}</h3></div><div class="card-b sys-grid">
+        <div class="card"><div class="card-h"><h2>${ic("layers", 17)} ${t("Universitetin rəsmi sistemləri")}</h2></div><div class="card-b sys-grid">
           ${c.systems.map((s) => html`<a class="sys-card" href="${s.url}" target="_blank" rel="noopener noreferrer"><span class="stat-ic ic-navy">${ic(s.icon, 18)}</span><div class="grow"><b>${s.name}</b><div class="tiny muted">${s.text}</div></div>${ic("external", 14)}</a>`)}</div></div>
       </div>
       <div class="stack">
-        <div class="card"><div class="card-h"><h3>${ic("message", 17)} ${t("Universitetə sual verin")}</h3></div><form class="card-b stack" id="ask-uni">
+        <div class="card"><div class="card-h"><h2>${ic("message", 17)} ${t("Universitetə sual verin")}</h2></div><form class="card-b stack" id="ask-uni">
           <p class="small muted" style="margin:0">${t("Sualınız dəstək sorğusu kimi qeydə alınır və aidiyyəti bölməyə yönləndirilir.")}</p>
           <label class="field"><span>${t("Mövzu")}</span><input class="input" id="au-subject" maxlength="140" required></label>
           <label class="field"><span>${t("Sualınız")}</span><textarea class="input" id="au-body" rows="4" maxlength="4000" required></textarea></label>
           <button class="btn btn-primary" type="submit">${ic("send", 15)} ${t("Göndər")}</button></form></div>
-        <div class="card"><div class="card-h"><h3>${ic("users", 17)} ${t("Sosial şəbəkələr")}</h3></div><div class="card-b social">
+        <div class="card"><div class="card-h"><h2>${ic("users", 17)} ${t("Sosial şəbəkələr")}</h2></div><div class="card-b social">
           ${c.social.map((s) => html`<a class="social-btn s-${s.key}" href="${s.url}" target="_blank" rel="noopener noreferrer" aria-label="${s.label}">${ic(SOC[s.key] || "globe", 18)}<span>${s.label}</span></a>`)}</div></div>
-        <div class="card"><div class="card-h"><h3>${ic("external", 17)} ${t("Faydalı keçidlər")}</h3></div><div class="card-b list">
+        <div class="card"><div class="card-h"><h2>${ic("external", 17)} ${t("Faydalı keçidlər")}</h2></div><div class="card-b list">
           ${c.pages.map((pg) => html`<a class="list-item click" href="${pg.url}" target="_blank" rel="noopener noreferrer"><span class="grow small">${pg.name}</span>${ic("external", 13)}</a>`)}</div></div>
         <div class="notice info">${ic("ticket", 16)}<div>${t("Portalla bağlı texniki sual üçün")} <a href="#/support?tab=new">${t("dəstək xidmətinə yazın")}</a>.</div></div>
       </div></div>`);

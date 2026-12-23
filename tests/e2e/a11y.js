@@ -192,7 +192,8 @@ async function check(browser, [name, role, path, granted, state, prep], view) {
     if (state) await state(p);
     await sleep(1000);                                     // entrance animations end (they change the measured colours)
     await p.evaluate(AXE);
-    const res = await p.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] }), TAGS);
+    const res = await p.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags },
+      rules: { "heading-order": { enabled: true } }, resultTypes: ["violations"] }), TAGS);
     // WCAG 1.4.10 (axe has no rule for it): how far the page scrolls sideways; clientWidth, since a phone's innerWidth grows with the content
     const wide = await p.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
     return { url: path, wide, violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, count: v.nodes.length,

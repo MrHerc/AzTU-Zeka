@@ -83,7 +83,42 @@ Yoxlamaq üçün `https://zeka.example.az` ünvanını açın. Demo girişi bu k
 | Silmək | Əvvəl `-Stop`, sonra `Unregister-ScheduledTask Zeka` |
 | Kodu dəyişmək | `-Stop`, `data\access-code.txt`-i silin, `Start-ScheduledTask Zeka`: yeni kod yaranır |
 
-Məlumat `C:\Zeka\data`-dadır və restartda itmir. Ehtiyat nüsxə üçün serveri `-Stop` ilə dayandırın, sonra bu qovluğu kopyalayın.
+Məlumat `C:\Zeka\data`-dadır və restartda itmir.
+
+## 6. Ehtiyat nüsxə və bərpa
+
+Əmrlər **administrator** PowerShell-dədir. Server işləyəndə qovluğu kopyalamayın: baza yarımçıq düşə bilər.
+
+**Nüsxə**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Zeka\infra\windows\zeka-server.ps1 -Stop
+Copy-Item C:\Zeka\data "C:\Zeka-backup\$(Get-Date -Format yyyy-MM-dd-HHmm)" -Recurse
+Start-ScheduledTask Zeka
+```
+
+`C:\Zeka-backup` ilk dəfə yoxdursa, əvvəl `New-Item -ItemType Directory C:\Zeka-backup` işlədin.
+
+Nüsxədə giriş kodu və `integrity.key` də var. Onu başqasına verməyin. Kompüter xarab olsa, nüsxə də itir: bir surətini başqa diskdə saxlayın.
+
+**Bərpa** (`2026-12-23-0900` yerinə öz nüsxənizin adını yazın)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Zeka\infra\windows\zeka-server.ps1 -Stop
+Rename-Item C:\Zeka\data "data-kohne-$(Get-Date -Format yyyy-MM-dd-HHmm)"
+if (Test-Path C:\Zeka\data) { 'Bərpa olunmadı: data qovluğunun adı dəyişmədi' } else { Copy-Item C:\Zeka-backup\2026-12-23-0900 C:\Zeka\data -Recurse; Start-ScheduledTask Zeka }
+```
+
+Qovluğu bütöv qaytarın. `campus.db` və `integrity.key` eyni nüsxədən olmalıdır, yoxsa qiymətlərin və sənədlərin yoxlaması keçmir.
+
+**Yoxlama.** Saytı açın və daxil olun. Sonra:
+
+```powershell
+cd C:\Zeka
+python backend\manage.py integrity-check
+```
+
+Çıxış kodu (`$LASTEXITCODE`) 0 olmalıdır. Hər şey qaydasındadırsa, `C:\Zeka\data-kohne-…` qovluğunu özünüz silin.
 
 ## Məhdudiyyətlər
 

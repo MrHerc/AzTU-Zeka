@@ -135,7 +135,7 @@ route("/journal", async (el, p, q) => {
     let res;
     try { res = await api.get("/api/journal/debts"); } catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
     const list = res.items;
-    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${ic("alert", 17)} ${t("Keçid balı toplanmayan fənlər")}</h3>
+    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h2>${ic("alert", 17)} ${t("Keçid balı toplanmayan fənlər")}</h2>
         <a class="btn btn-sm" href="/api/journal/debts?format=csv" download>${t("CSV yüklə")}</a></div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Keçid balı toplanmayan fənlər")}"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Semestr")}</th><th>${t("Fənn")}</th><th>${t("Kredit")}</th><th>${t("Bal")}</th><th>${t("Qiymət")}</th></tr></thead><tbody>
       ${list.map((x) => html`<tr><td>${x.full_name} <span class="tiny muted">${x.student_no || ""}</span></td><td>${x.grp || "—"}</td><td>${x.term_name}</td><td>${x.course_name}</td>
@@ -147,7 +147,7 @@ route("/journal", async (el, p, q) => {
   const drawLessons = async () => {
     let list;
     try { list = await api.get("/api/journal/lessons"); } catch (err) { mount(el, failed(err.message)); return; }
-    mount(el, html`${head()}<div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Son iki həftənin dərsləri")}</h3></div>
+    mount(el, html`${head()}<div class="card"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Son iki həftənin dərsləri")}</h2></div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Son iki həftənin dərsləri")}"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Vaxt")}</th><th>${t("Fənn")}</th><th>${t("Növ")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
       ${list.map((x) => html`<tr><td class="nowrap">${fmtDate(x.day)}</td><td class="nowrap">${x.start}–${x.end}</td><td>${x.course}</td><td>${x.kind || "—"}</td>
         <td>${x.status === "cancelled" ? html`<span class="badge b-red">${t("Ləğv edilib")}</span>` : x.marked ? html`<span class="badge b-green">${t("Qeyd olunub")}</span>`
@@ -174,7 +174,7 @@ route("/journal", async (el, p, q) => {
           <td>${x.opening_id && CORRECTORS.includes(S.user.role) ? html`<button class="btn btn-ghost btn-sm" data-open="${x.opening_id}" data-u="${x.unexcused_hours}" data-e="${x.excused_hours}">${t("Qalığı düzəlt")}</button>` : ""}</td></tr>`)}
         </tbody></table></div>${list.length ? "" : html`<div class="card-b"><p class="muted" style="margin:0">${t("Bu fənndə tələbə yoxdur")}</p></div>`}`
         : html`<div class="card-b"><p class="muted" style="margin:0">${t("Tələbələrin buraxılmış saatlarını görmək üçün fənni seçin.")}</p></div>`}</div>
-      ${lessons.length ? html`<div class="card mt"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Fənnin dərsləri")}</h3>
+      ${lessons.length ? html`<div class="card mt"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Fənnin dərsləri")}</h2>
         <span class="small muted">${t("Davamiyyətə düzəliş etmək və ya əvəzedici müəllim təyin etmək üçün dərsi açın")}</span></div>
         <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Fənnin dərsləri")}"><table class="table"><thead><tr><th>${t("Tarix")}</th><th>${t("Vaxt")}</th><th>${t("Növ")}</th><th>${t("Müəllim")}</th><th>${t("Vəziyyət")}</th><th></th></tr></thead><tbody>
         ${lessons.map((x) => html`<tr><td class="nowrap">${fmtDate(x.day)}</td><td class="nowrap">${x.start}–${x.end}</td><td>${x.kind || "—"}</td><td>${x.teacher || "—"}</td>
@@ -244,7 +244,7 @@ route("/journal/lesson/:id", async (el, p) => {
       ${v.reader ? html`<div class="notice info mb">${ic("info", 16)}<div>${t("Davamiyyəti yalnız görürsünüz: onu dərsin müəllimi, düzəliş müddəti bitdikdən sonra isə kafedra müdiri yazır.")}</div></div>`
         : !v.can_mark && !v.before_cutover && l.status !== "cancelled" ? html`<div class="notice warn mb">${ic("alert", 16)}<div>${v.window_open ? t("Bu dərs hələ keçirilməyib.")
         : t("Düzəliş müddəti ({n} saat) bitib: dəyişikliyi kafedra müdiri səbəb göstərməklə edir.", { n: v.edit_hours })}</div></div>` : ""}
-      <div class="card"><div class="card-h wrap"><h3>${ic("users", 17)} ${t("Siyahı: {n} tələbə", { n: v.students.length })}</h3>
+      <div class="card"><div class="card-h wrap"><h2>${ic("users", 17)} ${t("Siyahı: {n} tələbə", { n: v.students.length })}</h2>
         ${v.can_mark ? html`<button class="btn btn-sm" id="all-present">${t("Hamısı iştirak edir")}</button>` : ""}
         ${v.can_substitute ? html`<button class="btn btn-sm btn-ghost" id="substitute">${t("Əvəzedici müəllim")}</button>` : ""}</div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="${t("Siyahı: {n} tələbə", { n: v.students.length })}"><table class="table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Qrup")}</th><th>${t("Davamiyyət")}</th></tr></thead><tbody>

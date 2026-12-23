@@ -40,7 +40,7 @@ const field = (name, label, value, type = "text", extra = "") => html`<div class
   <input class="input" id="${name}" name="${name}" type="${type}" value="${value ?? ""}" ${extra}></div>`;
 const area = (name, label, value, hint) => html`<div class="field"><label class="label" for="${name}">${label}</label>
   <textarea class="textarea" id="${name}" name="${name}" rows="5" spellcheck="false">${value}</textarea>${hint ? html`<span class="tiny muted">${hint}</span>` : ""}</div>`;
-const card = (section, icon, title, body) => html`<div class="card" data-section="${section}"><div class="card-h"><h3>${ic(icon, 17)} ${title}</h3>
+const card = (section, icon, title, body) => html`<div class="card" data-section="${section}"><div class="card-h"><h2>${ic(icon, 17)} ${title}</h2>
   <button class="btn btn-sm btn-primary" data-save="${section}">${t("Saxla")}</button></div><div class="card-b stack">${body}</div></div>`;
 
 // Task 52 (MSG-16, MSA-33): the university's totals of messaging, numbers only
@@ -106,7 +106,7 @@ function view(s, n) {
 
 // Task 46: which e-services are offered. A flag per type only (no form or step editor); a type whose effect is not
 // registered in code cannot be opened (the server refuses it, the switch is disabled).
-const offer = (types) => html`<div class="card mt" data-offer><div class="card-h"><h3>${ic("grid", 17)} ${t("E-xidmətlər")}</h3></div><div class="card-b stack">
+const offer = (types) => html`<div class="card mt" data-offer><div class="card-h"><h2>${ic("grid", 17)} ${t("E-xidmətlər")}</h2></div><div class="card-b stack">
   <p class="small muted" style="margin:0">${t("Açılan xidmət tələbələrə təklif olunur; bağlı xidmət kataloqda, axtarışda və köməkçidə görünmür.")}</p>
   ${types.map((x) => html`<label class="row"><span class="switch"><input type="checkbox" data-type="${x.code}" ${x.enabled ? "checked" : ""} ${x.registered ? "" : "disabled"}
     aria-label="${x.name}"><span></span></span><span class="grow small">${x.name} <span class="tiny muted">· ${x.effect}</span></span></label>`)}</div></div>`;
@@ -161,7 +161,7 @@ function aiView(d) {
   const money = (x) => (Math.round(x * 100) / 100).toLocaleString(S.lang === "az" ? "az-Latn-AZ" : S.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = u.budget_pct;
   return html`<div class="grid g-2">
-    <div class="card" data-ai="provider"><div class="card-h"><h3>${ic("cpu", 17)} ${t("AI provayderi")}</h3>
+    <div class="card" data-ai="provider"><div class="card-h"><h2>${ic("cpu", 17)} ${t("AI provayderi")}</h2>
       ${d.effective ? html`<span class="badge b-green">${t("Model istifadə olunur")}</span>` : html`<span class="badge b-navy">${t("Oflayn mühərrik")}</span>`}</div>
       <div class="card-b stack">
         ${d.reason_text ? html`<div class="notice info" role="status">${ic("info", 15)}<div class="small">${d.reason_text}</div></div>` : ""}
@@ -170,7 +170,7 @@ function aiView(d) {
           [t("Operatorun icazəsi"), p.operator_open ? t("Açıq") : t("Bağlı")]].map(([k, v]) => html`<div>${k}</div><div class="small">${v}</div>`)}</div>
         <p class="small muted" style="margin:0">${t("Provayder, ünvan və açar yalnız serverdə (config.json və ya mühit dəyişənləri) dəyişir. Açar heç vaxt göstərilmir.")}</p>
         <div><button class="btn btn-sm" id="ai-test">${ic("bolt", 14)} ${t("Bağlantını yoxla")}</button></div></div></div>
-    <div class="card" data-ai="usage"><div class="card-h"><h3>${ic("chart", 17)} ${t("Bu ayın istifadəsi")}</h3><span class="small muted">${u.month}</span></div>
+    <div class="card" data-ai="usage"><div class="card-h"><h2>${ic("chart", 17)} ${t("Bu ayın istifadəsi")}</h2><span class="small muted">${u.month}</span></div>
       <div class="card-b stack">
         <div><div class="row between small"><span>${t("Büdcə")}</span><b id="ai-pct">${pct == null ? t("Büdcə təyin edilməyib") : t("{p}% istifadə olunub", { p: pct })}</b></div>
           ${progress(Math.min(100, pct || 0), pct >= 100 ? "coral" : pct >= 80 ? "amber" : "green", t("Büdcənin istifadəsi"))}</div>
@@ -182,7 +182,7 @@ function aiView(d) {
           <tbody>${u.courses.map((x) => html`<tr><td class="small">${x.code || "—"} ${x.name || ""}</td><td>${x.questions}</td><td>${x.calls}</td><td>${money(x.cost)}</td></tr>`)}</tbody></table></div>`
           : html`<p class="small muted" style="margin:0">${t("Bu ay tutora sual verilməyib.")}</p>`}
         <p class="tiny muted" style="margin:0">${t("Saylar adsızdır: şəxs üzrə istifadə və söhbətlərin mətni burada göstərilmir.")}</p></div></div>
-    <div class="card" data-ai="settings"><div class="card-h"><h3>${ic("sliders", 17)} ${t("Limitlər və büdcə")}</h3>
+    <div class="card" data-ai="settings"><div class="card-h"><h2>${ic("sliders", 17)} ${t("Limitlər və büdcə")}</h2>
       <button class="btn btn-sm btn-primary" id="ai-save">${t("Saxla")}</button></div><div class="card-b stack">
       <label class="row switch-row"><span class="switch"><input type="checkbox" id="ai-on" aria-describedby="ai-on-d" ${s.llm_enabled ? "checked" : ""}><span></span></span>
         <div><b class="small">${t("AI modelindən istifadə")}</b><div class="tiny muted" id="ai-on-d">${t("Bağlı olduqda tutor oflayn mühərriklə işləyir. Büdcə bitdikdə model özü bağlanır.")}</div></div></label>

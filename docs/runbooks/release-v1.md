@@ -51,7 +51,7 @@ Hər addım boş yerlərdən biri gələndən sonra mümkündür (mötərizədə
 2. **Yük testi (1).** Canlı məlumatdan əvvəl, ayrıca müvəqqəti bazada:
    `python tools/loadtest.py --scenario mixed --users 1000 --dataset university --seconds 300` və
    `--scenario exam --users 500 --dataset university --seconds 300`. Hədd: p95 < 500 ms, itki 0. Nəticə
-   `docs/perf/target.md`-yə yazılır, müvəqqəti baza silinir.
+   `docs/perf/target.md`-yə yazılır (cədvəl hazırdır, boşdur), müvəqqəti baza silinir.
 3. **Dalğa 0 (6).** İdxal `docs/runbooks/faculty-onboarding.md` ilə aparılır, sonra
    `M reconcile --wave 0 --source <mənbə> --dir <qovluq>` işlədilir. Fərq 0 olmalıdır, ya da hər fərqin izahı yazılır.
 4. **Hər rol üçün tüstü yoxlaması.** Tələbə, müəllim, dekanlıq, rəhbərlik və admin bir dəfə daxil olur, öz əsas

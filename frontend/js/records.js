@@ -99,7 +99,7 @@ route("/office/statements", async (el, p, q) => {
     let r;
     try { r = await api.get(`/api/journal/statements?page=${page}${status ? `&status=${status}` : ""}${term ? `&term=${term}` : ""}`); } catch (err) { mount(el, failed(err.message)); return; }
     mount(el, html`${pageHead(t("Qiymət cədvəlləri"), t("Fənn, qrup və cəhd üzrə cədvəllər: müəllim təhvil verir, dekanlıq bağlayır və ya qaytarır."), "", crumbs(t("Qiymət cədvəlləri")))}
-      <div class="card"><div class="card-h wrap"><h3>${r.term ? r.term.name : "—"}</h3>${termPick(terms, r.term, "st-term")}
+      <div class="card"><div class="card-h wrap"><h2>${r.term ? r.term.name : "—"}</h2>${termPick(terms, r.term, "st-term")}
         <label class="sr-only" for="st-status">${t("Vəziyyət")}</label><select class="input input-sm" id="st-status" style="max-width:min(220px,100%)">
           ${[["", t("Hamısı")], ["open", t("Açıq")], ["submitted", t("Təhvil verilib")], ["closed", t("Bağlanıb")]].map(([k, l]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}</select></div>
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Qiymət cədvəlləri")}"><table class="table"><thead><tr><th>${t("Fənn")}</th><th>${t("Qrup")}</th>
@@ -188,7 +188,7 @@ route("/academic/records", async (el, p, q) => {
     let r;
     try { r = await api.get("/api/journal/corrections?status=office_ok"); } catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
     pending = r.items;
-    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${t("Dekanlığın təsdiqlədiyi düzəlişlər")}</h3>
+    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h2>${t("Dekanlığın təsdiqlədiyi düzəlişlər")}</h2>
         ${r.items.length > 1 ? html`<button class="btn btn-sm btn-primary" id="k-all">${t("Hamısını tətbiq et ({n})", { n: r.items.length })}</button>` : ""}</div>
       ${r.items.length ? correctionsTable(r, (k) => (k.can_approve ? html`<button class="btn btn-sm btn-primary" data-apply="${k.id}">${t("Tətbiq et")}</button>
           <button class="btn btn-sm btn-ghost" data-no="${k.id}">${t("Rədd et")}</button>` : ""))
@@ -197,7 +197,7 @@ route("/academic/records", async (el, p, q) => {
   const orders = async () => {
     let r;
     try { r = await api.get("/api/academic/orders"); } catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
-    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${t("Əmrlər reyestri")}</h3>
+    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h2>${t("Əmrlər reyestri")}</h2>
         <button class="btn btn-sm btn-primary" id="o-new">${ic("plus", 14)} ${t("Əmr daxil et")}</button></div>
       ${r.items.length ? html`<div class="table-wrap" tabindex="0" role="region" aria-label="${t("Əmrlər reyestri")}"><table class="table"><thead><tr><th>${t("Nömrə")}</th><th>${t("Tarix")}</th>
         <th>${t("Mövzu")}</th><th>${t("Daxil edən")}</th><th>${t("Düzəliş")}</th><th></th></tr></thead><tbody>
@@ -225,7 +225,7 @@ route("/academic/records", async (el, p, q) => {
     let r;
     try { r = await api.get("/api/academic/schemes"); } catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
     const STATE = { pending: t("Təsdiq gözləyir"), approved: t("Təsdiqləndi"), rejected: t("Rədd edildi") };
-    mount(el, html`${head()}<div class="card"><div class="card-h"><h3>${t("Qiymətləndirmə və davamiyyət ayarlarının dəyişməsi")}</h3></div>
+    mount(el, html`${head()}<div class="card"><div class="card-h"><h2>${t("Qiymətləndirmə və davamiyyət ayarlarının dəyişməsi")}</h2></div>
       ${r.items.length ? html`<div class="list card-b">${r.items.map((x) => html`<div class="list-item"><div class="grow"><b class="small">${x.section === "grading" ? t("Qiymətləndirmə") : t("Davamiyyət")}</b>
           · <span class="small">${t("Qüvvəyə minir: {term}", { term: x.term_name || "—" })}</span> · <span class="small muted">${x.proposed_by_name || ""}</span>
           ${schemeValue(x.section, x.value)}
@@ -242,7 +242,7 @@ route("/academic/records", async (el, p, q) => {
     catch (err) { mount(el, html`${head()}${failed(err.message)}`); return; }
     terms = terms || await termsList();
     tm = r.term;
-    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h3>${tm ? tm.name : "—"}</h3>${termPick(terms, tm, "t-term")}</div><div class="card-b stack">
+    mount(el, html`${head()}<div class="card"><div class="card-h wrap"><h2>${tm ? tm.name : "—"}</h2>${termPick(terms, tm, "t-term")}</div><div class="card-b stack">
       ${tm && tm.closed_at ? html`<p style="margin:0">${sheetBadge("closed")} ${t("Semestr bağlanıb: {d}", { d: day(tm.closed_at) })}</p>`
         : html`<p class="small muted" style="margin:0">${t("Semestr yalnız bütün cədvəllər bağlandıqdan sonra bağlanır. Bundan sonra onun balları, davamiyyəti və dərsləri dəyişmir.")}</p>
           <p class="small" style="margin:0">${t("Bağlanmamış cədvəl: {n}", { n: open.total })}</p>

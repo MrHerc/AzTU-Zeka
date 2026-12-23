@@ -466,36 +466,38 @@ LEVELS = {"bachelor": ("Bakalavriat", "Bachelor's degree"), "master": ("Magistra
           "phd": ("Doktorantura", "Doctoral degree")}
 
 
-def holder(c, uid: int) -> dict:
+def holder(c, uid: int, at: datetime | None = None) -> dict:
     """A person as the registry and an official document name them (STAFF-1): the group's own faculty and specialty (None
     when the registry has none: never a default), the year of study counted from the group's admission year (an older
     demo's groups hold the year of study itself), the admission year, the group's when the account has none, and the dates
-    of the running term they study in (None between terms), never the profile's display text."""
+    of the running term they study in (None between terms), never the profile's display text. ``at``: the moment a document
+    speaks of (default now)."""
     h = row(c, "SELECT u.*, g.name grp, g.year gyear, g.study_form, f.name f_name, f.name_en f_en, f.code f_code, sp.name sp_name, sp.name_en sp_en, "
-               "sp.degree sp_degree, sp.years sp_years FROM users u LEFT JOIN study_groups g ON g.id=u.group_id "
+               "sp.degree sp_degree, sp.years sp_years, sp.years_extramural sp_ext FROM users u LEFT JOIN study_groups g ON g.id=u.group_id "
                "LEFT JOIN specialties sp ON sp.id=g.specialty_id LEFT JOIN departments d ON d.id=u.department_id "
                "LEFT JOIN faculties f ON f.id=COALESCE(g.faculty_id, sp.faculty_id, d.faculty_id) WHERE u.id=?", (uid,))
     if not h:
         return {}
-    h["group"], admitted, today = h["grp"], h["gyear"], now()
+    h["group"], admitted, today = h["grp"], h["gyear"], at or now()
     if admitted and admitted >= 1990:
         h["admission_year"] = h["admission_year"] or admitted
         h["year"] = max(1, today.year - (today.month < 9) - admitted + 1)
     else:
         h["year"] = admitted
     from ..modules.directory import service as directory        # here: the directory imports this module
-    term = directory.student_term(c, uid)
+    term = directory.student_term(c, uid, today.date().isoformat())
     h["term"] = (" – ".join(datetime.fromisoformat(term[k]).strftime("%d.%m.%Y") for k in ("teaching_start", "exam_end"))
                  if term else None)
     h["faculty"] = {"name": h["f_name"], "name_en": h["f_en"], "short": h["f_code"]} if h["f_name"] else None
     level = LEVELS.get(h["sp_degree"] or "", (None, None))
-    h["specialty"] = {"name": h["sp_name"], "name_en": h["sp_en"], "level": level[0], "level_en": level[1], "years": h["sp_years"]} if h["sp_name"] else None
+    h["specialty"] = {"name": h["sp_name"], "name_en": h["sp_en"], "level": level[0], "level_en": level[1], "years": h["sp_years"],
+                      "years_extramural": h["sp_ext"]} if h["sp_name"] else None
     return h
 
 
-def _snapshot(c, holder_id, issued_by, data) -> dict:
+def _snapshot(c, holder_id, issued_by, data, at: datetime) -> dict:
     """Everything a document is shown with, gathered once at issue (Task 45): /doc and /verify read only this."""
-    h = holder(c, holder_id)
+    h = holder(c, holder_id, at)
     issuer = row(c, "SELECT full_name FROM users WHERE id=?", (issued_by,)) if issued_by else None
     transcript = None
     if (data or {}).get("type") == "transcript":
@@ -519,7 +521,7 @@ def issue_document(c, kind, holder_id, title, data, issued_by, prefix, request_i
         if not row(c, "SELECT 1 FROM documents WHERE verify_code=?", (code,)):
             break
     payload = canonical({"v": 3, "kind": kind, "title": title, "reg_no": reg_no, "verify_code": code, "issued_at": iso(when),
-                         "data": data, **_snapshot(c, holder_id, issued_by, data)})
+                         "data": data, **_snapshot(c, holder_id, issued_by, data, when)})
     digest = hashlib.sha256(payload.encode()).hexdigest()
     did = c.execute("INSERT INTO documents(kind,request_id,holder_id,title,reg_no,verify_code,data,hash,issued_by,issued_at,status,payload)"
                     " VALUES(?,?,?,?,?,?,?,?,?,?,'valid',?)",
@@ -953,7 +955,7 @@ def seed(c):
         students.append(c.execute(
             "INSERT INTO users(username,full_name,patronymic,role,title,group_id,color,consent_at,synthetic,student_no,admission_year,funding,form)"
             " VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?)",
-            (f"s{len(students):03d}", name, f"{father} {'qızı' if female else 'oğlu'}", "student", "Kompüter mühəndisliyi · 2-ci kurs",
+            (f"s{len(students):03d}", name, f"{father} {'qızı' if female else 'oğlu'}", "student", "Kompüter mühəndisliyi",
              rng.choice(list(gids.values())), rng.choice(COLORS), iso(t0 - timedelta(days=15)), f"25-1{rng.randint(10000, 99999)}",
              2025, rng.choice(["Dövlət sifarişi", "Dövlət sifarişi", "Ödənişli"]), "Əyani")).lastrowid)
     depts = ["Elektronika", "Kompüter texnologiyaları", "Ali riyaziyyat", "Fizika", "Mühəndis qrafikası", "Xarici dillər"]

@@ -103,7 +103,7 @@ async function run(id, fn, out) {
     await sleep(400);
     const toasts = await x.p.$$eval(".toast", (xs) => xs.map((t) => t.innerText));
     const counts = await x.p.$eval("#page .page-head + p", (n) => n.innerText).catch(() => "");
-    return { demoPosts: x.S.demo - before, toasts, counts, card: await x.p.$eval("#cv-close", (b) => b.closest(".card").querySelector("h3").innerText), errors: x.S.errors };
+    return { demoPosts: x.S.demo - before, toasts, counts, card: await x.p.$eval("#cv-close", (b) => b.closest(".card").querySelector("h2").innerText), errors: x.S.errors };
   }, out);
 
   // the walk of 2026-12 (S17): a course with no syllabus yet shows the head teacher's lessons to a reviewer, with no
@@ -544,7 +544,7 @@ async function run(id, fn, out) {
     const offered = !!(await x.p.$("#rd-decide"));
     await x.p.click("#rd-decide");
     await x.p.waitForSelector(".modal #sv-note");
-    const title = await x.p.$eval(".modal .modal-h h3", (n) => n.textContent);
+    const title = await x.p.$eval(".modal .modal-h h2", (n) => n.textContent);
     const approved = await said(x.p, async () => { await x.p.click(".modal .modal-f button:has-text('Təsdiqlə')"); await confirmed(x.p); });
     await x.ctx.close();
     // SYL-W7: the academic office's window over a published version says what a comment does; the version goes back

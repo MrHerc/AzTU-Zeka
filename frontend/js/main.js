@@ -284,32 +284,32 @@ route("/profile", async (el) => {
   mount(el, html`${pageHead(t("Profil və tənzimləmələr"), t("Şəxsi məlumatlar, görünüş və məxfilik."), "", [[t("Əsas"), HOME[me.role]], [t("Profil")]])}
     <div class="grid g-2">
       <div class="stack">
-        <div class="card"><div class="card-h"><h3>${ic("user", 17)} ${t("Şəxsi məlumatlar")}</h3><span class="badge b-gray">${t("Universitet reyestrindən")}</span></div>
+        <div class="card"><div class="card-h"><h2>${ic("user", 17)} ${t("Şəxsi məlumatlar")}</h2><span class="badge b-gray">${t("Universitet reyestrindən")}</span></div>
           <div class="card-b"><div class="review-grid">${rows_.map(([k, v]) => html`<div>${k}</div><div>${v || "—"}</div>`)}</div>
           <p class="small muted mt">${t("Məlumatlarda səhv varsa, dekanlığa sərbəst ərizə ilə müraciət edin.")} ${me.role === "student" && serviceOpen("/student/services?new=free_application") ? html`<a class="in-text" href="#/student/services?new=free_application">${t("Ərizə yaz")}</a>` : ""}</p></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("Məxfilik")}</h3></div><div class="card-b stack" id="privacy-box"><span class="small muted">…</span></div></div>
+        <div class="card"><div class="card-h"><h2>${ic("shield", 17)} ${t("Məxfilik")}</h2></div><div class="card-b stack" id="privacy-box"><span class="small muted">…</span></div></div>
       </div>
       <div class="stack">
-        <div class="card"><div class="card-h"><h3>${ic("sliders", 17)} ${t("Görünüş və dil")}</h3></div><div class="card-b stack">
+        <div class="card"><div class="card-h"><h2>${ic("sliders", 17)} ${t("Görünüş və dil")}</h2></div><div class="card-b stack">
           <div class="set-row"><div><b>${t("İnterfeys dili")}</b><div class="small muted">${t("Fənn materialları tədris dilində qalır.")}</div></div>${langSwitch()}</div>
           <div class="set-row"><div><b>${t("Tema")}</b><div class="small muted">${t("Açıq və ya tünd görünüş")}</div></div>
             <div class="seg" role="group"><button class="${S.theme !== "dark" ? "active" : ""}" data-theme-set="light">${ic("sun", 14)} ${t("Açıq tema")}</button><button class="${S.theme === "dark" ? "active" : ""}" data-theme-set="dark">${ic("moon", 14)} ${t("Tünd tema")}</button></div></div>
           <div class="set-row"><div><b>${t("Sol panel")}</b><div class="small muted">${t("Yığılmış rejimdə yalnız ikonlar görünür. Qısayol: [")}</div></div>
             <div class="seg" role="group"><button class="${!collapsed ? "active" : ""}" data-sb="open">${t("Açıq")}</button><button class="${collapsed ? "active" : ""}" data-sb="collapsed">${t("Yığılmış")}</button></div></div>
         </div></div>
-        <div class="card"><div class="card-h"><h3>${ic("shield", 17)} ${t("İki addımlı giriş")}</h3><span class="badge ${S.user.mfa_enabled ? "b-green" : "b-gray"}">${S.user.mfa_enabled ? t("Aktiv") : t("Qoşulmayıb")}</span></div><div class="card-b stack">
+        <div class="card"><div class="card-h"><h2>${ic("shield", 17)} ${t("İki addımlı giriş")}</h2><span class="badge ${S.user.mfa_enabled ? "b-green" : "b-gray"}">${S.user.mfa_enabled ? t("Aktiv") : t("Qoşulmayıb")}</span></div><div class="card-b stack">
           <p class="small muted" style="margin:0">${S.user.mfa_enabled ? t("Girişdə parolla yanaşı telefonunuzdakı kod soruşulur.") : t("Parolunuz oğurlansa belə, telefonunuz olmadan hesabınıza daxil olmaq mümkün olmayacaq.")}</p>
           ${!S.user.mfa_enabled ? html`<button class="btn btn-sm" id="mfa-on" style="align-self:flex-start">${t("Qoş")}</button>`
             : me.role === "student" ? html`<button class="btn btn-sm btn-ghost" id="mfa-off" style="align-self:flex-start">${t("Söndür")}</button>`
             : html`<p class="small muted" style="margin:0">${t("İşçi hesabında məcburidir. Telefonu itirsəniz, administrator sıfırlayır.")}</p>`}</div></div>
-        ${S.app.sso && S.app.sso.enabled ? html`<div class="card"><div class="card-h"><h3>${ic("link", 17)} ${t("Universitet hesabı (SSO)")}</h3></div><div class="card-b stack" id="sso-box"><span class="small muted">…</span></div></div>` : ""}
-        ${["student", "teacher", "dept_head"].includes(me.role) ? html`<div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Təqvim lenti")}</h3></div>
+        ${S.app.sso && S.app.sso.enabled ? html`<div class="card"><div class="card-h"><h2>${ic("link", 17)} ${t("Universitet hesabı (SSO)")}</h2></div><div class="card-b stack" id="sso-box"><span class="small muted">…</span></div></div>` : ""}
+        ${["student", "teacher", "dept_head"].includes(me.role) ? html`<div class="card"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Təqvim lenti")}</h2></div>
           <div class="card-b stack" id="cal-box"><span class="small muted">…</span></div></div>` : ""}
-        <div class="card"><div class="card-h"><h3>${ic("lock", 17)} ${t("Sessiyalarım")}</h3></div><div class="card-b stack" id="sessions-box"><span class="small muted">…</span></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("bell", 17)} ${t("Bildirişlər")}</h3></div><div class="card-b stack">
+        <div class="card"><div class="card-h"><h2>${ic("lock", 17)} ${t("Sessiyalarım")}</h2></div><div class="card-b stack" id="sessions-box"><span class="small muted">…</span></div></div>
+        <div class="card"><div class="card-h"><h2>${ic("bell", 17)} ${t("Bildirişlər")}</h2></div><div class="card-b stack">
           <p class="small muted" style="margin:0">${t("Bu cihazda push bildirişləri, e-poçt, sakit saatlar və bildiriş alan cihazlar.")}</p>
           <button class="btn btn-sm" data-go="/profile/notifications" style="align-self:flex-start">${ic("sliders", 15)} ${t("Bildiriş ayarları")}</button></div></div>
-        <div class="card"><div class="card-h"><h3>${ic("compass", 17)} ${t("Bələdçilər")}</h3><span class="badge b-blue">${done} / ${tours.length}</span></div><div class="card-b stack">
+        <div class="card"><div class="card-h"><h2>${ic("compass", 17)} ${t("Bələdçilər")}</h2><span class="badge b-blue">${done} / ${tours.length}</span></div><div class="card-b stack">
           <div class="small muted">${t("Səhifə bələdçilərinin neçəsini keçdiyinizi göstərir.")}</div>
           <div class="progress"><span style="width:${tours.length ? Math.round((100 * done) / tours.length) : 0}%"></span></div>
           <div class="row wrap"><button class="btn btn-sm" id="tour">${ic("play", 15)} ${t("Tanışlıq turunu yenidən başlat")}</button>

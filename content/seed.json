@@ -18,7 +18,7 @@
   "specialty": {"name": "Kompüter mühəndisliyi", "name_en": "Computer Engineering", "level": "Bakalavriat", "level_en": "Bachelor's degree", "years": 4},
   "groups": [{"name": "İT-25-1", "year": 2025, "monitor": "aysel"}, {"name": "İT-25-2", "year": 2025}, {"name": "KM-25-1", "year": 2025}],
   "users": [
-    {"username": "aysel", "full_name": "Aysel Məmmədova", "patronymic": "Elçin qızı", "role": "student", "title": "Kompüter mühəndisliyi · 2-ci kurs", "group": "İT-25-1", "color": "#2b5aa8",
+    {"username": "aysel", "full_name": "Aysel Məmmədova", "patronymic": "Elçin qızı", "role": "student", "title": "Kompüter mühəndisliyi", "group": "İT-25-1", "color": "#2b5aa8",
      "student_no": "25-104873", "admission_year": 2025, "funding": "Dövlət sifarişi", "form": "Əyani"},
     {"username": "rauf", "full_name": "Rauf Əliyev", "role": "teacher", "title": "Dosent, Elektronika kafedrası", "color": "#1a2355", "dept": "Elektronika"},
     {"username": "leyla", "full_name": "Leyla Həsənova", "role": "teacher", "title": "Baş müəllim, Kompüter texnologiyaları kafedrası", "color": "#0e9f6e", "dept": "Kompüter texnologiyaları"},

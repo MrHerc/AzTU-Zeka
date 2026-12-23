@@ -126,7 +126,7 @@ route("/news", async (el, p, q) => {
         <div id="feed"></div>
       </div>
       <div class="stack news-side">
-        <div class="card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Yaxınlaşan tədbirlər")}</h3></div>
+        <div class="card"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Yaxınlaşan tədbirlər")}</h2></div>
           <div class="card-b list" id="upc">${d.upcoming.length ? d.upcoming.map(eventRow)
             : empty("calendar", t("Yaxın tədbir yoxdur"), t("Yeni tədbirlər elan olunan kimi burada görünəcək."))}</div></div>
         ${achievementsBanner()}
@@ -174,7 +174,7 @@ route("/news/:id", async (el, p) => {
           ${n.body ? md(n.body) : html`<p class="muted">${t("Bu xəbər üçün ətraflı mətn əlavə edilməyib.")}</p>`}
         </article>
         <div class="stack news-side">
-          ${n.event_start ? html`<div class="card accent event-card"><div class="card-h"><h3>${ic("calendar", 17)} ${t("Tədbir")}</h3>${n.past ? html`<span class="badge b-gray">${t("Başa çatıb")}</span>` : ""}</div>
+          ${n.event_start ? html`<div class="card accent event-card"><div class="card-h"><h2>${ic("calendar", 17)} ${t("Tədbir")}</h2>${n.past ? html`<span class="badge b-gray">${t("Başa çatıb")}</span>` : ""}</div>
             <div class="card-b stack">
               <div class="row event-when">${datebox(n.event_start)}<div><b>${fmtDayLong(n.event_start)}</b><div class="small muted">${fmtTime(n.event_start)} – ${fmtTime(n.event_end)}</div></div></div>
               <div class="row small">${ic("pin", 15)} ${n.location}</div>
@@ -187,7 +187,7 @@ route("/news/:id", async (el, p) => {
                 : n.past ? html`<div class="tiny muted center">${t("Tədbir başa çatıb. Qeydiyyat bağlıdır.")}</div>`
                 : n.event_start ? html`<div class="tiny muted center">${t("Bu tədbir üçün qeydiyyat tələb olunmur.")}</div>` : ""}
               <button class="btn btn-block" id="ics">${ic("download", 15)} ${t("Təqvimə əlavə et (.ics)")}</button></div></div>` : ""}
-          ${n.related.length ? html`<div class="card"><div class="card-h"><h3>${ic("news", 17)} ${t("Oxşar xəbərlər")}</h3></div>
+          ${n.related.length ? html`<div class="card"><div class="card-h"><h2>${ic("news", 17)} ${t("Oxşar xəbərlər")}</h2></div>
             <div class="card-b list">${n.related.map((r) => html`<a class="list-item click" href="#/news/${r.id}">
               <span class="stat-ic tone-${(r.cover || {}).tone || "navy"}" style="width:34px;height:34px;color:#fff">${ic((r.cover || {}).icon || "news", 16)}</span>
               <div class="grow"><b class="small">${r.title}</b><div class="tiny muted">${ago(r.published_at)}</div></div>${ic("chevron", 14)}</a>`)}</div></div>` : ""}
@@ -216,7 +216,7 @@ route("/staff/news", async (el, p, q) => {
   const draw = () => {
     const drafts = d.items.filter((n) => n.status === "draft");
     const live = d.items.filter((n) => n.status === "published");
-    const section = (title, list, isDraft) => html`<div class="card"><div class="card-h"><h3>${ic(isDraft ? "edit" : "news", 17)} ${title}</h3><span class="muted small">${t("{n}", { n: list.length })}</span></div>
+    const section = (title, list, isDraft) => html`<div class="card"><div class="card-h"><h2>${ic(isDraft ? "edit" : "news", 17)} ${title}</h2><span class="muted small">${t("{n}", { n: list.length })}</span></div>
       <div class="card-b ${list.length ? "no-pad" : ""}">${list.length ? html`<div class="table-wrap"><table class="table"><thead><tr>
         <th>${t("Xəbər")}</th><th>${t("Növ")}</th><th>${t("Hədəf auditoriya")}</th><th>${t("Dərc")}</th><th>${t("Oxunma")}</th><th>${t("Qeydiyyatlar")}</th><th class="right">${t("Əməliyyatlar")}</th></tr></thead><tbody>
         ${list.map((n) => html`<tr><td><div class="row"><span class="stat-ic tone-${(n.cover || {}).tone || "navy"}" style="width:34px;height:34px;color:#fff">${ic((n.cover || {}).icon || "news", 16)}</span>

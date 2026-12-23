@@ -72,11 +72,11 @@ route("/radar", async (el, p, q) => {
         <div class="stat-l">${t("Plandan sonra riski azalanlar")}${im.avg_delta != null ? html` · <b class="rd-delta down">${num(im.avg_delta, 1)}</b> ${t("bal")}` : ""}</div></div></div>
     </div>
     <div class="grid g-12 mt">
-        <div class="card" id="rd-trend"><div class="card-h"><h3>${ic("chart", 17)} ${t("Həftəlik dinamika")}</h3>${infoTip(t("Hər həftə üçün risk həmin həftənin məlumatları ilə yenidən hesablanır. Semestrin əvvəlində məlumat az olduğu üçün risk aşağı görünür."))}</div>
+        <div class="card" id="rd-trend"><div class="card-h"><h2>${ic("chart", 17)} ${t("Həftəlik dinamika")}</h2>${infoTip(t("Hər həftə üçün risk həmin həftənin məlumatları ilə yenidən hesablanır. Semestrin əvvəlində məlumat az olduğu üçün risk aşağı görünür."))}</div>
           <div class="card-b">${lineChart({ labels, series: [{ name: t("Yüksək risk"), values: d.trend.map((x) => x.high), color: LV.high[2] }, { name: t("Diqqət"), values: d.trend.map((x) => x.watch), color: LV.watch[2] }],
             label: t("Həftəlik risk dinamikası"), height: 210 })}
             <div class="row small mt-sm"><span class="dot" style="background:${LV.high[2]};box-shadow:none"></span>${t("Yüksək risk")}<span class="dot" style="background:${LV.watch[2]};box-shadow:none;margin-left:8px"></span>${t("Diqqət")}</div></div></div>
-        <div class="card" id="rd-impact"><div class="card-h"><h3>${ic("trend", 17)} ${t("Planların təsiri")}</h3>${infoTip(t("Plan göndərilən andakı risk balı ilə indiki bal müqayisə olunur. Ən azı 7 gün əvvəl göndərilmiş planlar ölçülür."))}</div>
+        <div class="card" id="rd-impact"><div class="card-h"><h2>${ic("trend", 17)} ${t("Planların təsiri")}</h2>${infoTip(t("Plan göndərilən andakı risk balı ilə indiki bal müqayisə olunur. Ən azı 7 gün əvvəl göndərilmiş planlar ölçülür."))}</div>
           <div class="card-b list">${im.items.length ? im.items.slice(0, 6).map((x) => html`<div class="list-item click" data-go="/radar/student/${x.student_id}?course=${x.course_id}">
             ${avatar(x.student, "#64748b", "sm")}<div class="grow"><b class="small">${x.student}</b><div class="tiny muted">${x.code} · ${x.status === "completed" ? t("Tamamlanıb") : t("{d}/{n} addım", { d: x.progress.done, n: x.progress.total })} · ${ago(x.created_at)}</div></div>
             ${x.fresh ? html`<span class="badge b-blue" title="${t("Nəticə plan göndərildikdən 7 gün sonra ölçülür.")}">${ic("clock", 11)} ${t("Ölçülür")}</span>`
@@ -85,7 +85,7 @@ route("/radar", async (el, p, q) => {
     </div>
     <div class="grid g-12 mt">
       <div class="card" id="rd-list">
-        <div class="card-h"><h3>${ic("activity", 17)} ${t("Diqqət tələb edən tələbələr")}</h3>${legend()}</div>
+        <div class="card-h"><h2>${ic("activity", 17)} ${t("Diqqət tələb edən tələbələr")}</h2>${legend()}</div>
         <div class="rd-tools"><div class="seg" role="group" aria-label="${t("Tələbələrin süzgəci")}" id="rd-filter">
             <button data-f="risk" class="active" aria-pressed="true">${t("Riskli")} <span class="count-pill">${k.high + k.watch}</span></button>
             <button data-f="high" aria-pressed="false">${t("Yüksək")} <span class="count-pill">${k.high}</span></button>
@@ -94,14 +94,14 @@ route("/radar", async (el, p, q) => {
           <input class="input input-sm rd-search" id="rd-q" type="search" placeholder="${t("Ad və ya qrup…")}" aria-label="${t("Tələbə axtar")}"></div>
         <div id="rd-rows"></div></div>
       <div class="stack">
-        <div class="card" id="rd-gaps"><div class="card-h"><h3>${ic("layers", 17)} ${t("Qrup üzrə anlayış boşluqları")}</h3>${infoTip(t("Bir neçə riskli tələbənin eyni anda çətinlik çəkdiyi mövzular. Bu, tələbəyə deyil, dərsə aid siqnaldır: mövzunu növbəti dərsdə qısa təkrarlamaq tövsiyə olunur."))}</div>
+        <div class="card" id="rd-gaps"><div class="card-h"><h2>${ic("layers", 17)} ${t("Qrup üzrə anlayış boşluqları")}</h2>${infoTip(t("Bir neçə riskli tələbənin eyni anda çətinlik çəkdiyi mövzular. Bu, tələbəyə deyil, dərsə aid siqnaldır: mövzunu növbəti dərsdə qısa təkrarlamaq tövsiyə olunur."))}</div>
           <div class="card-b list">${d.gaps.length ? d.gaps.map((g) => html`<div class="list-item"><span class="stat-ic ic-violet" style="width:34px;height:34px">${ic("layers", 16)}</span>
             <div class="grow"><b class="small">${g.topic}</b><div class="tiny muted">${g.code} · ${t("{n} riskli tələbə", { n: g.students })}${g.material ? html` · ${g.material}` : ""}</div></div>
             ${g.chunk_id ? html`<button class="btn btn-sm" data-src="${g.chunk_id}">${ic("eye", 13)} ${t("Mənbə")}</button>` : ""}</div>`)
             : empty("check", t("Qrup üzrə boşluq yoxdur"), t("Riskli tələbələr arasında ortaq çətin mövzu tapılmadı."))}</div></div>
       </div>
     </div>
-    <div class="card mt" id="rd-model"><div class="card-h"><h3>${ic("shield", 17)} ${t("Model necə işləyir")}</h3><span class="badge b-gray">${t("Yüksək risk ≥ {h} · Diqqət ≥ {w}", { h: d.model.levels.high, w: d.model.levels.watch })}</span></div>
+    <div class="card mt" id="rd-model"><div class="card-h"><h2>${ic("shield", 17)} ${t("Model necə işləyir")}</h2><span class="badge b-gray">${t("Yüksək risk ≥ {h} · Diqqət ≥ {w}", { h: d.model.levels.high, w: d.model.levels.watch })}</span></div>
       <div class="card-b"><div class="rd-model">${Object.entries(d.model.weights).map(([key, w]) => html`<div><b><span class="rd-key"><i class="rd-${key}"></i></span>${DRV_LABEL[key]}</b><div class="w">${w}</div><div class="tiny muted">${{
           attendance: t("Üzrsüz qayıblar və ardıcıl buraxılan dərslər. Üzrlü qayıblar sayılmır."),
           assessment: t("Cari ballar və test nəticələri, nəticənin azalması."),
@@ -171,15 +171,15 @@ route("/radar/student/:id", async (el, p, q) => {
             <div class="rd-meter"><span style="width:${(100 * x.points) / x.weight}%;background:${DRV[x.key][1]}"></span></div>
             ${x.evidence.length ? html`<ul class="rd-ev">${x.evidence.map((ev) => html`<li>${ev}</li>`)}</ul>` : html`<ul class="rd-ev"><li class="muted">${t("Bu siqnal üzrə problem yoxdur")}</li></ul>`}</div>`)}
         </div></div>
-        <div class="card"><div class="card-h"><h3>${ic("trend", 17)} ${t("Riskin dinamikası")}</h3><span class="small muted">${t("həftəlik")}</span></div>
+        <div class="card"><div class="card-h"><h2>${ic("trend", 17)} ${t("Riskin dinamikası")}</h2><span class="small muted">${t("həftəlik")}</span></div>
           <div class="card-b">${lineChart({ labels: hist.map((x) => fmtDayMonth(x.as_of)), series: [{ name: t("Risk balı"), values: hist.map((x) => x.score), color: LV[lv][2] }],
             target: { value: 50, label: t("Yüksək risk həddi") }, max: 100, height: 200, label: t("Riskin dinamikası") })}</div></div>
         <div class="grid g-2">
-          <div class="card"><div class="card-h"><h3>${ic("calcheck", 17)} ${t("Son dərslər")}</h3></div><div class="card-b">
+          <div class="card"><div class="card-h"><h2>${ic("calcheck", 17)} ${t("Son dərslər")}</h2></div><div class="card-b">
             <div class="rd-dots">${d.lessons.map((x) => html`<span class="rd-dot ${x.status}" title="${fmtDate(x.day)} ${x.start} · ${ATT_LABEL[x.status] || x.status}${x.topic ? " · " + x.topic : ""}">${x.status === "absent" ? "✕" : x.status === "excused" ? "+" : x.status === "late" ? "!" : ""}</span>`)}</div>
             <div class="rd-legend mt-sm">${["present", "late", "absent", "excused"].map((s) => html`<span class="rd-key"><i class="rd-dot ${s}" style="width:10px;height:10px;border-radius:3px"></i>${ATT_LABEL[s]}</span>`)}</div>
             ${att.missed_topics.length ? html`<div class="small mt">${t("Buraxılmış mövzular")}: <b>${att.missed_topics.join(", ")}</b></div>` : ""}</div></div>
-          <div class="card"><div class="card-h"><h3>${ic("quiz", 17)} ${t("Testlər və ballar")}</h3></div><div class="card-b">
+          <div class="card"><div class="card-h"><h2>${ic("quiz", 17)} ${t("Testlər və ballar")}</h2></div><div class="card-b">
             ${asm.series.length ? asm.series.map((x) => html`<div class="bar-row"><span class="ellipsis small" title="${x.title}">${x.title}</span>${progress(x.percent, x.percent < 50 ? "coral" : "green", x.title)}<b class="right small">${x.percent}%</b></div>`)
               : html`<div class="small muted">${t("Test cəhdi yoxdur")}</div>`}
             <div class="rd-compare mt">
@@ -189,16 +189,16 @@ route("/radar/student/:id", async (el, p, q) => {
         </div>
       </div>
       <div class="stack">
-        ${pr.recommendation ? html`<div class="card rd-rec" id="rd-rec"><div class="card-h"><h3>${ic("sparkles", 17)} ${t("Tövsiyə olunan addım")}</h3><span class="badge b-violet">${KIND[pr.recommendation.kind][0]}</span></div>
+        ${pr.recommendation ? html`<div class="card rd-rec" id="rd-rec"><div class="card-h"><h2>${ic("sparkles", 17)} ${t("Tövsiyə olunan addım")}</h2><span class="badge b-violet">${KIND[pr.recommendation.kind][0]}</span></div>
           <div class="card-b"><p class="small" style="margin:0">${pr.recommendation.text}</p>
           ${pr.recommendation.cc_office ? html`<div class="notice warn mt">${ic("inbox", 15)}<div class="small">${t("Davamiyyət siqnalı güclüdür — plan göndərildikdə dekanlıq da xəbərdar ediləcək.")}</div></div>` : ""}
           ${d.can_act && !open ? html`<button class="btn btn-ai btn-block mt" id="rd-make2">${ic("wand", 16)} ${t("Planı hazırla və bax")}</button>` : ""}
           ${open ? html`<div class="notice ok mt">${ic("check", 15)}<div class="small">${t("Bu fənn üzrə dəstək planı artıq göndərilib.")}</div></div>` : ""}</div></div>`
           : html`<div class="card pad">${empty("check", t("Müdaxilə tələb olunmur"), t("Risk normal həddədir. Radar vəziyyəti izləməyə davam edir."))}</div>`}
-        ${pr.gaps.filter((g) => g.score >= 2).length ? html`<div class="card"><div class="card-h"><h3>${ic("layers", 17)} ${t("Anlayış boşluqları")}</h3>${infoTip(t("Son 4 həftədə tutorda tez-tez soruşulan və məşqdə və ya testdə səhv cavablandırılan mövzular."))}</div>
+        ${pr.gaps.filter((g) => g.score >= 2).length ? html`<div class="card"><div class="card-h"><h2>${ic("layers", 17)} ${t("Anlayış boşluqları")}</h2>${infoTip(t("Son 4 həftədə tutorda tez-tez soruşulan və məşqdə və ya testdə səhv cavablandırılan mövzular."))}</div>
           <div class="card-b list">${pr.gaps.filter((g) => g.score >= 2).map((g) => html`<div class="list-item"><span class="rd-gap">${g.topic}</span><span class="grow"></span>
             <span class="tiny muted nowrap">${t("{a} sual · {w} səhv", { a: g.asks, w: g.wrong })}</span></div>`)}</div></div>` : ""}
-        <div class="card" id="rd-plans"><div class="card-h"><h3>${ic("target", 17)} ${t("Dəstək planları")}</h3><span class="small muted">${d.interventions.length}</span></div>
+        <div class="card" id="rd-plans"><div class="card-h"><h2>${ic("target", 17)} ${t("Dəstək planları")}</h2><span class="small muted">${d.interventions.length}</span></div>
           <div class="card-b">${d.interventions.length ? d.interventions.map((x) => html`<div class="rd-iv">
             <div class="row between wrap"><b class="small">${x.plan.title}</b>${x.status === "open" ? html`<span class="badge b-violet">${t("Açıq")}</span>` : x.status === "completed" ? html`<span class="badge b-green">${t("Tamamlanıb")}</span>` : html`<span class="badge b-gray">${x.status}</span>`}</div>
             <div class="tiny muted">${x.author} · ${fmtDate(x.created_at)} · ${t("o zamankı risk: {s}", { s: num(x.risk_before, 0) })}</div>
@@ -281,11 +281,11 @@ route("/student/plan/:id?", async (el, p) => {
               <div class="small muted">${t("{author} hazırlayıb · {when}", { author: pl.author, when: fmtDate(pl.created_at) })}</div></div></div></div>
           ${pl.note ? html`<div class="rd-quote">${ic("message", 14)} ${pl.note}<div class="tiny muted mt-sm">— ${pl.author}</div></div>` : ""}
           ${pl.status === "completed" ? html`<div class="notice ok">${ic("award", 18)}<div><b>${t("Əla nəticə!")}</b> ${t("Planın bütün addımlarını yerinə yetirdiniz. Müəlliminiz xəbərdar edildi.")}</div></div>` : ""}
-          <div class="card" id="plan-steps"><div class="card-h"><h3>${ic("list", 17)} ${t("Addımlar")}</h3><span class="small muted">${t("{d} / {n} yerinə yetirilib", { d: pg.done, n: pg.total })}</span></div>
+          <div class="card" id="plan-steps"><div class="card-h"><h2>${ic("list", 17)} ${t("Addımlar")}</h2><span class="small muted">${t("{d} / {n} yerinə yetirilib", { d: pg.done, n: pg.total })}</span></div>
             <div class="card-b">${planSteps(plan, { interactive: pl.status === "open", links: pl.status === "open" })}</div></div>
         </div>
         <div class="stack">
-          <div class="card"><div class="card-h"><h3>${ic("help", 17)} ${t("Bu plan nədir?")}</h3></div><div class="card-b stack small">
+          <div class="card"><div class="card-h"><h2>${ic("help", 17)} ${t("Bu plan nədir?")}</h2></div><div class="card-b stack small">
             <div>${t("Bu, qiymət və ya cəza deyil. Müəlliminiz mövzunu daha yaxşı mənimsəməniz üçün qısa addımlar seçib.")}</div>
             <div>${ic("sparkles", 14)} ${t("Mövzu addımları tutorda açılır — cavablar müəllimin mühazirələrinə əsaslanır.")}</div>
             <div>${ic("check", 14)} ${t("Tutorda izah istədikdə və məşqdə düzgün cavab verdikdə addım avtomatik qeyd olunur.")}</div>
@@ -336,7 +336,7 @@ export function radarLeaderCard(box, s) {
   if (!box) return;
   if (!s) { box.remove(); return; }            // before the first radar.summary run; the line above says so
   const trend = s.trend || [];                 // a summary written before Task 42's F1 has no trend or courses
-  mount(box, html`<div class="card mt" id="leader-radar"><div class="card-h"><h3>${ic("activity", 17)} ${t("Zəka Radar · erkən xəbərdarlıq")}</h3><a class="small" href="#/radar">${t("Radarı aç")} ${ic("arrow", 13)}</a></div>
+  mount(box, html`<div class="card mt" id="leader-radar"><div class="card-h"><h2>${ic("activity", 17)} ${t("Zəka Radar · erkən xəbərdarlıq")}</h2><a class="small" href="#/radar">${t("Radarı aç")} ${ic("arrow", 13)}</a></div>
     <div class="card-b grid g-12"><div>${lineChart({ labels: trend.map((x) => fmtDayMonth(x.week_start)), series: [{ name: t("Yüksək risk"), values: trend.map((x) => x.high), color: LV.high[2] }, { name: t("Diqqət"), values: trend.map((x) => x.watch), color: LV.watch[2] }], height: 170, label: t("Həftəlik risk dinamikası") })}</div>
       <div class="stack sm">
         <div class="row between"><span class="small muted">${t("Yüksək risk")}</span><b class="rd-score high">${s.high}</b></div>

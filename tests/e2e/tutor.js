@@ -169,7 +169,7 @@ async function teacher() {
     const text = await p.textContent("#tab");
     out.fewBadge = text.includes("5-dən az");
     out.names = X.names.filter((n) => text.includes(n));
-    out.sections = await p.$$eval("#tab .card-h h3", (ns) => ns.map((n) => n.textContent.trim()));
+    out.sections = await p.$$eval("#tab .card-h h2", (ns) => ns.map((n) => n.textContent.trim()));
     out.notProof = text.includes("Bu say pozuntu sübutu deyil");
     await p.goto(`${base}/#/teacher/course/${X.few}?tab=insights`);
     await settled(p);

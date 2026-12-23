@@ -102,7 +102,7 @@ route("/proctor/:id", async (el, p) => {
       <div class="px-grid"><div class="card"><div class="table-wrap"><table class="table px-table"><thead><tr><th>${t("Tələbə")}</th><th>${t("Vəziyyət")}</th>
         <th>${t("İrəliləyiş")}</th><th>${t("Qalan vaxt")}</th><th>${t("Son görünmə")}</th><th>${t("Hadisələr")}</th><th></th></tr></thead>
         <tbody id="px-rows"></tbody></table></div></div>
-      <div class="card px-feed"><div class="card-h"><h3>${ic("list", 16)} ${t("İmtahan jurnalı")}</h3></div><div class="card-b list" id="px-feed"></div></div></div>`);
+      <div class="card px-feed"><div class="card-h"><h2>${ic("list", 16)} ${t("İmtahan jurnalı")}</h2></div><div class="card-b list" id="px-feed"></div></div></div>`);
     update();
   };
 

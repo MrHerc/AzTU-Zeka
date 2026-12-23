@@ -47,21 +47,21 @@ route("/teacher/academy", async (el) => {
         <span class="badge">${ic("award", 12)} ${t("{n} sertifikat", { n: a.certificates.length })}</span><span class="badge">${t("{done}/{total} modul", { done, total })}</span></div></div>
       ${ring(pct, 110, "#fff", t("{n}%", { n: pct }), 10)}</div></div>
     <div class="grid g-12 mt">
-      <div class="card brand-border" data-tour="plan"><div class="card-h"><h3>${ic("target", 17)} ${t("Fərdi inkişaf planı")}
-          ${infoTip(t("Özünüqiymətləndirmə nəticəsinə görə sizə ən çox fayda verəcək istiqamətlər seçilir. Qiymətləndirməni istədiyiniz vaxt təkrarlaya bilərsiniz."))}</h3>
+      <div class="card brand-border" data-tour="plan"><div class="card-h"><h2>${ic("target", 17)} ${t("Fərdi inkişaf planı")}
+          ${infoTip(t("Özünüqiymətləndirmə nəticəsinə görə sizə ən çox fayda verəcək istiqamətlər seçilir. Qiymətləndirməni istədiyiniz vaxt təkrarlaya bilərsiniz."))}</h2>
         <button class="btn btn-sm" id="assess">${ic("sliders", 14)} ${Object.keys(a.assessment).length ? t("Yenidən qiymətləndir") : t("Özünüqiymətləndirmə")}</button></div>
         <div class="card-b">${rec.length ? html`<p class="small muted" style="margin:0 0 10px">${t("Qiymətləndirmənizə əsasən bu istiqamətlərdən başlamağı tövsiyə edirik:")}</p>
           <div class="list">${rec.map((tr, i) => html`<div class="list-item click" data-go="/teacher/academy/track/${tr.key}"><span class="avatar" style="background:${avatarBg(tr.color)}">${i + 1}</span>
             <div class="grow"><b class="small">${tr.title}</b><div class="tiny muted">${t("{done}/{total} modul", { done: tr.done, total: tr.total })} · ${t("{h} saat", { h: hrs(tr.minutes) })}</div></div>
             ${tr.next ? html`<button class="btn btn-sm btn-primary" data-go="/teacher/academy/module/${tr.next}">${tr.done ? t("Davam et") : t("Başla")}</button>` : html`<span class="badge b-green">${t("tamamlanıb")}</span>`}</div>`)}</div>`
           : empty("target", t("İnkişaf planı hazır deyil"), t("Bir dəqiqəlik özünüqiymətləndirmədən keçin — sizə uyğun istiqamətləri tövsiyə edək."), { label: t("Özünüqiymətləndirmə"), id: "assess-empty", icon: "sliders" })}</div></div>
-      <div class="card" data-tour="certs"><div class="card-h"><h3>${ic("award", 17)} ${t("Sertifikatlar və portfolio")}</h3></div><div class="card-b list">
+      <div class="card" data-tour="certs"><div class="card-h"><h2>${ic("award", 17)} ${t("Sertifikatlar və portfolio")}</h2></div><div class="card-b list">
         ${a.certificates.length ? a.certificates.map((c) => html`<div class="list-item"><span class="stat-ic ic-green" style="width:34px;height:34px">${ic("award", 16)}</span>
           <div class="grow"><b class="small">${c.track}</b><div class="tiny muted">${c.reg_no} · ${fmtDate(c.issued_at)}</div></div>
           <button class="btn btn-sm" data-cert="${c.id}" data-ctrack="${esc(c.track)}">${ic("eye", 13)} ${t("Bax")}</button></div>`)
           : empty("award", t("Hələ sertifikat yoxdur"), t("İstiqaməti bitirdikdə QR kodla doğrulanan sertifikat avtomatik verilir."))}
         <div class="tiny muted mt-sm">${t("Peşəkar inkişaf saatları attestasiya üçün portfolionuzda toplanır.")}</div></div></div></div>
-    <h3 class="mt" style="font-size:17px;margin-bottom:12px">${t("İstiqamətlər")}</h3>
+    <h2 class="mt" style="font-size:17px;margin-bottom:12px">${t("İstiqamətlər")}</h2>
     <div class="grid g-3" data-tour="tracks">${a.tracks.map((tr) => trackCard(tr, a.recommended.includes(tr.key)))}</div>`);
   on(el, "click", "#assess, #assess-empty", () => assessmentModal(a, () => go("/teacher/academy")));
   on(el, "click", "[data-cert]", (e, b) => openDoc(+b.dataset.cert, t("Sertifikat: {name}", { name: b.dataset.ctrack })));
@@ -81,7 +81,7 @@ route("/teacher/academy/track/:key", async (el, p) => {
         <span class="mn">${m.status === "completed" ? raw(ic("check", 14).__html) : m.seq}</span>
         <div class="grow"><b>${m.title}</b><div class="tiny muted">${t("{n} dəq.", { n: m.minutes })}${m.score != null ? " · " + t("nəticə {n}%", { n: m.score }) : ""}</div></div>${ic("chevron", 16)}</div>`)
         : empty("book", t("Bu istiqamətdə modul yoxdur"), t("Modullar tezliklə əlavə olunacaq."))}</div>
-      <div class="stack"><div class="card"><div class="card-h"><h3>${ic("target", 17)} ${t("Təlim nəticələri")}</h3></div><div class="card-b">
+      <div class="stack"><div class="card"><div class="card-h"><h2>${ic("target", 17)} ${t("Təlim nəticələri")}</h2></div><div class="card-b">
         ${tr.outcomes.map((o) => html`<div class="row small top" style="margin-bottom:6px"><span style="color:var(--green)">${ic("check", 14)}</span> ${o}</div>`)}
         <div class="mt">${progress(tr.percent, tr.percent === 100 ? "green" : "", t("İstiqamətin gedişatı"))}</div>
         <div class="tiny muted mt-sm">${t("{done}/{total} modul tamamlanıb", { done: tr.done, total: tr.total })}</div></div></div>
@@ -111,17 +111,17 @@ route("/teacher/academy/module/:id", async (el, p) => {
     <div data-tour="progress">${progress((100 * m.seq) / m.count, "", t("Modul gedişatı"))}</div>
     <div class="grid g-12 mt"><div class="stack">
       <div class="card pad md" style="font-size:15px">${m.paragraphs.map((x) => html`<p>${x}</p>`)}</div>
-      ${m.phrases.length ? html`<div class="card" data-tour="phrases"><div class="card-h"><h3>${ic("globe", 17)} ${t("Faydalı ifadələr")}</h3>
+      ${m.phrases.length ? html`<div class="card" data-tour="phrases"><div class="card-h"><h2>${ic("globe", 17)} ${t("Faydalı ifadələr")}</h2>
           <span class="tiny muted">${ic("activity", 13)} ${t("Tələffüzü dinləyin")}</span></div><div class="card-b stack sm">
         ${m.phrases.map((ph) => html`<div class="phrase ${LANG === "en" ? "en-only" : ""}"><div class="row"><button class="btn btn-ghost btn-icon" data-say="${esc(ph.en)}" aria-label="${t("Dinlə")}">${ic("activity", 16)}</button><span class="en">${ph.en}</span></div>
           ${LANG === "en" ? "" : html`<span class="az">${ph.az}</span>`}</div>`)}</div></div>` : ""}
-      <div class="card" data-tour="quiz"><div class="card-h"><h3>${ic("quiz", 17)} ${t("Yoxlama testi")}</h3></div><div class="card-b stack" id="qz">
+      <div class="card" data-tour="quiz"><div class="card-h"><h2>${ic("quiz", 17)} ${t("Yoxlama testi")}</h2></div><div class="card-b stack" id="qz">
         ${m.quiz.map((x, i) => html`<div><b>${t("{n}.", { n: i + 1 })} ${x.q}</b><div class="opts mt-sm">${x.o.map((o, j) => html`<button class="opt" data-qi="${i}" data-oi="${j}"><span class="l">${LET[j]}</span><span>${o}</span></button>`)}</div></div>`)}
         <button class="btn btn-ai" id="done">${ic("check", 16)} ${t("Modulu tamamla")}</button></div></div>
       <div class="row between">${m.prev ? html`<button class="btn" data-go="/teacher/academy/module/${m.prev}">${ic("back", 15)} ${t("Əvvəlki")}</button>` : html`<span></span>`}
         ${m.next ? html`<button class="btn" data-go="/teacher/academy/module/${m.next}">${t("Növbəti")} ${ic("chevron", 15)}</button>`
           : html`<button class="btn" data-go="/teacher/academy/track/${m.track.key}">${t("İstiqamətə qayıt")} ${ic("chevron", 15)}</button>`}</div></div>
-    <div class="stack"><div class="card"><div class="card-h"><h3>${ic("check", 17)} ${t("Əsas məqamlar")}</h3></div><div class="card-b">
+    <div class="stack"><div class="card"><div class="card-h"><h2>${ic("check", 17)} ${t("Əsas məqamlar")}</h2></div><div class="card-b">
         ${m.key_points.map((k) => html`<div class="row small top" style="margin-bottom:8px"><span style="color:var(--green)">${ic("check", 15)}</span>${k}</div>`)}</div></div>
       <div class="card brand-border" data-tour="task"><div class="card-b"><b class="row" style="gap:6px">${ic("target", 16)} ${t("Praktiki tapşırıq")}</b><p class="small">${m.task}</p>
         ${m.link ? html`<button class="btn btn-sm btn-primary" data-go="${m.link}">${t("Tapşırığa keç")} ${ic("chevron", 14)}</button>` : ""}</div></div>

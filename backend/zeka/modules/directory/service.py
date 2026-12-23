@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 from ...core.i18n import E, Lit, T3
+from ...legacy.docs import az_upper
+from ...legacy.engine import az_lower
 from ...legacy.store import audit, begin, iso, notify, now
 from ..comms import service as comms
 from ..identity import domain as identity_rules
@@ -41,6 +43,44 @@ def _group_faculty(c, entity: str, record: dict) -> dict | None:
         return None
     spec, fac = repo.get(c, "specialties", record["specialty_id"]), repo.get(c, "faculties", record["faculty_id"])
     return domain.group_faculty_problem(fac["id"], spec["faculty_id"], fac["name"]) if spec and fac else None
+
+
+def groups_follow(c, user_id: int | None, specialty_id: int, faculty_id: int) -> None:
+    """A group's faculty is its specialty's: a specialty that changed its faculty takes its groups with it, in the same
+    transaction. The directory screen and the import call it."""
+    for g in repo.groups_elsewhere(c, specialty_id, faculty_id):
+        repo.update(c, "groups", g["id"], {"faculty_id": faculty_id})
+        audit(c, user_id, "directory_update", "groups", f"{g['id']} · faculty_id: {g['faculty_id']} → {faculty_id}")
+
+
+def find_person(c, text: str, among: set[int] | None = None) -> int:
+    """The id of the person a filter names: a student number, a user name, an id, or a name that fits one person. ValueError
+    with the message otherwise. ``among``: whom the caller reads; anyone else answers as a person who does not exist."""
+    text = text.strip()
+    if len(text) > 200:                                         # SQLite and int() refuse a much longer one with an error of their own
+        raise ValueError(E("Şəxs tapılmadı: adı, istifadəçi adını və ya tələbə bileti nömrəsini yoxlayın"))
+    number = text.isascii() and text.isdigit() and int(text) < 2 ** 63
+    for col in ("student_no", "username", *(("id",) if number else ())):
+        hit = repo.person_by(c, col, int(text) if col == "id" else text.lower() if col == "username" else text)
+        if hit and (among is None or hit["id"] in among):
+            return hit["id"]
+    if number:
+        return int(text)                                        # a number names an id; whether it is read, the route says
+    named = repo.people_named(c, list({text, " ".join(az_upper(w[:1]) + az_lower(w[1:]) for w in text.split())}), among, 6) if len(text) > 1 else []
+    exact = [x for x in named if x["full_name"] == text]
+    if len(exact) == 1 or len(named) == 1:
+        return (exact or named)[0]["id"]
+    if named:
+        raise ValueError(E("İstifadəçi adını yazın, bir neçə nəfər uyğun gəlir: {names}",
+                           names=Lit(", ".join(f"{x['full_name']} ({x['username']})" for x in named[:5]) + (", …" if len(named) > 5 else ""))))
+    raise ValueError(E("Şəxs tapılmadı: adı, istifadəçi adını və ya tələbə bileti nömrəsini yoxlayın"))
+
+
+def find_courses(c, text: str) -> list[int]:
+    """The courses a filter names, the newest first: every offering of a code, else the id."""
+    text = text.strip()[:200]
+    found = repo.courses_coded(c, {text, text.upper(), az_upper(text)})
+    return found or ([int(text)] if text.isascii() and text.isdigit() and int(text) < 2 ** 63 else [])
 
 
 def _taken(c, entity: str, values: dict, exclude: int | None = None) -> bool:
@@ -175,6 +215,8 @@ def update(c, user, entity: str, rid: int, body: dict, approved: bool = False):
     if changed:
         repo.update(c, entity, rid, changed)
         audit(c, user["id"], "directory_update", entity, f"{rid} · " + ", ".join(f"{k}: {current[k]} → {v}" for k, v in changed.items()))
+        if entity == "specialties" and "faculty_id" in changed:
+            groups_follow(c, user["id"], rid, changed["faculty_id"])
         if dates and (current.get("exam_end") or "9999") < today():      # SA-15's deadline moved after it: told at once
             integrity.alert(c, "after_close", "high", actor_id=user["id"], detail=f"term {rid} · " + ", ".join(
                 f"{k}: {current[k]} → {changed[k]}" for k in TERM_DATES if k in changed))
@@ -324,9 +366,9 @@ def current_term(c) -> dict | None:
     return repo.current_term(c, today())
 
 
-def student_term(c, student_id: int) -> dict | None:
-    """For an official document: the running term the student studies in."""
-    return repo.student_term(c, student_id, today())
+def student_term(c, student_id: int, day: str) -> dict | None:
+    """For an official document: the term running on ``day`` the student studies in."""
+    return repo.student_term(c, student_id, day)
 
 
 def term_course_ids(c, term_id: int, after: int, limit: int) -> list[int]:

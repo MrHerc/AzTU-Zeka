@@ -202,7 +202,7 @@ def test_the_dean_s_office_writes_a_note_from_the_overview_and_the_teacher_resol
     s = got(seen, "notes")
     assert s["hash"].startswith("#/syllabi/course/") and s["wrote"].startswith("Şərh yazıldı") and s["officeCount"] == "1", s
     assert 'N2 ölçülə bilən deyil "><img src=x onerror=window.__x=1>' in s["seen"] and s["before"] == "1", s["seen"]
-    assert s["landed"]["tag"] == "H3" and not s["landed"]["resolve"], s   # LA-1: a second Enter resolves nothing
+    assert s["landed"]["tag"] == "H2" and not s["landed"]["resolve"], s   # LA-1: a second Enter resolves nothing
     assert s["resolved"] == "Şərh həll olundu" and s["after"] == "0", s
     assert s["nav"] == 1 and not s["ran"], s
 
