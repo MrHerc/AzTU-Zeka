@@ -142,6 +142,21 @@ def test_a_document_from_before_its_content_was_kept_is_signed_too(app_db, doc):
         c.close()
 
 
+@pytest.mark.parametrize("change", ["holder_id=2.5", "title=X'FFFE'"])
+def test_a_damaged_old_row_does_not_stop_the_first_start(app_db, doc, change):
+    c = store.connect()
+    try:
+        c.execute("DELETE FROM settings WHERE key='registry_sealed'")
+        c.execute("UPDATE documents SET seal=NULL")
+        c.execute(f"UPDATE documents SET {change} WHERE id=?", (doc["id"],))
+        store.seal_registry(c)
+        states = {d["id"]: store.payload_state(d) for d in store.rows(c, "SELECT * FROM documents")}
+        assert states.pop(doc["id"]) == "changed" and "changed" not in states.values()
+    finally:
+        c.rollback()
+        c.close()
+
+
 def test_old_documents_are_signed_once_and_a_later_unsigned_one_never(app_db, doc):
     c = store.connect()
     try:

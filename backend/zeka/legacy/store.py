@@ -575,7 +575,10 @@ def seal_registry(c):
     for (did,) in c.execute("SELECT id FROM documents").fetchall():
         d = row(c, "SELECT payload, hash FROM documents WHERE id=?", (did,))
         if d["payload"] is None or hashlib.sha256(str(d["payload"]).encode()).hexdigest() == d["hash"]:
-            seal_document(c, did)
+            try:
+                seal_document(c, did)
+            except TypeError:                       # a value the application never writes: left unsigned, so "changed"; the server starts
+                continue
             n += 1
     n += syllabus.sign_published(c)
     set_setting(c, "registry_sealed", iso(now()))

@@ -36,7 +36,7 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 - İş worktree-si `.claude/worktrees/winserver`, budaq `claude/tender-meitner-avsvvh-winserver`. Yoxlanan kod əvvəl ora push olunur,
   GitHub «CI» 12/12 yaşıl olanda eyni commit `main`-ə və `claude/tender-meitner-avsvvh`-ə fast-forward edilir. Sonra `main`-in CI və
   Security nəticəsinə də bax: Security yan budaqda işləmir, `bandit` əmrini əvvəlcədən lokal işlət (`security.yml`-dəki seçimlərlə).
-- Tam dəst (4957 test) GitHub-dadır, lokalda yalnız toxunulan testlər işləyir. Bir push həmin budağın gedən CI-sını ləğv edir.
+- Tam dəst (4959 test) GitHub-dadır, lokalda yalnız toxunulan testlər işləyir. Bir push həmin budağın gedən CI-sını ləğv edir.
 - Eyni commit-in ikinci budaqdakı CI-sı növbəni uzadır: təkrarını ləğv etmək olar.
 - «Oxu, sonra yaz» yoxdur: kilid oxudan əvvəl götürülür (`store.begin`, modulun `repo.lock`-u); sübut `tests/integration/racing.py`.
 - Windows işi client portlarını genişləndirir (WinError 10048); təsadüfi düşən test varsa, əvvəl səbəbini tap.
