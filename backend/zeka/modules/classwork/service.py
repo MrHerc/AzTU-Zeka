@@ -1301,7 +1301,13 @@ def remind(c, at: datetime | None = None) -> str:
         title, body = _reminder_text(by_id[aid], tier, due_s)
         due = datetime.strptime(due_s, MIN)
         for i in range(0, len(uids), REMIND_BATCH):
-            part = uids[i:i + REMIND_BATCH]
+            repo.lock(c)                                    # a long run: what changed since the plan is read again
+            a = repo.assignment(c, aid)
+            if not a or a["due_at"] != by_id[aid]["due_at"]:
+                c.rollback()                                # taken away or moved: the next run plans it anew
+                break
+            work = repo.work_of_assignments(c, [aid])
+            part = [u for u in uids[i:i + REMIND_BATCH] if domain.to_do(work.get((aid, u)))]
             notify(c, part, "deadline", title, body, f"/student/work/{aid}", email=email, push=push,
                    push_until=due + domain.LATE_WINDOW if tier == "due" else due)
             repo.settle(c, [(aid, u, tier, due_s, stamp) for u in part])

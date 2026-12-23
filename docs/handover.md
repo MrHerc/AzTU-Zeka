@@ -54,7 +54,6 @@ Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişə
 **Kodla bağlana bilən, başlanmayıb (sahibə təklif olunub)**
 - `docs/perf/target.md` cədvəli boşdur: rəqəmlər real serverdən.
 - Tək server: HA yoxdur.
-- Fon işləri yük altında 0,8 s-ə qədər fasilə yarada bilir (`docs/perf/task42.md`, 2026-12-23): həddən aşağıdır, kiçik qeyd.
 
 **Yalnız sahibin verə biləcəyi**
 - Qərar (rəhbərlik): administrator Radar-ı və imtahan nəzarət lövhəsini görsünmü. İndi görür.

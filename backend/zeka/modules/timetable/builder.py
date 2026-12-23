@@ -787,7 +787,8 @@ def cancel_run(c, user, rid: int) -> dict:
 
 
 def _tx(c, fn):
-    """One short write transaction; its length goes to the run's progress (tx_ms_max, design §8.1)."""
+    """One short write transaction; its length goes to the run's progress (tx_ms_max, design §8.1); in the job runner
+    with the 20 ms pause after the commit (jobs.Connection)."""
     t0 = time.monotonic()
     c.execute("BEGIN IMMEDIATE")
     try:

@@ -467,20 +467,27 @@ def summarize(c) -> dict:
     the periodic job ``radar.summary`` (and the demo seed). Task 42 (PERF-F1): the leadership dashboard (its line and its
     card) and the staff's badge read them; analysing every student × course on each open took 6 s on a university's data.
     The Radar page itself stays live."""
+    out, high = _summary(c)
+    set_setting(c, "radar_summary", out)
+    # Task 52 (SC-02): a teacher's badge, the students at high risk per course, kept apart from the summary the leadership reads
+    set_setting(c, "radar_course_high", high)
+    return out
+
+
+def _summary(c) -> tuple[dict, dict]:
+    """What ``summarize`` writes. A function of its own, like ``_week_counts``: the analysis is computed and freed (0.5 s
+    on a university's data) before the first write, so the job does not hold the write lock meanwhile."""
     an = Analysis(Frame(c))                  # not the cache: a run every 15 minutes would fill it with campus-wide analyses
     im = impact(c, an)
     top = sorted((x for x in an.course_counts() if x["high"] or x["watch"]), key=lambda x: -(x["high"] * 3 + x["watch"]))[:4]
     out = {**an.counts(), "measured": im["measured"], "improved": im["improved"], "avg_delta": im["avg_delta"],
            "courses": [{k: x[k] for k in ("id", "code", "color", "high", "watch")} for x in top],
            "trend": [{k: x[k] for k in ("week_start", "high", "watch")} for x in trend(c, an)], "at": iso(now())}
-    set_setting(c, "radar_summary", out)
     high: dict[str, list[int]] = {}
     for (sid, cid), p in an.profiles.items():
         if p["level"] == "high":
             high.setdefault(str(cid), []).append(sid)
-    # Task 52 (SC-02): a teacher's badge, the students at high risk per course, kept apart from the summary the leadership reads
-    set_setting(c, "radar_course_high", {k: sorted(v) for k, v in high.items()})
-    return out
+    return out, {k: sorted(v) for k, v in high.items()}
 
 
 def teacher_high(c, course_ids: list[int]) -> int | None:
@@ -687,17 +694,17 @@ def snapshot_history(c):
 
 def snapshot_week(c) -> str:
     """This week's counts (Task 36, the weekly job ``radar.snapshot``); a second run in the same week replaces them."""
+    week, counted = _week_counts(c)
+    c.execute("DELETE FROM risk_snapshots WHERE week_start=?", (week,))
+    c.executemany("INSERT INTO risk_snapshots(week_start,course_id,high,watch,ok,students) VALUES(?,?,?,?,?,?)", counted)
+    return week
+
+
+def _week_counts(c) -> tuple[str, list[tuple]]:
     frame = Frame(c)
     an = Analysis(frame, frame.now)
     week = frame.now.date().isoformat()
-    c.execute("DELETE FROM risk_snapshots WHERE week_start=?", (week,))
-    agg = an.counts()
-    c.execute("INSERT INTO risk_snapshots(week_start,course_id,high,watch,ok,students) VALUES(?,?,?,?,?,?)",
-              (week, 0, agg["high"], agg["watch"], agg["ok"], agg["students"]))
-    for cc in an.course_counts():
-        c.execute("INSERT INTO risk_snapshots(week_start,course_id,high,watch,ok,students) VALUES(?,?,?,?,?,?)",
-                  (week, cc["id"], cc["high"], cc["watch"], cc["ok"], cc["students"]))
-    return week
+    return week, [(week, x.get("id", 0), x["high"], x["watch"], x["ok"], x["students"]) for x in [an.counts(), *an.course_counts()]]
 
 
 def trend(c, an: Analysis, course_ids=None) -> list[dict]:

@@ -1046,8 +1046,8 @@ def main(argv=None) -> int:
         screens: list[dict] = []
         connect = store.connect
 
-        def traced():
-            c = connect()
+        def traced(*args):
+            c = connect(*args)
             c.set_trace_callback(seen.append)            # parameters arrive already bound into the text
             return c
 

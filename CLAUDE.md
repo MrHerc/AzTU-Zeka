@@ -312,6 +312,9 @@ rather than share it between, say, a load type and a tip label.
   `publish_requires`; a test of the publish gate takes them back first (`test_tt_builder.py`).
   Without a tz database `clock.BAKU` stands in for Asia/Baku (equal to it from 1993 on) and `clock.zone()` raises for
   any other zone: never fall back to the host's time.
+- **A job does not hold the write lock while it computes (2026-12-23, `docs/perf/task42.md`).** It computes, frees its large
+  objects (in a function of their own, `radar._summary`), then writes; many writes go in small transactions, and the runner's
+  connection (`jobs.Connection`) leaves the lock free for 20 ms after each commit.
 - **Ops checks (2026-11-25).** `manage.py jobs check` runs from the host's cron in the app container: it reads the
   database as it is (no `store.init()`, migration or index build; exit 2 without a database). `ops.check` tells each
   problem once a day by its mark (`periodic.ops_marks`), a failed syllabus seal per version. Workflow actions are pinned to commit SHAs (`test_workflow_pins.py`).

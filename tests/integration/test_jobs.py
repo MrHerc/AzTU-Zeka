@@ -178,3 +178,27 @@ def test_a_single_process_server_runs_its_jobs_in_a_child_that_ends_with_it(tmp_
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+
+
+def test_a_job_leaves_the_write_lock_free_for_a_moment_after_each_write(db, monkeypatch):
+    """Requests wait between a job's many small transactions, not until the last one (docs/perf/task42.md, 2026-12-23)."""
+    _, path = db
+    job, other = sqlite3.connect(path, factory=jobs.Connection), sqlite3.connect(path, timeout=0)
+    free = []
+
+    def paused(seconds):
+        assert seconds > 0
+        other.execute("BEGIN IMMEDIATE")                 # raises "database is locked" if the job still held it
+        other.rollback()
+        free.append(True)
+    monkeypatch.setattr(jobs.time, "sleep", paused)
+    try:
+        for i in range(2):
+            job.execute("INSERT INTO reminders_sent VALUES('t',?,'x','y')", (i,))
+            job.commit()
+        job.execute("SELECT 1").fetchone()
+        job.commit()                                     # nothing written: no pause
+    finally:
+        job.close()
+        other.close()
+    assert len(free) == 2

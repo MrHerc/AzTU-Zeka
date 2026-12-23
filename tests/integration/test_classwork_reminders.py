@@ -113,6 +113,31 @@ def test_an_unpublished_assignment_reminds_nobody(k, at):
     assert told(a["id"]) == {} and not q("SELECT 1 FROM classwork_reminders WHERE assignment_id=?", (a["id"],))
 
 
+@pytest.mark.parametrize("change", ["handed_in", "archived", "moved"])
+def test_a_change_during_a_long_run_is_seen_by_its_later_batches(k, at, monkeypatch, change):
+    d0 = day(10)
+    a = assignment(k["lead"], k["course"], title=f"Uzun göndəriş {change}", due_at=due_of(d0))
+    at(d0 - timedelta(hours=48))
+    monkeypatch.setattr(classwork, "REMIND_BATCH", 1)
+    real, heard = classwork.notify, []
+
+    def notify(c, users, *args, **kw):
+        if args[3] == f"/student/work/{a['id']}" and not heard:            # in the first batch's transaction
+            heard.extend(users)
+            if change == "handed_in":
+                c.execute("INSERT INTO submissions(assignment_id, student_id, submitted_at) SELECT ?, user_id, ? FROM enrollments "
+                          "WHERE course_id=? AND user_id<>?", (a["id"], store.iso(store.now()), k["course"], users[0]))
+            elif change == "archived":
+                c.execute("UPDATE assignments SET active=0 WHERE id=?", (a["id"],))
+            else:
+                c.execute("UPDATE assignments SET due_at=? WHERE id=?", (due_of(d0 + timedelta(days=5)), a["id"]))
+        real(c, users, *args, **kw)
+    monkeypatch.setattr(classwork, "notify", notify)
+    job()
+    assert len(heard) == 1 and [uid(u) for u in told(a["id"])] == heard, "only the first batch's student"
+    run("UPDATE assignments SET active=0 WHERE id=?", (a["id"],))
+
+
 def test_a_job_that_stood_still_for_30_hours_sends_one_reminder_each(k, at):
     d0 = day(13, 9)                              # due at 09:00: its 2-hour tier (07:00) is inside the quiet hours
     a = assignment(k["lead"], k["course"], title="Gecikmiş iş", due_at=due_of(d0))

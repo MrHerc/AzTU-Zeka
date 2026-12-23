@@ -154,5 +154,20 @@ izah olunub (80 s):
 - **İlk saniyə.** Alət 1 000 istifadəçinin ilk sorğusunu eyni anda göndərir: 200 ms-dən yavaş 1 270 sorğunun 1 037-si ilk
   3 saniyədədir (ən uzunu 2,1 s). Qaçış qısa olduqca onların payı artır.
 - **Fon işləri.** Yeni bazada server qalxandan sonra dövri işlərin hamısı bir dəfə işləyir: iki qısa fasilə, 0,8 s-ə qədər,
-  231 sorğu. `ZEKA_JOBS=0` ilə 3-cü saniyədən sonra 200 ms-dən yavaş sorğu yoxdur (ən uzunu 144 ms). Hansı işin nə
-  qədər payı olduğu ayrıca ölçülməyib.
+  231 sorğu. `ZEKA_JOBS=0` ilə 3-cü saniyədən sonra 200 ms-dən yavaş sorğu yoxdur (ən uzunu 144 ms).
+
+**Fon işlərinin fasiləsi bağlanıb (eyni gün).** Hər işin yazma kilidi ayrıca proseslə ölçülüb; iki səbəb var idi:
+
+- `radar.summary` (hər 15 dəqiqə) və `radar.snapshot` analizi ilk yazıdan sonra, `commit`-dən əvvəl yaddaşdan silirdi:
+  kilid 480–620 ms. İndi analiz yazıdan əvvəl hesablanır və silinir: 2 ms.
+- `classwork.remind` hər paketdən sonra kilidi dərhal yenidən götürürdü (35 137 xatırlatma, 90 paket): gözləyən
+  sorğular araya düşə bilmirdi. İndi icraçının bağlantısı (`jobs.Connection`) hər yazıdan sonra 20 ms gözləyir; bu,
+  bütün işlərə aiddir. Əvəzi: ilk böyük xatırlatma yük altında 1,7 s yox, 22 s çəkir.
+
+| `mixed`, 1 000 istifadəçi, 3-cü saniyədən sonra | Müddət | p99 | Ən uzunu | 200 ms-dən yavaş |
+|---|---|---|---|---|
+| Əvvəl | 80 s | 376 ms | 834 ms | 15 534-dən 233 |
+| Sonra | 300 s | 39 ms | 239 ms | 59 485-dən 1 (testin son anında) |
+
+Bütün qaçışın p99-u 759 ms qalır: bu, alətin 1 000 istifadəçini eyni anda başlatmasıdır. Sınaq bazasında işi olmayan
+işlər (cədvəlin dərci, e-poçt, push) bu ölçüdə yüklənməyib.

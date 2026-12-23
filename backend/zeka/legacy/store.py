@@ -50,9 +50,9 @@ def next_office_time(dt: datetime) -> datetime:
     return dt
 
 
-def connect() -> sqlite3.Connection:
+def connect(factory: type[sqlite3.Connection] = sqlite3.Connection) -> sqlite3.Connection:
     DATA.mkdir(exist_ok=True)
-    c = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
+    c = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False, factory=factory)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA foreign_keys=ON")

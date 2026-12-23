@@ -5,6 +5,7 @@ same order, each with the name the check had there. The tests build on each othe
 dashboard is read first, then a plan is sent to the storyline student Murad, who works through it.
 """
 import re
+import weakref
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -298,3 +299,25 @@ def test_the_dashboard_s_radar_card_is_the_summary_too(leader, monkeypatch):
     src = (Path(__file__).resolve().parents[2] / "frontend" / "js" / "radar.js").read_text(encoding="utf-8")
     card = src[src.index("export function radarLeaderCard"):]
     assert "/api/radar" not in card[:card.index("\n}\n")], "the card asks for the live analysis"
+
+
+@pytest.mark.parametrize("job", ["summarize", "snapshot_week"])
+def test_a_radar_job_writes_only_after_its_analysis_is_computed_and_freed(app_db, monkeypatch, job):
+    """Computing or freeing the analysis after the first write held the write lock 0.5 s on a university's data, every
+    15 minutes: requests that write waited (docs/perf/task42.md, 2026-12-23)."""
+    made, writes = [], []
+
+    class Watched(radar.Analysis):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            made.append(weakref.ref(self))
+    monkeypatch.setattr(radar, "Analysis", Watched)
+    c = store.connect()
+    try:
+        c.set_trace_callback(lambda sql: writes.append(made[0]() is None) if sql.startswith(("INSERT", "DELETE")) else None)
+        getattr(radar, job)(c)
+        c.set_trace_callback(None)
+        c.rollback()
+    finally:
+        c.close()
+    assert len(writes) >= 2 and all(writes)

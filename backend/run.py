@@ -153,7 +153,7 @@ def worker(args, log):
 def run_jobs(log, stop):
     """The periodic jobs (Task 36): one runner at a time across processes, by the lease in the database."""
     from zeka.legacy import periodic  # noqa: F401  registers the jobs
-    jobs.loop(store.connect, f"{socket.gethostname()}:{os.getpid()}", stop=stop, log=log, first_delay=JOBS_DELAY)
+    jobs.loop(lambda: store.connect(jobs.Connection), f"{socket.gethostname()}:{os.getpid()}", stop=stop, log=log, first_delay=JOBS_DELAY)
 
 
 def fork_runner(log) -> int:

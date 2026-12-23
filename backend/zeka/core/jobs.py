@@ -56,7 +56,20 @@ class Wait(Exception):                  # noqa: N818  (not an error: the job is 
     after ``WAIT`` (or its interval, if shorter), not after its interval."""
 
 
+class Connection(sqlite3.Connection):
+    """The runner's connection: after each commit that wrote, the write lock stays free for ``YIELD`` seconds. A job of many
+    small transactions took it back at once, and the requests waiting for it (SQLite sleeps between its tries) missed every
+    gap: 90 transactions of 20 ms were one pause of 1.4 s (docs/perf/task42.md)."""
+
+    def commit(self):
+        wrote = self.in_transaction
+        super().commit()
+        if wrote:
+            time.sleep(YIELD)
+
+
 REGISTRY: dict[str, Job] = {}
+YIELD = 0.02
 LEASE = "runner"
 LEASE_TTL = timedelta(minutes=3)        # a runner renews it every cycle; a dead one's lease runs out
 STALE_RUN = timedelta(minutes=30)       # a 'running' row older than this is a runner that died mid-job
