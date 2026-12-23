@@ -259,3 +259,5 @@ python backend/manage.py integrity-check                       # başlanğıc: C
 3. `python backend/manage.py integrity-check` təmizdir; yeni açarın kağız və ya şifrəli nüsxəsi seyfə qoyulur.
 4. Sızma şübhəsində: həmin gündən əvvəlki köklər kənarda olduğu üçün köhnə hadisələr hələ də sübutdur; sızmadan sonrakı
    müddətin hadisələrini `roots` bəndi ilə gündəlik köklərə qarşı yoxlayın.
+   Köhnə açar bazanın nüsxəsi ilə birlikdə ikinci faktorun açarlarını da açır: əməkdaşların ikinci faktorunu sıfırlayın, onlar
+   yenidən qoşsun (yeni açarla şifrələnir). Sızmadan sonra verilmiş sənədləri reyestrdəki müraciətlərlə tutuşdurun.
