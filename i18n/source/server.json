@@ -284,7 +284,7 @@
  "Müəllimlərin {n}%-i AI Akademiyada ən azı 3 modulu keçib (hədəf {target}%). Kafedralar üzrə təlim sessiyası planlaşdırın.": "r_admin.py:64",
  "{n} müraciətin icra müddəti keçib — tədris hissəsinə xatırlatma göndərilib.": "r_admin.py:67",
  "Naməlum rol": "r_core.py:40",
- "Bu fayla baxmaq icazəniz yoxdur": "r_core.py:320",
+ "Bu fayla baxmaq icazəniz yoxdur": "r_core.py:321",
  "Giriş kodu yanlışdır": "r_core.py:37",
  "Fayl oxunmadı": "r_core.py:302",
  "Tələbə tapılmadı": "r_core.py:45",

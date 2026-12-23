@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from zeka.core import perms
 from zeka.legacy import engine, store
 
 CONTENT = Path(__file__).resolve().parents[2] / "content"
@@ -143,10 +144,15 @@ def test_news_events():
 
 def test_guide_and_tools():
     guide = load("guide.json")
-    roles = {"student", "teacher", "office", "leader", "admin"}
+    roles = set(perms.ROLES)
     ids = [a["id"] for a in guide["articles"]]
     assert len(ids) == len(set(ids)) and all(set(a["roles"]) <= roles and a["steps"] for a in guide["articles"])
     assert all(set(f["roles"]) <= roles for f in guide["faq"])
+    pages = "".join(p.read_text(encoding="utf-8") for p in (CONTENT.parent / "frontend" / "js").glob("*.js"))
+    known = {re.sub(r":[^/]+", "", r).rstrip("/") for r in re.findall(r'(?:route\(|const (?:HOME|ROOT) = )"([^"]+)"', pages)}
+    for a in guide["articles"]:                                  # a link opens a page that exists
+        assert not a.get("link") or a["link"].split("?")[0] in known, (a["id"], a["link"])
+    assert all(sum(r in a["roles"] for a in guide["articles"]) >= 10 for r in roles), "no role's guide centre is empty"
     tools = load("tools.json")
     keys = [t["key"] for t in tools["tools"]]
     assert len(keys) == len(set(keys))

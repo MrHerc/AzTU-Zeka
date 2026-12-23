@@ -294,7 +294,7 @@ def close(c, user, sid: int) -> tuple[str, object]:
     audit(c, user["id"], "statement_closed", "course", f"{co['code']} · #{sid} · {st['group_name'] or st['group_id']} · {doc['reg_no']}")
     teachers = sorted({x for x in (co["teacher_id"], st["submitted_by"]) if x})
     if teachers:
-        notify(c, teachers, "statement", T3("Cədvəl bağlandı: {course}", course=Lit(co["code"])), "", f"/journal/grades/{co['id']}")
+        notify(c, teachers, "statement", T3("Cədvəl bağlandı: {course}", course=Lit(co["code"])), "", f"/journal?view=grades&course={co['id']}")
     return "ok", view(c, user, sid)
 
 
@@ -313,7 +313,7 @@ def give_back(c, user, sid: int, body) -> tuple[str, object]:
     audit(c, user["id"], "statement_returned", "course", f"{st['course_code']} · #{sid} · {note}")
     if st["submitted_by"]:
         notify(c, [st["submitted_by"]], "statement", T3("Cədvəl geri qaytarıldı: {course}", course=Lit(st["course_code"])), Lit(note),
-               f"/journal/grades/{st['course_id']}")
+               f"/journal?view=grades&course={st['course_id']}")
     return "ok", view(c, user, sid)
 
 
@@ -353,7 +353,7 @@ def retake(c, user, sid: int, body) -> tuple[str, object]:
     service._events(c, events)
     audit(c, user["id"], "statement_retake", "course", f"{co['code']} · #{sid} → #{new} · {len(ids)}")
     notify(c, [co["teacher_id"]] if co["teacher_id"] else [], "statement", T3("Təkrar imtahan vərəqi açıldı: {course}", course=Lit(co["code"])),
-           "", f"/journal/grades/{co['id']}")
+           "", f"/journal?view=grades&course={co['id']}")
     return "ok", view(c, user, new)
 
 

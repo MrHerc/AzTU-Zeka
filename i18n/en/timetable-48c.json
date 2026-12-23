@@ -143,7 +143,7 @@
  "Yoxlama növbəyə qoyuldu": "Check queued",
  "Cədvəli dərc et": "Publish the timetable",
  "Dərc edildikdə cədvəl sətirləri yazılır, qüvvəyə minmə tarixindən etibarən dərslər yaradılır, tələbələrə və müəllimlərə bildiriş göndərilir. Keçmiş dərslər və davamiyyəti qeyd olunmuş dərslər dəyişdirilmir.": "Publishing writes the timetable rows and creates classes from the effective date; students and teachers are notified. Past classes and classes with recorded attendance do not change.",
- "Əvvəlcə «Yoxla» düyməsi ilə tam yoxlamanı keçirin.": "First run the full check with “Check”.",
+ "Əvvəlcə «Tam yoxla» düyməsi ilə tam yoxlamanı keçirin.": "First run the full check with “Full check”.",
  "Qüvvəyə minmə tarixi": "Effective date",
  "Yerləşdirilməyən dərslərin sayını yazın": "Type the number of unplaced classes",
  "Rəy mərhələsi olmadan dərcin səbəbi (ən azı 10 simvol)": "Reason for publishing without a review (at least 10 characters)",

@@ -411,7 +411,7 @@ route(`${ROOT}/version/:id`, async (el, p, q) => {
     const first = firstDay(start.term, start.notice_days);
     modal({ title: t("Cədvəli dərc et"), size: "lg", body: html`<div class="stack">
         <p class="small" style="margin:0">${t("Dərc edildikdə cədvəl sətirləri yazılır, qüvvəyə minmə tarixindən etibarən dərslər yaradılır, tələbələrə və müəllimlərə bildiriş göndərilir. Keçmiş dərslər və davamiyyəti qeyd olunmuş dərslər dəyişdirilmir.")}</p>
-        ${card.stale ? html`<p class="small" style="margin:0"><span class="badge b-amber">${t("Yoxlanılmayıb")}</span> ${t("Əvvəlcə «Yoxla» düyməsi ilə tam yoxlamanı keçirin.")}</p>` : ""}
+        ${card.stale ? html`<p class="small" style="margin:0"><span class="badge b-amber">${t("Yoxlanılmayıb")}</span> ${t("Əvvəlcə «Tam yoxla» düyməsi ilə tam yoxlamanı keçirin.")}</p>` : ""}
         <div class="row wrap"><div class="field"><label class="label" for="pb-from">${t("Qüvvəyə minmə tarixi")}</label><input class="input" id="pb-from" type="date" value="${first}" min="${first}" max="${start.term.teaching_end}"></div>
           <div class="field"><label class="label" for="pb-count">${t("Yerləşdirilməyən dərslərin sayını yazın")}</label><input class="input" id="pb-count" type="number" min="0" inputmode="numeric"></div></div>
         <div class="field"><label class="label" for="pb-reason">${t("Rəy mərhələsi olmadan dərcin səbəbi (ən azı 10 simvol)")}</label><textarea class="input" id="pb-reason" rows="2" maxlength="500"></textarea></div>

@@ -146,7 +146,7 @@
  "Yoxlama növbəyə qoyuldu": "Проверка поставлена в очередь",
  "Cədvəli dərc et": "Опубликовать расписание",
  "Dərc edildikdə cədvəl sətirləri yazılır, qüvvəyə minmə tarixindən etibarən dərslər yaradılır, tələbələrə və müəllimlərə bildiriş göndərilir. Keçmiş dərslər və davamiyyəti qeyd olunmuş dərslər dəyişdirilmir.": "При публикации записываются строки расписания и создаются занятия с даты вступления в силу; студенты и преподаватели получают уведомления. Прошедшие занятия и занятия с отмеченной посещаемостью не меняются.",
- "Əvvəlcə «Yoxla» düyməsi ilə tam yoxlamanı keçirin.": "Сначала выполните полную проверку кнопкой «Проверить».",
+ "Əvvəlcə «Tam yoxla» düyməsi ilə tam yoxlamanı keçirin.": "Сначала выполните полную проверку кнопкой «Полная проверка».",
  "Qüvvəyə minmə tarixi": "Дата вступления в силу",
  "Yerləşdirilməyən dərslərin sayını yazın": "Введите число неразмещённых занятий",
  "Rəy mərhələsi olmadan dərcin səbəbi (ən azı 10 simvol)": "Причина публикации без рассмотрения (не менее 10 символов)",

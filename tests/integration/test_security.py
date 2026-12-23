@@ -1,4 +1,5 @@
 """Access control, redirects, one-time links and HTML escaping."""
+import base64
 import json
 import re
 import sqlite3
@@ -196,6 +197,19 @@ def test_teachers_cannot_open_student_files(app_db, office):
     assert files
     assert app_db.client("teacher").get(f"/api/files/{files[0]['id']}").status == 403
     assert office.get(f"/api/files/{files[0]['id']}").status == 200
+
+
+def test_the_administrator_opens_a_ticket_s_screenshot_but_no_request_attachment(app_db, admin, office, teacher):
+    mine = next(a for r in office.get("/api/requests?status=all").json if r["files"]
+                for a in office.get(f"/api/requests/{r['id']}").json["attachments"])
+    for path in ("", "/preview"):
+        assert admin.get(f"/api/files/{mine['id']}{path}").status == 403
+    assert admin.post(f"/api/files/{mine['id']}/link").status == 403
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode()
+    shot = teacher.post("/api/files", {"filename": "ekran.png", "content_b64": png}).json["id"]
+    assert teacher.post("/api/support/tickets", {"category": "technical", "priority": "normal", "subject": "Səhifə açılmır",
+                                                 "body": "Jurnal səhifəsi boş görünür.", "file_id": shot}).status == 200
+    assert admin.get(f"/api/files/{shot}").status == 200
 
 
 def test_json_responses_never_echo_raw_html_unescaped_in_html_pages(app_db, student):

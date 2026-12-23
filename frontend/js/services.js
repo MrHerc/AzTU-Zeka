@@ -313,7 +313,7 @@ export async function requestDetailPage(el, id) {
       ${r.type.attachments ? html`<div class="card"><div class="card-h"><h2>${ic("clip", 17)} ${t("Əlavə edilmiş sənədlər")}</h2>${r.type.privacy ? html`<span class="badge b-blue">${ic("shield", 11)} ${t("məxfi")}</span>` : ""}</div><div class="card-b">
         ${r.attachments.length ? html`<div class="file-list" style="margin:0">${r.attachments.map((f) => html`<div class="file-row"><span class="fi ${f.mime.startsWith("image/") ? "img" : ""}">${f.mime.startsWith("image/") ? "IMG" : f.mime.includes("pdf") ? "PDF" : "DOC"}</span>
           <div class="grow"><b class="small ellipsis" style="display:block">${f.filename}</b><div class="tiny muted">${fmtSize(f.size)} · ${fmtDateTime(f.created_at)}</div></div>
-          ${S.user.role !== "leader" ? html`<button class="btn btn-sm" data-file="${f.id}" data-fname="${esc(f.filename)}">${ic("eye", 14)} ${t("Bax")}</button>` : html`<span class="tiny muted">${t("yalnız dekanlıq")}</span>`}</div>`)}</div>`
+          ${!["leader", "admin"].includes(S.user.role) ? html`<button class="btn btn-sm" data-file="${f.id}" data-fname="${esc(f.filename)}">${ic("eye", 14)} ${t("Bax")}</button>` : html`<span class="tiny muted">${t("yalnız icraçılar")}</span>`}</div>`)}</div>`
           : html`<div class="small muted">${t("Fayl əlavə edilməyib.")}</div>`}
         ${r.type.privacy ? html`<div class="tiny muted mt-sm">${r.type.privacy} ${t("Hər baxış audit jurnalına yazılır.")}</div>` : ""}</div></div>` : ""}
       <div class="card"><div class="card-h"><h2>${ic("message", 17)} ${t("Yazışma")}</h2><span class="tiny muted">${staff ? t("Tələbə ilə") : t("Dekanlıq ilə")}</span></div><div class="card-b">

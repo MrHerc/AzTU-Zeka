@@ -316,7 +316,8 @@ def file_access(req, fid):
     if r and may_read_request(c, u, r):            # a request's attachment, to the role a step of it is assigned to (Task 46)
         req.read_owner, req.read_object = f["owner_id"], f["id"]
         return f
-    if f["owner_id"] != u["id"] and u["role"] not in ("office", "admin"):
+    # the administrator opens a support ticket's screenshot, never a request's attachment (a medical certificate: DPIA D-07)
+    if f["owner_id"] != u["id"] and u["role"] != "office" and (u["role"] != "admin" or f["request_id"]):
         raise HTTPError(403, "Bu fayla baxmaq icazəniz yoxdur")
     if f["owner_id"] != u["id"] and not serves(c, u, f["owner_id"]):     # another faculty's student: not even its existence
         raise HTTPError(404, "Fayl tapılmadı")

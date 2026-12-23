@@ -70,9 +70,10 @@ Müəllim və işçilər: müvəqqəti parol (`must_change`) və ya SSO.
 
 | Kim | Nə | Harada |
 |---|---|---|
-| Müəllimlər | Jurnal (davamiyyət və bal), fənn səhifəsi, materiallar, Test studiyası, imtahan | Portalda "Bələdçi" (`/guide`), AI Akademiya modulları |
-| Dekanlıq | Müraciətlər, sənədlər, imtahan cədvəlləri, istisnalar | `/office`, `/office/exams` |
-| Tələbələr | Giriş, cədvəl, AI tutor, e-xidmətlər | Birinci girişdə tur, `/guide` |
+| Müəllimlər | Jurnal (davamiyyət və bal), siniflər, sillabus, materiallar, Test studiyası, imtahan | Portalda "Bələdçi" (`/guide`, "Təlimatlar"), AI Akademiya modulları |
+| Kafedra müdiri, tədris hissəsi, nəzarətçi | Təsdiq və dərc, cədvəl qurucusu, düzəlişlər, imtahan lövhəsi | `/guide`, "Təlimatlar" (hər rol yalnız öz mətnlərini görür) |
+| Dekanlıq | Müraciətlər, sənədlər, qiymət cədvəlləri, düzəlişlər | `/guide`, `/office`, `/office/statements` |
+| Tələbələr | Giriş, həftə, tapşırıqlar, AI tutor, e-xidmətlər | Birinci girişdə tur, `/guide` |
 
 Təlim bitəndə sınaq həftəsi: müəllim hər iki sistemə yazır ("Qeydin sahibi", A variantı). Gündəlik uzlaşdırma fərqi 0
 və ya izahlı olmalıdır.
