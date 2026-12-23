@@ -76,8 +76,13 @@ $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'safe.directory'; $env:GIT_
 Set-Location $Root
 
 function Run([string[]]$a, [string]$log, [switch]$Wait) {
-    Start-Process -FilePath $Py -ArgumentList $a -WorkingDirectory $Root -NoNewWindow -PassThru -Wait:$Wait `
+    $p = Start-Process -FilePath $Py -ArgumentList $a -WorkingDirectory $Root -NoNewWindow -PassThru `
         -RedirectStandardOutput "$Data\$log.log" -RedirectStandardError "$Data\$log.err"
+    # The open handle keeps the process number: without it Windows may give a crashed server's number to another program,
+    # which then looks like the running server (no restart) and is the one an update stops.
+    $null = $p.Handle
+    if ($Wait) { $p.WaitForExit() }
+    $p
 }
 function Serve {
     # NIST's NICE file is not in the demo seed; a re-run changes nothing.
