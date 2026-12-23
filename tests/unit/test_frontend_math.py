@@ -179,3 +179,13 @@ def test_a_code_block_s_focus_ring_is_inside_the_block_and_visible_on_its_dark_g
     for ground in ("#0b1330", "#162042"):
         a, b = sorted((_lum(colour.group(1)), _lum(ground)), reverse=True)
         assert (a + 0.05) / (b + 0.05) >= 3, (colour.group(1), ground)
+
+
+@pytest.mark.parametrize("zone", ("America/Los_Angeles", "UTC", "Asia/Baku", "Pacific/Auckland"))
+def test_a_bare_day_is_shown_as_that_day_in_every_time_zone(monkeypatch, zone):
+    monkeypatch.setenv("TZ", zone)
+    got = node(MD_STUBS + f"""
+const c = await import({json.dumps((JS / "core.js").as_uri())});
+console.log(JSON.stringify([c.fmtDate("2026-12-01"), c.fmtDayMonth("2026-12-01"), c.fmtMonthYear("2026-12-01"), c.fmtDateTime("2026-12-01T10:05"), c.fmtDate("2026-13-01"), c.fmtDate(null)]));
+""")
+    assert got[0] == "01.12.2026" and got[1].startswith("1 ") and "2026" in got[2] and got[3:] == ["01.12.2026 10:05", "—", "—"]
