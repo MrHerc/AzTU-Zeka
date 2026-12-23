@@ -54,8 +54,13 @@ Check 'the page opens' ((Status "$Base/") -eq 200)
 Check 'a wrong code is refused' ((Status "$Base/api/auth/demo" (& $login 'wrong')) -eq 403)
 Check 'the access code signs in' ((Status "$Base/api/auth/demo" (& $login $code)) -eq 200)
 
+Add-Type -Namespace Smoke -Name Win -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint a, bool i, int pid);
+[DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);'
+function Reserved([int]$id) { $h = [Smoke.Win]::OpenProcess(0x1000, $false, $id); if ($h -eq [IntPtr]::Zero) { return $false }; [void][Smoke.Win]::CloseHandle($h); $true }
 $old = Worker
 Stop-Process -Id $old -Force
+Start-Sleep -Seconds 10
+Check 'the number of a crashed server is not given to another program' (Reserved $old)
 Wait-For 'a crashed server is started again' 150 { $w = Worker; $w -and $w -ne $old }
 
 $old = Worker

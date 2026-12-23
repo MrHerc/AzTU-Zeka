@@ -76,7 +76,7 @@ Yoxlamaq üçün `https://zeka.example.az` ünvanını açın. Demo girişi bu k
 | İş | Əmr |
 |---|---|
 | Jurnal | `Get-Content C:\Zeka\data\server.log -Tail 50` |
-| Yeniləmə | Özü yenilənir: dəqiqədə bir `main`-i yoxlayır. Yeni commit gələndə (yalnız fast-forward) serveri yenidən başladır, düşən serveri də yenidən başladır. `main`-ə push edən portalı bu kompüterdə yeniləyir, Render-də olduğu kimi |
+| Yeniləmə | Özü yenilənir: dəqiqədə bir `main`-i yoxlayır. Yeni commit gələndə (yalnız fast-forward) serveri yenidən başladır, düşən serveri də yenidən başladır. `main`-ə push edən portalı bu kompüterdə yeniləyir, Render-də olduğu kimi `zeka-server.ps1`-in öz dəyişikliyi tapşırığın növbəti başlanğıcında (kompüterin yenidən başladılması) işə düşür. |
 | Yeniləmənin xətası | `type C:\Zeka\data\update.err` (boşdursa, qaydasındadır) |
 | Dayandırmaq | `powershell -ExecutionPolicy Bypass -File C:\Zeka\infra\windows\zeka-server.ps1 -Stop`. `Stop-ScheduledTask Zeka` tək başına yalnız nəzarətçini dayandırır, server işləyir |
 | Yenidən başlatmaq | `Start-ScheduledTask Zeka` |
