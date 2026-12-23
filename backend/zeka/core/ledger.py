@@ -182,9 +182,11 @@ def seal(text: str, context: str) -> str:
     return f"{current()}:{(iv + webpush.gcm_encrypt(_seal_key(current()), iv, text.encode(), context.encode())).hex()}"
 
 
-def unseal(value: str | None, context: str) -> str | None:
+def unseal(value, context: str) -> str | None:
     """The text, or None: not sealed, changed, moved from another place or sealed with a key the file no longer holds."""
-    kid, _, data = (value or "").partition(":")
+    if not isinstance(value, str):
+        return None
+    kid, _, data = value.partition(":")
     try:
         raw = bytes.fromhex(data)
         return webpush.gcm_decrypt(_seal_key(kid), raw[:12], raw[12:], context.encode()).decode()

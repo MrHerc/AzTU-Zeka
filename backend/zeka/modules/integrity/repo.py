@@ -361,6 +361,10 @@ def documents(c):
     return map(dict, c.execute("SELECT * FROM documents ORDER BY id"))
 
 
+def document_exists(c, did: int) -> bool:
+    return row(c, "SELECT 1 FROM documents WHERE id=?", (did,)) is not None
+
+
 def statement_rows_of(c, statement_id: int) -> list[dict]:
     return rows(c, "SELECT r.*, u.full_name, u.student_no FROM grade_statement_rows r JOIN users u ON u.id=r.user_id WHERE r.statement_id=? "
                    "AND r.rev=(SELECT MAX(rev) FROM grade_statement_rows x WHERE x.statement_id=r.statement_id AND x.user_id=r.user_id)",

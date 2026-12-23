@@ -12,6 +12,7 @@ import pytest
 from zeka.core import ledger
 from zeka.legacy import store
 from zeka.modules.identity import domain, service
+from zeka.modules.integrity import check
 from zeka.modules.syllabus import service as syllabus
 
 from ..integration.staff_accounts import q, run
@@ -51,7 +52,7 @@ def test_seal_opens_only_in_its_place_and_unchanged(app_db):
     assert ledger.unseal(s, "totp:1") == "JBSWY3DPEHPK3PXP"
     flipped = s[:-1] + ("0" if s[-1] != "0" else "1")
     for value, place in ((s, "totp:2"), (flipped, "totp:1"), ("zz:" + s.split(":")[1], "totp:1"), ("JBSWY3DPEHPK3PXP", "totp:1"),
-                         ("d1:ə", "totp:1"), ("d1:", "totp:1"), ("", "totp:1"), (None, "totp:1")):
+                         ("d1:ə", "totp:1"), ("d1:", "totp:1"), ("", "totp:1"), (None, "totp:1"), (b"\xff\xfe", "totp:1"), (1.5, "totp:1")):
         assert ledger.unseal(value, place) is None, value
 
 
@@ -71,6 +72,8 @@ def test_the_database_never_holds_a_second_factor_secret_in_clear(app_db):
 
         c.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, uid))       # as 0120 kept it
         assert not accepted(), "a clear secret is not read"
+        store.seal_registry(c)
+        assert not accepted(), "one written in clear after the upgrade is not adopted by a restart"
         assert service.seal_secrets(c) == 1 and service.seal_secrets(c) == 0
         assert secret not in store.row(c, "SELECT totp_secret FROM users WHERE id=?", (uid,))["totp_secret"] and accepted()
     finally:
@@ -91,6 +94,7 @@ def test_a_document_rewritten_with_its_hash_confirms_nothing(app_db, doc):
 
 
 @pytest.mark.parametrize("change", ["holder_id=holder_id+1", "issued_by=1", "verify_code=verify_code", "seal=NULL", "seal='d1:ə'",
+                                    "payload=NULL", "payload=''", "reg_no=NULL",
                                     "issued_by=1.5", "title=X'00'"])
 def test_any_other_change_of_the_row_is_seen(app_db, doc, change):
     run(f"UPDATE documents SET {change} WHERE id=?", (doc["id"],))
@@ -103,6 +107,39 @@ def test_a_revocation_cannot_be_taken_back_in_the_database(app_db, doc):
     run("UPDATE documents SET status='valid', revoked_reason=NULL, revoked_at=NULL WHERE id=?", (doc["id"],))
     page = shown(app_db, doc)
     assert BAD in page and "Sənəd etibarlıdır" not in page
+
+
+def test_a_replaced_document_stays_replaced_without_the_new_row(app_db, doc):
+    c = store.connect()
+    try:
+        new = store.issue_document(c, "request", doc["holder_id"], "Arayış", {"type": "free_application"}, None, "MHR")
+        store.amend_document(c, doc["id"], superseded_doc=new["id"], superseded_at=store.iso(store.now()))
+        c.commit()
+        assert new["reg_no"] in shown(app_db, doc)
+        found = {}
+        for step in ("UPDATE documents SET reg_no='SAXTA-1' WHERE id=?", "DELETE FROM documents WHERE id=?"):
+            c.execute(step, (new["id"],))
+            c.commit()
+            page = shown(app_db, doc)
+            assert "Sənəd əvəz olunub" in page and "Sənəd etibarlıdır" not in page and "SAXTA-1" not in page
+            found = {(f["problem"], f["document_id"]) for f in check.run(c)["checks"]["documents"]["findings"]}
+        assert ("replacement_missing", doc["id"]) in found
+    finally:
+        c.close()
+
+
+def test_a_document_from_before_its_content_was_kept_is_signed_too(app_db, doc):
+    c = store.connect()
+    try:
+        c.execute("DELETE FROM settings WHERE key='registry_sealed'")
+        c.execute("UPDATE documents SET seal=NULL")
+        c.execute("UPDATE documents SET payload=NULL WHERE id=?", (doc["id"],))
+        store.seal_registry(c)
+        state = store.payload_state(store.row(c, "SELECT * FROM documents WHERE id=?", (doc["id"],)))
+        assert state == "none", "cannot be verified, but its row is known"
+    finally:
+        c.rollback()
+        c.close()
 
 
 def test_old_documents_are_signed_once_and_a_later_unsigned_one_never(app_db, doc):

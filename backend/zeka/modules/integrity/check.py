@@ -553,6 +553,8 @@ def _documents(c, part: dict) -> None:
         if state == "changed":
             _add(part, {"problem": "payload_changed", "document_id": d["id"], "reg_no": d["reg_no"]})
             continue
+        if d["superseded_doc"] and not repo.document_exists(c, d["superseded_doc"]):
+            _add(part, {"problem": "replacement_missing", "document_id": d["id"], "reg_no": d["reg_no"]})
         if state != "ok" or d["status"] != "valid" or d["superseded_doc"]:
             continue
         p = json.loads(d["payload"])

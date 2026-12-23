@@ -125,7 +125,7 @@ def start_totp(c, uid: int, secret: str) -> bool:
 
 
 def clear_totp(c) -> list[dict]:
-    return rows(c, "SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL AND instr(totp_secret, ':')=0")
+    return rows(c, "SELECT id, totp_secret FROM users WHERE typeof(totp_secret)='text' AND instr(totp_secret, ':')=0")
 
 
 def seal_totp(c, uid: int, sealed: str):

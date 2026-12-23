@@ -715,7 +715,10 @@ def verify_page(req):
     if d and state == "ok":
         shown, p = _stored(d)
         # Task 49 (SA-19): a statement a correction replaced names the new one's register number and date, never its code
-        new = row(c, "SELECT reg_no, issued_at FROM documents WHERE id=?", (d["superseded_doc"],)) if d.get("superseded_doc") else None
+        # The signed row says it was replaced: true even when the new one's row is gone or changed, then without its number
+        new = row(c, "SELECT * FROM documents WHERE id=?", (d["superseded_doc"],)) if d["superseded_doc"] else None
+        if d["superseded_doc"] and (not new or store.payload_state(new) != "ok"):
+            new = {}
         return html_resp(docs.render_verify(shown, p["holder"], _stored_ctx(p), req.lang, state, superseded=new))
     return html_resp(docs.render_verify(d, None, ctx(c), req.lang, state))
 

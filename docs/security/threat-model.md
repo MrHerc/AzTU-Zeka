@@ -75,15 +75,18 @@ its request id; `tests/integration/test_integrity_e2e.py` runs the whole cycle a
 integrity key, which is kept outside the database, the data directory and the backups (`core/ledger.py`, `seal`). A copy of
 the database or of a backup gives no code; a seed copied to another account or written in clear is not read. Left: whoever
 holds the key file and the database reads the seeds. The copy a migration saves before `0550` still holds the clear ones:
-delete it after the upgrade (`docs/runbooks/integrity.md`).
+delete it after the upgrade (`docs/runbooks/integrity.md`). The clear seeds are encrypted once, with the registry's one
+signing (R2); someone who can write to the database can still replace a password hash or remove the factor.
 
 **R2, documents signed with a key (Task 45; closed by `0550`).** An issued document's whole row (its text, hash, holder,
 code, status, revocation and replacement) and a published syllabus's digest, code and publish step carry an HMAC under the
 same key. A row changed together with its hash, or a revocation taken back, shows "changed" on the public page and is a
 finding of the nightly `documents` check. Left: someone with write access can put back an earlier signed state of the same
 row from a copy (a document as it was before its revocation), and can remove every seal and the `registry_sealed` mark, which
-makes the next start sign the rows as they are; that start writes an audit row, which the audit export takes outside. The
-seal is for this registry, not a signature a third party can check without it (that is ASAN İmza).
+makes the next start sign the rows as they are; that start writes an audit row, which the audit export takes outside. A
+published syllabus is signed by its course's id: its public page shows the course's code, name and term from the directory
+as they are now, and whether a later version replaced it from the versions there are, so changing or deleting those rows in
+the database changes that page. The seal is for this registry, not a signature a third party can check without it (that is ASAN İmza).
 
 | Id | Risk | Decision | Owner | Revisit when |
 |---|---|---|---|---|

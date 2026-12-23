@@ -530,10 +530,11 @@ def issue_document(c, kind, holder_id, title, data, issued_by, prefix, request_i
 
 
 def payload_state(doc: dict) -> str:
-    """'ok' (the whole row is the one the application signed), 'changed', or 'none' (issued before Task 45)."""
-    if not doc.get("payload"):
-        return "none"
-    return "ok" if ledger.signed(_sealed(doc), doc["seal"]) else "changed"
+    """'ok' (the whole row is the one the application signed), 'changed', or 'none' (signed, but issued before Task 45 and so
+    without its content)."""
+    if not ledger.signed(_sealed(doc), doc["seal"]):
+        return "changed"
+    return "ok" if doc["payload"] else "none"
 
 
 # fixed: a column a later migration adds must not break the seals already given
@@ -555,22 +556,26 @@ def amend_document(c, did: int, **change):
     changed behind the application must not become valid by being revoked."""
     if not c.in_transaction:
         c.execute("BEGIN IMMEDIATE")
-    intact = payload_state(row(c, "SELECT * FROM documents WHERE id=?", (did,))) == "ok"
+    intact = payload_state(row(c, "SELECT * FROM documents WHERE id=?", (did,))) != "changed"
     c.execute(f"UPDATE documents SET {', '.join(f'{k}=?' for k in change)} WHERE id=?", (*change.values(), did))  # nosec B608 (the callers' own column names)
     if intact:
         seal_document(c, did)
 
 
 def seal_registry(c):
-    """Once in a database's life: sign the documents and syllabuses issued before 0550. Never when any row is signed already,
+    """Once in a database's life: sign the documents and syllabuses issued before 0550 and encrypt the second-factor secrets
+    kept in clear until then (R1; one written in clear later is never read). Never when any row is signed already,
     so an unsigned row written behind the application stays unverified; audited, as the audit export leaves the host."""
     if setting(c, "registry_sealed") or row(c, "SELECT 1 FROM documents WHERE seal IS NOT NULL LIMIT 1"):
         return
+    from ..modules.identity import service as identity
     from ..modules.syllabus import service as syllabus
+    identity.seal_secrets(c)
     n = 0
-    for d in rows(c, "SELECT id, payload, hash FROM documents WHERE payload IS NOT NULL"):
-        if hashlib.sha256(d["payload"].encode()).hexdigest() == d["hash"]:
-            seal_document(c, d["id"])
+    for (did,) in c.execute("SELECT id FROM documents").fetchall():
+        d = row(c, "SELECT payload, hash FROM documents WHERE id=?", (did,))
+        if d["payload"] is None or hashlib.sha256(str(d["payload"]).encode()).hexdigest() == d["hash"]:
+            seal_document(c, did)
             n += 1
     n += syllabus.sign_published(c)
     set_setting(c, "registry_sealed", iso(now()))
@@ -1377,8 +1382,6 @@ def init(reset: bool = False):
         syllabus.seal_published(c)
         syllabus.withdraw_superseded(c)                      # a version a later one replaced before the program (SYL-R3)
         seal_registry(c)
-        from ..modules.identity import service as identity   # the second-factor secrets written in clear before 0550 (R1)
-        identity.seal_secrets(c)
         c.commit()
         if config.prod():
             if not row(c, "SELECT 1 FROM settings WHERE key='university'"):

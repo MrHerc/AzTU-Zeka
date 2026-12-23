@@ -315,7 +315,7 @@ def unverified_card(doc: dict, lang: str, state: str) -> str:
     else:
         head = (f'<div class="v-icon">?</div><h1>{e(s("Bu sənədi doğrulamaq mümkün deyil"))}</h1>'
                 f'<p>{e(s("Bu sənəd verilmə anındakı məzmunun saxlanılmasına başlanmazdan əvvəl verilib. Sənədin həqiqiliyini universitetdə dəqiqləşdirin."))}</p>')
-    return f'<div class="v-card bad">{head}<table><tr><th>{e(s("Reyestr nömrəsi"))}</th><td>{e(doc["reg_no"])}</td></tr></table></div>'
+    return f'<div class="v-card bad">{head}<table><tr><th>{e(s("Reyestr nömrəsi"))}</th><td>{e(str(doc["reg_no"] or "—"))}</td></tr></table></div>'
 
 
 def render_unverified(doc: dict, ctx: dict, lang: str, state: str) -> str:
@@ -356,10 +356,12 @@ def render_verify(doc: dict | None, holder: dict | None, ctx: dict, lang: str = 
         head = (f'<div class="v-icon">✓</div><h1>{e(s("Sənəd etibarlıdır"))}</h1><p>{e(s("Sənəd universitetin rəsmi reyestrində qeydiyyatdadır."))}</p>' if ok else
                 f'<div class="v-icon">✕</div><h1>{e(s("Sənəd ləğv edilib"))}</h1>'
                 f'<p>{e(s("{date} tarixində ləğv edilib. Səbəb: {reason}", date=dmy(doc["revoked_at"]), reason=doc["revoked_reason"] or "—"))}</p>')
-        if ok and superseded:                       # Task 49 (SA-19): the new one's number and date only
+        if ok and superseded is not None:           # Task 49 (SA-19): the new one's number and date only; {}: not in the registry
             ok = False
-            head = (f'<div class="v-icon">!</div><h1>{e(s("Sənəd əvəz olunub"))}</h1>'
-                    f'<p>{e(s("Bu sənəd düzəlişdən sonra {date} tarixli {reg_no} nömrəli yeni sənədlə əvəz olunub.", date=dmy(superseded["issued_at"]), reg_no=superseded["reg_no"]))}</p>')
+            by = (s("Bu sənəd düzəlişdən sonra {date} tarixli {reg_no} nömrəli yeni sənədlə əvəz olunub.", date=dmy(superseded["issued_at"]),
+                    reg_no=superseded["reg_no"]) if superseded else
+                  s("Bu sənəd düzəlişdən sonra yeni sənədlə əvəz olunub. Yeni sənədi universitetdən soruşun."))
+            head = f'<div class="v-icon">!</div><h1>{e(s("Sənəd əvəz olunub"))}</h1><p>{e(by)}</p>'
         card = f'<div class="v-card {"good" if ok else "bad"}">{head}<table>{rows_html}</table></div>'
     body = f"""<div class="verify"><div class="v-brand"><img src="/static/img/brand/icon.png" alt="{e(uni['short'])}" class="v-logo">
 <div><b>{e(uni['name'])}</b><br><span>{e(s("Sənədlərin onlayn doğrulanması"))}</span></div></div>

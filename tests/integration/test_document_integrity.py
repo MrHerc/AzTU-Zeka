@@ -92,13 +92,18 @@ def test_a_tampered_document_is_reported_changed(app_db, issued, column):
 
 def test_a_document_without_a_payload_is_not_verified_and_not_rebuilt(app_db, issued):
     run("UPDATE documents SET payload=NULL WHERE id=?", (issued["id"],))
+    assert store.payload_state(q("SELECT * FROM documents WHERE id=?", (issued["id"],))[0]) == "changed", "emptied behind the application"
+    c = store.connect()
+    store.seal_document(c, issued["id"])            # as store.seal_registry leaves one issued before Task 45
+    c.commit()
+    c.close()
     try:
         page = app_db.client().get(f"/verify/{issued['verify_code']}").text
         assert "doğrulamaq mümkün deyil" in page and "SHA-256 ✓" not in page
         shown = app_db.client("office").get(f"/doc/{issued['id']}").text
         assert "doğrulamaq mümkün deyil" in shown and q("SELECT full_name FROM users WHERE id=?", (issued["holder_id"],))[0]["full_name"] not in shown
     finally:
-        run("UPDATE documents SET payload=? WHERE id=?", (issued["payload"], issued["id"]))
+        run("UPDATE documents SET payload=?, seal=? WHERE id=?", (issued["payload"], issued["seal"], issued["id"]))
 
 
 def _issue_many(n: int, out):

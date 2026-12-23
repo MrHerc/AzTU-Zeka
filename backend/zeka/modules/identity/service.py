@@ -147,7 +147,7 @@ def _totp_step(u, code: str, t: float) -> int | None:
 
 
 def seal_secrets(c) -> int:
-    """store.init(): the secrets written in clear before 0550 are encrypted; a sealed one holds a ``:``, base32 never."""
+    """store.seal_registry(), once: the secrets written in clear before 0550 are encrypted; a sealed one holds a ``:``, base32 never."""
     clear = repo.clear_totp(c)
     for u in clear:
         repo.seal_totp(c, u["id"], ledger.seal(u["totp_secret"], f"totp:{u['id']}"))
