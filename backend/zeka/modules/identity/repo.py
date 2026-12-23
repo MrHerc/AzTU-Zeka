@@ -124,6 +124,15 @@ def start_totp(c, uid: int, secret: str) -> bool:
     return c.execute("UPDATE users SET totp_secret=?, totp_last=NULL WHERE id=? AND totp_enabled_at IS NULL", (secret, uid)).rowcount == 1
 
 
+def clear_totp(c) -> list[dict]:
+    return rows(c, "SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL AND instr(totp_secret, ':')=0")
+
+
+def seal_totp(c, uid: int, sealed: str):
+    c.execute("PRAGMA secure_delete=ON")               # the clear text must not stay in the page's free space
+    c.execute("UPDATE users SET totp_secret=? WHERE id=?", (sealed, uid))
+
+
 def enable_totp(c, uid: int, secret: str, step: int, code_hashes: list[str]) -> bool:
     """The factor whose code was checked goes on; False when another request confirmed one or replaced the secret first."""
     if not c.execute("UPDATE users SET totp_last=?, totp_enabled_at=? WHERE id=? AND totp_enabled_at IS NULL AND totp_secret=?",

@@ -279,6 +279,20 @@ def seal(c, vid: int, digest: str):
     c.execute("UPDATE syllabus_versions SET digest=? WHERE id=? AND digest IS NULL", (digest, vid))
 
 
+def publish_step(c, vid: int) -> list | None:
+    """[user id, time] of the publication: the day the public check shows."""
+    r = row(c, "SELECT user_id, at FROM syllabus_steps WHERE version_id=? AND action='publish' ORDER BY id LIMIT 1", (vid,))
+    return [r["user_id"], r["at"]] if r else None
+
+
+def published_all(c) -> list[dict]:
+    return rows(c, "SELECT * FROM syllabus_versions WHERE status='published' ORDER BY id")
+
+
+def set_seal(c, vid: int, seal: str):
+    c.execute("UPDATE syllabus_versions SET seal=? WHERE id=?", (seal, vid))
+
+
 def by_code(c, code: str):
     """A published version by its verification code (the partial unique index), with its course's code, name and term,
     and the time of its publication as the append-only chain holds it (the printed page reads the same step)."""

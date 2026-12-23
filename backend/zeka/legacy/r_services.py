@@ -659,7 +659,7 @@ def revoke(req):
     d = row(req.db, "SELECT holder_id FROM documents WHERE id=?", (req.params["id"],))
     if not d or not serves(req.db, req.user, d["holder_id"]):        # a dean's office: its own faculty only (Task 13)
         raise HTTPError(404, "Sənəd tapılmadı")
-    req.db.execute("UPDATE documents SET status='revoked', revoked_reason=?, revoked_at=? WHERE id=?", (reason[:500], iso(now()), req.params["id"]))
+    store.amend_document(req.db, req.params["id"], status="revoked", revoked_reason=reason[:500], revoked_at=iso(now()))
     audit(req.db, req.user["id"], "document_revoke", "document", f"#{req.params['id']}: {reason[:80]}")
     return {"ok": True}
 

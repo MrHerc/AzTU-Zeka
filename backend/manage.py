@@ -365,6 +365,7 @@ def exam_verify(eid: int, root: str | None) -> int:
     if not store.DB_PATH.is_file():
         print(f"error: no database at {store.DB_PATH}", file=sys.stderr)
         return 2
+    ledger.load(store.DATA, config.prod(), make=False)         # the printed anchors are in signed documents
     c = store.connect_ro()                       # Task 49 (I-27): a reading command cannot change the database
     try:
         r = exam.verify(c, eid, root)

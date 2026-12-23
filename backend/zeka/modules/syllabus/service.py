@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 from datetime import date, timedelta
 
+from ...core import ledger
 from ...core.i18n import E, S, S_, T3, Lit, tr
 from ...legacy.store import J, audit, iso, notify, now, set_setting, setting
 from ..integration.domain import csv_cell, norm
@@ -314,10 +315,27 @@ def digest(c, v) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
+def _sealed(c, v) -> dict:
+    return {"syllabus_version": v["id"], "digest": v["digest"], "verify_code": v["verify_code"], "published": repo.publish_step(c, v["id"])}
+
+
+def _sign(c, cid: int, vid: int):
+    """After the publish step: the digest, the code and that step under the key the database does not hold."""
+    repo.set_seal(c, vid, ledger.sign(_sealed(c, repo.version(c, cid, vid))))
+
+
+def sign_published(c) -> int:
+    """store.seal_registry(): the versions published before 0550, once; one whose digest no longer holds is left out."""
+    done = [v for v in repo.published_all(c) if v["digest"] == digest(c, v)]
+    for v in done:
+        _sign(c, v["course_id"], v["id"])
+    return len(done)
+
+
 def intact(c, co: dict, v) -> bool:
-    """A published version's stored digest is what its rows give now. A failure is audited once a day per version
+    """A published version's stored digest is what its rows give now, and it is signed (R2). A failure is audited once a day per version
     (``syllabus_integrity``, for the operators): the page then says so, prints no QR and confirms nothing."""
-    if v["digest"] and v["digest"] == digest(c, v):
+    if v["digest"] and v["digest"] == digest(c, v) and ledger.signed(_sealed(c, v), v["seal"]):
         return True
     day = now().date().isoformat()
     if repo.warn_once(c, v["id"], day):
@@ -475,6 +493,8 @@ def act(c, user, cid: int, vid: int, action: str, body) -> tuple[str, object]:
                   f"limit {co['attendance_limit']} → {limit} · students {len(students)}")
     # the publish step keeps the digest, as the version and the audit row do (SA-4: three places to change, not one)
     repo.add_step(c, vid, action, user["id"], f"sha256:{seal['digest']}" if action == "publish" else kept, at)
+    if action == "publish":
+        _sign(c, cid, vid)
     audit(c, user["id"], f"syllabus_{action}", "course", f"{co['code']} · v{v['version']}" + (f" · {note}" if note else "") +
           (f" · protocol {seal['protocol_no']} ({seal['protocol_date']})" if seal.get("protocol_no") else "") +
           (f" · sha256 {seal['digest']}" if seal.get("digest") else ""))
@@ -1070,6 +1090,7 @@ def seed_demo(c, cid: int, spec: dict, head: int, office: int, at) -> int:
     dig = digest(c, v)
     _set_status(c, v, "published", "", office, when["publish"], {"digest": dig})
     repo.add_step(c, vid, "publish", office, f"sha256:{dig}", when["publish"])
+    _sign(c, cid, vid)
     modes, locked = _tutor_after(co, None, data["rules"]["ai_policy"])
     repo.publish_course(c, cid, json.dumps(domain.course_grading(data, rules["grading"]), ensure_ascii=False),
                         data["rules"]["attendance_limit"], json.dumps(modes), locked)

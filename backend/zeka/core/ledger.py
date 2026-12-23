@@ -10,6 +10,10 @@ the earlier ones still verify, so the key can be changed without rewriting the c
 bytes. In prod the file must exist outside ``ZEKA_DATA`` with mode 0400 or 0600, and a demo key is refused; the server
 does not start otherwise. A demo database gets its own key, made once inside its data directory and marked as a demo
 key on its first line.
+
+The same key also signs the issued QR documents and the published syllabuses (``sign``/``signed``) and encrypts the
+second-factor secrets (``seal``/``unseal``: AES-128-GCM under a key derived for it), so the database alone neither shows a
+code nor holds a document someone else wrote (threat model R1, R2). A lost key loses these too.
 """
 from __future__ import annotations
 
@@ -20,6 +24,8 @@ import os
 import re
 import secrets
 from pathlib import Path
+
+from . import webpush
 
 ENV = "ZEKA_INTEGRITY_KEY_FILE"
 DEMO_MARK = "# zeka demo integrity key: never valid in prod"
@@ -150,4 +156,37 @@ def mac(kid: str, fields: dict) -> str:
 
 def verify(kid: str, fields: dict, value: str) -> bool:
     """Whether ``value`` is the MAC of ``fields`` under the key ``kid``; an unknown key id is never valid."""
-    return kid in _KEYS and hmac.compare_digest(mac(kid, fields), value or "")
+    return kid in _KEYS and hmac.compare_digest(mac(kid, fields).encode(), str(value or "").encode())
+
+
+def sign(fields: dict) -> str:
+    """``kid:mac`` of a row's fields: what the database keeps next to a record it must not be able to forge."""
+    return f"{current()}:{mac(current(), fields)}"
+
+
+def signed(fields: dict, value) -> bool:
+    kid, _, m = str(value or "").partition(":")
+    try:
+        return verify(kid, fields, m)
+    except TypeError:                               # a value of a type the application never writes (a float, a blob)
+        return False
+
+
+def _seal_key(kid: str) -> bytes:
+    return webpush.hkdf(b"", _KEYS[kid], b"zeka seal v1", 16)
+
+
+def seal(text: str, context: str) -> str:
+    """``kid:hex`` of the encrypted text; ``context`` names its place (a row's id), so it opens nowhere else."""
+    iv = secrets.token_bytes(12)
+    return f"{current()}:{(iv + webpush.gcm_encrypt(_seal_key(current()), iv, text.encode(), context.encode())).hex()}"
+
+
+def unseal(value: str | None, context: str) -> str | None:
+    """The text, or None: not sealed, changed, moved from another place or sealed with a key the file no longer holds."""
+    kid, _, data = (value or "").partition(":")
+    try:
+        raw = bytes.fromhex(data)
+        return webpush.gcm_decrypt(_seal_key(kid), raw[:12], raw[12:], context.encode()).decode()
+    except (KeyError, ValueError, webpush.WebPushError):
+        return None

@@ -28,7 +28,7 @@ PURPOSES = {      # the Azerbaijani source is the legal text; its translations f
                       "Respublikasından kənarda ola bilər. Bu razılığı istənilən vaxt geri götürə bilərəm."),
 }
 FIELDS = {"ai": "ai", "external": "external_ai"}     # the body of POST /api/consent -> purpose
-SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_")      # never in an export, whatever the table
+SECRET = re.compile(r"password|secret|nonce|verifier|_hash$|^totp_|^seal$")      # never in an export, whatever the table
 OMIT = {"audit": ("detail",), "files": ("path",), "exam_events": ("actor_id",),      # details that name other people or the disk
         "teacher_questions": ("ai_draft",),    # the teacher's unsent AI draft is their work, not the student's data (SA-F7)
         # a push subscription is exported as its service, device and dates: its address and keys are a live capability (SA-38)

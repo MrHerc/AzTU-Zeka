@@ -65,6 +65,6 @@ operating organisation can give.
 ## Accepted risks disclosed
 
 See `docs/security/threat-model.md`:
-- **R1:** TOTP seeds are stored in the database.
-- **R2:** the document hash has no key.
+- **R1:** closed: TOTP seeds are encrypted with a key kept outside the database (`0550`).
+- **R2:** closed: issued documents and published syllabuses are signed with that key (`0550`).
 - **R4:** SEB 3.x has not been tested by hand.

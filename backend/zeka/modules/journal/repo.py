@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from ...legacy.store import row, rows
+from ...legacy.store import amend_document, row, rows
 
 
 def lesson(c, lid: int):
@@ -793,7 +793,8 @@ def appeal(c, rid: int, sid: int):
 
 
 def supersede(c, old_id: int, new_id: int, at: str):
-    c.execute("UPDATE documents SET superseded_doc=?, superseded_at=? WHERE id=? AND superseded_doc IS NULL", (new_id, at, old_id))
+    if row(c, "SELECT 1 FROM documents WHERE id=? AND superseded_doc IS NULL", (old_id,)):
+        amend_document(c, old_id, superseded_doc=new_id, superseded_at=at)
 
 
 # ---------------------------------------------------------------- grading snapshots and proposals (Task 49, I-15)

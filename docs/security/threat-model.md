@@ -24,7 +24,7 @@ Actors:
 | T | A session id fixed or replayed | The id is renewed at sign-in and at every privilege change (`rotate_session`); only its SHA-256 is stored (`test_sessions.py`) | Low |
 | T | A forged cross-site request with the user's cookie | Origin and content-type checks (`test_security_review.py::test_cross_site_requests_with_cookies_are_refused`) | Low |
 | R | A staff member denies an act | Audit rows for role switches, grants, grade changes, exports, e-service steps (`request_events.role`); the audit table is append-only by trigger and keeps a row at least a year (`0410`, `test_security_review.py::test_the_audit_log_is_append_only_and_keeps_a_row_at_least_a_year`) | Low (someone holding the database file can drop the triggers) |
-| I | A database copy reveals live sessions | Sessions are hashed (`test_sessions.py::test_a_copy_of_the_database_holds_no_usable_session`); backups encrypted | See R1 for TOTP seeds |
+| I | A database copy reveals live sessions | Sessions are hashed (`test_sessions.py::test_a_copy_of_the_database_holds_no_usable_session`); backups encrypted | Low: TOTP seeds are encrypted (R1) |
 | E | A user acts in a role they do not hold, or outside its scope | The session's role is checked against `role_grants` on every request; scopes per role (`tests/security/test_roles.py`, `test_staff_scope.py`); every route pinned (`test_authz_matrix.py`) | Low |
 | E | A student holding a staff grant decides their own request | Refused (Checkpoint E, SR46-1 · `test_service_honesty.py::test_a_student_with_a_staff_grant_decides_no_request_of_their_own`) | Low |
 | E | An API key reaches a cookie route, or a cookie reaches a key route | Key routes read only the Bearer header and return before the cookie path (`test_api_tokens.py`) | Low |
@@ -71,22 +71,24 @@ its request id; `tests/integration/test_integrity_e2e.py` runs the whole cycle a
 
 ## Accepted risks and the risk register
 
-**R1, TOTP seeds in clear (Task 12).** A database copy holds every second-factor seed. An attacker who also holds an
-account's password can then generate its codes. Accepted for the pilot: with no key store and no runtime dependency, an
-application-held key would sit next to the database it protects. Revisit when a secret store (an HSM, the OS keyring or
-a KMS on the host) is available.
+**R1, TOTP seeds (Task 12; closed by `0550`).** The seeds are encrypted with AES-128-GCM under a key derived from the
+integrity key, which is kept outside the database, the data directory and the backups (`core/ledger.py`, `seal`). A copy of
+the database or of a backup gives no code; a seed copied to another account or written in clear is not read. Left: whoever
+holds the key file and the database reads the seeds. The copy a migration saves before `0550` still holds the clear ones:
+delete it after the upgrade (`docs/runbooks/integrity.md`).
 
-**R2, a document hash without a key (Task 45).** An issued document's hash is a plain SHA-256 of its stored payload, not a
-keyed MAC or a signature. Someone with write access to the database could change a document and its hash together, and
-the public verification page would still say it is valid. Accepted for the pilot: the registry number comes from a
-sequence and the verification page shows the stored payload, so a forgery needs a database break-in, which the audit and
-the backups expose. Revisit before third parties rely on documents at scale: sign the payload with a key held outside the
-application database.
+**R2, documents signed with a key (Task 45; closed by `0550`).** An issued document's whole row (its text, hash, holder,
+code, status, revocation and replacement) and a published syllabus's digest, code and publish step carry an HMAC under the
+same key. A row changed together with its hash, or a revocation taken back, shows "changed" on the public page and is a
+finding of the nightly `documents` check. Left: someone with write access can put back an earlier signed state of the same
+row from a copy (a document as it was before its revocation), and can remove every seal and the `registry_sealed` mark, which
+makes the next start sign the rows as they are; that start writes an audit row, which the audit export takes outside. The
+seal is for this registry, not a signature a third party can check without it (that is ASAN İmza).
 
 | Id | Risk | Decision | Owner | Revisit when |
 |---|---|---|---|---|
-| R1 | TOTP seeds in clear in the database | Accepted | Product owner | A secret store is available on the host |
-| R2 | Document hash without a key | Accepted | Product owner | Third parties verify documents at scale |
+| R1 | TOTP seeds in clear in the database | Fixed (`0550_seals.sql` · `tests/security/test_registry_seal.py`) | Development | The key and the database have one custodian (R5) |
+| R2 | Document hash without a key | Fixed (`0550_seals.sql` · `tests/security/test_registry_seal.py`); an earlier signed state of a row can be put back | Development | Third parties need a signature they can check themselves |
 | R3 | No append-only protection on the audit table | Fixed (`0410_audit_append_only.sql`, Task 41) | Development | — |
 | R4 | SEB 3.x not tested by hand | Open | Owner | Before the first SEB exam |
 | R5 | One person holds the ledger's key, the database and the outside folder | Accepted with controls: the daily root also goes by e-mail to the academic office and the security contact; deployment puts the key and the folder on another custodian (`docs/runbooks/integrity.md`) | Owner and AzTU IT | The custody is decided at deployment |

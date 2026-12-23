@@ -40,7 +40,7 @@ python backend/manage.py timetable-replay --version V   # a builder run's stored
 python tests/fixtures/make_fixtures.py            # rewrites the synthetic Forma №3 and 10k-user fixtures
 
 python -m pip install -r requirements-dev.txt     # dev tools only: pytest, ruff, mypy (the app has no runtime deps)
-python -m pytest -q                               # 4911 tests, about 30 min; uses a temp database, never touches data/
+python -m pytest -q                               # 4952 tests, about 30 min; uses a temp database, never touches data/
 python -m pytest tests/unit/test_engine_quiz.py::test_name -q     # a single test
 ruff check . && mypy                              # lint and type check (config in pyproject.toml)
 for f in frontend/js/*.js; do node --check "$f"; done
@@ -324,6 +324,11 @@ rather than share it between, say, a load type and a tip label.
   `integrity.check`'s `state` check then names the row. A closed statement's cells are locked (`grade_locks` + triggers):
   writes answer 403 `statement_closed`; only a correction (dean's office, then the academic office, a registered order)
   or a retake sheet reopens a cell, in the same transaction.
+- **Seals (R1, R2, `0550`).** The ledger's key also signs `documents` rows (`store.SEALED_COLS`, a fixed list) and published
+  syllabuses (`syllabus.service._sign`), and encrypts `users.totp_secret` (`ledger.seal`, bound to the user's id; a clear one
+  is not read). A change of an issued document goes through `store.amend_document`, never a bare UPDATE: it signs again only a
+  row that was intact. A test that writes a document or a secret behind the application calls `store.seal_document` or
+  `staff_accounts.sealed`. Rows from before `0550` are signed once by `store.seal_registry`.
 - **Administrator, scopes, step-up (Task 49).** The administrator reads the academic record and never writes it, and never
   holds an academic role (`0496`); a department head's or dean's office's grant names its scope. In prod a route marked
   `stepup=True` asks the second factor within 5 minutes (`matrix.json` column `stepup`; `test_authz_matrix.py` fails on

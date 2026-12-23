@@ -451,6 +451,7 @@ def test_a_document_issued_before_the_registry_named_everything_reads_as_it_was_
         def stored(v):
             text = store.canonical({**p, "v": v})
             c.execute("UPDATE documents SET payload=?, hash=? WHERE id=?", (text, hashlib.sha256(text.encode()).hexdigest(), doc["id"]))
+            store.seal_document(c, doc["id"])
             c.commit()
         stored(1)
         page = app_db.client("student").get(f"/doc/{doc['id']}")

@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-from zeka.core import security
+from zeka.core import ledger, security
 from zeka.legacy import store
 from zeka.modules.identity import domain, service
 
@@ -48,7 +48,8 @@ def account(role):
 def secret_of(name):
     c = store.connect()
     try:
-        return store.row(c, "SELECT totp_secret FROM users WHERE username=?", (name,))["totp_secret"]
+        u = store.row(c, "SELECT id, totp_secret FROM users WHERE username=?", (name,))
+        return ledger.unseal(u["totp_secret"], f"totp:{u['id']}")
     finally:
         c.close()
 

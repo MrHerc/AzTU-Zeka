@@ -18,8 +18,8 @@ the result; ``manage.py integrity-check`` runs it on a read-only connection and 
    equals the frozen row of the student's latest statement that gave a result (an absence from a retake leaves the
    earlier result in force).
 5. ``exams``: an online exam's score in the journal equals what the exam's own chain released, regraded or corrected.
-6. ``documents``: each QR statement and transcript (a request's document of the transcript type) hashes to its stored
-   payload; a statement still in force shows its statement's rows, a transcript in force its student's final grades (a
+6. ``documents``: each issued document is the row the application signed (``store.payload_state``), revoked and replaced
+   ones too; a statement still in force shows its statement's rows, a transcript in force its student's final grades (a
    correction replaces the transcripts it outdates; one outdated before that rule is listed, not failed).
 7. ``backup``: the latest backup set, decrypted into a private temporary folder outside the data directory and opened
    read-only, holds a prefix of the live chain and the same closed statement rows; the folder is removed whatever happens.
@@ -549,13 +549,11 @@ def _same(a, b) -> bool:
 def _documents(c, part: dict) -> None:
     outdated = 0
     for d in repo.documents(c):
-        if d["status"] != "valid":
-            continue
         state = store.payload_state(d)
         if state == "changed":
             _add(part, {"problem": "payload_changed", "document_id": d["id"], "reg_no": d["reg_no"]})
             continue
-        if state != "ok" or d["superseded_doc"]:
+        if state != "ok" or d["status"] != "valid" or d["superseded_doc"]:
             continue
         p = json.loads(d["payload"])
         data = p.get("data") or {}

@@ -12,7 +12,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from ...core import clock, config
+from ...core import clock, config, ledger
 from ...core.i18n import S_, T3
 from ...core.security import LIMITS
 from ...legacy.store import ROOT, audit, notify, now
@@ -140,12 +140,28 @@ def student_guard(c, admin, target) -> str | None:
     return None
 
 
+def _totp_step(u, code: str, t: float) -> int | None:
+    """The step the code belongs to. A secret that does not open with the integrity key accepts no code (R1)."""
+    secret = ledger.unseal(u["totp_secret"], f"totp:{u['id']}")
+    return domain.totp_match(secret, code, t, u["totp_last"]) if secret else None
+
+
+def seal_secrets(c) -> int:
+    """store.init(): the secrets written in clear before 0550 are encrypted; a sealed one holds a ``:``, base32 never."""
+    clear = repo.clear_totp(c)
+    for u in clear:
+        repo.seal_totp(c, u["id"], ledger.seal(u["totp_secret"], f"totp:{u['id']}"))
+    if clear:
+        audit(c, None, "totp_sealed", "user", str(len(clear)))
+    return len(clear)
+
+
 def second_factor_ok(c, u, code: str, t: float | None = None) -> tuple[bool, str]:
     """The account's TOTP code (a step newer than the last accepted) or one of its recovery codes (spent): (ok, how)."""
     t = time.time() if t is None else t
     if domain.is_recovery_code(code):
         return repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
-    step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
+    step = _totp_step(u, code, t)
     return step is not None and repo.accept_step(c, u["id"], step), "totp"
 
 
@@ -253,7 +269,7 @@ def verify_second_factor(c, u, session_id: int, code: str, ip: str, t: float | N
     if domain.is_recovery_code(code):
         ok, how = repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
     else:
-        step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
+        step = _totp_step(u, code, t)
         ok, how = step is not None and repo.accept_step(c, u["id"], step), "totp"
     if ok:
         repo.set_session_scope(c, session_id, "full")
@@ -297,7 +313,7 @@ def step_up(c, u, session_id: int, code: str, t: float | None = None):
     if domain.is_recovery_code(code):
         ok, how = repo.use_recovery_code(c, u["id"], domain.recovery_hash(code)), "recovery"
     else:
-        step = domain.totp_match(u["totp_secret"] or "", code, t, u["totp_last"]) if u["totp_secret"] else None
+        step = _totp_step(u, code, t)
         ok, how = step is not None and repo.accept_step(c, u["id"], step), "totp"
     if ok:
         repo.stepped_up(c, session_id, u["id"])
@@ -322,7 +338,7 @@ def start_enrollment(c, u) -> dict | None:
     if u["totp_enabled_at"]:
         return None
     secret = domain.new_totp_secret()
-    if not repo.start_totp(c, u["id"], secret):          # another session of the account confirmed one meanwhile
+    if not repo.start_totp(c, u["id"], ledger.seal(secret, f"totp:{u['id']}")):          # another session of the account confirmed one meanwhile
         return None
     return {"secret": secret, "uri": domain.otpauth_uri(secret, u["username"])}
 
@@ -335,7 +351,7 @@ def confirm_enrollment(c, u, session_id: int | None, code: str, ip: str, t: floa
     wait = repo.block_wait(c, u["username"], domain.client_key(ip), t)
     if wait:
         return "blocked", math.ceil(wait)
-    step = domain.totp_match(u["totp_secret"], code, t, None)
+    step = _totp_step(u, code, t)
     if step is None:
         _count_failure(c, u, ip, t)
         return "wrong", None
@@ -357,7 +373,7 @@ def disable_second_factor(c, u, code: str, ip: str, t: float | None = None) -> s
         return "forbidden"
     if not u["totp_enabled_at"]:
         return "none"
-    step = domain.totp_match(u["totp_secret"], code, t, u["totp_last"])
+    step = _totp_step(u, code, t)
     if step is None or not repo.accept_step(c, u["id"], step):
         _count_failure(c, u, ip, t)
         return "wrong"

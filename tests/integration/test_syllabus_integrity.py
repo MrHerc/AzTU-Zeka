@@ -106,6 +106,12 @@ def test_a_version_published_before_0251_is_sealed_once_at_start(actors, sealed)
     cid = course(actors, "IN-102")
     vid = save(actors, cid)
     tamper("UPDATE syllabus_versions SET status='published', verify_code='0123456789AB' WHERE id=?", (vid,))
+    c = store.connect()                    # a database from before 0550 too: nothing in it is signed yet
+    c.execute("UPDATE documents SET seal=NULL")
+    c.execute("UPDATE syllabus_versions SET seal=NULL")
+    c.execute("DELETE FROM settings WHERE key='registry_sealed'")
+    c.commit()
+    c.close()
     store.init()
     row = q("SELECT digest FROM syllabus_versions WHERE id=?", (vid,))[0]
     assert row["digest"] == digest(q("SELECT * FROM syllabus_versions WHERE id=?", (vid,))[0])

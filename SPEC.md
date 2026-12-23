@@ -302,7 +302,7 @@ V1 o zaman hazırdır ki, aşağıdakıların hamısı testlə və ya ölçmə i
 10. Maddə 8 üzrə razılıq forması və maddə 15 üzrə qeydiyyat: AzTU hüquqşünasının rəyi. Razılıq forması, saxlama, tələbə bileti nömrəsi və xarici AI üzrə qərarları sahibin tapşırığı ilə 2026-11-21-də verdim (`docs/privacy/data-inventory.md`, "Qərarlar"). Maddə 15 üzrə qeydiyyat açıq qalır.
 11. İmtahan sualının açarı və izahı nəticə açıqlanandan sonra tələbəyə göstərilirmi (məsələn, apellyasiyada)? Susmaya görə V1-də yox: baxış müəllimin ekranında aparılır (T26).
 12. İmtahan cəhdi gedərkən adi giriş imtahan sessiyasını bağlamır; cəhdi yalnız T28 və T29 yoxlamalarından keçən yeni imtahana giriş götürür (T27). Təsdiqlənirmi? Alternativdə (son giriş qalib gəlir) parolu bilən hər kəs imtahan verəni sessiyadan çıxarır.
-13. TOTP toxumu bazada açıq saxlanır; risk T41 təhdid modelində qəbul edilmiş kimi yazılır (T12). Toxumu mühit açarı ilə şifrələmək üçün `cryptography` icazəsi verilirmi?
+13. TOTP toxumu: həll olundu (2026-12-23, `0550`). Bazadan kənar açarla şifrələnir, əlavə paket lazım olmadı.
 14. Mühazirə axınla, məşğələ qrupla, laboratoriya yarımqrupla keçilirmi; mühazirə və məşğələ müəllimi fərqlidirmi? Tədris vahidi modeli (T15) cavabdan asılı olmayaraq qəbul olunur: bir müəllimli, bir siyahılı fənn onun xüsusi halıdır.
 15. AzTU-nun rəsmi akademik təqvimi: son tədris günü və sessiya tarixləri. Üzrlü qayıb 25%-ə sayılırmı? Ləğv olunmuş dərs məxrəcdə qalırmı? Davamiyyətin 10 balı buraxılmış saatdan hansı qayda ilə çıxarılır? Cavaba qədər Assumptions 10 və 11 qüvvədədir (T15, T17, T20, T21).
 16. Təkrar imtahan qaydası: neçə dəfə, nə vaxt, imtahanaqədərki bal saxlanırmı; imtahan-qiymət cədvəlini kim imzalayır (T26, T30).

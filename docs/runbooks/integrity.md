@@ -29,8 +29,12 @@ qeydlərin `baseline` hadisələri, sonra kök. Sonrakı başlanğıclar heç va
 - Fayl `kid:hex` sətirləridir; `#` ilə başlayan sətir şərhdir. Sonuncu sətir imzalayır, əvvəlkilər köhnə hadisələri yoxlayır.
 - Hər açar ən azı 32 təsadüfi bayt (64 hex simvol). Prod açarsız, qısa və ya təkrarlanan açarla, demo açarı ilə, başqalarının
   oxuya bildiyi faylla (400 və ya 600 olmalıdır) və ya açar `ZEKA_DATA` daxilində olanda başlamır və səbəbini yazır.
-- Açar backupa girmir (data qovluğundan kənardadır). Kağız və ya şifrəli nüsxəsi seyfdə saxlanır: açar itsə dəftəri
-  yoxlamaq olmur, yeni yazılar isə yeni açarla davam edə bilər.
+- Eyni açar verilmiş sənədləri və dərc olunmuş sillabusları imzalayır, ikinci faktorun açarlarını şifrələyir (`0550`).
+- Açar backupa girmir (data qovluğundan kənardadır). Kağız və ya şifrəli nüsxəsi seyfdə saxlanır. Açar itsə: dəftəri yoxlamaq
+  olmur, bütün əvvəlki sənədlər `/verify`-da «Sənəd dəyişdirilib» göstərir, ikinci faktorun kodları keçmir (bərpa kodları keçir,
+  qalanlarına administrator sıfırlama verir). Backupdan bərpa açarın həmin nüsxəsi ilə birlikdə aparılır.
+- `0550`-dən əvvəlki bazanı yüksəldəndə: miqrasiyanın `backups/pre-0550-*.db` nüsxəsində və daha köhnə backuplarda ikinci
+  faktorun açarları hələ açıqdır. Yüksəltmə yoxlanandan sonra `pre-0550` nüsxəsini silin.
 - Açarın dəyişdirilməsi: fayla yeni sətir əlavə edin (`k2:...`), köhnəni silməyin, tətbiqi yenidən başladın. Yeni hadisələr
   `k2` ilə imzalanır, köhnələr `k1` ilə yoxlanır.
 - Demo bazası öz açarını `data/integrity.key`-də özü yaradır; bu fayl prod-da qəbul olunmur.

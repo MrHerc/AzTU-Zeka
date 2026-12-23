@@ -1,6 +1,6 @@
 # Handover: Zəka, haradayıq
 
-Yenilənib: 2026-12-22 (axşam, UTC). Sessiya konteksti sıxılanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
+Yenilənib: 2026-12-23 (UTC). Sessiya konteksti sıxılanda, konteyner dəyişəndə və ya iş yarımçıq qalanda əvvəl bu faylı oxu.
 Əvvəlki gedişin tam qeydi git tarixçəsindədir: `git show 584d1b5:docs/handover.md`.
 
 ## 1. Son vəziyyət
@@ -9,6 +9,8 @@ Yenilənib: 2026-12-22 (axşam, UTC). Sessiya konteksti sıxılanda, konteyner d
   mesajlar və qəbul saatları (52), müəllimin tədris sənədləri (53), tələbənin planlayıcısı (54).
 - Hamısı birlikdə yoxlanıb: `docs/review/joint-acceptance-2026-12-22.md`, hökm **KEÇDİ**. 57 tapıntı və onların
   düzəlişlərinə rəyin 15 tapıntısı düzəlib. 2526 səhifə açılışı: 7 rol, az/en/ru, 1440 və 390 px, xəta yoxdur.
+- R1 və R2 bağlanıb (`0550`, `tests/security/test_registry_seal.py`): ikinci faktorun açarları şifrəlidir, sənədlər və dərc
+  olunmuş sillabuslar bazadan kənar açarla (`ZEKA_INTEGRITY_KEY_FILE`) imzalanır. Qalıq risk: `docs/security/threat-model.md`.
 - Render (`zeka-aztu.onrender.com`) `main`-i deploy edir, yoxlama `/healthz`.
 - Hər proqramın planı, qərarları, təhlükəsizlik düzəlişləri və qəbulu `docs/plans/<key>/`-dadır
   (`syllabus`, `integrity`, `classroom`, `tutor`, `messaging`, `content`, `student`). Demo addımları `docs/DEMO.md`-dədir.
@@ -34,7 +36,7 @@ Yenilənib: 2026-12-22 (axşam, UTC). Sessiya konteksti sıxılanda, konteyner d
 - İş worktree-si `.claude/worktrees/winserver`, budaq `claude/tender-meitner-avsvvh-winserver`. Yoxlanan kod əvvəl ora push olunur,
   GitHub «CI» 12/12 yaşıl olanda eyni commit `main`-ə və `claude/tender-meitner-avsvvh`-ə fast-forward edilir. Sonra `main`-in CI və
   Security nəticəsinə də bax: Security yan budaqda işləmir, `bandit` əmrini əvvəlcədən lokal işlət (`security.yml`-dəki seçimlərlə).
-- Tam dəst (4911 test) GitHub-dadır, lokalda yalnız toxunulan testlər işləyir. Bir push həmin budağın gedən CI-sını ləğv edir.
+- Tam dəst (4952 test) GitHub-dadır, lokalda yalnız toxunulan testlər işləyir. Bir push həmin budağın gedən CI-sını ləğv edir.
 - Eyni commit-in ikinci budaqdakı CI-sı növbəni uzadır: təkrarını ləğv etmək olar.
 - «Oxu, sonra yaz» yoxdur: kilid oxudan əvvəl götürülür (`store.begin`, modulun `repo.lock`-u); sübut `tests/integration/racing.py`.
 - Windows işi client portlarını genişləndirir (WinError 10048); təsadüfi düşən test varsa, əvvəl səbəbini tap.
@@ -42,7 +44,6 @@ Yenilənib: 2026-12-22 (axşam, UTC). Sessiya konteksti sıxılanda, konteyner d
 ## 4. Nə qalıb
 
 **Kodla bağlana bilən, başlanmayıb (sahibə təklif olunub)**
-- TOTP açarları bazada açıqdır (R1). Sənədin hash-i açarsızdır (R2): bazaya yazan adam sənədi də hash-i də dəyişə bilər.
 - DPIA layihəsi, rollar üzrə istifadəçi təlimatları, `docs/perf/target.md`.
 - Tək server: HA yoxdur.
 - Birgə qəbulun xırda qalıqları: audit jurnalının texniki «Təfərrüat»ı, süzgəcdə şəxsin nömrəsi, giriş sətrində «Sistem» rolu.

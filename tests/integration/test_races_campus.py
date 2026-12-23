@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from zeka.core import ledger
 from zeka.core.web import HTTPError
 from zeka.legacy import store
 from zeka.modules.directory import routes as directory_routes
@@ -285,6 +286,7 @@ def test_a_confirmed_second_factor_is_not_replaced_by_an_enrolment_under_way(app
         confirmed, again = at_once(lambda: a.post("/api/auth/mfa/confirm", {"code": code}),                # noqa: B023
                                    lambda: b.post("/api/auth/mfa/enroll", {"password": GOOD}))              # noqa: B023
         u = q("SELECT totp_secret, totp_enabled_at FROM users WHERE id=?", (uid,))[0]
+        u["totp_secret"] = ledger.unseal(u["totp_secret"], f"totp:{uid}")
         if confirmed.status == 200:
             assert u["totp_enabled_at"] and u["totp_secret"] == secret, "the factor the person was told is on stays on"
         else:                                                   # the new secret came first: the old code confirms nothing

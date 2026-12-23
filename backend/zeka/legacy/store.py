@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import hmac
 import io
 import json
 import os
@@ -526,15 +525,57 @@ def issue_document(c, kind, holder_id, title, data, issued_by, prefix, request_i
                     " VALUES(?,?,?,?,?,?,?,?,?,?,'valid',?)",
                     (kind, request_id, holder_id, title, reg_no, code, json.dumps(data, ensure_ascii=False), digest,
                      issued_by, iso(when), payload)).lastrowid
+    seal_document(c, did)
     return row(c, "SELECT * FROM documents WHERE id=?", (did,))
 
 
 def payload_state(doc: dict) -> str:
-    """'ok' (the stored payload hashes to the stored hash), 'changed', or 'none' (issued before Task 45)."""
+    """'ok' (the whole row is the one the application signed), 'changed', or 'none' (issued before Task 45)."""
     if not doc.get("payload"):
         return "none"
-    stored = str(doc["hash"] or "").encode()          # bytes: compare_digest refuses a non-ASCII str, and a tampered hash may be one
-    return "ok" if hmac.compare_digest(hashlib.sha256(doc["payload"].encode()).hexdigest().encode(), stored) else "changed"
+    return "ok" if ledger.signed(_sealed(doc), doc["seal"]) else "changed"
+
+
+# fixed: a column a later migration adds must not break the seals already given
+SEALED_COLS = ("id", "kind", "request_id", "holder_id", "title", "reg_no", "verify_code", "data", "hash", "issued_by", "issued_at",
+               "status", "revoked_reason", "revoked_at", "payload", "superseded_doc", "superseded_at")
+
+
+def _sealed(doc: dict) -> dict:
+    return {k: doc[k] for k in SEALED_COLS}
+
+
+def seal_document(c, did: int):
+    """Sign the document's row as it is now, its status and replacement included (R2: the key is not in the database)."""
+    c.execute("UPDATE documents SET seal=? WHERE id=?", (ledger.sign(_sealed(row(c, "SELECT * FROM documents WHERE id=?", (did,)))), did))
+
+
+def amend_document(c, did: int, **change):
+    """The registry's later word on an issued document (revoked, replaced). Only an intact row is signed again: a document
+    changed behind the application must not become valid by being revoked."""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+    intact = payload_state(row(c, "SELECT * FROM documents WHERE id=?", (did,))) == "ok"
+    c.execute(f"UPDATE documents SET {', '.join(f'{k}=?' for k in change)} WHERE id=?", (*change.values(), did))  # nosec B608 (the callers' own column names)
+    if intact:
+        seal_document(c, did)
+
+
+def seal_registry(c):
+    """Once in a database's life: sign the documents and syllabuses issued before 0550. Never when any row is signed already,
+    so an unsigned row written behind the application stays unverified; audited, as the audit export leaves the host."""
+    if setting(c, "registry_sealed") or row(c, "SELECT 1 FROM documents WHERE seal IS NOT NULL LIMIT 1"):
+        return
+    from ..modules.syllabus import service as syllabus
+    n = 0
+    for d in rows(c, "SELECT id, payload, hash FROM documents WHERE payload IS NOT NULL"):
+        if hashlib.sha256(d["payload"].encode()).hexdigest() == d["hash"]:
+            seal_document(c, d["id"])
+            n += 1
+    n += syllabus.sign_published(c)
+    set_setting(c, "registry_sealed", iso(now()))
+    if n:
+        audit(c, None, "registry_sealed", "document", str(n))
 
 
 # ---------------------------------------------------------------- seeding
@@ -1153,8 +1194,8 @@ def seed(c):
                      "ready", rng.randint(30, 600), attach=False)
     docs = rows(c, "SELECT id FROM documents ORDER BY id")
     if len(docs) > 4:
-        c.execute("UPDATE documents SET status='revoked', revoked_reason=?, revoked_at=? WHERE id=?",
-                  ("Məlumatlarda səhv aşkar edildi, yeni arayış verilib.", iso(t0 - timedelta(days=2)), docs[3]["id"]))
+        amend_document(c, docs[3]["id"], status="revoked", revoked_reason="Məlumatlarda səhv aşkar edildi, yeni arayış verilib.",
+                       revoked_at=iso(t0 - timedelta(days=2)))
 
     # ---- academy
     mod_by_track: dict[str, list[int]] = {}   # same order as when the catalogue inserted them: track seq, module seq
@@ -1335,6 +1376,9 @@ def init(reset: bool = False):
         from ..modules.syllabus import service as syllabus   # a syllabus published before 0251 is sealed once (SA-4)
         syllabus.seal_published(c)
         syllabus.withdraw_superseded(c)                      # a version a later one replaced before the program (SYL-R3)
+        seal_registry(c)
+        from ..modules.identity import service as identity   # the second-factor secrets written in clear before 0550 (R1)
+        identity.seal_secrets(c)
         c.commit()
         if config.prod():
             if not row(c, "SELECT 1 FROM settings WHERE key='university'"):

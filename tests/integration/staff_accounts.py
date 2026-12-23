@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import types
 
-from zeka.core import config
+from zeka.core import config, ledger
 from zeka.legacy import store
 from zeka.modules.identity import domain, service
 
@@ -55,6 +55,11 @@ def code(secret: str) -> str:
     return domain.hotp(domain.totp_key(secret), int(NOW[0]) // 30)
 
 
+def sealed(name: str, secret: str) -> str:
+    """The secret as the database holds it (R1)."""
+    return ledger.seal(secret, f"totp:{q('SELECT id FROM users WHERE username=?', (name,))[0]['id']}")
+
+
 def secure(name: str, role: str | None = None, email: str | None = None) -> str:
     """The account (made when missing) gets the test password and a second factor added long ago; returns its secret."""
     secret = domain.new_totp_secret()
@@ -63,7 +68,7 @@ def secure(name: str, role: str | None = None, email: str | None = None) -> str:
             (name, f"Sınaq {name}", role or "admin", OLD))
     run("UPDATE users SET password_hash=?, must_change=0, failed_count=0, locked_until=NULL, status='active', totp_secret=?, totp_last=NULL, "
         "totp_enabled_at=?, stepup_failures=0, email=COALESCE(?, email) WHERE username=?",
-        (domain.hash_password(GOOD), secret, OLD, email, name))
+        (domain.hash_password(GOOD), sealed(name, secret), OLD, email, name))
     return secret
 
 

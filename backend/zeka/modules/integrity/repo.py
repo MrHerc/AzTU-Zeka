@@ -356,10 +356,9 @@ def courses_with_finals_or_scores(c) -> list[int]:
                                     "WHERE course_id IS NOT NULL ORDER BY 1")]
 
 
-def documents(c) -> list[dict]:
-    """The QR statements and the transcripts (a request's document of the transcript type, Task 45)."""
-    return rows(c, "SELECT id, kind, holder_id, reg_no, issued_at, status, payload, hash, superseded_doc FROM documents "
-                   "WHERE kind='exam_statement' OR (kind='request' AND json_extract(data, '$.type')='transcript') ORDER BY id")
+def documents(c):
+    """Every issued document, whole (its seal is over the row), one at a time: a university has too many to hold at once."""
+    return map(dict, c.execute("SELECT * FROM documents ORDER BY id"))
 
 
 def statement_rows_of(c, statement_id: int) -> list[dict]:

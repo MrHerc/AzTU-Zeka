@@ -41,8 +41,8 @@ Səy şkalası: S bir neçə gün, M 1–3 həftə, L bir aydan çox və ya üç
 |---|---|---|---|
 | SSO: `sso.aztu.edu.az` OIDC dəstəkləyirmi? | OIDC klienti var. SAML və CAS əhatədən kənardır | AzTU İT | qismən |
 | Parolun özünə xidmətlə bərpası | Hazırda parolu dekanlıq və ya İT verir. 10 000 istifadəçidə bu ağır yükdür və hesabı ələ keçirməyin əsas yoludur | mən | yoxdur |
-| TOTP sirlərini şifrələmək (R1) | Sirlər bazada açıq saxlanır. Bunun üçün `cryptography` paketi lazımdır | siz (qərar) + mən | yoxdur |
-| Sənədləri bazadan kənar açarla imzalamaq (R2) | SHA-256 var, açar yoxdur | mən | yoxdur |
+| TOTP sirlərini şifrələmək (R1) | Bazadan kənar açarla şifrələnir (AES-128-GCM, `0550`); paket lazım olmadı | mən | var (2026-12-23) |
+| Sənədləri bazadan kənar açarla imzalamaq (R2) | Sənədlər və dərc olunmuş sillabuslar həmin açarla imzalanır (`0550`) | mən | var (2026-12-23) |
 | İnsident runbook-una adlar və telefonlar. Tabletop məşqi | Runbook hazırdır, adlar boşdur | siz | qismən |
 | `security.txt`: `ZEKA_SECURITY_CONTACT` və `ZEKA_SECURITY_EXPIRES` | İkisi də verilməsə səhifə açılmır | siz | qismən |
 | Növbətçilik, eskalasiya, platformanın SLA-sı | Cavab müddətləri yazılıb, adlar yoxdur | siz + AzTU İT | yoxdur |

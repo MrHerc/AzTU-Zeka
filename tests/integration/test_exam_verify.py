@@ -185,7 +185,7 @@ def test_a_chain_rewritten_in_the_database_fails_against_the_root(app_db, world)
         c.commit()
     finally:
         c.close()
-    assert verify(eid)["problems"] == []
+    assert any("protocol" in str(p) for p in verify(eid)["problems"]), "R2: the rewritten protocol is not the signed one"
     assert manage.main(["exam-verify", str(eid), "--root", root]) == 1
 
 
